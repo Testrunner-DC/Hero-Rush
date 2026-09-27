@@ -1,165 +1,166 @@
-# 斗界竞技场 (Hero Rush) — Marvel TCG 对战网站
+# 斗界竞技场（Hero Rush）
 
-> 超英击战（Marvel TCG）非官方卡牌查询、组卡与对战平台。对标 Piltover Archive 设计风格，支持 240 张卡牌数据浏览、卡组构筑、起手模拟及完整对战引擎。
+超英击战非官方卡牌查询、构筑与服务端权威在线对战平台。
 
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-blue)](https://www.typescriptlang.org/)
-[![React](https://img.shields.io/badge/React-18-61dafb)](https://react.dev/)
-[![Vite](https://img.shields.io/badge/Vite-6-646cff)](https://vitejs.dev/)
-[![Tailwind](https://img.shields.io/badge/Tailwind_CSS-3-38bdf8)](https://tailwindcss.com/)
-[![License](https://img.shields.io/badge/License-MIT-green)](./LICENSE)
+当前主线使用 React 18 + TypeScript + Vite 客户端、独立协议包、确定性 V2 规则核心和 Node.js WebSocket 服务端。正式站点：`https://hero-v2.grand-umi.com/battle`。
 
----
+## 当前能力
 
-## ✨ 功能概览
+- 346 个规则卡号、456 个卡面变体、9 个产品系列；
+- SD01—SD04 四套官方预组；
+- 卡牌检索、筛选、变体展示和卡图资产清单；
+- 本地卡组、公开卡组、导入导出和构筑校验；
+- Supabase 注册、登录、资料、头像、牌库和收藏；
+- 休闲匹配、好友房、测试沙盒和断线宽限恢复；
+- 服务端权威阶段、行动、号召、战斗、应对、卡效和胜负结算；
+- 按席位裁剪的隐藏信息投影；
+- 管理概览、规则/卡池覆盖报告和正式发布门禁。
 
-| 页面 | 功能 |
-|------|------|
-| **欢迎页** | Logo、插画、统计数据、快捷入口 |
-| **卡牌搜索** | 240 张卡牌浏览，多维度筛选（属性/颜色/等级/系列/稀有度），列数控制 |
-| **卡组广场** | 本地卡组管理，导入导出卡组码 |
-| **组卡器** | 对标 Piltover Archive 双栏布局，画廊/统计/起手三视图，闪卡效果，卡图缩放，多排序 |
-| **对战** | Command → Reducer → Checkpoint 三层架构，SD01/SD02 全量卡效实现 |
-| **设置** | 主题切换、本地数据管理 |
-| **帮助 & 关于** | 游戏规则、项目信息 |
+## 架构
 
-### P2 特性
+```text
+React Web
+  → @hero-rush/protocol
+  → HTTP/WebSocket Gateway
+  → MatchCoordinator
+  → MatchRoom
+  → @hero-rush/game-core
+  → recipient BattleViewV2 / events / hash / persistence
+```
 
-- 🎴 **起手模拟**（Sample Hand）：Fisher-Yates 随机抽 5 张，含等级分布条形图
-- ✨ **闪卡效果**（Foil Effect）：CSS 伪元素全息渐变
-- 🔍 **卡图缩放**：范围滑块调节卡牌显示大小
+正式联机中，浏览器只提交玩家意图；服务端绑定席位、串行处理命令并调用规则核心。客户端不决定命令是否合法，也不计算随机结果和胜负。
 
----
+完整说明见 [当前架构](ARCHITECTURE.md)，演进路线见 [分阶段架构目标](docs/HERO_RUSH_PHASED_ARCHITECTURE_TARGET.md)。
 
-## 🛠 技术栈
+## 技术栈
 
 | 层级 | 选型 |
-|------|------|
-| 构建工具 | Vite 6 |
-| UI 框架 | React 18 + Tailwind CSS 3 |
-| 语言 | TypeScript 5.7（零错误策略） |
-| 测试 | Vitest 4 |
-| 状态管理 | `useReducer`（无第三方状态库） |
-| 卡牌数据 | `public/cards.json`（240卡/296变体） |
-| 联机协议 | 共享 Zod 协议 + WebSocket |
-| 对战服务 | Node.js 权威 MatchRoom，服务端执行规则 |
-| 持久化 | Supabase PostgreSQL 事件流与快照 |
+| --- | --- |
+| Web | React 18、React Router 6、Vite 6、Tailwind CSS 3 |
+| 语言 | TypeScript 5.7 |
+| 协议 | Zod 4、JSON WebSocket 消息 |
+| 规则核心 | 独立 npm workspace、确定性状态机 |
+| 服务端 | Node.js、`ws`、HTTP |
+| 身份与持久化 | Supabase Auth、PostgreSQL |
+| 测试 | Vitest 4、PowerShell/Node 门禁 |
+| 发布 | GitHub Actions、Nginx、systemd、原子 release 切换 |
 
-联机架构详见 [`docs/AUTHORITATIVE_ONLINE_ARCHITECTURE.md`](./docs/AUTHORITATIVE_ONLINE_ARCHITECTURE.md)。
+## 目录
 
-正式服通过 GitHub Actions 原子发布，日常流程与一次性服务器配置见 [`docs/ONE_CLICK_DEPLOYMENT.md`](./docs/ONE_CLICK_DEPLOYMENT.md)。
-
-## 📁 项目结构
-
-```
-marvel-tcg/
-├── public/
-│   ├── cards.json          # 卡牌数据（240张）
-│   ├── cards/              # 卡图资源
-│   ├── logo.png
-│   ├── favicon.svg
-│   └── illustration.webp
-├── src/
-│   ├── App.tsx             # 顶层路由（Tab切换）+ 全局状态
-│   ├── main.tsx            # 入口
-│   ├── index.css           # 全局样式 + 闪卡动画
-│   ├── ErrorBoundary.tsx   # 错误边界
-│   ├── types/
-│   │   ├── card.ts         # Card, Deck, DeckEntry 类型
-│   │   └── game.ts         # 对战类型（BattleState, GameAction, CardEffect）
-│   ├── pages/              # 9 个页面组件
-│   │   ├── WelcomePage.tsx
-│   │   ├── CardSearchPage.tsx
-│   │   ├── DeckPlazaPage.tsx
-│   │   ├── DeckBuilderPage.tsx  # 组卡器（793行，最复杂的页面）
-│   │   ├── BattlePage.tsx
-│   │   ├── ChatPage.tsx
-│   │   ├── HelpPage.tsx
-│   │   ├── SettingsPage.tsx
-│   │   └── AboutPage.tsx
-│   ├── components/         # 可复用 UI 组件
-│   │   ├── CardGrid.tsx          # 卡牌网格（闪卡+缩放）
-│   │   ├── CardDetailModal.tsx   # 卡牌详情弹窗
-│   │   ├── CardDetailSidebar.tsx # 卡牌详情侧栏
-│   │   ├── FilterSidebar.tsx     # 筛选侧栏（2列网格）
-│   │   ├── FilterBar.tsx         # 搜索+类型快速筛选
-│   │   ├── ColumnSelector.tsx    # 列数选择器（紧凑模式）
-│   │   ├── SampleHandView.tsx    # 起手模拟
-│   │   ├── DeckStatsView.tsx     # 卡组统计
-│   │   ├── ImportDeckModal.tsx   # 导入卡组弹窗
-│   │   ├── GameSetup.tsx         # 对战设置
-│   │   └── battle/               # 对战 UI 子组件
-│   ├── game/               # 对战引擎核心
-│   │   ├── engine.ts       # 核心 Reducer + Checkpoint
-│   │   ├── types.ts        # 对战类型定义
-│   │   ├── cardUtils.ts    # 卡牌工具函数
-│   │   ├── events.ts       # 事件系统
-│   │   ├── abilities.ts    # 能力系统
-│   │   ├── effects/        # 卡效注册表
-│   │   │   ├── index.ts
-│   │   │   ├── registry.ts  # EFFECT_REGISTRY
-│   │   │   ├── types.ts
-│   │   │   ├── sd01.ts      # SD01 初始卡组效果
-│   │   │   ├── sd02.ts      # SD02 初始卡组效果
-│   │   │   ├── conditions.ts
-│   │   │   └── helpers.ts
-│   │   └── __tests__/
-│   │       └── engine.test.ts  # 引擎核心测试
-│   ├── utils/
-│   │   └── deckCode.ts     # 卡组编解码 + localStorage 持久化
-│   └── __tests__/
-│       └── features.test.ts  # 功能测试
-├── docs/
-│   ├── BATTLE_DEV_GUIDE.md  # 对战模块开发者指南
-│   ├── class-diagram.mermaid
-│   └── sequence-diagram.mermaid
-├── package.json
-├── vite.config.ts
-├── tailwind.config.js
-├── tsconfig.json
-└── index.html
+```text
+Hero-Rush/app/
+├─ src/                         React 客户端
+│  ├─ pages/                    路由页面
+│  ├─ components/               通用和 V2 对战组件
+│  ├─ hooks/                    认证、平台和对战连接状态
+│  ├─ battle-v2/                V2 客户端领域适配
+│  ├─ services/                 Supabase 平台服务
+│  ├─ lib/                      WebSocket、资产和管理 API 适配
+│  └─ __tests__/                Web 与 UI 契约测试
+├─ packages/
+│  ├─ game-core/                权威规则核心、卡效、投影、哈希、重放
+│  └─ protocol/                 V2 消息 Schema 和类型
+├─ server/
+│  ├─ src/game/                 正式房间和沙盒
+│  ├─ src/matchmaking/          匹配、私人房、恢复路由和构筑验证
+│  ├─ src/store/                内存/Supabase 对局存储适配
+│  ├─ src/auth/                 Supabase 身份验证
+│  ├─ src/admin/                管理 API
+│  └─ test/                     服务端测试
+├─ public/                      卡牌目录、预组和轻量静态资源
+├─ scripts/                     数据、资产、验证、存储和发布工具
+├─ docs/                        当前架构、规则、运行和发布文档
+└─ .github/workflows/           正式发布工作流
 ```
 
-## 🚀 快速启动
+## 本地运行
 
-```bash
-cd marvel-tcg
-npm install
-npm run dev        # 开发服务器（默认 http://localhost:5173）
-npm run build      # 生产构建
-npm test           # 运行测试
+要求：Node.js 22+、npm 10+、PowerShell 7+。
+
+安装依赖：
+
+```powershell
+npm ci
 ```
 
-正式服发布由 GitHub Actions 一键完成，开发者无需直接登录服务器。操作与回滚说明见 [`docs/ONE_CLICK_DEPLOYMENT.md`](./docs/ONE_CLICK_DEPLOYMENT.md)。
+启动 Web：
 
-## ⚔️ 对战引擎
-
-对战模块采用 **Command → Reducer → Checkpoint** 三层单向数据流架构：
-
-```
-用户操作 → dispatch(GameAction) → gameReducer → checkpoint → BattleState → 渲染
+```powershell
+npm run dev
 ```
 
-- **Reducer**：纯函数，无副作用，相同输入永远相同输出
-- **Effect Registry**：柯里化注入的卡效注册表，SD01/SD02 全量卡效已实现
-- **Phase State Machine**：回合阶段自动机（准备→主要→战斗→结束）
+启动权威服务端：
 
-详细架构见 [`docs/BATTLE_DEV_GUIDE.md`](./docs/BATTLE_DEV_GUIDE.md)。对战参数调优见 [`docs/BATTLE_ENGINE_EDITOR_MANUAL.md`](./docs/BATTLE_ENGINE_EDITOR_MANUAL.md)。
+```powershell
+npm run dev -w hero-rush-server
+```
 
-## 📝 最近更新
+环境变量示例见 `.env.example`。开发环境可通过 `VITE_BATTLE_WS_URL` 指定 V2 WebSocket 地址。
 
-- **2026-07-02**：新增《项目经理手册》和《对战引擎编辑手册》，完善文档体系
-- **2026-06-29**：组卡器筛选默认收起、搜索框常驻、筛选内容 2 列网格布局
-- **2026-06-28**：组卡器右侧面板对标 PA 重构（画廊/统计/起手三视图）、P2 起手模拟+闪卡+卡图缩放、卡牌页列控制移至工具栏
-- **2026-06-27**：主页 UI 重构（MSA Light 主题、Logo+插画+统计）、卡牌/组卡页面排布对标 Piltover Archive
-- **2026-06-26**：对战模块 Battle Dev Guide 编写、项目分工边界划定
-- **2026-06-20**：SD01/SD02 全量卡效修正（`once`/`isCounterActive` 等字段补全）
+## 验证
 
-## 🤝 贡献
+```powershell
+npm test                         # 构建工作区并运行当前测试
+npm run build                    # Web 生产构建和资产契约
+npm run rules:v2:coverage        # 严格规则覆盖
+npm run cards:v2:coverage        # 卡池覆盖报告
+npm run architecture:check       # 架构依赖方向门禁
+npm run rules:v2:effects         # 能力身份与唯一出口报告
+npm run state:contract           # 状态哈希与黄金快照契约
+npm run gate:p1                  # P1 黄金夹具和架构契约
+npm run gate:p2                  # P2 端口、协议兼容和房间事务门禁
+npm run gate:p3                  # P3 幂等、检查点和重启恢复门禁
+npm run gate:p4                  # P4 终局事实、outbox、回放与统计门禁
+npm run gate:p5                  # P5 前端功能分层和权威展示门禁
+npm run gate:p6                  # P6 卡牌数据、平台写入和存储门禁
+npm run gate:p7                  # P7 Release、性能与制品身份门禁
+npm run verify:focused           # 类型、边界和默认聚焦测试；可附测试路径
+npm run verify:batch             # 全工作区验证，核心测试不重复
+npm run verify:release           # CI/本地统一正式候选验证
+npm run gate:v2                  # V2 框架发布门禁
+npm run gate:v2:release          # 含完整卡池要求的正式门禁
+npm run storage:audit -- -Strict # 存储预算
+npm run deploy:contract          # 发布契约
+```
 
-对战功能由另一位开发者继续推进，详见 [`docs/BATTLE_DEV_GUIDE.md`](./docs/BATTLE_DEV_GUIDE.md)。
+本地可再生产物可安全清理：
 
-其他模块（卡牌浏览、组卡器、UI）的维护请联系项目主理人。
+```powershell
+npm run clean:generated
+```
 
-## 📄 许可
+默认保留 `node_modules`；需要重新安装依赖时使用 `scripts/clean_generated.ps1 -Dependencies`。
 
-MIT License
+## 文档入口
+
+- [当前架构](ARCHITECTURE.md)
+- [架构锁](docs/ARCHITECTURE-LOCK.md)
+- [核心契约目录](docs/CORE-CONTRACT-CATALOG.md)
+- [P1 权威内核冻结基线](docs/P1_AUTHORITY_BASELINE.md)
+- [P1 完成验收报告](docs/P1_COMPLETION_REPORT.md)
+- [V2 协议兼容矩阵](docs/PROTOCOL_COMPATIBILITY_V2.md)
+- [P2 完成验收报告](docs/P2_COMPLETION_REPORT.md)
+- [V2 活动对局恢复契约](docs/MATCH_RECOVERY_CONTRACT_V2.md)
+- [P3 完成验收报告](docs/P3_COMPLETION_REPORT.md)
+- [V2 终局事实、回放与 outbox 策略](docs/MATCH_FACTS_REPLAY_POLICY_V2.md)
+- [P4 完成验收报告](docs/P4_COMPLETION_REPORT.md)
+- [P5 完成验收报告](docs/P5_COMPLETION_REPORT.md)
+- [卡牌数据与平台写入治理](docs/CARD_DATA_AND_PLATFORM_GOVERNANCE_V2.md)
+- [P6 完成验收报告](docs/P6_COMPLETION_REPORT.md)
+- [生产备份、恢复与回滚契约](docs/PRODUCTION_RECOVERY_AND_ROLLBACK_V2.md)
+- [P7 完成验收报告](docs/P7_COMPLETION_REPORT.md)
+- [状态哈希与快照升级协议](docs/STATE_HASH_AND_SNAPSHOT_PROTOCOL.md)
+- [架构债务台账](docs/ARCHITECTURE-DEBT-LEDGER.md)
+- [分阶段架构目标](docs/HERO_RUSH_PHASED_ARCHITECTURE_TARGET.md)
+- [当前项目状态](docs/PROJECT_STATUS.md)
+- [权威联机架构](docs/AUTHORITATIVE_ONLINE_ARCHITECTURE.md)
+- [V2 对战运行结构](docs/V2_BATTLE_RUNTIME.md)
+- [卡牌数据与资产流程](docs/CARD_DATA_AND_ASSET_WORKFLOW.md)
+- [正式发布](docs/ONE_CLICK_DEPLOYMENT.md)
+- [历史资料索引](docs/archive/README.md)
+
+## 发布边界
+
+推送代码不等于部署。正式发布必须按仓库 `AGENTS.md` 和 [一键发布正式服 V2](docs/ONE_CLICK_DEPLOYMENT.md) 执行：完成发布门禁、提交并推送 `main`、将同一提交快进推送到 `deploy-production`，再验证正式站 HTTPS、健康接口和双客户端 WSS。
+
+旧 `hero.grand-umi.com` root 直连流程已经退出，不作为默认或降级方式。

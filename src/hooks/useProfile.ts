@@ -44,26 +44,28 @@ export function useProfile(): UseProfileReturn {
 
   const updateProfileHandler = useCallback(async (data: ProfileFormData): Promise<boolean> => {
     if (!user) return false;
-    const { error: err } = await userService.updateProfile(user.id, data);
+    if (!profile) return false;
+    const { error: err } = await userService.updateProfile(user.id, data, profile.version);
     if (err) {
       setError(err.message);
       return false;
     }
     await fetchProfile();
     return true;
-  }, [user, fetchProfile]);
+  }, [user, profile, fetchProfile]);
 
   const uploadAvatarHandler = useCallback(async (file: File): Promise<string | null> => {
     if (!user) return null;
     try {
-      const url = await userService.uploadAvatar(user.id, file);
+      if (!profile) return null;
+      const url = await userService.uploadAvatar(user.id, file, profile.version);
       await fetchProfile();
       return url;
     } catch (err) {
       setError(err instanceof Error ? err.message : '上传失败');
       return null;
     }
-  }, [user, fetchProfile]);
+  }, [user, profile, fetchProfile]);
 
   return {
     profile,

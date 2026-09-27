@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "commandP95Ms": 50,
+  "snapshotMaxBytes": 262144,
+  "recoveryP95Ms": 250,
+  "acceptedCommandDbTransactionsMax": 1,
+  "checkpointIntervalMax": 10,
+  "initialDataRequestsMax": 6,
+  "samples": 120
+}

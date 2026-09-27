@@ -1,275 +1,175 @@
-# 斗界竞技场（Hero Rush）项目状态报告
+# Hero Rush 当前项目状态
 
-**文档版本**: v3.0  
-**更新日期**: 2026-06-30  
-**编制**: 齐活林（Qi）· 交付总监  
-**项目代号**: 斗界竞技场 / Marvel TCG  
-**GitHub**: [Testrunner-DC/Hero-Rush](https://github.com/Testrunner-DC/Hero-Rush)  
-**参考**: [原始规划文档见 planning/](./planning/) | [系统设计](./system_design.md) | [对战开发指南](./BATTLE_DEV_GUIDE.md)
+状态日期：2026-09-27。本文只记录当前代码可以证明的状态，不把规划写成已完成能力。
 
----
+## 当前基线
 
-## TL;DR
+| 项目 | 状态 |
+| --- | --- |
+| 当前分支 | `main` |
+| Web | React 18 + TypeScript + Vite 6 |
+| 权威规则 | `@hero-rush/game-core` V2 |
+| 网络协议 | `@hero-rush/protocol` V2 + Zod |
+| 服务端 | Node.js HTTP/WebSocket |
+| 身份与持久化 | Supabase |
+| 卡牌目录 | 346 个规则卡号、456 个卡面变体、9 个产品系列 |
+| 官方预组 | SD01、SD02、SD03、SD04 |
+| 测试源码 | 核心 16、协议 1、Web 14、server 11 个测试文件 |
+| 正式目标 | `https://hero-v2.grand-umi.com/battle` |
 
-**斗界竞技场是一个漫威超英击战（Marvel TCG）的纯客户端 Web 应用**，已交付**卡查、组卡器、本地对战三大核心模块**，约 10,000 行 TypeScript，零后端依赖。
+## 已有能力
 
----
+### 卡牌与构筑
 
-## 一、实际交付范围 vs 原始规划
+- 卡牌查询、筛选、分页、变体和详情；
+- 本地卡组、导入导出、分享和官方预组初始化；
+- 50 张主卡组、颜色和同名上限校验；
+- Supabase 牌库、公开牌库和收藏；
+- 内容寻址卡图资源和独立发布流程。
 
-### 1.1 范围对比
+### 账号与平台
 
-| 模块 | 原始规划（2026-06-12） | 实际交付（2026-06-30） | 状态 |
-|------|----------------------|----------------------|------|
-| 卡牌数据库 | P0：完整卡牌数据+搜索 | 282张卡牌，多维筛选（属性/颜色/等级/稀有度/系列/DP/PP） | ✅ |
-| 卡组构建器 | P0：50+9合法性检查 | 主卡组(50)+冲刺卡组(9)，筛选/排序/列控制，导入/导出 | ✅ |
-| 对战引擎 | P0：9区域/6阶段/号召/战斗/时间线 | Command-Reducer-Checkpoint 引擎，SD01/SD02 全量卡效 | ✅ |
-| 对战界面 | P0：实时对战UI | 本地对战界面（PlayerArea/Sidebar/CardDetailPanel） | ✅ |
-| 用户系统 | P0：注册/登录 | ❌ 未开发 | 🔴 |
-| 赛事系统 | P0：瑞士轮/单淘汰 | ❌ 未开发 | 🔴 |
-| 对战匹配 | P0：快速匹配/私人房间 | ❌ 未开发 | 🔴 |
-| WebSocket实时通信 | P0：状态同步 | ❌ 未开发 | 🔴 |
-| 观战/直播 | P1 | ❌ 未开发 | 🔴 |
-| 卡组导入(OCR) | P1 | 文本导入(已实现)，OCR识别未实现 | 🟡 |
-| Sample Hand 起手模拟 | P2 | Fisher-Yates 抽5张，等级分布图 | ✅ |
-| 闪卡效果 | P2 | CSS 伪元素 holographic 效果 | ✅ |
-| 卡图缩放 | P2 | transform:scale 滚动条控制 | ✅ |
-| 列控制 | P0 | 浮动工具栏，1-6列可选 | ✅ |
-| 筛选收起/展开 | P1 | 默认收起+搜索框常驻+2列网格 | ✅ |
+- 注册、登录、认证标识解析和会话；
+- 个人资料、头像、牌库和收藏；
+- 最小 V2 管理登录和运行概览。
 
-### 1.2 架构演变
+### V2 对战
 
-```
-原始规划（全栈平台）              实际交付（客户端 SPA）
-┌──────────────────────┐         ┌─────────────────────┐
-│  React + PixiJS      │         │  React 18 + TS      │
-│  Node.js NestJS      │   →     │  Vite                │
-│  Go + Lua 引擎       │         │  Tailwind CSS        │
-│  PostgreSQL + Redis  │         │  MSA Light 主题       │
-│  RabbitMQ + ES       │         │                       │
-│  Kubernetes          │         │  纯浏览器端运行        │
-│  WebSocket           │         │  零依赖后端服务        │
-└──────────────────────┘         └─────────────────────┘
-```
+- 休闲匹配和好友房；
+- 测试沙盒及 GM 原子操作；
+- 服务端绑定席位和单房间处理队列；
+- `commandId` 去重、`expectedRevision` 和 `stateHash`；
+- 确定性随机、命令重放和席位投影；
+- 调度、行动、号召、战区调整、攻击、应对、卡效和终局；
+- 连接心跳、断线宽限和同会话恢复；
+- 内存和 Supabase 对局存储适配。
 
----
+### 发布与运维
 
-## 二、技术栈（实际）
+- GitHub Actions 一键发布正式服 V2；
+- `main` 与 `deploy-production` 授权边界；
+- 构建、卡池、规则、资产、存储和部署契约门禁；
+- 不可变 release、服务启动、HTTP/WSS 健康验证和回滚保留。
 
-| 层级 | 选用 | 版本 |
-|------|------|------|
-| **框架** | React | 18.x |
-| **语言** | TypeScript | 5.x |
-| **构建** | Vite | 5.x |
-| **样式** | Tailwind CSS | 3.x |
-| **主题** | MSA Light（自定义 CSS 变量） | — |
-| **路由** | React Router | 6.x |
-| **测试** | Vitest | — |
-| **数据** | 静态 JSON（public/cards.json） | — |
-| **对战引擎** | 自研 Command-Reducer-Checkpoint | — |
-| **部署** | Vite build → 纯静态文件 | — |
+## 尚未宣称完成
 
----
+- 面向玩家的回放浏览产品入口；
+- 观战者、裁判和实时对局的完整接收者权限矩阵；
+- 大型赛事、完整内容后台和卡效发布工作台；
+- 数据库迁移 003—005 的正式环境应用与线上验收。
 
-## 三、项目结构（实际）
+## 架构阶段
 
-```
-marvel-tcg/
-├── public/
-│   ├── cards.json          ← 282张卡牌数据
-│   ├── cards/              ← 卡图 PNG
-│   ├── logo.webp
-│   └── favicon.svg
-├── src/
-│   ├── main.tsx            ← 入口
-│   ├── App.tsx             ← 路由 + 布局
-│   ├── ErrorBoundary.tsx   ← 全局错误处理
-│   ├── index.css           ← Tailwind + MSA 主题 + 闪卡 CSS
-│   ├── pages/
-│   │   ├── WelcomePage.tsx       ← 首页（Logo/插画/统计/CTA）
-│   │   ├── CardSearchPage.tsx    ← 卡牌检索（网格/详情/列控制）
-│   │   ├── DeckBuilderPage.tsx   ← 组卡器（双栏/三视图/筛选/P2功能）
-│   │   ├── DeckPlazaPage.tsx     ← 卡组广场
-│   │   ├── BattlePage.tsx        ← 对战页面
-│   │   ├── ChatPage.tsx          ← 聊天页
-│   │   ├── SettingsPage.tsx      ← 设置页
-│   │   ├── HelpPage.tsx          ← 帮助页
-│   │   └── AboutPage.tsx         ← 关于页
-│   ├── components/
-│   │   ├── CardGrid.tsx            ← 卡牌网格（foli/scale支持）
-│   │   ├── CardDetailModal.tsx     ← 卡牌详情弹窗
-│   │   ├── CardDetailSidebar.tsx   ← 卡牌详情侧栏（组卡器用）
-│   │   ├── FilterBar.tsx           ← 搜索+类型标签
-│   │   ├── FilterSidebar.tsx       ← 多维度筛选面板（compact模式）
-│   │   ├── ColumnSelector.tsx      ← 列数选择器（常规/compact）
-│   │   ├── DeckStatsView.tsx       ← 卡组统计视图（费用曲线/类型分布）
-│   │   ├── SampleHandView.tsx      ← 起手模拟（Fisher-Yates 抽5张）
-│   │   ├── ImportDeckModal.tsx     ← 卡组导入弹窗
-│   │   ├── GameSetup.tsx           ← 对战初始化
-│   │   └── battle/                 ← 对战UI组件
-│   │       ├── PlayerArea.tsx
-│   │       ├── SidebarSection.tsx
-│   │       ├── CardDetailPanel.tsx
-│   │       ├── StatRow.tsx
-│   │       ├── types.ts
-│   │       └── constants.ts
-│   ├── game/                    ← 对战引擎
-│   │   ├── engine.ts            ← Command-Reducer-Checkpoint 核心
-│   │   ├── events.ts            ← 事件系统
-│   │   ├── abilities.ts         ← 能力关键词
-│   │   ├── cardUtils.ts         ← 卡牌工具函数
-│   │   ├── types.ts             ← 对战类型定义
-│   │   └── effects/             ← 卡牌效果
-│   │       ├── index.ts         ← 效果注册中心
-│   │       ├── registry.ts      ← 效果注册表
-│   │       ├── types.ts         ← 效果类型
-│   │       ├── conditions.ts    ← 触发条件
-│   │       ├── helpers.ts       ← 效果辅助
-│   │       ├── sd01.ts          ← SD01 全量卡效
-│   │       └── sd02.ts          ← SD02 全量卡效
-│   ├── types/
-│   │   ├── card.ts              ← 卡牌数据结构
-│   │   └── game.ts              ← 游戏状态类型
-│   ├── utils/
-│   │   └── deckCode.ts          ← 卡组编解码
-│   └── __tests__/
-│       └── features.test.ts
-├── docs/
-│   ├── PROJECT_STATUS.md        ← 本文档
-│   ├── system_design.md         ← 系统设计
-│   ├── incremental_prd.md       ← 增量PRD
-│   ├── incremental_design.md    ← 增量设计
-│   ├── BATTLE_DEV_GUIDE.md      ← 对战功能开发指南
-│   ├── EDITOR_GUIDE.md          ← 编辑器使用指南
-│   ├── rules/                   ← 游戏规则文档
-│   ├── *.mermaid                ← 架构图/时序图
-│   └── planning/                ← 原始规划文档（归档）
-├── scripts/
-│   └── legacy/                  ← 遗留脚本
-├── package.json
-├── vite.config.ts
-├── tsconfig.json
-├── tailwind.config.js
-└── README.md
-```
+P0“建立架构事实基线”已经完成：
 
----
+- 删除或退出旧 V1 文档、图表和部署入口；
+- 重写 README、当前架构和项目状态；
+- 建立架构锁、核心契约目录和债务台账；
+- 保留分阶段 P0—P7 目标文档；
+- 标准生成内容清理已覆盖 `.tmp` 和 `.runtime-logs`。
 
-## 四、已交付功能清单
+P1“冻结权威内核和卡效出口”已经完成：
 
-### 4.1 页面（8个 + 首页）
+- SD01 对 SD02 固定种子基础黄金夹具；
+- 目标选择与取消、可选效果、同时触发排序和回合响应恢复夹具；
+- 从创建、调度、号召、战区调整、攻击和响应推进到九次破绽胜利的完整对局夹具；
+- 完整状态、事件、双方投影、逐命令哈希与 Journal 重放冻结；
+- 427 项稳定能力身份和唯一运行时出口报告；
+- 版本化能力契约基线，可检测身份增删和结构变化；
+- 状态哈希 v1、快照 v1 及失败关闭升级协议；
+- 核心纯度、协议独立、Web/server 分离和浏览器权威 API 禁用门禁。
 
-| 页面 | 路由 | 状态 | 关键特性 |
-|------|------|------|---------|
-| 欢迎页 | `/` | ✅ | Logo+插图+统计数据+CTA按钮，MSA Light 主题 |
-| 卡牌检索 | `/cards` | ✅ | 网格视图、多维筛选、列控制、快速搜索 |
-| 组卡器 | `/deck-builder` | ✅ | 对标 PA 双栏布局、画廊/统计/起手三视图、筛选收起、排序、列控制 |
-| 卡组广场 | `/deck-plaza` | ✅ | 卡组浏览 |
-| 对战 | `/battle` | ✅ | 本地对战 UI |
-| 聊天 | `/chat` | ✅ | 基础聊天 |
-| 设置 | `/settings` | ✅ | 设置页 |
-| 帮助 | `/help` | ✅ | 帮助文档 |
-| 关于 | `/about` | ✅ | 关于页 |
+P2“收窄协议、接入和房间边界”已经完成：
 
-### 4.2 对战引擎
+- `MatchRoomV2` 只依赖 Connection、Kernel、Persistence 三类端口；
+- 官方对局建立单调连接代际，旧连接迟到命令、断开和投降不能影响新连接；
+- 固定命令事务顺序，并验证同房间串行、不同房间并行；
+- 状态和事件具备 v1 结构信封、输出版本与兼容矩阵；
+- P1 核心直接路径与 P2 Kernel 端口路径保持状态、事件、投影、哈希和检查点等价；
+- 架构门禁禁止房间回退到 WebSocket、具体存储和核心权威函数直连。
 
-| 功能 | 状态 |
-|------|------|
-| Command-Reducer-Checkpoint 架构 | ✅ |
-| 完整的 GameState 类型层 | ✅ |
-| 事件系统 | ✅ |
-| SD01 全量卡牌效果 | ✅ |
-| SD02 全量卡牌效果 | ✅ |
-| 效果注册中心 | ✅ |
-| 对战 UI（PlayerArea/Sidebar/CardDetailPanel） | ✅ |
-| 引擎单元测试 | ✅ |
+P3“完善请求幂等、检查点和重启恢复”已经完成：
 
-### 4.3 卡牌数据
+- 接受和拒绝命令结果按 `(matchId, seat, commandId)` 持久化；
+- 对局创建与接受命令分别使用数据库原子事务；
+- revision 0 初始检查点与每 10 条接受命令的周期检查点；
+- 启动恢复逐步校验版本、revision、事件和哈希，损坏记录自动隔离；
+- Pending Decision、效果队列、随机状态和完整隐藏状态可随检查点恢复；
+- 写入结果不确定时安全冻结，正常停机先排空房间命令；
+- 签名恢复令牌支持使用同一密钥的服务进程间恢复身份；
+- 活动双客户端对局经过真实服务重启、恢复、幂等重试和继续推进测试。
 
-| 数据 | 数量 |
-|------|------|
-| 角色卡 | 282 张 |
-| 卡图 | 全部 PNG |
-| 属性颜色 | 5色（红/黄/蓝/绿/通用） |
-| 特征标签 | 卡玛泰姬/银河护卫队/斗界 等 |
-| DP/PP 数据 | OCR 验证+自动修正 |
+P4“建立回放、结算和统计事实”已经完成：
 
----
+- 终局状态、结果、版本、卡牌使用和最终哈希形成紧凑版本化事实；
+- 自然终局与命令提交原子落库，投降、断线和恢复超时统一走幂等终局事务；
+- 固定身份 outbox 支持并发领取、重复处理和统计重建；
+- 玩家、公开、裁判和管理四类回放视图建立权限边界；当前版本可重算核验，旧版本不调用当前规则运行时。
 
-## 五、未完成 / 待推进
+P5“前端按功能和权威投影分层”已经完成：
 
-### 5.1 对战功能（已移交）
+- `App.tsx` 收窄为 Provider 与路由组合；应用壳、卡牌资源和卡组工作区分别归属 app/cards/decks；
+- WebSocket、Supabase 和管理 HTTP 统一进入 transport；
+- 动态路由具备独立错误边界；
+- 正式 UI 只解释服务端 `EFFECT_PRESENTED` 权威事实，不再运行时查询规则注册表。
 
-| 功能 | 负责人 | 参考 |
-|------|-------|------|
-| 对战 UI 完善 | 朋友 | [BATTLE_DEV_GUIDE.md](./BATTLE_DEV_GUIDE.md) |
-| 对战状态管理 | 朋友 | [class-diagram.mermaid](./class-diagram.mermaid) |
-| 对战流程实现 | 朋友 | [sequence-diagram.mermaid](./sequence-diagram.mermaid) |
+P6“统一数据、资产与平台写入治理”已经完成：
 
-### 5.2 后端功能（暂缓）
+- `public/cards.json` 作为唯一运行时卡牌源，生成 346 个规则身份、456 个印刷身份和 427 个能力身份的版本化目录；
+- rule/print/asset/product 四层身份分离，图片 URL 不参与规则哈希；
+- 平台写入统一采用认证主体、作用域、幂等命令、期望版本和审计记录；读取采用请求合并、超时和有界重试；
+- 头像按内容寻址且不可覆盖，引用切换进入受治理写命令；
+- 严格存储审计通过。现存 embedded 元数据进入只降不升的受控偿还，不阻塞 P6 完成。
 
-| 功能 | 原始优先级 | 备注 |
-|------|----------|------|
-| 用户注册/登录 | P0 | 全栈架构需要，纯客户端暂不需要 |
-| 实时对战匹配 | P0 | 依赖 WebSocket 和后端 |
-| 赛事系统 | P0 | 依赖用户系统+服务器 |
-| WebSocket 通信 | P0 | 需要后端服务 |
+P7“质量门禁、性能和发布收口”已经完成：
 
-### 5.3 数据相关
+- Focused、Batch、Release 使用统一脚本语义，CI 直接复用 Release；
+- 核心与应用测试显式分组，不再重复发现核心工作区；
+- 命令、快照、恢复、数据库持久化批次、检查点和首屏请求具备版本化预算；
+- 发布清单绑定提交、工作树、制品 SHA-256、锁文件、规则/引擎/协议、卡牌目录和卡图版本；
+- 健康探针和公网冒烟核对候选提交与发布哈希；
+- 程序回滚、数据恢复和维护状态分别授权，并形成桌面演练记录。
 
-| 事项 | 备注 |
-|------|------|
-| 新卡牌数据更新 | `zhanshuang-update` 技能已就绪，API 拉取脚本可用 |
-| 卡图更新 | 仓库 `C:/Users/neptu/WorkBuddy/20260430022315/` 中有原始卡图 |
+P0—P7 架构路线已完成；后续进入持续质量棘轮和已登记债务偿还。
 
----
+## 最近验证基线
 
-## 六、技术决策记录
+2026-09-27 在 P0 收口后完成：
 
-| 决策 | 理由 |
-|------|------|
-| 纯客户端 SPA | 快速验证需求，零运维成本，独立开发者友好 |
-| React（非原始规划的 Vue） | 生态更成熟，与 AI 辅助开发配合更好 |
-| Tailwind CSS（非 MUI 组件库） | 更高的样式定制自由度，对标 Piltover Archive 风格 |
-| Command-Reducer-Checkpoint 引擎 | 可预测、可测试、可回放的对战状态管理 |
-| 静态 JSON 卡牌数据 | 无需数据库，Vite 直接导入 |
-| MSA Light 主题 | 简洁、明亮、对标 Piltover Archive |
+- `npm test`（Batch）：通过；核心 16 个测试文件、299 项，应用侧 26 个测试文件、146 项，总计 445 项且不重复；
+- `npm run build`：通过；卡图架构契约同时通过；
+- `npm run gate:p1`：通过；黄金夹具、427 项能力身份及架构边界门禁全部通过；
+- `npm run gate:p2`：通过；先复用 P1 门禁，再验证三类端口、协议兼容、连接代际、事务顺序和跨房间并行；
+- `npm run gate:p3`：通过；先复用 P2/P1 门禁，再验证持久化幂等、检查点、重启恢复、损坏隔离与恢复性能；
+- `npm run gate:p4`：通过；终局事实、outbox、回放权限和统计重建门禁全部通过；
+- `npm run gate:p5`：通过；薄 App、功能分层、统一 transport 和权威展示边界全部通过；
+- `npm run gate:p6`：通过；卡牌生成、平台写治理、严格存储预算、前后端构建和定向测试全部通过；
+- `npm run gate:p7`：通过；统一 Release、性能预算、严格存储和发布清单生成/自校验全部通过；
+- `npm run deploy:contract`：24/24 通过；
+- 当前 Markdown 本地链接检查：全部可解析；
+- `npm run storage:audit -- -Strict`：通过；经用户授权执行标准 Git GC 后，本轮 Git 元数据为 533.96 MiB，未改写历史；工作数据、卡图、依赖、构建产物及外置资产均在预算内。
 
----
+验证后已再次运行生成内容清理，当前不保留 `dist`、工作区包构建目录和 Vite 缓存。
 
-## 七、代码统计
+## 当前文档入口
 
-| 指标 | 数值 |
-|------|------|
-| TypeScript 源文件 | 46 个 |
-| 总代码行数 | ~10,000 行 |
-| 页面组件 | 9 个 |
-| 通用组件 | 15 个 |
-| 对战引擎文件 | 11 个 |
-| 测试文件 | 2 个 |
-| GitHub 提交 | 多轮迭代 |
-| TypeScript 类型错误 | 0 |
-
----
-
-## 八、部署信息
-
-```bash
-# 开发
-cd marvel-tcg
-npm install
-npm run dev        # http://localhost:3000
-
-# 生产构建
-npm run build      # 输出 dist/
-npm run preview    # 预览构建产物
-
-# 部署
-# 将 dist/ 上传到任意静态站点托管服务（Vercel/Netlify/CloudStudio）
-```
-
----
-
-**文档结束**
-
-> 本文档随项目推进持续更新。如需了解初始规划，请参阅 [planning/](./planning/) 目录下的归档文档。
+- `README.md`：运行、验证和文档导航；
+- `ARCHITECTURE.md`：当前架构事实；
+- `docs/HERO_RUSH_PHASED_ARCHITECTURE_TARGET.md`：P0—P7 目标；
+- `docs/ARCHITECTURE-LOCK.md`：长期不变量；
+- `docs/CORE-CONTRACT-CATALOG.md`：权威契约；
+- `docs/P1_AUTHORITY_BASELINE.md`：P1 黄金夹具、能力身份和架构门禁；
+- `docs/P1_COMPLETION_REPORT.md`：P1 退出门槛与完成证据；
+- `docs/PROTOCOL_COMPATIBILITY_V2.md`：P2 协议版本、迁移窗口和事务顺序；
+- `docs/P2_COMPLETION_REPORT.md`：P2 退出门槛与完成证据；
+- `docs/MATCH_RECOVERY_CONTRACT_V2.md`：P3 版本、持久化、恢复和故障契约；
+- `docs/P3_COMPLETION_REPORT.md`：P3 退出门槛与完成证据；
+- `docs/MATCH_FACTS_REPLAY_POLICY_V2.md`：P4 终局事实、回放和 outbox 策略；
+- `docs/P4_COMPLETION_REPORT.md`：P4 退出门槛与完成证据；
+- `docs/P5_COMPLETION_REPORT.md`：P5 退出门槛与完成证据；
+- `docs/CARD_DATA_AND_PLATFORM_GOVERNANCE_V2.md`：P6 卡牌身份、读写和资产治理；
+- `docs/P6_COMPLETION_REPORT.md`：P6 退出门槛与完成证据；
+- `docs/PRODUCTION_RECOVERY_AND_ROLLBACK_V2.md`：程序回滚、数据恢复、维护和演练契约；
+- `docs/P7_COMPLETION_REPORT.md`：P7 退出门槛与完成证据；
+- `docs/ARCHITECTURE-DEBT-LEDGER.md`：待处理架构债务；
+- `docs/ONE_CLICK_DEPLOYMENT.md`：唯一正式发布手册。

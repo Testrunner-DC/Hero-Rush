@@ -1,6 +1,15 @@
 import { z } from "zod";
 
 export const PROTOCOL_VERSION_V2 = 2 as const;
+export const STATE_SCHEMA_VERSION_V2 = 1 as const;
+export const EVENT_SCHEMA_VERSION_V2 = 1 as const;
+export const PROTOCOL_COMPATIBILITY_V2 = {
+  protocolVersion: PROTOCOL_VERSION_V2,
+  acceptedClientProtocolVersions: [PROTOCOL_VERSION_V2],
+  emittedStateSchemaVersion: STATE_SCHEMA_VERSION_V2,
+  emittedEventSchemaVersion: EVENT_SCHEMA_VERSION_V2,
+  acceptsUnversionedServerPayloads: true,
+} as const;
 
 const IdSchemaV2 = z.string().min(1).max(160);
 export const DeckSelectionSchema = z.object({
@@ -19,6 +28,22 @@ const AttackTargetSchemaV2 = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("character"), cardId: IdSchemaV2 }),
   z.object({ kind: z.literal("breach"), zone: FieldZoneSchemaV2 }),
 ]);
+
+export const ProjectedStateV2Schema: z.ZodType<unknown> = z.object({
+  matchId: IdSchemaV2,
+  rulesetVersion: z.string().min(1).max(40),
+  engineVersion: z.string().min(1).max(120),
+  revision: z.number().int().nonnegative(),
+  stateHash: z.string().length(16),
+  status: z.enum(["setup", "playing", "finished"]),
+  viewer: PlayerIndexSchemaV2,
+  flow: z.object({ kind: z.string().min(1).max(80) }).passthrough(),
+  players: z.array(z.unknown()).length(2),
+}).passthrough();
+
+export const GameEventEnvelopeV2Schema: z.ZodType<unknown> = z.object({
+  type: z.string().min(1).max(120),
+}).passthrough();
 
 const ModifierSchemaV2 = z.object({
   id: IdSchemaV2,
@@ -150,8 +175,10 @@ export const CommandAcceptedV2Schema = z.object({
   commandId: IdSchemaV2,
   revision: z.number().int().nonnegative(),
   stateHash: z.string().length(16),
-  events: z.array(z.unknown()),
-  state: z.unknown(),
+  stateSchemaVersion: z.literal(STATE_SCHEMA_VERSION_V2).optional(),
+  eventSchemaVersion: z.literal(EVENT_SCHEMA_VERSION_V2).optional(),
+  events: z.array(GameEventEnvelopeV2Schema),
+  state: ProjectedStateV2Schema,
   trace: z.array(z.unknown()).optional(),
   invariantIssues: z.array(z.string()).optional(),
 });
@@ -176,7 +203,8 @@ export const MatchFoundV2Schema = z.object({
   opponentName: z.string().max(80),
   revision: z.number().int().nonnegative(),
   stateHash: z.string().length(16),
-  state: z.unknown(),
+  stateSchemaVersion: z.literal(STATE_SCHEMA_VERSION_V2).optional(),
+  state: ProjectedStateV2Schema,
 });
 
 export const StateUpdatedV2Schema = z.object({
@@ -185,8 +213,10 @@ export const StateUpdatedV2Schema = z.object({
   matchId: IdSchemaV2,
   revision: z.number().int().nonnegative(),
   stateHash: z.string().length(16),
-  events: z.array(z.unknown()),
-  state: z.unknown(),
+  stateSchemaVersion: z.literal(STATE_SCHEMA_VERSION_V2).optional(),
+  eventSchemaVersion: z.literal(EVENT_SCHEMA_VERSION_V2).optional(),
+  events: z.array(GameEventEnvelopeV2Schema),
+  state: ProjectedStateV2Schema,
   acceptedCommandId: IdSchemaV2.optional(),
 });
 
@@ -199,7 +229,8 @@ export const ResumeOkV2Schema = z.object({
   opponentName: z.string().max(80),
   revision: z.number().int().nonnegative(),
   stateHash: z.string().length(16),
-  state: z.unknown(),
+  stateSchemaVersion: z.literal(STATE_SCHEMA_VERSION_V2).optional(),
+  state: ProjectedStateV2Schema,
 });
 
 export const ReadyV2Schema = z.object({
@@ -239,7 +270,7 @@ export const MatchEndedV2Schema = z.object({
   protocolVersion: z.literal(PROTOCOL_VERSION_V2),
   matchId: IdSchemaV2,
   winner: PlayerIndexSchemaV2.nullable(),
-  reason: z.enum(["surrender", "disconnect_timeout"]),
+  reason: z.enum(["game_rule", "surrender", "disconnect_timeout", "recovery_timeout"]),
 });
 
 export const ErrorV2Schema = z.object({
@@ -280,7 +311,9 @@ export const SandboxCreatedV2Schema = z.object({
   matchId: IdSchemaV2,
   revision: z.number().int().nonnegative(),
   stateHash: z.string().length(16),
-  state: z.unknown(),
+  stateSchemaVersion: z.literal(STATE_SCHEMA_VERSION_V2).optional(),
+  eventSchemaVersion: z.literal(EVENT_SCHEMA_VERSION_V2).optional(),
+  state: ProjectedStateV2Schema,
   invariantIssues: z.array(z.string()),
   recovered: z.boolean().optional(),
   journal: z.array(z.object({
@@ -290,7 +323,7 @@ export const SandboxCreatedV2Schema = z.object({
     label: z.string().max(160),
     accepted: z.boolean(),
     code: z.string().max(80).optional(),
-    events: z.array(z.unknown()),
+    events: z.array(GameEventEnvelopeV2Schema),
     trace: z.array(z.unknown()).optional(),
     timestamp: z.number().int().nonnegative(),
   })).optional(),

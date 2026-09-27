@@ -70,7 +70,12 @@ export function useDecks(): UseDecksReturn {
   );
 
   const deleteDeckHandler = useCallback(async (deckId: string): Promise<boolean> => {
-    const { error: err } = await deckService.deleteDeck(deckId);
+    const expectedVersion = myDecks.find((deck) => deck.id === deckId)?.version;
+    if (expectedVersion === undefined) {
+      setError('卡组版本未知，请刷新后重试');
+      return false;
+    }
+    const { error: err } = await deckService.deleteDeck(deckId, expectedVersion);
     if (err) {
       setError(err.message);
       return false;
@@ -78,7 +83,7 @@ export function useDecks(): UseDecksReturn {
     await refreshMyDecks();
     await refreshPublished();
     return true;
-  }, [refreshMyDecks, refreshPublished]);
+  }, [myDecks, refreshMyDecks, refreshPublished]);
 
   return {
     publishedDecks,

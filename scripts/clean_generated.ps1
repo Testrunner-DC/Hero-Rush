@@ -16,6 +16,8 @@ if ($package.name -ne "marvel-tcg") {
 }
 
 $targets = @(
+  ".tmp",
+  ".runtime-logs",
   "dist",
   "coverage",
   "node_modules\.vite",

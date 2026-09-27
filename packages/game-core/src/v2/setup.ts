@@ -2,6 +2,7 @@ import type { Card } from "../types/card";
 import { createRandomState, nextRandom, shuffleDeterministic } from "./random";
 import { assertStateInvariantsV2, otherPlayerV2 } from "./invariants";
 import { extractPrintedKeywordsV2 } from "./effects/keywords";
+import { CARD_DATA_VERSION_V2, ENGINE_VERSION_V2, RULESET_VERSION_V2 } from "./version";
 import type {
   CardInstanceIdV2,
   CardInstanceV2,
@@ -159,9 +160,9 @@ export function createGameV2(input: CreateGameInputV2): GameStateV2 {
   const state: GameStateV2 = {
     match: {
       matchId: input.matchId,
-      rulesetVersion: "1.02",
-      cardDataVersion: input.cardDataVersion ?? "catalog-current",
-      engineVersion: input.engineVersion ?? "2.0.0-framework-rc1",
+      rulesetVersion: RULESET_VERSION_V2,
+      cardDataVersion: input.cardDataVersion ?? CARD_DATA_VERSION_V2,
+      engineVersion: input.engineVersion ?? ENGINE_VERSION_V2,
     },
     revision: 0,
     status: "setup",

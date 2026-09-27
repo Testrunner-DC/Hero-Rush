@@ -11,8 +11,8 @@ import {
   type GameCommandV2Message,
   type SandboxCommandPayloadV2Message,
 } from "@hero-rush/protocol";
-import { supabase } from "../lib/supabase";
-import { battleV2WebSocketUrl } from "../lib/battleV2WebSocket";
+import { supabase } from "../transport/supabase/client";
+import { createBattleV2Socket } from "../transport/websocket/battleV2WebSocket";
 
 const identityKey = "hero-rush:v2:resume-token";
 const sandboxMatchKey = "hero-rush:v2:active-sandbox";
@@ -81,7 +81,7 @@ export function useSandboxBattleV2() {
       if (disposedRef.current) return;
       readyRef.current = false;
       setStatus(attempt === 0 ? "connecting" : "reconnecting");
-      const ws = new WebSocket(battleV2WebSocketUrl());
+      const ws = createBattleV2Socket();
       wsRef.current = ws;
       ws.onopen = async () => {
         const { data } = await supabase.auth.getSession();

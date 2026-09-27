@@ -2,15 +2,19 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   ATOMIC_OPERATION_CATALOG_V2,
   CARD_IMPLEMENTATIONS_V2,
+  ENGINE_VERSION_V2,
+  RULESET_VERSION_V2,
   effectRegistrySnapshotV2,
 } from "@hero-rush/game-core";
 import type { MatchCoordinatorV2 } from "../matchmaking/MatchCoordinatorV2.js";
 import { AdminAuthService } from "./adminAuth.js";
+import type { ReleaseIdentityV2 } from "../release/releaseIdentityV2.js";
 
 interface AdminApiOptions {
   coordinatorV2: MatchCoordinatorV2;
   battleV2Enabled: boolean;
   allowedOrigins: ReadonlySet<string>;
+  releaseIdentity: ReleaseIdentityV2;
 }
 
 const attempts = new Map<string, { count: number; resetAt: number }>();
@@ -60,7 +64,8 @@ export function createAdminRequestHandler(options: AdminApiOptions) {
       json(response, 200, {
         service: "hero-rush-authoritative-server",
         battleV2Enabled: options.battleV2Enabled,
-        rulesetVersion: "1.02",
+        rulesetVersion: RULESET_VERSION_V2,
+        release: options.releaseIdentity,
         adminConfigured: auth.configured,
       });
       return;
@@ -112,8 +117,9 @@ export function createAdminRequestHandler(options: AdminApiOptions) {
         username: session.username,
         service: {
           battleV2Enabled: options.battleV2Enabled,
-          rulesetVersion: "1.02",
-          engineVersion: "2.0.0-framework-rc1",
+          rulesetVersion: RULESET_VERSION_V2,
+          engineVersion: ENGINE_VERSION_V2,
+          release: options.releaseIdentity,
           ...options.coordinatorV2.getStats(),
         },
         effects: {

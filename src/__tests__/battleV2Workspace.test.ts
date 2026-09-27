@@ -5,7 +5,7 @@ const readSource = (relativePath: string) => readFileSync(new URL(`../${relative
 
 describe("V2 battle workspace contracts", () => {
   it("routes the primary battle entry to the V2 lobby without a V1 route", () => {
-    const source = readSource("App.tsx");
+    const source = readSource("app/AppRoutes.tsx");
     expect(source).toContain('path="/battle"');
     expect(source).toContain("<BattlePageV2");
     expect(source).not.toContain('path="/battle-legacy"');

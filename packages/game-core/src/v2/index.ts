@@ -15,6 +15,7 @@ registerPromoEffectsSp01V2();
 registerPromoEffectsBp01V2();
 
 export * from "./model";
+export * from "./version";
 export * from "./control";
 export * from "./random";
 export * from "./deckUtils";

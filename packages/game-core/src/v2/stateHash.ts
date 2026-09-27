@@ -1,5 +1,19 @@
 import type { GameStateV2 } from "./model";
 
+/** Wire-compatible hash contract. Increment version before changing canonicalization or digest behavior. */
+export const STATE_HASH_CONTRACT_V2 = {
+  version: 1,
+  algorithm: "canonical-json-dual-fnv1a-32",
+  digestEncoding: "lowercase-hex-16",
+} as const;
+
+/** Snapshot schema is versioned independently from rules, engine and network protocol versions. */
+export const STATE_SNAPSHOT_CONTRACT_V2 = {
+  version: 1,
+  requiredVersionFields: ["rulesetVersion", "cardDataVersion", "engineVersion"],
+  unknownVersionPolicy: "fail-closed",
+} as const;
+
 function canonicalize(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(canonicalize).join(",")}]`;

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { hasAdminSession, loadAdminOverview, loginAdmin, logoutAdmin, type AdminOverview } from "../lib/adminApi";
+import { hasAdminSession, loadAdminOverview, loginAdmin, logoutAdmin, type AdminOverview } from "../transport/http/adminApi";
 
 export default function AdminPage() {
   const [username, setUsername] = useState("Admin");

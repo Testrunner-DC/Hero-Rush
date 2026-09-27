@@ -11,11 +11,12 @@ import * as userService from '../services/userService';
 interface AvatarUploadProps {
   currentUrl: string | null;
   userId: string;
+  expectedVersion: number;
   onUploaded: (url: string) => void;
   onClose: () => void;
 }
 
-export default function AvatarUpload({ currentUrl, userId, onUploaded, onClose }: AvatarUploadProps) {
+export default function AvatarUpload({ currentUrl, userId, expectedVersion, onUploaded, onClose }: AvatarUploadProps) {
   const [preview, setPreview] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -53,13 +54,13 @@ export default function AvatarUpload({ currentUrl, userId, onUploaded, onClose }
     setUploading(true);
     setError(null);
     try {
-      const url = await userService.uploadAvatar(userId, selectedFile);
+      const url = await userService.uploadAvatar(userId, selectedFile, expectedVersion);
       onUploaded(url);
     } catch (err) {
       setError(err instanceof Error ? err.message : '上传失败');
       setUploading(false);
     }
-  }, [selectedFile, userId, onUploaded]);
+  }, [expectedVersion, selectedFile, userId, onUploaded]);
 
   const displayUrl = preview || currentUrl;
 

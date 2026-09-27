@@ -1,4 +1,5 @@
 import type { WebSocket } from "ws";
+import type { ConnectionBindingV2 } from "./ports/connectionPortV2.js";
 
 export interface ClientSession {
   connectionId: string;
@@ -9,6 +10,7 @@ export interface ClientSession {
   protocolVersion?: 2;
   matchId?: string;
   seat?: 0 | 1;
+  matchGeneration?: number;
 }
 
 export interface MatchParticipant {
@@ -16,5 +18,5 @@ export interface MatchParticipant {
   name: string;
   deck: string[];
   rushDeck: string[];
-  ws: WebSocket | null;
+  connection: ConnectionBindingV2 | null;
 }

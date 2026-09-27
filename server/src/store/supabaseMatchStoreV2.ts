@@ -1,10 +1,16 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import type { GameStateV2 } from "@hero-rush/game-core";
 import type {
+  CommandPersistenceOutcomeV2,
   MatchCreationRecordV2,
   MatchEventRecordV2,
+  MatchRecoveryRecordV2,
   MatchStoreV2,
+  PersistedCommandResultV2,
+  RejectedCommandRecordV2,
 } from "./matchStoreV2.js";
+import { MATCH_RECOVERY_CONTRACT_V2 } from "../recovery/recoveryContractV2.js";
+import type { FinalizeMatchRecordV2, MatchFactV2 } from "../facts/matchFactsV2.js";
+import type { MatchReplayArchiveV2, PendingMatchOutboxV2 } from "../ports/matchPersistencePortV2.js";
 
 export class SupabaseMatchStoreV2 implements MatchStoreV2 {
   private readonly client: SupabaseClient;
@@ -16,86 +22,253 @@ export class SupabaseMatchStoreV2 implements MatchStoreV2 {
   }
 
   async createMatch(record: MatchCreationRecordV2): Promise<void> {
-    const { error: matchError } = await this.client.from("matches").insert({
-      id: record.matchId,
-      mode: record.mode,
-      status: "setup",
-      current_seq: 0,
-      seed: record.seed,
-      ruleset_version: record.initialState.match.rulesetVersion,
-      card_data_version: record.initialState.match.cardDataVersion,
-      engine_version: record.initialState.match.engineVersion,
-    });
-    if (matchError) throw matchError;
-
-    const { error: playersError } = await this.client.from("match_players").insert(
-      record.players.map((player, seat) => ({
-        match_id: record.matchId,
+    const { error } = await this.client.rpc("create_match_v2", {
+      p_match_id: record.matchId,
+      p_mode: record.mode,
+      p_seed: record.seed,
+      p_ruleset_version: record.initialState.match.rulesetVersion,
+      p_card_data_version: record.initialState.match.cardDataVersion,
+      p_engine_version: record.initialState.match.engineVersion,
+      p_recovery_contract_version: record.recoveryVersions.contractVersion,
+      p_journal_version: record.recoveryVersions.journalVersion,
+      p_snapshot_version: record.recoveryVersions.snapshotVersion,
+      p_state_hash_version: record.recoveryVersions.stateHashVersion,
+      p_setup: record.setup,
+      p_initial_state: record.initialState,
+      p_initial_state_hash: record.initialStateHash,
+      p_players: record.players.map((player, seat) => ({
+        seat,
         user_id: player.userId.startsWith("guest:") ? null : player.userId,
         guest_id: player.userId.startsWith("guest:") ? player.userId : null,
-        seat,
         display_name: player.name,
         deck_snapshot: { deck: player.mainDeck, rushDeck: player.rushDeck },
       })),
-    );
-    if (playersError) throw playersError;
-
-    const { error: snapshotError } = await this.client.from("match_snapshots").insert({
-      match_id: record.matchId,
-      seq: 0,
-      state: record.initialState,
     });
-    if (snapshotError) throw snapshotError;
-  }
-
-  async appendEvent(record: MatchEventRecordV2): Promise<void> {
-    const { error: eventError } = await this.client.from("match_events").upsert(
-      {
-        match_id: record.matchId,
-        seq: record.revision,
-        command_id: record.commandId,
-        actor_user_id: record.actorUserId.startsWith("guest:") ? null : record.actorUserId,
-        actor_guest_id: record.actorUserId.startsWith("guest:") ? record.actorUserId : null,
-        command: record.command,
-        public_events: record.events,
-      },
-      { onConflict: "match_id,command_id" },
-    );
-    if (eventError) throw eventError;
-
-    const { error: snapshotError } = await this.client.from("match_snapshots").upsert({
-      match_id: record.matchId,
-      seq: record.revision,
-      state: record.state,
-    });
-    if (snapshotError) throw snapshotError;
-
-    const { error: matchError } = await this.client
-      .from("matches")
-      .update({
-        current_seq: record.revision,
-        status: record.state.status,
-      })
-      .eq("id", record.matchId);
-    if (matchError) throw matchError;
-  }
-
-  async finishMatch(
-    matchId: string,
-    winnerSeat: 0 | 1 | null,
-    reason: "surrender" | "disconnect_timeout",
-    finalState: GameStateV2,
-  ): Promise<void> {
-    const { error } = await this.client
-      .from("matches")
-      .update({
-        status: "finished",
-        winner_seat: winnerSeat,
-        finish_reason: reason,
-        finished_at: new Date().toISOString(),
-        final_state: finalState,
-      })
-      .eq("id", matchId);
     if (error) throw error;
   }
+
+  async appendEvent(record: MatchEventRecordV2): Promise<CommandPersistenceOutcomeV2> {
+    const { data, error } = await this.client.rpc("commit_match_command_v2", {
+      p_match_id: record.matchId,
+      p_seat: record.seat,
+      p_actor_user_id: record.actorUserId.startsWith("guest:") ? null : record.actorUserId,
+      p_actor_guest_id: record.actorUserId.startsWith("guest:") ? record.actorUserId : null,
+      p_command_id: record.commandId,
+      p_expected_revision: record.expectedRevision,
+      p_revision: record.revision,
+      p_command: record.command,
+      p_events: record.events,
+      p_state_hash: record.stateHash,
+      p_status: record.state.status,
+      p_checkpoint: record.checkpoint?.state ?? null,
+      p_checkpoint_version: record.checkpoint?.snapshotVersion ?? null,
+      p_terminal: record.terminal ?? null,
+    });
+    if (error) throw error;
+    return parsePersistenceOutcome(data);
+  }
+
+  async recordRejectedCommand(record: RejectedCommandRecordV2): Promise<CommandPersistenceOutcomeV2> {
+    const { data, error } = await this.client.rpc("record_rejected_match_command_v2", {
+      p_match_id: record.matchId,
+      p_seat: record.seat,
+      p_actor_user_id: record.actorUserId.startsWith("guest:") ? null : record.actorUserId,
+      p_actor_guest_id: record.actorUserId.startsWith("guest:") ? record.actorUserId : null,
+      p_command_id: record.commandId,
+      p_expected_revision: record.expectedRevision,
+      p_revision: record.revision,
+      p_command: record.command,
+      p_state_hash: record.stateHash,
+      p_code: record.code,
+      p_message: record.message,
+    });
+    if (error) throw error;
+    return parsePersistenceOutcome(data);
+  }
+
+  async loadRecoverableMatches(): Promise<MatchRecoveryRecordV2[]> {
+    const { data: matches, error: matchesError } = await this.client
+      .from("matches")
+      .select("*")
+      .in("status", ["setup", "playing"])
+      .eq("recovery_status", "active");
+    if (matchesError) throw matchesError;
+    const records: MatchRecoveryRecordV2[] = [];
+    for (const match of matches ?? []) {
+      const [{ data: players, error: playersError }, { data: results, error: resultsError }, { data: snapshots, error: snapshotsError }] = await Promise.all([
+        this.client.from("match_players").select("*").eq("match_id", match.id).order("seat"),
+        this.client.from("match_command_results").select("*").eq("match_id", match.id).order("created_at"),
+        this.client.from("match_snapshots").select("*").eq("match_id", match.id).order("seq"),
+      ]);
+      if (playersError) throw playersError;
+      if (resultsError) throw resultsError;
+      if (snapshotsError) throw snapshotsError;
+      const orderedPlayers = players ?? [];
+      const initialSnapshot = (snapshots ?? []).find((snapshot) => Number(snapshot.seq) === 0);
+      if (orderedPlayers.length !== 2 || !initialSnapshot || !match.setup || !match.current_state_hash) {
+        throw new Error(`RECOVERY_RECORD_INCOMPLETE:${match.id}`);
+      }
+      records.push({
+        creation: {
+          matchId: match.id,
+          mode: match.mode,
+          seed: match.seed,
+          players: orderedPlayers.map((player) => ({
+            userId: player.user_id ?? player.guest_id,
+            name: player.display_name,
+            mainDeck: player.deck_snapshot.deck,
+            rushDeck: player.deck_snapshot.rushDeck,
+          })) as MatchCreationRecordV2["players"],
+          setup: match.setup,
+          initialState: initialSnapshot.state,
+          recoveryVersions: {
+            contractVersion: match.recovery_contract_version,
+            journalVersion: match.journal_version,
+            snapshotVersion: match.snapshot_version,
+            stateHashVersion: match.state_hash_version,
+          },
+          initialStateHash: initialSnapshot.state_hash,
+        },
+        status: match.status,
+        currentRevision: Number(match.current_seq),
+        currentStateHash: match.current_state_hash,
+        recoveryDeadline: Date.parse(match.updated_at) + MATCH_RECOVERY_CONTRACT_V2.recoveryWindowMs,
+        commandResults: (results ?? []).map(commandResultFromRow),
+        checkpoints: (snapshots ?? []).map((snapshot) => ({
+          matchId: match.id,
+          revision: Number(snapshot.seq),
+          snapshotVersion: snapshot.snapshot_version,
+          stateHash: snapshot.state_hash,
+          state: snapshot.state,
+        })),
+      });
+    }
+    return records;
+  }
+
+  async quarantineMatch(matchId: string, reason: string): Promise<void> {
+    const { error } = await this.client.from("matches").update({
+      recovery_status: "quarantined",
+      recovery_error: reason.slice(0, 2000),
+      status: "aborted",
+    }).eq("id", matchId);
+    if (error) throw error;
+  }
+
+  async finalizeMatch(record: FinalizeMatchRecordV2): Promise<"stored" | "duplicate"> {
+    const { data, error } = await this.client.rpc("finalize_match_v2", { p_terminal: record });
+    if (error) throw error;
+    const value = Array.isArray(data) ? data[0] : data;
+    if (value !== "stored" && value !== "duplicate") throw new Error("FINALIZE_RPC_INVALID_RESPONSE");
+    return value;
+  }
+
+  async loadReplay(matchId: string): Promise<MatchReplayArchiveV2 | null> {
+    const { data: match, error: matchError } = await this.client
+      .from("matches")
+      .select("*")
+      .eq("id", matchId)
+      .maybeSingle();
+    if (matchError) throw matchError;
+    if (!match || match.status !== "finished") return null;
+    const [playersResult, commandsResult, snapshotsResult, factResult] = await Promise.all([
+      this.client.from("match_players").select("*").eq("match_id", matchId).order("seat"),
+      this.client.from("match_command_results").select("*").eq("match_id", matchId).order("created_at"),
+      this.client.from("match_snapshots").select("*").eq("match_id", matchId).order("seq"),
+      this.client.from("match_facts_v2").select("fact").eq("match_id", matchId).maybeSingle(),
+    ]);
+    const firstError = playersResult.error ?? commandsResult.error ?? snapshotsResult.error ?? factResult.error;
+    if (firstError) throw firstError;
+    const players = playersResult.data ?? [];
+    const snapshots = snapshotsResult.data ?? [];
+    const initialSnapshot = snapshots.find((snapshot) => Number(snapshot.seq) === 0);
+    if (!factResult.data?.fact) {
+      throw new Error(`REPLAY_RECORD_INCOMPLETE:${matchId}`);
+    }
+    // Replay payloads may be pruned independently after their durable terminal fact exists.
+    if (players.length !== 2 || !initialSnapshot || !match.setup || !match.final_state) return null;
+    return {
+      creation: creationRecordFromRows(match, players, initialSnapshot),
+      commandResults: (commandsResult.data ?? []).map(commandResultFromRow),
+      checkpoints: snapshots.map((snapshot) => checkpointFromRow(matchId, snapshot)),
+      finalState: match.final_state,
+      finalStateHash: match.current_state_hash,
+      fact: factResult.data.fact as MatchFactV2,
+    };
+  }
+
+  async loadMatchFacts(): Promise<MatchFactV2[]> {
+    const { data, error } = await this.client.from("match_facts_v2").select("fact").order("finished_at");
+    if (error) throw error;
+    return (data ?? []).map((row) => row.fact as MatchFactV2);
+  }
+
+  async loadPendingOutbox(limit: number): Promise<PendingMatchOutboxV2[]> {
+    const { data, error } = await this.client.rpc("claim_match_outbox_v2", { p_limit: limit });
+    if (error) throw error;
+    return (data ?? []).map((row: any) => ({ event: row.payload, attempts: row.attempts }));
+  }
+
+  async markOutboxProcessed(eventId: string): Promise<void> {
+    const { error } = await this.client.rpc("complete_match_outbox_v2", { p_event_id: eventId });
+    if (error) throw error;
+  }
+}
+
+function creationRecordFromRows(match: any, players: any[], initialSnapshot: any): MatchCreationRecordV2 {
+  return {
+    matchId: match.id,
+    mode: match.mode,
+    seed: match.seed,
+    players: players.map((player) => ({
+      userId: player.user_id ?? player.guest_id,
+      name: player.display_name,
+      mainDeck: player.deck_snapshot.deck,
+      rushDeck: player.deck_snapshot.rushDeck,
+    })) as MatchCreationRecordV2["players"],
+    setup: match.setup,
+    initialState: initialSnapshot.state,
+    recoveryVersions: {
+      contractVersion: match.recovery_contract_version,
+      journalVersion: match.journal_version,
+      snapshotVersion: match.snapshot_version,
+      stateHashVersion: match.state_hash_version,
+    },
+    initialStateHash: initialSnapshot.state_hash,
+  };
+}
+
+function checkpointFromRow(matchId: string, snapshot: any) {
+  return {
+    matchId,
+    revision: Number(snapshot.seq),
+    snapshotVersion: snapshot.snapshot_version,
+    stateHash: snapshot.state_hash,
+    state: snapshot.state,
+  };
+}
+
+function commandResultFromRow(row: any): PersistedCommandResultV2 {
+  return {
+    matchId: row.match_id,
+    seat: row.seat,
+    actorUserId: row.actor_user_id ?? row.actor_guest_id,
+    commandId: row.command_id,
+    expectedRevision: Number(row.expected_revision),
+    command: row.command,
+    accepted: row.accepted,
+    revision: Number(row.result_revision),
+    stateHash: row.state_hash,
+    events: row.events ?? [],
+    code: row.code ?? undefined,
+    message: row.message ?? undefined,
+  };
+}
+
+function parsePersistenceOutcome(data: unknown): CommandPersistenceOutcomeV2 {
+  const value = (Array.isArray(data) ? data[0] : data) as any;
+  if (!value || (value.kind !== "stored" && value.kind !== "duplicate") || !value.result) {
+    throw new Error("PERSISTENCE_RPC_INVALID_RESPONSE");
+  }
+  return { kind: value.kind, result: commandResultFromRow(value.result) };
 }

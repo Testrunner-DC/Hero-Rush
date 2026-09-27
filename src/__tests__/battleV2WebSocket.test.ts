@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { battleV2WebSocketUrl } from "../lib/battleV2WebSocket";
+import { battleV2WebSocketUrl } from "../transport/websocket/battleV2WebSocket";
 
 describe("V2 WebSocket 地址", () => {
   it("生产 HTTPS 域名统一使用同源 WSS 入口", () => {

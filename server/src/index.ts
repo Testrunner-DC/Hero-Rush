@@ -10,6 +10,7 @@ import {
 } from "@hero-rush/protocol";
 import type { CardDatabase } from "@hero-rush/game-core";
 import { SupabaseAuthVerifier } from "./auth/supabaseAuth.js";
+import { ResumeTokenCodecV2 } from "./auth/resumeTokenV2.js";
 import { loadCardCatalog } from "./catalog.js";
 import { MatchCoordinatorV2 } from "./matchmaking/MatchCoordinatorV2.js";
 import { InMemoryMatchStoreV2, type MatchStoreV2 } from "./store/matchStoreV2.js";
@@ -17,30 +18,56 @@ import { SupabaseMatchStoreV2 } from "./store/supabaseMatchStoreV2.js";
 import type { ClientSession } from "./types.js";
 import { createAdminRequestHandler } from "./admin/adminApi.js";
 import { loadLocalEnvironment } from "./config/localEnv.js";
+import { WebSocketConnectionPortV2, type ConnectionPortV2 } from "./ports/connectionPortV2.js";
+import { loadReleaseIdentityV2 } from "./release/releaseIdentityV2.js";
 
 export interface GameServerOptions {
   port?: number;
   host?: string;
   catalog?: CardDatabase;
   storeV2?: MatchStoreV2;
+  connectionPortV2?: ConnectionPortV2;
   disconnectGraceMs?: number;
   enableBattleV2?: boolean;
+  resumeTokenSecret?: string;
 }
 
 export async function createGameServer(options: GameServerOptions = {}) {
-  const catalog = options.catalog ?? await loadCardCatalog();
-  const storeV2 = options.storeV2 ?? createStoreV2FromEnvironment();
-  const coordinatorV2 = new MatchCoordinatorV2({ catalog, store: storeV2, disconnectGraceMs: options.disconnectGraceMs });
   const battleV2Enabled = options.enableBattleV2 ?? process.env.BATTLE_V2_ENABLED === "true";
-  if (
-    battleV2Enabled
-    && process.env.NODE_ENV === "production"
-    && process.env.BATTLE_V2_ENFORCE_CARD_POOL !== "true"
-  ) {
+  const configuredResumeSecret = options.resumeTokenSecret ?? process.env.BATTLE_RESUME_TOKEN_SECRET;
+  const productionBattleV2 = battleV2Enabled && process.env.NODE_ENV === "production";
+  if (productionBattleV2 && process.env.BATTLE_V2_ENFORCE_CARD_POOL !== "true") {
     throw new Error("生产环境启用 V2 前必须设置 BATTLE_V2_ENFORCE_CARD_POOL=true");
   }
+  if (productionBattleV2 && !configuredResumeSecret) {
+    throw new Error("生产环境必须配置 BATTLE_RESUME_TOKEN_SECRET 才能安全恢复连接身份");
+  }
+  if (
+    productionBattleV2
+    && !options.storeV2
+    && (!(process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL) || !process.env.SUPABASE_SERVICE_ROLE_KEY)
+  ) {
+    throw new Error("生产环境启用 V2 必须配置 Supabase URL 与 SUPABASE_SERVICE_ROLE_KEY，禁止降级为内存持久化");
+  }
+  const catalog = options.catalog ?? await loadCardCatalog();
+  const storeV2 = options.storeV2 ?? createStoreV2FromEnvironment();
+  const connectionPortV2 = options.connectionPortV2 ?? new WebSocketConnectionPortV2();
+  const coordinatorV2 = new MatchCoordinatorV2({
+    catalog,
+    store: storeV2,
+    connections: connectionPortV2,
+    disconnectGraceMs: options.disconnectGraceMs,
+  });
+  const recoverySummary = battleV2Enabled
+    ? await coordinatorV2.restoreRecoverableMatches()
+    : { restored: 0, quarantined: 0 };
+  if (recoverySummary.restored > 0 || recoverySummary.quarantined > 0) {
+    console.log(`[Hero-Rush Recovery] restored=${recoverySummary.restored} quarantined=${recoverySummary.quarantined}`);
+  }
   const auth = new SupabaseAuthVerifier();
-  const resumeIdentities = new Map<string, { userId: string; authenticated: boolean; expiresAt: number }>();
+  const resumeTokens = new ResumeTokenCodecV2(
+    configuredResumeSecret ?? randomBytes(32).toString("hex"),
+  );
   const port = options.port ?? Number.parseInt(process.env.PORT ?? "8081", 10);
   const host = options.host ?? process.env.HOST ?? "0.0.0.0";
   const allowedOrigins = new Set(
@@ -49,8 +76,9 @@ export async function createGameServer(options: GameServerOptions = {}) {
       .map((origin) => origin.trim())
       .filter(Boolean),
   );
+  const releaseIdentity = loadReleaseIdentityV2();
 
-  const adminHandler = createAdminRequestHandler({ coordinatorV2, battleV2Enabled, allowedOrigins });
+  const adminHandler = createAdminRequestHandler({ coordinatorV2, battleV2Enabled, allowedOrigins, releaseIdentity });
   const httpServer = createServer((request, response) => {
     void adminHandler(request, response).catch((error: unknown) => {
       console.error("[Hero-Rush API] 请求处理失败", error);
@@ -75,6 +103,7 @@ export async function createGameServer(options: GameServerOptions = {}) {
       authenticated: false,
       helloComplete: false,
     };
+    connectionPortV2.attach?.(session.connectionId, ws);
     let authenticating = false;
     let rateWindowStartedAt = Date.now();
     let rateCount = 0;
@@ -132,15 +161,11 @@ export async function createGameServer(options: GameServerOptions = {}) {
           }
           authenticating = true;
           try {
-            const resumeRecord = message.resumeToken ? resumeIdentities.get(message.resumeToken) : undefined;
-            const recoveredIdentity = resumeRecord && resumeRecord.expiresAt > Date.now()
-              ? { userId: resumeRecord.userId, authenticated: resumeRecord.authenticated }
+            const recoveredIdentity = message.resumeToken
+              ? resumeTokens.verify(message.resumeToken) ?? undefined
               : undefined;
             const identity = recoveredIdentity ?? await auth.verify(message.accessToken, session.connectionId);
-            const resumeToken = message.resumeToken && recoveredIdentity
-              ? message.resumeToken
-              : randomBytes(32).toString("hex");
-            resumeIdentities.set(resumeToken, { ...identity, expiresAt: Date.now() + 12 * 60 * 60_000 });
+            const resumeToken = resumeTokens.issue(identity);
             session.userId = identity.userId;
             session.authenticated = identity.authenticated;
             session.helloComplete = true;
@@ -182,6 +207,7 @@ export async function createGameServer(options: GameServerOptions = {}) {
     ws.on("close", () => {
       alive.delete(ws);
       coordinatorV2.disconnect(session);
+      connectionPortV2.detach?.(session.connectionId, ws);
     });
     ws.on("error", (error) => {
       console.error(`[Connection ${session.connectionId}] WebSocket 错误：${error.message}`);
@@ -216,6 +242,7 @@ export async function createGameServer(options: GameServerOptions = {}) {
     port: actualPort,
     async close(): Promise<void> {
       clearInterval(heartbeatTimer);
+      await coordinatorV2.prepareForShutdown();
       for (const ws of wss.clients) ws.terminate();
       await new Promise<void>((resolveClose) => wss.close(() => resolveClose()));
       if (httpServer.listening) await new Promise<void>((resolveClose) => httpServer.close(() => resolveClose()));

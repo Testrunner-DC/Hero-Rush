@@ -14,8 +14,11 @@ import {
   type GameStateV2,
   type PlayerIndex,
 } from "@hero-rush/game-core";
+import { MATCH_RECOVERY_CONTRACT_V2 } from "../recovery/recoveryContractV2.js";
 import {
+  EVENT_SCHEMA_VERSION_V2,
   PROTOCOL_VERSION_V2,
+  STATE_SCHEMA_VERSION_V2,
   type ClientMessageV2,
   type ServerMessageV2,
 } from "@hero-rush/protocol";
@@ -63,8 +66,8 @@ export class SandboxRoomV2 {
       matchId: this.id,
       seed: options.seed,
       cardDefinitions: options.catalog.cards,
-      cardDataVersion: "catalog-current",
-      engineVersion: "2.0.0-framework-rc1",
+      cardDataVersion: MATCH_RECOVERY_CONTRACT_V2.cardDataVersion,
+      engineVersion: MATCH_RECOVERY_CONTRACT_V2.engineVersion,
       players: options.players.map((player) => ({
         name: player.name,
         mainDeck: player.deck,
@@ -82,6 +85,8 @@ export class SandboxRoomV2 {
       matchId: this.id,
       revision: this.state.revision,
       stateHash,
+      stateSchemaVersion: STATE_SCHEMA_VERSION_V2,
+      eventSchemaVersion: EVENT_SCHEMA_VERSION_V2,
       state: this.projectOmniscient(stateHash),
       invariantIssues: validateStateInvariantsV2(this.state),
       recovered,
@@ -220,6 +225,8 @@ export class SandboxRoomV2 {
       commandId: message.commandId,
       revision: this.state.revision,
       stateHash,
+      stateSchemaVersion: STATE_SCHEMA_VERSION_V2,
+      eventSchemaVersion: EVENT_SCHEMA_VERSION_V2,
       events,
       state: this.projectOmniscient(stateHash),
       trace,

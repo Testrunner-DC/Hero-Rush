@@ -1,4 +1,4 @@
-import { supabase } from '../lib/supabase';
+import { supabase } from '../transport/supabase/client';
 import { resolveAuthIdentifier } from '../utils/authIdentifier';
 
 /** Register a new username (legacy email identifiers remain supported). */

@@ -69,6 +69,7 @@ describe("V2 WebSocket M1 端到端", () => {
   let server: Awaited<ReturnType<typeof createGameServer>>;
   let storeV2: InMemoryMatchStoreV2;
   const clients: V2Client[] = [];
+  const resumeTokenSecret = "v2-websocket-restart-secret-at-least-32-bytes";
 
   beforeEach(async () => {
     process.env.ALLOW_GUESTS = "true";
@@ -79,12 +80,146 @@ describe("V2 WebSocket M1 端到端", () => {
       storeV2,
       enableBattleV2: true,
       disconnectGraceMs: 1000,
+      resumeTokenSecret,
     });
   });
 
   afterEach(async () => {
     clients.forEach((client) => client.close());
     await server.close();
+  });
+
+  it("在接入边界拒绝旧客户端协议版本", async () => {
+    const client = await V2Client.connect(`ws://127.0.0.1:${server.port}`);
+    clients.push(client);
+    client.send({ type: "HELLO_V2", protocolVersion: 1 });
+
+    const error = await client.waitFor("ERROR_V2");
+    expect(error.code).toBe("INVALID_MESSAGE");
+  });
+
+  it("服务进程重启后仍可验证恢复令牌中的稳定身份", async () => {
+    const first = await V2Client.connect(`ws://127.0.0.1:${server.port}`);
+    clients.push(first);
+    first.send({ type: "HELLO_V2", protocolVersion: PROTOCOL_VERSION_V2 });
+    const beforeRestart = await first.waitFor("READY_V2");
+    await server.close();
+
+    server = await createGameServer({
+      port: 0,
+      host: "127.0.0.1",
+      storeV2,
+      enableBattleV2: true,
+      disconnectGraceMs: 1000,
+      resumeTokenSecret,
+    });
+    const second = await V2Client.connect(`ws://127.0.0.1:${server.port}`);
+    clients.push(second);
+    second.send({
+      type: "HELLO_V2",
+      protocolVersion: PROTOCOL_VERSION_V2,
+      resumeToken: beforeRestart.resumeToken,
+    });
+    const afterRestart = await second.waitFor("READY_V2");
+    expect(afterRestart.userId).toBe(beforeRestart.userId);
+    expect(afterRestart.authenticated).toBe(beforeRestart.authenticated);
+  });
+
+  it("进程重启后恢复活动对局，并保持已接受命令幂等", async () => {
+    const catalog = await loadCardCatalog();
+    const precon0 = JSON.parse(await readFile(new URL("../../public/precon_sd01.json", import.meta.url), "utf8"));
+    const precon1 = JSON.parse(await readFile(new URL("../../public/precon_sd02.json", import.meta.url), "utf8"));
+    const rush0 = catalog.cards.find((card) => card.card_type === 2 && card.card_no.startsWith("SD01"))!;
+    const rush1 = catalog.cards.find((card) => card.card_type === 2 && card.card_no.startsWith("SD02"))!;
+    const connectPair = async () => {
+      const url = `ws://127.0.0.1:${server.port}`;
+      const pair = [await V2Client.connect(url), await V2Client.connect(url)] as const;
+      clients.push(...pair);
+      return pair;
+    };
+    const players = await connectPair();
+    players[0].send({ type: "HELLO_V2", protocolVersion: PROTOCOL_VERSION_V2 });
+    players[1].send({ type: "HELLO_V2", protocolVersion: PROTOCOL_VERSION_V2 });
+    const ready = [await players[0].waitFor("READY_V2"), await players[1].waitFor("READY_V2")] as const;
+    for (const [seat, player] of players.entries()) {
+      player.send({
+        type: "QUEUE_JOIN_V2",
+        protocolVersion: PROTOCOL_VERSION_V2,
+        requestId: `restart-queue-${seat}`,
+        mode: "casual",
+        playerName: `恢复玩家${seat}`,
+        deckSelection: seat === 0
+          ? { deck: precon0.cards, rushDeck: Array(9).fill(rush0.id) }
+          : { deck: precon1.cards, rushDeck: Array(9).fill(rush1.id) },
+      });
+      if (seat === 0) await player.waitFor("QUEUE_STATUS_V2");
+    }
+    const found = [await players[0].waitFor("MATCH_FOUND_V2"), await players[1].waitFor("MATCH_FOUND_V2")] as const;
+    const firstSeat = found[0].state.firstPlayer as 0 | 1;
+    const secondSeat = (firstSeat === 0 ? 1 : 0) as 0 | 1;
+    const acceptedCommand = {
+      type: "GAME_COMMAND_V2",
+      protocolVersion: PROTOCOL_VERSION_V2,
+      requestId: "before-restart-request",
+      matchId: found[0].matchId,
+      commandId: "before-restart-command",
+      expectedRevision: 0,
+      command: { type: "SUBMIT_MULLIGAN", cardIds: [] },
+    } as const;
+    players[firstSeat].send(acceptedCommand);
+    await players[0].waitFor("STATE_UPDATED_V2");
+    await players[1].waitFor("STATE_UPDATED_V2");
+    expect(storeV2.events.get(found[0].matchId)).toHaveLength(1);
+
+    await server.close();
+    server = await createGameServer({
+      port: 0,
+      host: "127.0.0.1",
+      storeV2,
+      enableBattleV2: true,
+      disconnectGraceMs: 1000,
+      resumeTokenSecret,
+    });
+    const recoveredPlayers = await connectPair();
+    for (const [seat, player] of recoveredPlayers.entries()) {
+      player.send({
+        type: "HELLO_V2",
+        protocolVersion: PROTOCOL_VERSION_V2,
+        resumeToken: ready[seat].resumeToken,
+      });
+      await player.waitFor("READY_V2");
+      player.send({
+        type: "RESUME_MATCH_V2",
+        protocolVersion: PROTOCOL_VERSION_V2,
+        requestId: `restart-resume-${seat}`,
+        matchId: found[0].matchId,
+        lastRevision: 1,
+      });
+    }
+    const resumed = [
+      await recoveredPlayers[0].waitFor("RESUME_OK_V2"),
+      await recoveredPlayers[1].waitFor("RESUME_OK_V2"),
+    ] as const;
+    expect(resumed[0].revision).toBe(1);
+    expect(resumed[1].revision).toBe(1);
+    expect(resumed[0].stateHash).toBe(resumed[1].stateHash);
+
+    recoveredPlayers[firstSeat].send({ ...acceptedCommand, requestId: "duplicate-after-restart" });
+    expect((await recoveredPlayers[firstSeat].waitFor("COMMAND_ACCEPTED_V2")).revision).toBe(1);
+    expect(storeV2.events.get(found[0].matchId)).toHaveLength(1);
+
+    recoveredPlayers[secondSeat].send({
+      type: "GAME_COMMAND_V2",
+      protocolVersion: PROTOCOL_VERSION_V2,
+      requestId: "continue-after-restart",
+      matchId: found[0].matchId,
+      commandId: "continue-after-restart-command",
+      expectedRevision: 1,
+      command: { type: "SUBMIT_MULLIGAN", cardIds: [] },
+    });
+    const continued = await recoveredPlayers[secondSeat].waitFor("STATE_UPDATED_V2");
+    expect(continued.revision).toBe(3);
+    expect(storeV2.events.get(found[0].matchId)).toHaveLength(2);
   });
 
   it("完成匹配、双方调度、私有视图、重连和自动进入 ACTION", async () => {

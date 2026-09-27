@@ -9,6 +9,10 @@ import {
 } from "@hero-rush/protocol";
 import { MatchRoomV2 } from "../game/MatchRoomV2.js";
 import { SandboxRoomV2 } from "../game/SandboxRoomV2.js";
+import type { ConnectionBindingV2, ConnectionPortV2 } from "../ports/connectionPortV2.js";
+import { GameCoreKernelPortV2 } from "../ports/kernelPortV2.js";
+import { recoverMatchV2 } from "../recovery/recoverMatchV2.js";
+import { MatchRecoveryErrorV2 } from "../recovery/recoveryContractV2.js";
 import type { MatchStoreV2 } from "../store/matchStoreV2.js";
 import type { ClientSession, MatchParticipant } from "../types.js";
 import { validateDeckSelectionV2 } from "./deckValidationV2.js";
@@ -30,11 +34,13 @@ type RoutedMessageV2 = Exclude<ClientMessageV2, { type: "HELLO_V2" | "PING_V2" }
 export class MatchCoordinatorV2 {
   private readonly catalog: CardDatabase;
   private readonly store: MatchStoreV2;
+  private readonly connections: ConnectionPortV2;
   private readonly disconnectGraceMs: number;
   private readonly queue: WaitingEntryV2[] = [];
   private readonly privateRooms = new Map<string, PrivateRoomEntryV2>();
   private readonly matches = new Map<string, MatchRoomV2>();
   private readonly matchSessions = new Map<string, Set<ClientSession>>();
+  private readonly matchGenerations = new Map<string, [number, number]>();
   private readonly sandboxes = new Map<string, SandboxRoomV2>();
   private readonly sandboxBySession = new Map<ClientSession, string>();
   private readonly sandboxByOwner = new Map<string, string>();
@@ -43,10 +49,12 @@ export class MatchCoordinatorV2 {
   constructor(options: {
     catalog: CardDatabase;
     store: MatchStoreV2;
+    connections: ConnectionPortV2;
     disconnectGraceMs?: number;
   }) {
     this.catalog = options.catalog;
     this.store = options.store;
+    this.connections = options.connections;
     this.disconnectGraceMs = options.disconnectGraceMs ?? 90_000;
   }
 
@@ -70,7 +78,12 @@ export class MatchCoordinatorV2 {
           this.error(session.ws, "MATCH_NOT_FOUND", "未找到当前 V2 对局", message.requestId);
           return;
         }
-        room.enqueueCommand(session.seat, message);
+        const connection = this.matchConnection(session);
+        if (!connection) {
+          this.error(session.ws, "STALE_CONNECTION", "当前连接没有有效的对局代际", message.requestId);
+          return;
+        }
+        room.enqueueCommand(session.seat, connection, message);
         return;
       }
       case "SANDBOX_CREATE_V2":
@@ -106,7 +119,12 @@ export class MatchCoordinatorV2 {
           this.error(session.ws, "MATCH_NOT_FOUND", "未找到当前 V2 对局", message.requestId);
           return;
         }
-        room.surrender(session.seat);
+        const connection = this.matchConnection(session);
+        if (!connection) {
+          this.error(session.ws, "STALE_CONNECTION", "当前连接没有有效的对局代际", message.requestId);
+          return;
+        }
+        room.surrender(session.seat, connection);
         return;
       }
     }
@@ -127,7 +145,8 @@ export class MatchCoordinatorV2 {
       }
     }
     if (session.matchId && session.seat !== undefined) {
-      this.matches.get(session.matchId)?.disconnect(session.seat, session.ws);
+      const connection = this.matchConnection(session);
+      if (connection) this.matches.get(session.matchId)?.disconnect(session.seat, connection);
     }
   }
 
@@ -141,6 +160,55 @@ export class MatchCoordinatorV2 {
       privateRooms: this.privateRooms.size,
       activeMatches: this.matches.size,
     };
+  }
+
+  async restoreRecoverableMatches(): Promise<{ restored: number; quarantined: number }> {
+    const records = await this.store.loadRecoverableMatches();
+    const kernel = new GameCoreKernelPortV2();
+    let restored = 0;
+    let quarantined = 0;
+    for (const record of records) {
+      const matchId = record.creation.matchId;
+      try {
+        const recovery = recoverMatchV2(record, this.catalog, kernel);
+        const players: [MatchParticipant, MatchParticipant] = record.creation.players.map((player) => ({
+          userId: player.userId,
+          name: player.name,
+          deck: [...player.mainDeck],
+          rushDeck: [...player.rushDeck],
+          connection: null,
+        })) as [MatchParticipant, MatchParticipant];
+        const room = new MatchRoomV2({
+          id: matchId,
+          mode: record.creation.mode,
+          catalog: this.catalog,
+          players,
+          persistence: this.store,
+          connections: this.connections,
+          kernel,
+          disconnectGraceMs: this.disconnectGraceMs,
+          recoveryGraceMs: Math.max(0, record.recoveryDeadline - Date.now()),
+          recovery,
+          onFinished: (finishedMatchId) => this.handleMatchFinished(finishedMatchId),
+        });
+        this.matches.set(matchId, room);
+        this.matchGenerations.set(matchId, [0, 0]);
+        this.matchSessions.set(matchId, new Set());
+        restored += 1;
+      } catch (error) {
+        const reason = error instanceof MatchRecoveryErrorV2
+          ? `${error.code}: ${error.message}`
+          : error instanceof Error ? `${error.name}: ${error.message}` : "未知恢复错误";
+        await this.store.quarantineMatch(matchId, reason);
+        console.error(`[MatchV2 ${matchId}] 恢复失败，已隔离：${reason}`);
+        quarantined += 1;
+      }
+    }
+    return { restored, quarantined };
+  }
+
+  async prepareForShutdown(): Promise<void> {
+    await Promise.all([...this.matches.values()].map((room) => room.prepareForShutdown()));
   }
 
   private joinQueue(
@@ -249,20 +317,22 @@ export class MatchCoordinatorV2 {
     mode: "casual" | "ranked" | "private",
   ): void {
     if (!first.session.userId || !second.session.userId) return;
+    first.session.matchGeneration = 1;
+    second.session.matchGeneration = 1;
     const players: [MatchParticipant, MatchParticipant] = [
       {
         userId: first.session.userId,
         name: first.name,
         deck: first.deck,
         rushDeck: first.rushDeck,
-        ws: first.session.ws,
+        connection: this.matchConnection(first.session),
       },
       {
         userId: second.session.userId,
         name: second.name,
         deck: second.deck,
         rushDeck: second.rushDeck,
-        ws: second.session.ws,
+        connection: this.matchConnection(second.session),
       },
     ];
     const room = new MatchRoomV2({
@@ -270,11 +340,13 @@ export class MatchCoordinatorV2 {
       mode,
       catalog: this.catalog,
       players,
-      store: this.store,
+      persistence: this.store,
+      connections: this.connections,
       disconnectGraceMs: this.disconnectGraceMs,
       onFinished: (matchId) => this.handleMatchFinished(matchId),
     });
     this.matches.set(room.id, room);
+    this.matchGenerations.set(room.id, [1, 1]);
     this.matchSessions.set(room.id, new Set([first.session, second.session]));
     first.session.matchId = room.id;
     first.session.seat = 0;
@@ -360,10 +432,14 @@ export class MatchCoordinatorV2 {
     }
     session.matchId = matchId;
     session.seat = seat;
+    const generations = this.matchGenerations.get(matchId) ?? [0, 0];
+    generations[seat] += 1;
+    this.matchGenerations.set(matchId, generations);
+    session.matchGeneration = generations[seat];
     const sessions = this.matchSessions.get(matchId) ?? new Set<ClientSession>();
     sessions.add(session);
     this.matchSessions.set(matchId, sessions);
-    void room.resume(seat, session.ws, requestId);
+    void room.resume(seat, this.matchConnection(session)!, requestId);
   }
 
   private handleMatchFinished(matchId: string): void {
@@ -371,11 +447,13 @@ export class MatchCoordinatorV2 {
       if (session.matchId === matchId) {
         delete session.matchId;
         delete session.seat;
+        delete session.matchGeneration;
       }
     }
     setTimeout(() => {
       this.matches.delete(matchId);
       this.matchSessions.delete(matchId);
+      this.matchGenerations.delete(matchId);
     }, 5 * 60_000).unref();
   }
 
@@ -394,6 +472,12 @@ export class MatchCoordinatorV2 {
     for (const [code, entry] of this.privateRooms) {
       if (entry.session === session) this.privateRooms.delete(code);
     }
+  }
+
+  private matchConnection(session: ClientSession): ConnectionBindingV2 | null {
+    return session.matchGeneration === undefined
+      ? null
+      : { connectionId: session.connectionId, generation: session.matchGeneration };
   }
 
   private error(ws: WebSocket, code: string, message: string, requestId?: string): void {

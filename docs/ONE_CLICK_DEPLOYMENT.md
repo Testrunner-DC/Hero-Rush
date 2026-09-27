@@ -23,7 +23,9 @@ git push origin HEAD:refs/heads/deploy-production
 5. 等待“测试与构建”和“原子发布”两个任务变绿。
 6. 打开正式验收地址进行人工验收。
 
-工作流会执行完整 V2 生产门禁、前后端测试与构建、服务器隔离启动、原子 release 切换、本机健康检查、HTTPS 检查和双客户端 WSS 协议检查。
+工作流会执行本地同语义的 `npm run verify:release`、服务器隔离启动、原子 release 切换、本机健康检查、HTTPS 检查和双客户端 WSS 协议检查。
+
+每个候选 release 都生成 `release-manifest.v2.json`，绑定完整提交、干净工作树、Web/Server SHA-256、锁文件、规则/引擎/协议、卡牌目录哈希和当前卡图 `assetVersion`。隔离探针、切换后探针和公网冒烟必须报告同一个候选提交；不能仅以进程存活作为成功。
 
 同一时间只允许一个正式服发布任务运行。新版本在独立 release 目录中完成构建和启动预检后才会切换 `current`；切换后的检查失败会自动恢复上一个版本。服务器默认保留最近三个 release。
 
@@ -71,6 +73,18 @@ sudo bash server/setup-deploy-workflow.sh /root/hero-deploy.pub
 
 `hero-deploy` 的专用 SSH 公钥使用 forced-command，只能提交一个 40 位 SHA 给发布器，不能获得 shell、SFTP 或端口转发能力。
 
+### P3—P6 数据库前置条件
+
+首次发布包含 P3—P6 架构能力的版本前，必须先完成：
+
+1. 通过受控 Supabase 迁移流程应用 `supabase/migrations/003_match_recovery_v2.sql`；
+2. 按顺序应用 `supabase/migrations/004_match_facts_replay_outbox_v2.sql` 和 `supabase/migrations/005_platform_write_governance_v1.sql`；
+3. 确认恢复命令结果、终局事实/outbox、平台命令回执/审计表及对应 RPC 均存在；
+4. 在 `/etc/hero-rush-v2/server.env` 配置至少 32 字节的稳定 `BATTLE_RESUME_TOKEN_SECRET`；
+5. 运行 `npm run verify:release`；正式服务器会在构建后再绑定当前卡图版本生成并验证发布清单。
+
+迁移必须按编号顺序应用；004 依赖 003 的恢复结构，005 引入用户/牌库版本字段和受治理平台写入口。该密钥必须在 release 之间保持不变且不得进入前端环境。缺少迁移或密钥时停止发布；不要降级到仅内存恢复，也不要把旧活动记录或旧版本回放强行改算为当前版本。
+
 ### 配置 GitHub
 
 仓库需要以下 Actions Secrets：
@@ -93,6 +107,7 @@ sudo bash server/setup-deploy-workflow.sh /root/hero-deploy.pub
 - 每个 release 使用 `npm ci` 和锁文件构建，构建后移除开发依赖。
 - 生产构建与 `git archive` 均排除 `public/cards`，卡图使用独立内容寻址资产库，不在 release 中重复保存 500+ MiB 卡图。
 - release 数量固定为最近三个，不会随每次发布无限增长。
+- 程序发布器不应用或回滚数据库迁移，也不自动切换维护状态；备份、数据恢复和维护授权见 [`PRODUCTION_RECOVERY_AND_ROLLBACK_V2.md`](PRODUCTION_RECOVERY_AND_ROLLBACK_V2.md)。
 
 ## 故障排查
 
@@ -104,4 +119,4 @@ sudo bash server/setup-deploy-workflow.sh /root/hero-deploy.pub
 - **页面正常但登录不可用**：检查 `frontend.env` 与 `/etc/hero-rush-v2/server.env`。
 - **页面正常但 V2 无法连接**：检查 `/api/health`、`hero-rush-v2-relay.service` 和 Nginx 的 `/ws/` 代理。
 
-旧 `deploy-hero.ps1` 属于 `hero.grand-umi.com` 直连 root 流程，默认停用，不作为 V2 的降级部署方式。
+旧 `deploy-hero.ps1` 所代表的 `hero.grand-umi.com` 直连 root 流程已经从当前工作树移除，不作为 V2 的默认或降级部署方式；历史实现仍可从 Git 读取。

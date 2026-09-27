@@ -30,6 +30,11 @@ describe("minimal administrator API", () => {
       battleV2Enabled: true,
       rulesetVersion: "1.02",
       adminConfigured: true,
+      release: expect.objectContaining({
+        schemaVersion: 1,
+        commitSha: "development",
+        manifestSha256: "development",
+      }),
     }));
   });
 

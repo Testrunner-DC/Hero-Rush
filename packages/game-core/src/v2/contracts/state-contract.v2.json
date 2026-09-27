@@ -1,0 +1,22 @@
+{
+  "contractVersion": 1,
+  "stateHash": {
+    "version": 1,
+    "algorithm": "canonical-json-dual-fnv1a-32",
+    "digestEncoding": "lowercase-hex-16"
+  },
+  "snapshot": {
+    "version": 1,
+    "requiredVersionFields": [
+      "rulesetVersion",
+      "cardDataVersion",
+      "engineVersion"
+    ],
+    "unknownVersionPolicy": "fail-closed"
+  },
+  "goldenFixtures": [
+    "authority-golden.test.ts.snap",
+    "interaction-recovery-golden.test.ts.snap",
+    "long-flow-golden.test.ts.snap"
+  ]
+}

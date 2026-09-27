@@ -6,8 +6,9 @@
  * removed from localStorage to avoid duplicates.
  */
 
-import { supabase } from '../lib/supabase';
 import { getLocalDecks } from './deckCode';
+import { createDeck } from '../services/deckService';
+import { stablePlatformCommandId } from '../transport/supabase/platformCommand';
 
 const LOCAL_STORAGE_KEY = 'marvel-tcg-decks';
 
@@ -22,13 +23,8 @@ export async function migrateLocalDecks(userId: string): Promise<number> {
 
   let migrated = 0;
   for (const deck of localDecks) {
-    const { error } = await supabase.from('decks').insert({
-      user_id: userId,
-      title: deck.name,
-      description: '',
-      cards_json: JSON.stringify(deck.main_deck),
-      is_published: true,
-    });
+    const commandId = await stablePlatformCommandId(`local-deck-migration:${userId}:${JSON.stringify(deck)}`);
+    const { error } = await createDeck(userId, deck.name, '', deck.main_deck, true, commandId);
     if (!error) {
       migrated++;
     } else {

@@ -95,11 +95,16 @@ log "安装依赖并构建前后端"
   npm ci --no-audit --no-fund
   npm run build
   npm run build -w hero-rush-server
+  node scripts/create_release_manifest.mjs \
+    --commit "$sha" \
+    --asset-manifest "${asset_link}/card-assets.manifest.json" \
+    --output release-manifest.v2.json
   npm prune --omit=dev --no-audit --no-fund
 )
 
 test -s "${release_dir}/dist/index.html"
 test -s "${release_dir}/server/dist/index.js"
+test -s "${release_dir}/release-manifest.v2.json"
 ln -s "$asset_link" "${release_dir}/dist/card-assets"
 chmod -R a+rX "$release_dir"
 
@@ -123,7 +128,7 @@ log "隔离启动 V2 服务预检"
   ready=0
   for _ in $(seq 1 30); do
     if curl --fail --silent --show-error "http://127.0.0.1:${smoke_port}/api/health" \
-      | grep -q '"battleV2Enabled":true'; then
+      | grep -q "\"commitSha\":\"${sha}\""; then
       ready=1
       break
     fi
@@ -155,7 +160,7 @@ log "执行本机健康检查"
 health_ok=0
 for _ in $(seq 1 30); do
   if curl --fail --silent --show-error "http://127.0.0.1:8093/api/health" \
-    | grep -q '"battleV2Enabled":true'; then
+    | grep -q "\"commitSha\":\"${sha}\""; then
     health_ok=1
     break
   fi
@@ -167,7 +172,7 @@ if [[ $health_ok -ne 1 ]]; then
 fi
 
 log "执行 HTTPS 与双客户端 WSS 冒烟"
-if ! node "$smoke_script" "$production_site" "$production_ws"; then
+if ! node "$smoke_script" "$production_site" "$production_ws" "$sha"; then
   rollback || true
   fail "切换后公开网络冒烟失败"
 fi

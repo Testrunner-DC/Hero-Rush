@@ -65,14 +65,8 @@ jobs:
           node --check scripts/smoke-production-v2.mjs
           npm run deploy:contract
 
-      - name: 执行 V2 正式发布门禁
-        shell: pwsh
-        run: ./scripts/check_v2_release_gate.ps1 -RequireCardPool
-
-      - name: 测试并构建权威服务
-        run: |
-          npm test -w hero-rush-server
-          npm run build -w hero-rush-server
+      - name: 执行统一 Release 验证
+        run: npm run verify:release
 
   deploy:
     name: 原子发布

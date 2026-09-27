@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { getEffectV2, type BattleBaseLocationV2, type BattleViewV2, type CardDatabase, type FieldZoneV2, type GameEventV2, type OfficialKeywordV2, type PlayerIndex, type PlayerViewV2, type VisibleCardV2 } from "@hero-rush/game-core";
+import { type BattleBaseLocationV2, type BattleViewV2, type CardDatabase, type FieldZoneV2, type GameEventV2, type OfficialKeywordV2, type PlayerIndex, type PlayerViewV2, type VisibleCardV2 } from "@hero-rush/game-core";
 import type { GameCommandV2Message } from "@hero-rush/protocol";
 import CardDetailSidebar from "../CardDetailSidebar";
 import ActionPanelV2 from "./ActionPanelV2";
@@ -9,6 +9,7 @@ import EffectPresentationV2 from "./EffectPresentationV2";
 import GameResultOverlayV2 from "./GameResultOverlayV2";
 import MulliganPanelV2 from "./MulliganPanelV2";
 import PlayerBoardV2, { type CardEmphasisV2 } from "./PlayerBoardV2";
+import { authoritativeEffectNameV2, buildAuthoritativeEffectLabelsV2, type AuthoritativeEffectLabelsV2 } from "../../features/battle/presentation/authoritativeEffectPresentationV2";
 
 const STAGE_WIDTH = 1440;
 const STAGE_HEIGHT = 900;
@@ -56,13 +57,12 @@ function cardList(cardIds: readonly string[], view: BattleViewV2, db: CardDataba
   return names.every((name) => name === "一张卡牌") ? `${cardIds.length} 张卡牌` : names.join("、");
 }
 
-function effectName(sourceCardId: string, effectId: string, view: BattleViewV2, db: CardDatabase): string {
+function effectName(sourceCardId: string, effectId: string, view: BattleViewV2, db: CardDatabase, labels: AuthoritativeEffectLabelsV2): string {
   const source = cardDefinitionForInstance(sourceCardId, view, db);
-  const label = source ? getEffectV2(source.card_no, effectId)?.label : undefined;
-  return label ? `「${label}」` : `${source?.name ?? "该卡牌"}的效果`;
+  return authoritativeEffectNameV2(labels, sourceCardId, effectId, source?.name ?? "该卡牌");
 }
 
-function battleEventText(input: unknown, view: BattleViewV2, db: CardDatabase): string {
+function battleEventText(input: unknown, view: BattleViewV2, db: CardDatabase, labels: AuthoritativeEffectLabelsV2): string {
   if (!input || typeof input !== "object" || typeof (input as { type?: unknown }).type !== "string") return "对局状态已更新";
   const event = input as GameEventV2;
   const actorName = (actor: PlayerIndex) => view.players[actor].name;
@@ -109,11 +109,11 @@ function battleEventText(input: unknown, view: BattleViewV2, db: CardDatabase): 
     case "DISCARD_TO_LIMIT_REQUESTED": return `${actorName(event.actor)}手牌超过上限，需要舍弃 ${event.count} 张卡牌`;
     case "CARDS_DISCARDED_TO_LIMIT": return `${actorName(event.actor)}将手牌调整至上限，舍弃了${cardList(event.cardIds, view, db)}`;
     case "TURN_ENDED": return `${actorName(event.actor)}结束回合，轮到${actorName(event.nextActor)}`;
-    case "EFFECT_QUEUED": return `${actorName(event.actor)}发动${effectName(event.sourceCardId, event.effectId, view, db)}`;
+    case "EFFECT_QUEUED": return `${actorName(event.actor)}发动${effectName(event.sourceCardId, event.effectId, view, db, labels)}`;
     case "EFFECT_PRESENTED": return `${actorName(event.actor)}发动${event.effectLabel}`;
-    case "EFFECT_TARGETS_REQUESTED": return `${actorName(event.actor)}正在为${effectName(event.sourceCardId, event.effectId, view, db)}选择目标`;
-    case "EFFECT_TARGETS_SELECTED": return `${actorName(event.actor)}为${effectName(event.sourceCardId, event.effectId, view, db)}选定目标`;
-    case "EFFECT_TARGETS_CANCELLED": return `${actorName(event.actor)}取消发动${effectName(event.sourceCardId, event.effectId, view, db)}`;
+    case "EFFECT_TARGETS_REQUESTED": return `${actorName(event.actor)}正在为${effectName(event.sourceCardId, event.effectId, view, db, labels)}选择目标`;
+    case "EFFECT_TARGETS_SELECTED": return `${actorName(event.actor)}为${effectName(event.sourceCardId, event.effectId, view, db, labels)}选定目标`;
+    case "EFFECT_TARGETS_CANCELLED": return `${actorName(event.actor)}取消发动${effectName(event.sourceCardId, event.effectId, view, db, labels)}`;
     case "EFFECT_RESOLVED": return "卡牌效果处理完毕";
     case "TRIGGER_ORDER_REQUESTED": return `${actorName(event.actor)}有多个效果同时触发，正在选择处理顺序`;
     case "TRIGGERS_ORDERED": return `${actorName(event.actor)}确定了同时触发效果的处理顺序`;
@@ -292,7 +292,10 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
   const bottomSeat = orientationSeat ?? actor;
   const topSeat: PlayerIndex = bottomSeat === 0 ? 1 : 0;
   const focusedDefinition = focusedCard ? cardByDefinitionId.get(focusedCard.definitionId) : undefined;
-  const eventLines = useMemo(() => events.slice(-30).map((event) => battleEventText(event, view, db)).reverse(), [db, events, view]);
+  const eventLines = useMemo(() => {
+    const labels = buildAuthoritativeEffectLabelsV2(events);
+    return events.slice(-30).map((event) => battleEventText(event, view, db, labels)).reverse();
+  }, [db, events, view]);
   const attackAction = view.legalActions.find((action) => action.type === "DECLARE_ATTACK");
   const legalSourceIds = useMemo(() => new Set(view.legalActions.flatMap((action) => {
     if (action.type === "DEPLOY_BASE" || action.type === "SUMMON_CHARACTER" || action.type === "MOVE_BATTLE_BASE") return [action.cardId];

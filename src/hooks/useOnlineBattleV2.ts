@@ -8,8 +8,8 @@ import {
   parseServerMessageV2,
   reduceOnlineBattleMessageV2,
 } from "../battle-v2/onlineBattleV2State";
-import { supabase } from "../lib/supabase";
-import { battleV2WebSocketUrl } from "../lib/battleV2WebSocket";
+import { supabase } from "../transport/supabase/client";
+import { createBattleV2Socket } from "../transport/websocket/battleV2WebSocket";
 
 const activeMatchKey = "hero-rush:v2:active-match";
 const identityKey = "hero-rush:v2:resume-token";
@@ -54,7 +54,7 @@ export function useOnlineBattleV2(_db: CardDatabase) {
     const connect = async () => {
       if (disposedRef.current) return;
       setStatus(attempt === 0 ? "connecting" : "reconnecting");
-      const ws = new WebSocket(battleV2WebSocketUrl());
+      const ws = createBattleV2Socket();
       wsRef.current = ws;
       ws.onopen = async () => {
         attempt = 0;

@@ -1,0 +1,123 @@
+import { describe, expect, it } from "vitest";
+import type { Card, CardDatabase } from "@hero-rush/game-core";
+import type { ServerMessageV2 } from "@hero-rush/protocol";
+import { MatchRoomV2 } from "../src/game/MatchRoomV2.js";
+import type { ConnectionBindingV2, ConnectionPortV2 } from "../src/ports/connectionPortV2.js";
+import type { MatchParticipant } from "../src/types.js";
+import { InMemoryMatchStoreV2 } from "../src/store/matchStoreV2.js";
+import { ReplayAccessErrorV2, ReplayServiceV2 } from "../src/replay/ReplayServiceV2.js";
+import { processMatchOutboxV2 } from "../src/facts/processMatchOutboxV2.js";
+import { rebuildStatisticsProjectionV2 } from "../src/facts/statisticsProjectionV2.js";
+
+class MemoryConnectionPort implements ConnectionPortV2 {
+  readonly messages: ServerMessageV2[] = [];
+  isOpen(): boolean { return true; }
+  send(_binding: ConnectionBindingV2, message: ServerMessageV2): void { this.messages.push(message); }
+  close(): void {}
+}
+
+function card(id: string, type: 1 | 2): Card {
+  return {
+    id, card_no: id, name: id, card_type: type,
+    card_type_name: type === 1 ? "角色卡" : "冲击卡",
+    cost: 1, cost_name: "1", attribute: 1, attribute_name: "测试", attribute_color: "#000",
+    pp_value: type === 1 ? 1000 : null, dp_value: type === 1 ? 1000 : null,
+    power: type === 1 ? "1000" : null, signal_color: null, signal_color_text: null,
+    feature: null, feature_text: null, effect: "", package: "TEST", package_short: "T",
+    rarity: 1, rarity_code: "C", rarity_cn: "普通", rarity_color: "#000", image_url: "",
+  };
+}
+
+function fixture() {
+  const main0 = Array.from({ length: 50 }, (_, index) => `FACT-P0-M-${index}`);
+  const main1 = Array.from({ length: 50 }, (_, index) => `FACT-P1-M-${index}`);
+  const rush0 = Array.from({ length: 9 }, (_, index) => `FACT-P0-R-${index}`);
+  const rush1 = Array.from({ length: 9 }, (_, index) => `FACT-P1-R-${index}`);
+  const cards = [
+    ...main0.map((id) => card(id, 1)), ...main1.map((id) => card(id, 1)),
+    ...rush0.map((id) => card(id, 2)), ...rush1.map((id) => card(id, 2)),
+  ];
+  const catalog: CardDatabase = {
+    total_cards: cards.length, total_variants: cards.length, packages: ["TEST"],
+    attributes: {}, rarities: {}, cards,
+    card_groups: Object.fromEntries(cards.map((item) => [item.card_no, [item.id]])),
+  };
+  const connections = new MemoryConnectionPort();
+  const players: [MatchParticipant, MatchParticipant] = [
+    { userId: "fact-user-0", name: "Fact P0", deck: main0, rushDeck: rush0, connection: { connectionId: "fact-p0", generation: 1 } },
+    { userId: "fact-user-1", name: "Fact P1", deck: main1, rushDeck: rush1, connection: { connectionId: "fact-p1", generation: 1 } },
+  ];
+  const store = new InMemoryMatchStoreV2();
+  const room = new MatchRoomV2({
+    id: "fact-match", mode: "ranked", catalog, players, persistence: store, connections,
+    seed: "fact-seed",
+  });
+  return { catalog, connections, players, room, store };
+}
+
+describe("P4 match facts, outbox and replay", () => {
+  it("终局事实、outbox 与对局结束以 matchId 幂等保存", async () => {
+    const { room, store, players } = fixture();
+    await room.sendInitial();
+    room.surrender(0, players[0].connection!);
+    await room.whenIdle();
+
+    expect(store.finished.get(room.id)).toMatchObject({ winnerSeat: 1, reason: "surrender" });
+    expect(store.facts.get(room.id)).toMatchObject({
+      schemaVersion: 1,
+      winnerSeat: 1,
+      finishReason: "surrender",
+      acceptedCommandCount: 0,
+    });
+    expect(store.outbox.get(`match.finished.v2:${room.id}`)?.event.topic).toBe("match.finished.v2");
+    expect(await store.finalizeMatch(store.finished.get(room.id)!)).toBe("duplicate");
+    expect(store.facts).toHaveLength(1);
+    expect(store.outbox).toHaveLength(1);
+  });
+
+  it("当前版本回放核对终态，玩家/公开/裁判视角遵守权限", async () => {
+    const { catalog, room, store, players } = fixture();
+    await room.sendInitial();
+    room.surrender(0, players[0].connection!);
+    await room.whenIdle();
+    const replay = new ReplayServiceV2(store, catalog);
+
+    const publicView = await replay.load(room.id, { kind: "public" });
+    expect(publicView.verifiedWithCurrentRuntime).toBe(true);
+    expect(JSON.stringify(publicView)).not.toContain("FACT-P0-M-0");
+
+    const playerView = await replay.load(room.id, { kind: "player", userId: "fact-user-0" });
+    expect(playerView.viewpoint).toBe("player");
+    expect(playerView.finalView).toMatchObject({ viewer: 0, matchId: room.id });
+
+    const refereeView = await replay.load(room.id, { kind: "referee" });
+    expect(refereeView.finalView).toMatchObject({ match: { matchId: room.id } });
+    await expect(replay.load(room.id, { kind: "player", userId: "outsider" }))
+      .rejects.toMatchObject<Partial<ReplayAccessErrorV2>>({ code: "REPLAY_FORBIDDEN" });
+  });
+
+  it("outbox 失败可重试，统计投影可仅由事实重建且不依赖录像", async () => {
+    const { room, store, players } = fixture();
+    await room.sendInitial();
+    room.surrender(1, players[1].connection!);
+    await room.whenIdle();
+
+    expect(await processMatchOutboxV2(store, async () => { throw new Error("temporary"); }))
+      .toEqual({ processed: 0, failed: 1 });
+    const handled: string[] = [];
+    expect(await processMatchOutboxV2(store, async (event) => { handled.push(event.eventId); }))
+      .toEqual({ processed: 1, failed: 0 });
+    expect(await processMatchOutboxV2(store, async () => undefined))
+      .toEqual({ processed: 0, failed: 0 });
+    expect(handled).toEqual([`match.finished.v2:${room.id}`]);
+
+    store.matches.delete(room.id);
+    store.finished.delete(room.id);
+    store.commandResults.delete(room.id);
+    store.checkpoints.delete(room.id);
+    expect(await store.loadReplay(room.id)).toBeNull();
+    const projection = rebuildStatisticsProjectionV2(await store.loadMatchFacts());
+    expect(projection.get("fact-user-0")).toMatchObject({ games: 1, wins: 1, losses: 0 });
+    expect(projection.get("fact-user-1")).toMatchObject({ games: 1, wins: 0, losses: 1 });
+  });
+});

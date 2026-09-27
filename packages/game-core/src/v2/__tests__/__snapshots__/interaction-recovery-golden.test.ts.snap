@@ -1,0 +1,515 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`P1 交互恢复黄金夹具 > 可选效果检查点可分别恢复后执行或跳过 1`] = `
+{
+  "checkpoint": {
+    "actorActions": [
+      "ANSWER_DECISION",
+    ],
+    "actorDecision": {
+      "actor": 0,
+      "choices": [
+        "resolve",
+        "skip",
+      ],
+      "continuation": {
+        "effect": {
+          "controller": 0,
+          "effectId": "recovery-optional-draw",
+          "id": "trigger:4:0:0",
+          "operations": [
+            {
+              "actor": 0,
+              "count": 1,
+              "kind": "DRAW",
+            },
+          ],
+          "optional": true,
+          "sourceCardId": "p0-main-014",
+          "targetingActor": 0,
+          "trigger": "BASE_DEPLOYED",
+          "triggerEvent": {
+            "actor": 0,
+            "cardId": "p0-main-017",
+            "drawnCount": 1,
+            "type": "BASE_DEPLOYED",
+          },
+        },
+        "kind": "RESUME_OPTIONAL_EFFECT",
+        "remainingEffects": [],
+      },
+      "id": "optional-effect:0:4:trigger:4:0:0",
+      "kind": "OPTIONAL_EFFECT",
+      "max": 1,
+      "min": 1,
+      "prompt": "是否处理该可选触发效果？",
+    },
+    "decision": {
+      "actor": 0,
+      "choices": [
+        "resolve",
+        "skip",
+      ],
+      "continuation": {
+        "effect": {
+          "controller": 0,
+          "effectId": "recovery-optional-draw",
+          "id": "trigger:4:0:0",
+          "operations": [
+            {
+              "actor": 0,
+              "count": 1,
+              "kind": "DRAW",
+            },
+          ],
+          "optional": true,
+          "sourceCardId": "p0-main-014",
+          "targetingActor": 0,
+          "trigger": "BASE_DEPLOYED",
+          "triggerEvent": {
+            "actor": 0,
+            "cardId": "p0-main-017",
+            "drawnCount": 1,
+            "type": "BASE_DEPLOYED",
+          },
+        },
+        "kind": "RESUME_OPTIONAL_EFFECT",
+        "remainingEffects": [],
+      },
+      "id": "optional-effect:0:4:trigger:4:0:0",
+      "kind": "OPTIONAL_EFFECT",
+      "max": 1,
+      "min": 1,
+      "prompt": "是否处理该可选触发效果？",
+    },
+    "flow": {
+      "actor": 0,
+      "kind": "ACTION",
+    },
+    "otherActions": [],
+    "otherDecision": null,
+    "otherVisibleActorHand": [],
+    "revision": 4,
+    "snapshotContract": {
+      "requiredVersionFields": [
+        "rulesetVersion",
+        "cardDataVersion",
+        "engineVersion",
+      ],
+      "unknownVersionPolicy": "fail-closed",
+      "version": 1,
+    },
+    "stateHash": "e1e08e237084af99",
+    "stateHashContract": {
+      "algorithm": "canonical-json-dual-fnv1a-32",
+      "digestEncoding": "lowercase-hex-16",
+      "version": 1,
+    },
+  },
+  "handDelta": 1,
+  "resolved": {
+    "decision": null,
+    "eventTypes": [
+      "OPTIONAL_EFFECT_CHOSEN",
+      "EFFECT_PRESENTED",
+      "TURN_CARDS_DRAWN",
+      "EFFECT_RESOLVED",
+    ],
+    "flow": {
+      "actor": 0,
+      "kind": "ACTION",
+    },
+    "revision": 5,
+    "stateHash": "44382fe6faa6177f",
+  },
+  "skipped": {
+    "decision": null,
+    "eventTypes": [
+      "OPTIONAL_EFFECT_CHOSEN",
+    ],
+    "flow": {
+      "actor": 0,
+      "kind": "ACTION",
+    },
+    "revision": 5,
+    "stateHash": "3cd18b90b3c69106",
+  },
+}
+`;
+
+exports[`P1 交互恢复黄金夹具 > 同时触发排序检查点恢复后保持提交顺序 1`] = `
+{
+  "checkpoint": {
+    "actorActions": [
+      "ANSWER_DECISION",
+    ],
+    "actorDecision": {
+      "actor": 0,
+      "choices": [
+        "trigger:4:0:0",
+        "trigger:4:0:1",
+      ],
+      "continuation": {
+        "currentEffects": [
+          {
+            "controller": 0,
+            "effectId": "recovery-first",
+            "id": "trigger:4:0:0",
+            "operations": [
+              {
+                "kind": "ADD_MODIFIER",
+                "modifier": {
+                  "duration": "turn",
+                  "id": "recovery-first",
+                  "sourceCardId": "p0-main-014",
+                  "targetCardId": "p0-main-014",
+                  "type": "power",
+                  "value": 100,
+                },
+              },
+            ],
+            "optional": false,
+            "sourceCardId": "p0-main-014",
+            "targetingActor": 0,
+            "trigger": "BASE_DEPLOYED",
+            "triggerEvent": {
+              "actor": 0,
+              "cardId": "p0-main-017",
+              "drawnCount": 1,
+              "type": "BASE_DEPLOYED",
+            },
+          },
+          {
+            "controller": 0,
+            "effectId": "recovery-second",
+            "id": "trigger:4:0:1",
+            "operations": [
+              {
+                "kind": "ADD_MODIFIER",
+                "modifier": {
+                  "duration": "turn",
+                  "id": "recovery-second",
+                  "sourceCardId": "p0-main-014",
+                  "targetCardId": "p0-main-014",
+                  "type": "power",
+                  "value": 200,
+                },
+              },
+            ],
+            "optional": false,
+            "sourceCardId": "p0-main-014",
+            "targetingActor": 0,
+            "trigger": "BASE_DEPLOYED",
+            "triggerEvent": {
+              "actor": 0,
+              "cardId": "p0-main-017",
+              "drawnCount": 1,
+              "type": "BASE_DEPLOYED",
+            },
+          },
+        ],
+        "kind": "RESUME_TRIGGER_ORDER",
+        "orderedBefore": [],
+        "remainingEffects": [],
+      },
+      "id": "trigger-order:0:4",
+      "kind": "ORDER_TRIGGERS",
+      "max": 2,
+      "min": 2,
+      "prompt": "决定同时触发效果的处理顺序",
+    },
+    "decision": {
+      "actor": 0,
+      "choices": [
+        "trigger:4:0:0",
+        "trigger:4:0:1",
+      ],
+      "continuation": {
+        "currentEffects": [
+          {
+            "controller": 0,
+            "effectId": "recovery-first",
+            "id": "trigger:4:0:0",
+            "operations": [
+              {
+                "kind": "ADD_MODIFIER",
+                "modifier": {
+                  "duration": "turn",
+                  "id": "recovery-first",
+                  "sourceCardId": "p0-main-014",
+                  "targetCardId": "p0-main-014",
+                  "type": "power",
+                  "value": 100,
+                },
+              },
+            ],
+            "optional": false,
+            "sourceCardId": "p0-main-014",
+            "targetingActor": 0,
+            "trigger": "BASE_DEPLOYED",
+            "triggerEvent": {
+              "actor": 0,
+              "cardId": "p0-main-017",
+              "drawnCount": 1,
+              "type": "BASE_DEPLOYED",
+            },
+          },
+          {
+            "controller": 0,
+            "effectId": "recovery-second",
+            "id": "trigger:4:0:1",
+            "operations": [
+              {
+                "kind": "ADD_MODIFIER",
+                "modifier": {
+                  "duration": "turn",
+                  "id": "recovery-second",
+                  "sourceCardId": "p0-main-014",
+                  "targetCardId": "p0-main-014",
+                  "type": "power",
+                  "value": 200,
+                },
+              },
+            ],
+            "optional": false,
+            "sourceCardId": "p0-main-014",
+            "targetingActor": 0,
+            "trigger": "BASE_DEPLOYED",
+            "triggerEvent": {
+              "actor": 0,
+              "cardId": "p0-main-017",
+              "drawnCount": 1,
+              "type": "BASE_DEPLOYED",
+            },
+          },
+        ],
+        "kind": "RESUME_TRIGGER_ORDER",
+        "orderedBefore": [],
+        "remainingEffects": [],
+      },
+      "id": "trigger-order:0:4",
+      "kind": "ORDER_TRIGGERS",
+      "max": 2,
+      "min": 2,
+      "prompt": "决定同时触发效果的处理顺序",
+    },
+    "flow": {
+      "actor": 0,
+      "kind": "ACTION",
+    },
+    "otherActions": [],
+    "otherDecision": null,
+    "otherVisibleActorHand": [],
+    "revision": 4,
+    "snapshotContract": {
+      "requiredVersionFields": [
+        "rulesetVersion",
+        "cardDataVersion",
+        "engineVersion",
+      ],
+      "unknownVersionPolicy": "fail-closed",
+      "version": 1,
+    },
+    "stateHash": "930bd0ce5e230b23",
+    "stateHashContract": {
+      "algorithm": "canonical-json-dual-fnv1a-32",
+      "digestEncoding": "lowercase-hex-16",
+      "version": 1,
+    },
+  },
+  "resolvedTail": [
+    "trigger:4:0:1",
+    "trigger:4:0:0",
+  ],
+  "result": {
+    "decision": null,
+    "eventTypes": [
+      "TRIGGERS_ORDERED",
+      "EFFECT_PRESENTED",
+      "CARD_VALUE_CHANGED",
+      "EFFECT_RESOLVED",
+      "EFFECT_PRESENTED",
+      "CARD_VALUE_CHANGED",
+      "EFFECT_RESOLVED",
+    ],
+    "flow": {
+      "actor": 0,
+      "kind": "ACTION",
+    },
+    "revision": 5,
+    "stateHash": "c650ad22f3e1814a",
+  },
+  "submittedOrder": [
+    "trigger:4:0:1",
+    "trigger:4:0:0",
+  ],
+}
+`;
+
+exports[`P1 交互恢复黄金夹具 > 回合应对检查点跨两次恢复后确定结束并切换回合 1`] = `
+{
+  "checkpoint": {
+    "actorActions": [
+      "SUMMON_CHARACTER",
+      "ACTIVATE_EFFECT",
+      "PASS_PRIORITY",
+    ],
+    "actorDecision": null,
+    "decision": null,
+    "flow": {
+      "actor": 0,
+      "kind": "TURN_RESPONSE",
+      "priority": 1,
+    },
+    "otherActions": [],
+    "otherDecision": null,
+    "otherVisibleActorHand": [],
+    "revision": 3,
+    "snapshotContract": {
+      "requiredVersionFields": [
+        "rulesetVersion",
+        "cardDataVersion",
+        "engineVersion",
+      ],
+      "unknownVersionPolicy": "fail-closed",
+      "version": 1,
+    },
+    "stateHash": "ab58b5d8bd9a2b15",
+    "stateHashContract": {
+      "algorithm": "canonical-json-dual-fnv1a-32",
+      "digestEncoding": "lowercase-hex-16",
+      "version": 1,
+    },
+  },
+  "first": {
+    "decision": null,
+    "eventTypes": [
+      "PRIORITY_PASSED",
+    ],
+    "flow": {
+      "actor": 0,
+      "kind": "TURN_RESPONSE",
+      "priority": 0,
+    },
+    "revision": 4,
+    "stateHash": "0152b1eeec5f23cb",
+  },
+  "nextActor": 1,
+  "nextTurn": 2,
+  "second": {
+    "decision": null,
+    "eventTypes": [
+      "PRIORITY_PASSED",
+      "END_TRIGGERS_PROCESSED",
+      "TURN_EFFECTS_EXPIRED",
+      "TURN_ENDED",
+      "TURN_CARDS_DRAWN",
+    ],
+    "flow": {
+      "actor": 1,
+      "kind": "ACTION",
+    },
+    "revision": 9,
+    "stateHash": "06638cf85d2eb629",
+  },
+}
+`;
+
+exports[`P1 交互恢复黄金夹具 > 目标选择检查点可分别恢复后取消或完成 1`] = `
+{
+  "cancelled": {
+    "decision": null,
+    "eventTypes": [
+      "EFFECT_TARGETS_CANCELLED",
+    ],
+    "flow": {
+      "actor": 0,
+      "kind": "ACTION",
+    },
+    "revision": 5,
+    "stateHash": "ec2af81fa1e661c2",
+  },
+  "checkpoint": {
+    "actorActions": [
+      "ANSWER_DECISION",
+      "CANCEL_EFFECT_TARGETS",
+    ],
+    "actorDecision": {
+      "actor": 0,
+      "choiceKind": "card",
+      "choices": [
+        "p1-main-049",
+      ],
+      "continuation": {
+        "activationFlow": "action",
+        "effectId": "recovery-targeted-retreat",
+        "kind": "RESUME_EFFECT_TARGETS",
+        "sourceCardId": "p0-main-014",
+      },
+      "id": "effect-targets:0:4:p0-main-014:recovery-targeted-retreat",
+      "kind": "EFFECT_TARGETS",
+      "max": 1,
+      "min": 1,
+      "prompt": "选择 1 名敌方角色",
+    },
+    "decision": {
+      "actor": 0,
+      "choiceKind": "card",
+      "choices": [
+        "p1-main-049",
+      ],
+      "continuation": {
+        "activationFlow": "action",
+        "effectId": "recovery-targeted-retreat",
+        "kind": "RESUME_EFFECT_TARGETS",
+        "sourceCardId": "p0-main-014",
+      },
+      "id": "effect-targets:0:4:p0-main-014:recovery-targeted-retreat",
+      "kind": "EFFECT_TARGETS",
+      "max": 1,
+      "min": 1,
+      "prompt": "选择 1 名敌方角色",
+    },
+    "flow": {
+      "actor": 0,
+      "kind": "ACTION",
+    },
+    "otherActions": [],
+    "otherDecision": null,
+    "otherVisibleActorHand": [],
+    "revision": 4,
+    "snapshotContract": {
+      "requiredVersionFields": [
+        "rulesetVersion",
+        "cardDataVersion",
+        "engineVersion",
+      ],
+      "unknownVersionPolicy": "fail-closed",
+      "version": 1,
+    },
+    "stateHash": "b6841a57f0f69332",
+    "stateHashContract": {
+      "algorithm": "canonical-json-dual-fnv1a-32",
+      "digestEncoding": "lowercase-hex-16",
+      "version": 1,
+    },
+  },
+  "resolved": {
+    "decision": null,
+    "eventTypes": [
+      "EFFECT_TARGETS_SELECTED",
+      "EFFECT_QUEUED",
+      "EFFECT_PRESENTED",
+      "CARDS_RETREATED",
+      "EFFECT_RESOLVED",
+    ],
+    "flow": {
+      "actor": 0,
+      "kind": "ACTION",
+    },
+    "revision": 5,
+    "stateHash": "e6afd90f460b490c",
+  },
+  "targetRetreated": true,
+}
+`;

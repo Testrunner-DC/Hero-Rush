@@ -184,10 +184,11 @@ export default function ProfilePage() {
         />
       )}
 
-      {showAvatarUpload && (
+      {showAvatarUpload && profile && (
         <AvatarUpload
           currentUrl={profile?.avatar_url || null}
           userId={user.id}
+          expectedVersion={profile.version}
           onUploaded={handleAvatarUploaded}
           onClose={() => setShowAvatarUpload(false)}
         />

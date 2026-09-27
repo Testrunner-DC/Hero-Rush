@@ -50,6 +50,12 @@ interface NewsEntry {
 
 const NEWS_DATA: NewsEntry[] = [
   {
+    date: "2026-09-10",
+    title: "版本更新：对战稳定性与部署优化",
+    summary:
+      "完善断线恢复与连接状态处理，优化对战交互和效果提示；发布流程改为独立版本切换并保留可回滚版本。",
+  },
+  {
     date: "2026-06-28",
     title: "新卡包「混沌之战」即将上线",
     summary:

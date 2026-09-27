@@ -8,6 +8,7 @@ export interface UserRow {
   bio: string;
   created_at: string;
   updated_at: string;
+  version: number;
 }
 
 export interface DeckRow {
@@ -19,6 +20,7 @@ export interface DeckRow {
   is_published: boolean;
   created_at: string;
   updated_at: string;
+  version: number;
 }
 
 export interface FavoriteRow {
