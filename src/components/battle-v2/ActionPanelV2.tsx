@@ -294,6 +294,7 @@ export default function ActionPanelV2({
       )}
     </>;
     const pickerZones = new Set<EffectChoiceZoneV2>(["撤退区", "虚空区"]);
+    if (!narrow) pickerZones.add("时间线");
     const zonePickerCards = effectChoiceCards.filter((item) => pickerZones.has(item.zone));
     const zonePickerCardIds = new Set(zonePickerCards.map((item) => item.card.instanceId));
     const useZoneCardPicker = zonePickerCards.length > 0;

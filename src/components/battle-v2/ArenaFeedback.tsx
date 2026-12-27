@@ -103,8 +103,11 @@ export default function ArenaFeedback({ view, events, bottomSeat, neutral }: {
     tileAnimation.current?.cancel();
     if (point.tile?.animate && cue.kind !== "deal") {
       const offset = self ? 1 : -1;
-      const distance = cue.kind === "attack" ? -16 : cue.kind === "hit" ? 8 : 13;
-      const scale = cue.kind === "hit" ? .91 : 1.075;
+      // On the wide board a unit has only 7px of free space on each end.
+      const wide = board.hasAttribute("data-wide-arena");
+      const distance = wide ? (cue.kind === "attack" ? -7 : 4)
+        : cue.kind === "attack" ? -16 : cue.kind === "hit" ? 8 : 13;
+      const scale = cue.kind === "hit" ? .91 : wide ? 1.035 : 1.075;
       tileAnimation.current = point.tile.animate([
         { translate: "0 0", scale: "1" },
         { translate: "0 " + offset * distance + "px", scale: String(scale), offset: .27 },

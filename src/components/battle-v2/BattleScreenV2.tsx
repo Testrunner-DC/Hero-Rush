@@ -17,6 +17,7 @@ import { useBattleFeedback } from "../../hooks/useBattleFeedback";
 import GameResultOverlayV2 from "./GameResultOverlayV2";
 import MulliganPanelV2 from "./MulliganPanelV2";
 import PlayerBoardV2, { CardActionMenu, type CardEmphasisV2 } from "./PlayerBoardV2";
+import "./formation.css";
 import { effectDestinations, toggleEffectSelection, visibleCards, zoneEffectActions } from "../../features/battle/presentation/decisionPresentationV2";
 import { formatBattleLog } from "../../features/battle/presentation/battleLogV2";
 
@@ -244,6 +245,7 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
   const viewportRef = useRef<HTMLDivElement>(null);
   const { motion } = useBattleFeedback();
   const [scale, setScale] = useState(1);
+  const [wideWidth, setWideWidth] = useState(STAGE_WIDTH);
   const [compactViewport, setCompactViewport] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [summonPlacementCardId, setSummonPlacementCardId] = useState<string | null>(null);
@@ -313,8 +315,10 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
       const nextScale = compact
         ? Math.max(0.62, Math.min(1.14, width / MOBILE_STAGE_WIDTH, (height - 96) / STAGE_HEIGHT))
         : Math.min(width / STAGE_WIDTH, height / STAGE_HEIGHT);
-      const stageLeft = compact ? 8 : Math.max(0, (width - STAGE_WIDTH * nextScale) / 2);
+      const fittedWidth = compact ? STAGE_WIDTH : Math.min(1800, width / nextScale);
+      const stageLeft = compact ? 8 : Math.max(0, (width - fittedWidth * nextScale) / 2);
       const detailRight = stageLeft + 252 * nextScale;
+      setWideWidth(fittedWidth);
       setCompactViewport(compact);
       setScale(nextScale);
       document.documentElement.style.setProperty(DETAIL_INSET_CSS_VAR, compact ? "0px" : `${Math.round(detailRight)}px`);
@@ -552,7 +556,7 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
     </ol>
   );
   const actions = (<>
-    {compactViewport && cardActions && <CardActionMenu cardId={cardActions.cardId} actions={cardActions} docked />}
+    {cardActions && <CardActionMenu cardId={cardActions.cardId} actions={cardActions} />}
     {view.flow.kind === "ACTION" && !(compactViewport && cardActions) && (
       <div className={compactViewport ? "flex min-w-[148px] items-center gap-1" : "mx-3 flex items-center gap-1 border-t border-slate-100 py-1"} data-ui-contract="hero-rush-v2-action-info-lane">
         <ActionCounter kind="summon" used={view.actionUsage.summonsUsed} limit={view.actionUsage.summonLimit} />
@@ -562,7 +566,7 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
     )}
     <ActionPanelV2 view={view} narrow={compactViewport} cardByDefinitionId={cardByDefinitionId} selectedCardIds={selected} onToggleCard={toggleCard} onClear={() => { setSelected(new Set()); setSummonPlacementCardId(null); }} onSubmit={onSubmitGameCommand} />
   </>);
-  const stageWidth = compactViewport ? MOBILE_STAGE_WIDTH : STAGE_WIDTH;
+  const stageWidth = compactViewport ? MOBILE_STAGE_WIDTH : wideWidth;
   return (
     <div data-arena-motion={motion ? "on" : "off"} className="relative flex h-full min-h-0 flex-col bg-white text-slate-900">
       {compactViewport && <div className="flex min-h-12 shrink-0 items-center gap-2 pl-2 pr-36 text-xs font-bold">
@@ -606,10 +610,10 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
             {log}
             <p className="px-4 py-4 text-xs leading-5 text-slate-500">{t("Point to a card for details.", "悬停或点选卡牌查看详情", "แตะหรือชี้การ์ดเพื่อดูรายละเอียด")}</p>
           </aside>}
-          <main className="relative grid min-h-0 grid-rows-2 gap-1 overflow-visible bg-[linear-gradient(180deg,#dbeafe,#eef5ff_49.9%,#fff4f0_50%,#ffe2dc)]" data-ui-contract="hero-rush-v2-battlefield">
+          <main data-wide-arena={!compactViewport || undefined} className="relative grid min-h-0 grid-rows-2 gap-1 overflow-visible bg-[linear-gradient(180deg,#dbeafe,#eef5ff_49.9%,#fff4f0_50%,#ffe2dc)]" data-ui-contract="hero-rush-v2-battlefield">
             <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(-45deg,transparent_0_42px,rgba(255,255,255,.25)_42px_43px)]" />
-            <PlayerBoardV2 narrow={compactViewport} player={boardPlayers[topSeat]} db={db} playerSeat={topSeat} viewerOwnsBoard={omniscient || topSeat === actor} perspective="opponent" activeTurn={topSeat === view.activePlayer} cardByDefinitionId={cardByDefinitionId} attachments={view.attachments} selectedCardIds={displayedSelection} selectableCardIds={selectable} cardEmphasis={cardEmphasis} onCardClick={toggleCard} onCardFocus={focusCard} targetableDestinations={topSeat === actor ? targetableDestinations : undefined} targetableBreachZones={topSeat !== actor ? targetableBreachZones : undefined} onZoneClick={submitDestination} onBreachClick={submitBreach} cardActions={topSeat === actor ? cardActions : undefined} zoneActions={topSeat === actor ? zoneActions : undefined} voidLeftControl={!compactViewport && topSeat === actor ? layoutConfirmControl : undefined} />
-            <PlayerBoardV2 narrow={compactViewport} player={boardPlayers[bottomSeat]} db={db} playerSeat={bottomSeat} viewerOwnsBoard={omniscient || bottomSeat === actor} perspective="self" activeTurn={bottomSeat === view.activePlayer} cardByDefinitionId={cardByDefinitionId} attachments={view.attachments} selectedCardIds={displayedSelection} selectableCardIds={selectable} cardEmphasis={cardEmphasis} onCardClick={toggleCard} onCardFocus={focusCard} targetableDestinations={bottomSeat === actor ? targetableDestinations : undefined} targetableBreachZones={bottomSeat !== actor ? targetableBreachZones : undefined} onZoneClick={submitDestination} onBreachClick={submitBreach} cardActions={bottomSeat === actor ? cardActions : undefined} zoneActions={bottomSeat === actor ? zoneActions : undefined} voidLeftControl={!compactViewport && bottomSeat === actor ? layoutConfirmControl : undefined} />
+            <PlayerBoardV2 narrow={compactViewport} player={boardPlayers[topSeat]} db={db} playerSeat={topSeat} viewerOwnsBoard={omniscient || topSeat === actor} perspective="opponent" activeTurn={topSeat === view.activePlayer} cardByDefinitionId={cardByDefinitionId} attachments={view.attachments} selectedCardIds={displayedSelection} selectableCardIds={selectable} cardEmphasis={cardEmphasis} onCardClick={toggleCard} onCardFocus={focusCard} targetableDestinations={topSeat === actor ? targetableDestinations : undefined} targetableBreachZones={topSeat !== actor ? targetableBreachZones : undefined} onZoneClick={submitDestination} onBreachClick={submitBreach} zoneActions={topSeat === actor ? zoneActions : undefined} voidLeftControl={!compactViewport && topSeat === actor ? layoutConfirmControl : undefined} />
+            <PlayerBoardV2 narrow={compactViewport} player={boardPlayers[bottomSeat]} db={db} playerSeat={bottomSeat} viewerOwnsBoard={omniscient || bottomSeat === actor} perspective="self" activeTurn={bottomSeat === view.activePlayer} cardByDefinitionId={cardByDefinitionId} attachments={view.attachments} selectedCardIds={displayedSelection} selectableCardIds={selectable} cardEmphasis={cardEmphasis} onCardClick={toggleCard} onCardFocus={focusCard} targetableDestinations={bottomSeat === actor ? targetableDestinations : undefined} targetableBreachZones={bottomSeat !== actor ? targetableBreachZones : undefined} onZoneClick={submitDestination} onBreachClick={submitBreach} zoneActions={bottomSeat === actor ? zoneActions : undefined} voidLeftControl={!compactViewport && bottomSeat === actor ? layoutConfirmControl : undefined} />
             <div className="pointer-events-none absolute inset-x-0 top-1/2 z-20 h-[2px] -translate-y-1/2 bg-gradient-to-b from-blue-500/75 to-red-500/75" data-ui-contract="hero-rush-v2-battle-divider" />
             <CombatOverlayV2 view={view} selfSeat={bottomSeat} />
             <ArenaFeedback view={view} events={events} neutral={omniscient} bottomSeat={bottomSeat} />

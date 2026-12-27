@@ -66,7 +66,7 @@ describe("authoritative effect presentation", () => {
     const board = (narrow: boolean, viewerOwnsBoard: boolean) => render(createElement(PlayerBoardV2, {
       player, playerSeat: 0, perspective: "self", viewerOwnsBoard, activeTurn: true, cardByDefinitionId,
       db: { total_cards: 0, total_variants: 0, packages: [], attributes: {}, rarities: {}, cards: [], card_groups: {} },
-      narrow, cardActions: actions, selectableCardIds: new Set(["hand-0"]),
+      narrow, selectableCardIds: new Set(["hand-0"]),
     }));
     vi.stubGlobal("document", { body: {} });
     vi.stubGlobal("localStorage", { getItem: (key: string) => key === "hero-rush:locale" ? locale : null });
@@ -82,8 +82,8 @@ describe("authoritative effect presentation", () => {
       expect(backs?.match(/card-back-main\.png/g)).toHaveLength(8);
       const desktop = board(false, true);
       expect(desktop).toContain("hero-rush-v2-hand-fan");
-      expect(desktop).toContain("hero-rush-v2-card-actions");
-      const menu = render(createElement(CardActionMenu, { actions, cardId: "hand-0", docked: true }));
+      expect(desktop).not.toContain("hero-rush-v2-card-actions");
+      const menu = render(createElement(CardActionMenu, { actions, cardId: "hand-0" }));
       expect(menu).toContain(deploy);
       expect(menu).toContain(call);
       expect(menu).not.toContain("absolute");
@@ -198,11 +198,12 @@ describe("authoritative effect presentation", () => {
   it.each([
     ["hand", "card", 0, 1, ["cost"]],
     ["retreat", "card", 0, 1, ["cost"]],
+    ["timeline", "card", 0, 1, ["cost"]],
     ["position", "field_location", 1, 1, ["zone:rear"]],
     ["order", "deck_reorder", 2, 2, ["cost", "split:0", "split:1"]],
   ] as const)("uses projected cancellation permission for %s choices", (zone, choiceKind, min, max, choices) => {
     const view = effectView({ ...decision, choiceKind, min, max, choices: [...choices] });
-    if (zone === "hand" || zone === "retreat") view.players[0][zone] = [card];
+    if (zone === "hand" || zone === "retreat" || zone === "timeline") view.players[0][zone] = [card];
     if (zone === "order") view.decisionCards = [card];
     const selectedCardIds = new Set<string>();
     const render = () => renderToStaticMarkup(createElement(LocaleProvider, {
@@ -215,6 +216,7 @@ describe("authoritative effect presentation", () => {
     try {
       view.availableActions = ["ANSWER_DECISION"];
       const required = render();
+      if (zone === "timeline") expect(required).toContain('data-effect-choice-zone="时间线"');
       expect(required).not.toContain("Cancel effect");
       if (min === 0) {
         expect(required).toContain("Confirm targets");

@@ -142,9 +142,9 @@ export default function SettingsPage() {
           <ToggleRow
             label={t("Compact battle cards", "对战短卡", "การ์ดแบบย่อในสนามรบ")}
             desc={t(
-              "Only face-up characters in the battle zone and their attachments use the compact view. Enlarged previews always show full cards.",
-              "仅缩短对战时战区内的明牌角色及其结附卡。放大预览始终显示完整卡面。",
-              "ย่อเฉพาะตัวละครที่หงายอยู่ในสนามรบและการ์ดที่แนบกับตัวละครเหล่านั้น เมื่อขยายดูจะแสดงการ์ดเต็มใบเสมอ",
+              "Use compact cards on the field, in your hand and at the base. Enlarged previews always show full cards.",
+              "战场、手牌和基地统一使用短卡。放大预览始终显示完整卡面。",
+              "ใช้การ์ดแบบย่อทั้งในสนาม บนมือ และในฐาน เมื่อขยายดูจะแสดงการ์ดเต็มใบเสมอ",
             )}
             checked={battleCompact}
             onChange={setBattleCompactCards}

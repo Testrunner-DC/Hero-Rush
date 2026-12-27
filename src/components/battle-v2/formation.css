@@ -1,0 +1,183 @@
+/* Keep the same short face in a smaller base slot on touch screens. */
+[data-layout-column="hand-field-base"] [data-zone="base"][data-compact] [data-short] { width: 64px; }
+[data-layout-column="hand-field-base"] [data-zone="base"][data-compact] :is([data-ui-contract="hero-rush-v2-hidden-base-resource"], [aria-pressed]:not([data-ui-contract])) {
+  aspect-ratio: 746 / 759;
+  object-fit: cover;
+}
+[data-layout-column="hand-field-base"] [data-zone="base"][data-compact] button > img { object-fit: cover; }
+[data-hand-edge][data-compact] > div > div > img { aspect-ratio: 746 / 759; object-fit: cover; }
+
+/* Desktop only. Both teams use the same geometry with the front slot at the seam. */
+[data-wide-arena] {
+  background: linear-gradient(#d4e5fb, #f4f9ff 49.9%, #fff8f5 50%, #ffe1d9);
+}
+.hra-wide-side {
+  --team: 207 54 35;
+  display: grid;
+  height: 100%;
+  grid-template-columns: 160px minmax(0, 1fr) 160px;
+  padding: 8px 12px;
+  gap: 8px;
+  background: radial-gradient(ellipse 49% 70% at 50% 40%, rgb(var(--team) / .105), transparent);
+}
+[data-perspective="opponent"] .hra-wide-side {
+  --team: 30 98 205;
+  background-image: radial-gradient(ellipse 49% 70% at 50% 60%, rgb(var(--team) / .105), transparent);
+}
+.hra-squad {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 96px;
+  row-gap: 6px;
+  min-width: 0;
+  min-height: 0;
+}
+[data-perspective="opponent"] .hra-squad { grid-template-rows: 96px minmax(0, 1fr); }
+.hra-squad [data-hand-edge] { height: 96px; }
+.hra-squad [data-hand-edge] > div { height: 91px; }
+.hra-squad [data-hand-edge] :is([data-card-instance], div > img) { width: 66px; }
+.hra-squad [data-hand-edge] [data-short], .hra-squad [data-hand-edge][data-compact] > div > div > img { width: 82px; }
+.hra-squad [data-ui-contract="hero-rush-v2-mirrored-field"] {
+  --unit-width: 108px;
+  --unit-height: 151px;
+  position: relative;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  width: min(100%, 714px);
+  justify-self: center;
+}
+.hra-squad [data-compact="true"][data-ui-contract="hero-rush-v2-mirrored-field"] {
+  --unit-width: 146px;
+  --unit-height: 149px;
+}
+.hra-formation {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: rgb(var(--team));
+  pointer-events: none;
+}
+.hra-squad [data-zone] [data-card-instance] { width: var(--unit-width); }
+.hra-squad [data-compact] [data-attached-to] [data-card-instance]:not([data-short]) {
+  height: var(--unit-height);
+  display: grid;
+  justify-items: end;
+}
+.hra-squad [data-compact] [data-attached-to] [data-card-instance]:not([data-short]) > span:first-child {
+  width: auto;
+  height: var(--unit-height);
+}
+.hra-squad [data-zone] [data-card-instance] > span:first-child { box-shadow: 0 6px 12px #19223838, 0 2px 2px #19223829; }
+.hra-squad [data-zone] [data-attachment-host]:hover { z-index: 50; }
+.hra-squad [data-zone] [data-exhausted] { rotate: 4deg; }
+.hra-squad [data-zone] [data-card-instance]:not([data-short]) > span > span.font-mono {
+  font-size: 14px;
+  padding: 3px 5px;
+}
+.hra-squad [data-zone] [data-ui-contract="hero-rush-v2-gained-keywords"] > span,
+.hra-squad [data-zone] [data-emphasis] > span + span { font-size: 11px; line-height: 14px; }
+.hra-squad [data-slot] {
+  inset-block: auto;
+  width: var(--unit-width);
+  height: var(--unit-height);
+  font-size: 14px;
+  align-content: center;
+  gap: 6px;
+}
+.hra-squad [data-slot="open"] {
+  color: rgb(var(--team) / .82);
+  background: linear-gradient(145deg, #ffffffeb, #ffffffbd), rgb(var(--team));
+  border: 1px solid rgb(var(--team) / .25);
+  box-shadow: 0 3px 0 rgb(var(--team) / .12);
+}
+.hra-squad [data-slot] + button { inset: auto; width: var(--unit-width); height: var(--unit-height); }
+[data-perspective="opponent"] [data-zone="vanguard"] [data-slot] svg { transform: scale(1, -1); }
+
+/* Six base positions share the left rail. Leave room for the destination button. */
+.hra-wide-side [data-zone="base"] {
+  align-self: center;
+  height: 344px;
+  border: 0;
+  background: linear-gradient(90deg, rgb(var(--team) / .045), transparent);
+  padding: 0;
+}
+.hra-wide-side [data-zone="base"] > div:first-child {
+  inset: 6px 10px auto;
+  font-size: 13px;
+}
+.hra-wide-side [data-zone="base"] > div:last-child {
+  display: grid;
+  grid-template-columns: repeat(2, 78px);
+  grid-template-rows: repeat(3, 92px);
+  gap: 6px 2px;
+  margin-top: 10px;
+  justify-items: center;
+  align-items: start;
+}
+.hra-wide-side [data-zone="base"][data-compact] {
+  height: 282px;
+  --unit-width: 70px;
+  --unit-height: 72px;
+}
+.hra-wide-side [data-zone="base"][data-compact] > div:last-child {
+  grid-template-rows: repeat(3, 72px);
+}
+.hra-wide-side [data-zone="base"] [data-short] { width: var(--unit-width); }
+.hra-wide-side [data-zone="base"][data-compact] :is([data-ui-contract="hero-rush-v2-hidden-base-resource"], [aria-pressed]:not([data-ui-contract])) {
+  width: 70px;
+  aspect-ratio: 746 / 759;
+  object-fit: cover;
+}
+.hra-wide-side [data-zone="base"][data-compact] button > img { object-fit: cover; }
+.hra-wide-side [data-zone="base"] > [data-separate-choice] {
+  inset: auto 0 -22px;
+  margin-inline: auto;
+  width: fit-content;
+  translate: none;
+}
+.hra-wide-side [data-zone="base"] [data-attachment-host]:is(:hover,:focus-within) { z-index: 60; }
+.hra-wide-side [data-zone="base"] [data-attachment-host]:has([data-attached-to]) {
+  zoom: .91;
+}
+.hra-wide-side [data-zone="base"] [data-exhausted] { rotate: 5deg; }
+.hra-reserves {
+  display: grid;
+  min-height: 0;
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  justify-items: center;
+}
+.hra-decks, .hra-piles {
+  display: grid;
+  grid-template-columns: repeat(2, 72px);
+  gap: 10px;
+}
+.hra-timeline {
+  grid-row: 1;
+  align-self: center;
+  width: 154px;
+  padding: 6px;
+  color: rgb(var(--team) / .88);
+  border-radius: 6px;
+}
+[data-perspective="opponent"] .hra-timeline { grid-row: 3; }
+.hra-timeline:hover { background: #ffffff85; }
+.hra-timeline-stack {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 72px;
+  margin-top: 6px;
+  border-radius: 5px;
+  background: repeating-linear-gradient(110deg, rgb(var(--team) / .04) 0 12px, transparent 12px 14px);
+}
+.hra-timeline-stack > span {
+  width: 48px;
+  height: 67px;
+  border-radius: 4px;
+  box-shadow: -1px 1px 3px #17203140;
+  background: white;
+}
+.hra-timeline-stack > span + span { margin-left: -37px; }
+.hra-timeline-stack > span:hover { z-index: 1; }
+.hra-reserves :is(.hra-piles, .hra-decks) :is(img, span[aria-hidden]) { max-width: 64px; }
+.hra-reserves button > div, .hra-decks section > div { font-size: 12px; }

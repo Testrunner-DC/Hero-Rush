@@ -65,6 +65,8 @@ async function checkMobile(browser, [locale, practice, start, details, minimize,
     await context.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     await context.routeWebSocket(url => url.origin !== "ws://127.0.0.1:5177", ws => ws.close());
     const page = await context.newPage();
+    const compact = locale !== "en-US";
+    await page.addInitScript(value => localStorage.setItem("hero-rush:battle-compact-cards", String(value)), compact);
     // Hold a real acknowledgement while tapping twice, without changing its payload.
     let saved = 0;
     let releaseSave;
@@ -183,6 +185,7 @@ async function checkMobile(browser, [locale, practice, start, details, minimize,
     const hand = page.locator(ui("touch-hand")).filter({ has: page.locator('[data-card-id][aria-disabled="false"]') });
     await hand.waitFor();
     const cards = hand.locator("[data-card-id]");
+    if (await cards.locator(".hr-compact-card").count() !== (compact ? await cards.count() : 0)) throw new Error("Hand face mode");
     await center(cards.first());
     const last = cards.last();
     if (!await last.evaluate(el => el.getBoundingClientRect().left >= el.closest("section").getBoundingClientRect().right)) throw new Error();
@@ -209,6 +212,7 @@ async function checkMobile(browser, [locale, practice, start, details, minimize,
     await page.touchscreen.tap(point.x, point.y);
     await controls.locator('[data-counter="deploy"][aria-label$="0/1"]').waitFor();
     await page.locator(ui("known-base-resource")).waitFor();
+    if (await page.locator(ui("known-base-resource") + " .hr-compact-card").count() !== Number(compact)) throw new Error("Base face mode");
     step("练习撤销并重做基地部署");
     const [undo, redo] = locale === "zh-CN" ? ["撤销", "重做"] : locale === "en-US" ? ["Undo", "Redo"] : ["ย้อนกลับ", "ทำซ้ำ"];
     await button(page, undo).tap();

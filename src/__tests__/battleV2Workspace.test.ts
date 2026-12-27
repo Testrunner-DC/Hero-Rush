@@ -95,7 +95,7 @@ describe("battle-only compact layout", () => {
     });
     const html = renderToStaticMarkup(createElement(LocaleProvider, { children: board }));
     if (compact) {
-      expect(html.match(/class="hr-compact-card__battle"/g)).toHaveLength(2);
+      expect(html.match(/class="hr-compact-card__battle"/g)).toHaveLength(4);
       expect(html).toContain("Lv5 · R-0 / 4321");
       expect(html).toContain("Lv5 · R-0 / 2000");
     } else {
@@ -107,9 +107,25 @@ describe("battle-only compact layout", () => {
     }
     expect(html.match(/>4321<\//g)).toHaveLength(1);
     expect(html.match(/>2000<\//g)).toHaveLength(1);
-    expect(html).toContain(">2500</span>");
-    expect(html).toContain(">1500</span>");
-    expect(html).toContain(">3000</span>");
+    expect(html).toContain(compact ? "Lv5 · R-0 / 2500" : ">2500</span>");
+    expect(html).toContain(compact ? "Lv5 · R-0 / 1500" : ">1500</span>");
+    expect(html).toContain('data-timeline-count="1"');
+    expect(html).toContain('data-timeline-index="0"');
+    expect(html).not.toContain('data-card-instance="timeline"');
+    expect(html).toContain('class="hra-formation"');
+    expect(html).not.toContain('data-linked="true"');
+    const mobile = renderToStaticMarkup(createElement(LocaleProvider, {
+      children: createElement(PlayerBoardV2, { ...board.props, narrow: true }),
+    }));
+    expect(mobile).toContain(">3000</span>");
+    expect(mobile).not.toContain('class="hra-formation"');
+    for (const narrow of [true, false]) {
+      const own = renderToStaticMarkup(createElement(LocaleProvider, {
+        children: createElement(PlayerBoardV2, { ...board.props, narrow, viewerOwnsBoard: true }),
+      }));
+      expect(own.match(/class="hr-compact-card__battle"/g) ?? []).toHaveLength(compact ? 6 : 0);
+      expect(own).toContain("hero-rush-v2-known-base-resource");
+    }
     expect(html).toContain("hero-rush-v2-hidden-base-resource");
     expect(html).not.toContain("private-card");
     expect(html).not.toContain(`data-card-no="${secret.card_no}"`);
@@ -305,7 +321,7 @@ describe("V2 battle workspace contracts", () => {
     expect(board).toContain('z-[80] h-[110px] shrink-0 overflow-visible" data-ui-contract="hero-rush-v2-hand-fan"');
     expect(board).toContain("z-[70]");
     expect(board).not.toContain(">放置</button>");
-    expect(board).toContain("Math.min(80, (narrow ? 248 : 490) / Math.max(1, count - 1))");
+    expect(board).toContain("Math.min(narrow ? 80 : 68, (narrow ? 248 : 448) / Math.max(1, count - 1))");
   });
 
   it("mirrors the opponent layout across the horizontal phase boundary without flipping content", () => {
