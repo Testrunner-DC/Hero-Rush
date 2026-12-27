@@ -6,6 +6,7 @@ import PublicBoardV2 from "../components/battle-v2/PublicBoardV2";
 import type { ObserverBattleViewV2 } from "@hero-rush/game-core";
 import { PROTOCOL_VERSION_V2, publicBoardV2, type ServerMessageV2 } from "@hero-rush/protocol";
 import { useAuth } from "../hooks/useAuth";
+import { useMusicScene } from "../features/music/Music";
 import { createBattleV2Socket } from "../transport/websocket/battleV2WebSocket";
 
 export default function ObservePage() {
@@ -17,6 +18,7 @@ export default function ObservePage() {
   const [viewpoint, setViewpoint] = useState<"public" | "referee" | null>(null);
   const [events, setEvents] = useState<Array<Record<string, unknown>>>([]);
   const [ended, setEnded] = useState(false);
+  useMusicScene(ended || state?.status === "finished" ? "afterglow" : "duel");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {

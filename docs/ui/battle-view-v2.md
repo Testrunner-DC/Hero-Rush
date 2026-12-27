@@ -87,6 +87,22 @@
 - [战场反馈](../../src/components/battle-v2/ArenaFeedback.tsx)以卡牌或上次交战位置为中心，使用战场相对坐标。单次反馈在 460 ms 内退出，不拦截点击。得分为金色，双方动作沿用上下场红蓝配色。正常终局、投降和断线共用结算标题。
 - 在已有的 5177 预览上运行 `node scripts/smoke_battle_feedback.mjs <Playwright包目录> <Chrome路径>`。覆盖真实浏览器解码、三语设置、静音时零请求、减少动效、基地部署、撤销和缩放后的命中位置。
 
+### 场景配乐
+
+[场景表](../../src/features/music/score.ts)按路由选择曲目。进入房间后由页面根据当前对局状态切换，三种语言共用同一套配乐。管理页保持安静。
+
+| 场景 | 曲目 | 循环时长 |
+| --- | --- | --- |
+| 首页、登录 | Skyline | 40 秒 |
+| 查卡、组牌、社区、个人资料、帮助、设置、回放列表 | Atelier | 48 秒 |
+| 大厅、匹配、房间等待 | Rally | 约 35.6 秒 |
+| 对战、练习、观战、回放播放 | Duel | 48 秒 |
+| 对战与观战结算 | Afterglow | 24 秒 |
+
+- 五首 Sound 原创配乐合计约 1.87 MiB。[播放器](../../src/features/music/player.ts)在首次点击或按键后按需加载当前曲目。静音或音量为零时不请求配乐。同曲切页保持进度，换曲时交叉淡化 650 毫秒，页面隐藏时暂停，返回原场景时续播。
+- 配乐默认开启，音量为 30%。设置页可单独调节配乐和对战音效。配乐偏好保存在本机 `hero-rush:music` 并同步到同源标签页。
+- 在已有的 5177 预览上运行 `node scripts/smoke_music.mjs <Playwright包目录> <Chrome路径>` 检查三语控制、解码、静音、切页与后台恢复。用 `scripts/smoke_preview_battle.mjs` 验证双客户端结算和再战切曲。
+
 ## 8. 验收
 
 使用现有 5177 预览运行 `scripts/smoke_mobile_battle.mjs` 验证三语提示、双方切换、高亮、存点保护与同局重试。使用 `scripts/smoke_preview_battle.mjs` 验证联机双方均无引导。

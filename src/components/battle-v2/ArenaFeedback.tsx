@@ -11,7 +11,7 @@ export function SoundToggle() {
   const { t } = useLocale();
   const { sound, volume } = useBattleFeedback();
   const enabled = sound && volume > 0;
-  const label = enabled ? t("Mute sounds", "静音", "ปิดเสียง") : t("Enable sounds", "开启音效", "เปิดเสียง");
+  const label = enabled ? t("Mute sound effects", "关闭音效", "ปิดเสียงเอฟเฟกต์") : t("Enable sounds", "开启音效", "เปิดเสียง");
   return <button type="button" className="ml-auto grid size-9 shrink-0 place-items-center rounded-md text-slate-600 hover:bg-slate-100"
     data-sound-toggle aria-label={label} title={label} onClick={() => {
       changeFeedback({ sound: !enabled, volume: volume || 55 });

@@ -8,6 +8,8 @@ import type { Card, CardDatabase, Deck } from "@hero-rush/game-core";
 import RematchControlsV2 from "../components/battle-v2/RematchControlsV2";
 import BattleScreenV2 from "../components/battle-v2/BattleScreenV2";
 import ResultHeading from "../components/battle-v2/ResultHeading";
+import { MusicToggle, useMusicScene } from "../features/music/Music";
+import { matchMusic } from "../features/music/score";
 import { useBattleFeedback } from "../hooks/useBattleFeedback";
 import { useOnlineBattleV2 } from "../hooks/useOnlineBattleV2";
 import { loadOfficialBattleDecksV2, localBattleDecksV2, lobbyDeckOptions, type BattleDeckOptionV2 } from "../battle-v2/decksV2";
@@ -25,6 +27,7 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
   const { user, session, isLoading: authLoading } = useAuth();
   const online = useOnlineBattleV2(db, session?.user.id);
   const { motion } = useBattleFeedback();
+  useMusicScene(matchMusic(online.status, online.battle.view?.status === "finished"));
   const navigate = useNavigate();
   const [customPlayerName, setPlayerName] = useState<string | null>(null);
   const playerName = customPlayerName ?? user?.username ?? (authLoading ? "" : "Player 1");
@@ -192,7 +195,8 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
             <p className="text-xs font-extrabold tracking-wider text-[#d83c30]">HeroRushArena</p>
             <h1 className="mt-1 text-3xl font-bold tracking-tight">{t("Battle lobby", "对战大厅", "ห้องต่อสู้")}</h1>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2">
+            <MusicToggle />
             <LanguagePicker />
             <Link to="/" className="text-sm font-medium text-slate-600 hover:text-red-700">{t("← Home", "← 返回主页", "← หน้าหลัก")}</Link>
           </div>

@@ -1,5 +1,6 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import { replayLocation, replayPath } from "../features/battle/presentation/replayLink";
+import { useMusicScene } from "../features/music/Music";
 import { useLocale } from "../i18n/locale";
 import MatchHistoryFilters from "../components/battle-v2/MatchHistoryFilters";
 import { allHistory, matchHistory } from "../features/battle/presentation/matchHistory";
@@ -39,6 +40,7 @@ function AccountHistory({ token }: { token: string }) {
   const { hash } = useLocation();
   const target = useMemo(() => replayLocation(hash), [hash]);
   const matchId = target?.match;
+  useMusicScene(selected && selected.fact.matchId === matchId ? "duel" : "atelier");
   const [listRetry, setListRetry] = useState(0);
   const [retry, setRetry] = useState(0);
   const detail = useRef<HTMLElement>(null);

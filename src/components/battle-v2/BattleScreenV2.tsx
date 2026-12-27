@@ -12,6 +12,7 @@ import ActionPanelV2 from "./ActionPanelV2";
 import BattlePanelV2 from "./BattlePanelV2";
 import EffectPresentationV2 from "./EffectPresentationV2";
 import ArenaFeedback, { SoundToggle } from "./ArenaFeedback";
+import { MusicToggle } from "../../features/music/Music";
 import { useBattleFeedback } from "../../hooks/useBattleFeedback";
 import GameResultOverlayV2 from "./GameResultOverlayV2";
 import MulliganPanelV2 from "./MulliganPanelV2";
@@ -581,6 +582,7 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
         <div className="flex items-center px-3">
           <button type="button" className="flex min-h-12 flex-1 items-center gap-2 font-semibold" onClick={() => setLogOpen(false)}><span>×</span>{battleLabel("对局记录", t)}</button>
           <SoundToggle />
+          <MusicToggle />
         </div>
         <PlayerScore player={view.players[topSeat]} timer={clock && <ThinkingTime clock={clock} seat={topSeat} />} side="opponent" active={topSeat === view.activePlayer} />
         <PlayerScore player={view.players[bottomSeat]} timer={clock && <ThinkingTime clock={clock} seat={bottomSeat} />} side="self" active={bottomSeat === view.activePlayer} />
@@ -591,10 +593,11 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
       <div style={{ width: stageWidth, height: STAGE_HEIGHT, transform: `scale(${scale})`, transformOrigin: "top left" }} data-ui-contract="hero-rush-v2-1440x900-stage">
         <div className={compactViewport ? "grid h-full" : "grid h-full grid-cols-[252px_minmax(0,1fr)_244px]"}>
           {!compactViewport && <aside className="flex min-h-0 flex-col bg-white" data-ui-contract="hero-rush-v2-card-detail-reserved-column">
-            <header className="flex items-center gap-2 px-3 py-3 text-base font-black italic tracking-tight">
+            <header className="flex items-center gap-1 px-2 py-3 text-sm font-black italic tracking-tight">
               <img src="/logo.png" alt="" width="32" height="32" className="rounded-lg bg-[#be1b2a] p-1" />
               HeroRushArena
               <SoundToggle />
+              <MusicToggle />
             </header>
             <h2 className="flex items-center gap-2 border-y border-slate-100 px-4 py-3 text-sm font-bold">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-4 text-slate-500"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6m3-4v7l4 2"/></svg>

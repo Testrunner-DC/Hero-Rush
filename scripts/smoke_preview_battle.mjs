@@ -32,6 +32,13 @@ async function localContext(browser) {
 async function guest(browser, name) {
   const context = await localContext(browser);
   const page = await context.newPage();
+  await page.addInitScript(() => {
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      start.apply(this, args);
+      if (this.loop) window.lastMusicDuration = this.buffer.duration;
+    };
+  });
   await page.goto(battle, { waitUntil: "domcontentloaded" });
   await page.getByLabel("昵称", { exact: true }).fill(name);
   await lobby(page);
@@ -366,6 +373,7 @@ try {
   await button(a, "投降").click();
   await Promise.all([a, b].map(async (page, i) => {
     await page.getByRole("heading", { name: i ? "胜利" : "战败", exact: true }).waitFor();
+    await page.waitForFunction(() => Math.abs(window.lastMusicDuration - 24) < .1);
     await page.getByRole("status").filter({ hasText: "投降" }).waitFor();
     if (await running(page).count() || await page.locator("[data-clock-seat]").count() !== 2) throw new Error();
   }));
@@ -376,6 +384,7 @@ try {
   await b.getByText("对方邀请你再战", { exact: true }).waitFor();
   await button(b, "接受再战").click();
   await keepHands(a, b);
+  await Promise.all([a,b].map(page => page.waitForFunction(() => Math.abs(window.lastMusicDuration - 48) < .1)));
   stage = "再战后退出邀请";
   b.once("dialog", dialog => dialog.accept());
   await button(b, "投降").click();

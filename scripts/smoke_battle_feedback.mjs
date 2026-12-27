@@ -28,6 +28,7 @@ try {
       const start = AudioBufferSourceNode.prototype.start;
       AudioBufferSourceNode.prototype.start = function (...args) {
         start.apply(this, args);
+        if (this.loop) return; // Music uses independent looping voices.
         window.played.push({ duration: this.buffer.duration, context: this.context.state, offset: args[1] });
       };
       document.addEventListener("animationstart", event => {

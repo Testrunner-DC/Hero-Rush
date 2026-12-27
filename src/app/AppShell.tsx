@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import UserMenu from "../components/UserMenu";
+import { MusicProvider, MusicToggle } from "../features/music/Music";
 import { useDeckWorkspace } from "../features/decks/DeckWorkspaceProvider";
 import { LanguagePicker } from "../i18n/LanguagePicker";
 import { useLocale } from "../i18n/locale";
@@ -20,7 +21,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     ["/settings", t("Settings", "设置", "ตั้งค่า")],
   ];
   const battleWorkspace = /^\/battle(?:-v2|\/|$)/i.test(pathname);
-  return <div className="flex h-dvh flex-col overflow-hidden bg-[#fcfaf7]">
+  return <MusicProvider><div className="flex h-dvh flex-col overflow-hidden bg-[#fcfaf7]">
     {!battleWorkspace && <header className="relative z-50 flex shrink-0 flex-wrap items-center justify-between gap-x-3 border-b border-stone-200 bg-white px-4 lg:flex-nowrap lg:px-[3vw]">
       <Link to="/" aria-label="HeroRushArena" className="flex h-14 shrink-0 items-center gap-2 text-lg font-black italic tracking-tighter sm:text-xl">
         <img src="/logo.png" alt="" width="36" height="36" className="rounded-lg bg-[#be1b2a] p-1" />
@@ -34,8 +35,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
             <span className={"ml-1 text-[10px] " + (stats.allValid ? "text-green-700" : "text-amber-700")}>{stats.mainCount}/50</span>}
         </NavLink>)}
       </nav>
-      <div className="flex shrink-0 items-center gap-2"><LanguagePicker /><UserMenu /></div>
+      <div className="flex shrink-0 items-center gap-1 sm:gap-2">{pathname !== "/admin" && <MusicToggle />}<LanguagePicker /><UserMenu /></div>
     </header>}
     <main className="min-h-0 flex-1 overflow-hidden">{children}</main>
-  </div>;
+  </div></MusicProvider>;
 }

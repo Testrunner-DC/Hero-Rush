@@ -6,6 +6,8 @@
  */
 
 import { useLocale } from "../i18n/locale";
+import { useMusic } from "../features/music/Music";
+import { musicDefaults } from "../features/music/score";
 import { LanguagePicker } from "../i18n/LanguagePicker";
 import { setBattleCompactCards, useBattleCompactCards } from "../hooks/useBattleCompactCards";
 import { changeFeedback, feedbackDefaults, useBattleFeedback } from "../hooks/useBattleFeedback";
@@ -18,6 +20,7 @@ export default function SettingsPage() {
   const { t } = useLocale();
   const battleCompact = useBattleCompactCards();
   const feedback = useBattleFeedback();
+  const { settings: music, update: updateMusic } = useMusic();
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [loaded, setLoaded] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
@@ -40,17 +43,18 @@ export default function SettingsPage() {
   }, []);
 
   const handleReset = useCallback(() => {
-    if (!confirm(t("Reset battle, card and deck settings?", "恢复对战、卡牌与组卡默认设置吗？", "คืนค่าการต่อสู้ การแสดงการ์ดและการจัดเด็คเป็นค่าเริ่มต้นหรือไม่?"))) return;
+    if (!confirm(t("Reset music, battle, card and deck settings?", "恢复音乐、对战、卡牌与组卡默认设置吗？", "คืนค่าเพลง การต่อสู้ การแสดงการ์ดและการจัดเด็คเป็นค่าเริ่มต้นหรือไม่?"))) return;
+    updateMusic(musicDefaults);
     setBattleCompactCards(false);
     changeFeedback(feedbackDefaults);
     setSettings({ ...DEFAULT_SETTINGS });
-  }, [t]);
+  }, [t, updateMusic]);
 
   const handleClearData = useCallback(() => {
     if (!confirm(t(
-      "Delete legacy decks and chat history on this device and reset battle, card and deck settings? This cannot be undone.",
-      "删除此设备上的旧版卡组和聊天记录，并恢复对战、卡牌与组卡默认设置吗？此操作不可撤销。",
-      "ลบเด็คเก่าและประวัติแชตในอุปกรณ์นี้ พร้อมคืนค่าการต่อสู้ การแสดงการ์ดและการจัดเด็คหรือไม่? การดำเนินการนี้ย้อนกลับไม่ได้",
+      "Delete legacy decks and chat history on this device and reset music, battle, card and deck settings? This cannot be undone.",
+      "删除此设备上的旧版卡组和聊天记录，并恢复音乐、对战、卡牌与组卡默认设置吗？此操作不可撤销。",
+      "ลบเด็คเก่าและประวัติแชตในอุปกรณ์นี้ พร้อมคืนค่าเพลง การต่อสู้ การแสดงการ์ดและการจัดเด็คหรือไม่? การดำเนินการนี้ย้อนกลับไม่ได้",
     ))) return;
     try {
       localStorage.removeItem("marvel_tcg_decks");
@@ -62,9 +66,10 @@ export default function SettingsPage() {
     }
     setBattleCompactCards(false);
     changeFeedback(feedbackDefaults);
+    updateMusic(musicDefaults);
     setSettings({ ...DEFAULT_SETTINGS });
     alert(t("Local records cleared.", "本地记录已清除。", "ลบข้อมูลในอุปกรณ์แล้ว"));
-  }, [t]);
+  }, [t, updateMusic]);
 
   return (
     <div className="h-full overflow-y-auto scrollbar-thin bg-[#fcfaf7]">
@@ -94,6 +99,20 @@ export default function SettingsPage() {
               "ภาษาจีนใช้ภาพการ์ดจีน ส่วนภาษาอังกฤษและไทยใช้ภาพการ์ดอังกฤษ หากไม่มีจะแสดงภาพฉบับพิมพ์เดียวกันในภาษาอื่น ดูคำแปลได้ในรายละเอียดการ์ด",
             )}
           </p>
+        </SettingsSection>
+
+        <SettingsSection title={t("Music", "音乐", "เพลง")} icon="M9 17V6l11-2v11M9 10l11-2M9 17a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0M20 15a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0">
+          <div data-music-control className="space-y-3">
+            <ToggleRow label={t("Background music", "背景音乐", "เพลงพื้นหลัง")}
+              desc={t("Changes with each scene and pauses in the background.", "随场景切换，页面转入后台时自动暂停。", "เปลี่ยนตามฉากและหยุดชั่วคราวเมื่อสลับแท็บ")}
+              checked={music.enabled} onChange={enabled => updateMusic({ enabled, volume: music.volume || musicDefaults.volume })} />
+            <label className="flex items-center gap-2 text-sm text-stone-700">
+              {t("Music volume", "音乐音量", "ระดับเสียงเพลง")}
+              <input type="range" data-music-volume min="0" max="100" step="1" disabled={!music.enabled}
+                className="min-w-0 flex-1 accent-red-600" value={music.volume} onChange={e => updateMusic({ volume: e.currentTarget.valueAsNumber })} />
+              <span className="w-10 text-right tabular-nums">{music.volume}%</span>
+            </label>
+          </div>
         </SettingsSection>
 
         <SettingsSection title={t("Battle feedback", "对战音效与动效", "เสียงและภาพในการต่อสู้")} icon="M3 9h4l5-4v14l-5-4H3z M16 9a5 5 0 0 1 0 6M19 5a10 10 0 0 1 0 14">
@@ -200,7 +219,7 @@ export default function SettingsPage() {
               onClick={handleReset}
               className="w-full py-2 text-sm rounded-lg bg-stone-50 text-stone-500 hover:text-stone-700 border border-stone-200 transition"
             >
-              {t("Reset battle, card and deck settings", "恢复对战、卡牌与组卡默认设置", "คืนค่าการต่อสู้ การแสดงการ์ดและการจัดเด็ค")}
+              {t("Reset music, battle, card and deck settings", "恢复音乐、对战、卡牌与组卡默认设置", "คืนค่าเพลง การต่อสู้ การแสดงการ์ดและการจัดเด็ค")}
             </button>
             <button
               onClick={handleClearData}

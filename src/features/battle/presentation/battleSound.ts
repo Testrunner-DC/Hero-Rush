@@ -1,4 +1,5 @@
 import type { CueKind } from "./battleCues";
+import { unlockAudio } from "../../audio/audioContext";
 
 // One 24 kHz mono sprite. Each cut includes its own short fade to zero.
 const cuts = { paper: [0, .32], air: [.32, .27], spark: [.59, .18], strike: [.77, .54] } as const;
@@ -27,9 +28,9 @@ const voices = new Set<AudioBufferSourceNode>();
 export function unlockSound() {
   if (typeof AudioContext === "undefined") return;
   try {
-    if (!context || context.state === "closed") context = new AudioContext();
+    context = unlockAudio();
+    if (!context) return;
     const engine = context;
-    if (engine.state !== "running") void engine.resume().catch(() => {});
     if (!buffer && !loading && performance.now() >= retryAfter) {
       loading = fetch(new URL("./arena.wav", import.meta.url))
         .then(r => { if (!r.ok) throw Error(); return r.arrayBuffer(); })
