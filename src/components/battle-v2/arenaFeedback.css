@@ -1,0 +1,102 @@
+/* Each comic accent has a finite lifetime. No full-board flashes or screen shake. */
+.hero-effect-presentation {
+  --accent: #ffcb4b;
+  background-image: repeating-linear-gradient(-55deg, transparent 0 16px, #ffffff06 16px 19px);
+}
+.hero-effect-presentation[data-activation="action"] { --accent: #ff8674; }
+.hero-effect-presentation[data-activation="response"] { --accent: #82d9ff; }
+.hero-effect-presentation-progress, .hra-effect-tag { background-color: var(--accent); }
+.hra-effect-tag {
+  display: inline-block;
+  padding: 1px 14px 1px 6px;
+  color: #101829;
+  clip-path: polygon(0 0,100% 0,calc(100% - 8px) 100%,0 100%);
+}
+.hra-pulse {
+  position: absolute;
+  width: 176px;
+  height: 176px;
+  margin: -88px;
+  color: #eb3626;
+  animation: hra-fade 460ms ease-out both;
+}
+.hra-pulse[data-side="opponent"] { color: #2872f0; }
+.hra-pulse i, .hra-pulse b, .hra-pulse svg { position: absolute; inset: 0; }
+.hra-pulse i {
+  inset: 13%;
+  border: 4px solid currentColor;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px white, 0 0 0 1px #141b2b55;
+  animation: hra-ring 390ms cubic-bezier(.12,.75,.25,1) both;
+}
+.hra-pulse b {
+  background: radial-gradient(currentColor 1.6px, transparent 2px) 0 0/7px 7px;
+  mask-image: radial-gradient(transparent 30%, black 51%, transparent 70%);
+  animation: hra-ring 415ms ease-out both;
+}
+.hra-pulse svg {
+  filter: drop-shadow(1px 2px 0 #142038);
+  animation: hra-pop 350ms cubic-bezier(.12,.75,.25,1) both;
+}
+.hra-pulse:is([data-arena-cue="effect"],[data-arena-cue="breach"]) { color: #ffbf1b; }
+.hra-pulse[data-arena-cue="breach"] { width: 244px; height: 244px; margin: -122px; }
+.hra-pulse:is([data-arena-cue="deal"],[data-arena-cue="turn"],[data-arena-cue="move"],[data-arena-cue="attack"]) :is(i,svg),
+.hra-pulse[data-arena-cue="deploy"] svg { display: none; }
+.hra-pulse:is([data-arena-cue="deal"],[data-arena-cue="turn"],[data-arena-cue="move"],[data-arena-cue="attack"]) b {
+  inset: 25% -30%;
+  background: linear-gradient(90deg,transparent,currentColor 40%,white 60%,transparent);
+  clip-path: polygon(0 40%,80% 23%,30% 43%,100% 39%,1% 71%,65% 48%);
+  mask-image: none;
+  animation: hra-sweep 350ms ease-out both;
+}
+.hra-pulse[data-arena-cue="turn"] { width: 72%; margin-left: -36%; }
+.hra-pulse[data-arena-cue="deploy"] i { inset: 22% 29%; border-radius: 6px; border-width: 2px; }
+.hra-tracer { animation: hra-fade 400ms linear both; }
+@keyframes hra-fade { 0%,52% { opacity: 1 } to { opacity: 0 } }
+@keyframes hra-ring { from { transform: scale(.41) } to { transform: scale(1.18); opacity: 0 } }
+@keyframes hra-pop {
+  from { transform: scale(.6) rotate(-12deg); opacity: 0 }
+  28% { opacity: 1 }
+  to { transform: scale(1.13) rotate(3deg); opacity: 0 }
+}
+@keyframes hra-sweep { from { transform: translateX(-32%); opacity: 0 } 45% { opacity: .88 } to { transform: translateX(32%); opacity: 0 } }
+
+.hra-result-sheet { animation: hra-land 330ms cubic-bezier(.16,.85,.25,1.19) both; }
+.hra-result-heading {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(115deg,#111c34,#233c68);
+  border-bottom: 4px solid #dd4233;
+}
+.hra-result-heading::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(#fff3 1.2px,transparent 1.6px) 0 0/6px 6px;
+  mask-image: linear-gradient(90deg,black,transparent 40%,transparent 60%,black);
+}
+.hra-result-heading h1 { text-shadow: 2px 3px 0 #10172988; }
+[data-result="win"] .hra-result-heading { background: linear-gradient(110deg,#91192c,#e73321); border-color: #ffcc4e; }
+[data-result="loss"] .hra-result-heading { border-color: #7c91ad; }
+[data-result="win"] .hra-result-heading::after {
+  content: "";
+  position: absolute;
+  inset: -40%;
+  mask-image: radial-gradient(ellipse,transparent 16%,black 48%);
+  background: repeating-conic-gradient(from 6deg,transparent 0deg 11deg,#ffc44066 12deg 15deg,transparent 16deg 24deg);
+  animation: hra-burst 680ms ease-out both;
+}
+@keyframes hra-land { from { transform: translateY(14px) scale(.93); opacity: 0 } to { transform: none; opacity: 1 } }
+@keyframes hra-burst { from { transform: scale(.6) rotate(-16deg) } to { transform: none } }
+
+[data-arena-motion="off"] :is(.hra-tracer,.hra-pulse) { display: none; }
+[data-arena-motion="off"].hero-game-result,
+[data-arena-motion="off"] :is(.hra-result-sheet,.hero-effect-presentation,.hero-effect-presentation-shine,.hero-effect-presentation-progress),
+[data-arena-motion="off"] .hra-result-heading::after { animation: none; }
+[data-arena-motion="off"] :is(.hero-effect-presentation-shine,.hero-effect-presentation-progress) { display: none; }
+[data-arena-motion="off"] [data-card-instance] { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .hra-tracer, .hra-pulse, .hero-effect-presentation-shine, .hero-effect-presentation-progress { display: none; }
+  .hra-result-sheet, [data-result] .hra-result-heading::after { animation: none; }
+  [data-arena-motion] [data-card-instance] { transition: none; }
+}

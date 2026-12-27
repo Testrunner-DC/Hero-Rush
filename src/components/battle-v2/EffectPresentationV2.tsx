@@ -53,7 +53,8 @@ export default function EffectPresentationV2({ events, db }: { events: readonly 
     <div
       key={`${active.sourceCardId}:${active.effectId}`}
       style={{ animationDuration: duration + "ms" }}
-      className="hero-effect-presentation pointer-events-none absolute inset-x-1 top-1 z-10 overflow-hidden rounded-lg border border-amber-300/75 bg-stone-950/95 p-2 text-white shadow-[0_8px_24px_rgba(55,35,18,.35)]"
+      data-activation={active.activation}
+      className="hero-effect-presentation pointer-events-none absolute inset-x-1 top-1 z-10 overflow-hidden rounded-lg bg-slate-950/95 p-2 text-white shadow-lg"
       data-ui-contract="hero-rush-v2-effect-presentation"
       aria-live="polite"
     >
@@ -63,13 +64,13 @@ export default function EffectPresentationV2({ events, db }: { events: readonly 
           <span className="hero-effect-presentation-shine absolute inset-0" />
         </div>
         <div className="min-w-0 flex-1 py-0.5">
-          <span className="text-[11px] font-black tracking-[.12em] text-amber-300">{battleLabel(activationLabels[active.activation], t)}</span>
+          <span className="hra-effect-tag text-[11px] font-black tracking-wide">{battleLabel(activationLabels[active.activation], t)}</span>
           <strong className="mt-0.5 block truncate text-[13px] text-white">{display?.name ?? t("Card effect", "卡牌效果", "เอฟเฟกต์การ์ด")}</strong>
           {locale === "zh" && <p className="mt-0.5 text-xs font-bold leading-4 text-amber-100">{active.effectLabel}</p>}
           <p className="mt-1 text-[11px] leading-4 text-white/65" style={{ display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{effectText}</p>
         </div>
       </div>
-      <div style={{ animationDuration: duration + "ms" }} className="hero-effect-presentation-progress absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-red-500 via-amber-300 to-blue-500" />
+      <div style={{ animationDuration: duration + "ms" }} className="hero-effect-presentation-progress absolute inset-x-0 bottom-0 h-[2px]" />
     </div>
   );
 }

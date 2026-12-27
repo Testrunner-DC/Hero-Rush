@@ -50,10 +50,12 @@ describe("player-facing battle lobby", () => {
     online.battle = { ...initialOnlineBattleStateV2, seat: 1, result: { winner: 0, reason: "surrender" } };
     const result = render();
     expect(result).toContain(loss);
+    expect(result).toContain('data-result="loss"');
     expect(result).toContain(concede);
     expect(result).not.toContain("Board");
     online.battle = { ...online.battle, result: { winner: 1, reason: "disconnect_timeout" } };
     expect(render()).toContain(win);
+    expect(render()).toContain('data-result="win"');
     expect(render()).toContain(expired);
   });
 

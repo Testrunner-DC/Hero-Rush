@@ -7,6 +7,8 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { Card, CardDatabase, Deck } from "@hero-rush/game-core";
 import RematchControlsV2 from "../components/battle-v2/RematchControlsV2";
 import BattleScreenV2 from "../components/battle-v2/BattleScreenV2";
+import ResultHeading from "../components/battle-v2/ResultHeading";
+import { useBattleFeedback } from "../hooks/useBattleFeedback";
 import { useOnlineBattleV2 } from "../hooks/useOnlineBattleV2";
 import { loadOfficialBattleDecksV2, localBattleDecksV2, lobbyDeckOptions, type BattleDeckOptionV2 } from "../battle-v2/decksV2";
 import type { SandboxLaunchStateV2 } from "../battle-v2/sandboxLaunchV2";
@@ -22,6 +24,7 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
   const { t } = useLocale();
   const { user, session, isLoading: authLoading } = useAuth();
   const online = useOnlineBattleV2(db, session?.user.id);
+  const { motion } = useBattleFeedback();
   const navigate = useNavigate();
   const [customPlayerName, setPlayerName] = useState<string | null>(null);
   const playerName = customPlayerName ?? user?.username ?? (authLoading ? "" : "Player 1");
@@ -161,8 +164,7 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
     .flatMap(deck => deck?.problem ? [deck.name + " · " + problems[deck.problem]] : []);
   const result = online.battle.result;
   if (online.status === "ended" && result) {
-    const outcome = result.winner === null ? t("Game over", "对局结束", "จบเกม")
-      : result.winner === online.battle.seat ? t("Victory", "胜利", "ชนะ") : t("Defeat", "战败", "แพ้");
+    const outcome = result.winner === null ? "neutral" : result.winner === online.battle.seat ? "win" : "loss";
     const reason = {
       surrender: t("Concession", "投降", "ยอมแพ้"),
       disconnect_timeout: t("Connection timed out", "断线超时", "หมดเวลาเชื่อมต่อ"),
@@ -170,12 +172,15 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
       game_rule: t("Game complete", "对局结束", "จบตามกฎ"),
     }[result.reason];
     return (
-      <main className="grid h-full grid-cols-[minmax(0,22rem)] place-content-center gap-4 overflow-auto bg-white p-6 text-center text-slate-900">
-        <h1 className="text-4xl font-bold">{outcome}</h1>
-        <p role="status" className="text-sm text-slate-600">{reason}</p>
-        {times}
-        {rematch}
-        <button type="button" onClick={online.returnToLobby} className={rematch ? "min-h-11 text-sm font-semibold text-slate-600 hover:underline" : primary}>{t("Back to lobby", "返回对战大厅", "กลับห้องต่อสู้")}</button>
+      <main data-arena-motion={motion ? "on" : "off"} data-result={outcome}
+        className="flex h-full overflow-auto bg-slate-100 p-4 text-center text-slate-900">
+        <section className="hra-result-sheet m-auto grid w-full max-w-md gap-4 overflow-hidden rounded-xl bg-white px-6 pb-6 shadow-lg sm:px-9 sm:pb-9">
+          <ResultHeading outcome={outcome} standalone />
+          <p role="status" className="text-sm text-slate-600">{reason}</p>
+          {times}
+          {rematch}
+          <button type="button" onClick={online.returnToLobby} className={rematch ? "min-h-11 text-sm font-semibold text-slate-600 hover:underline" : primary}>{t("Back to lobby", "返回对战大厅", "กลับห้องต่อสู้")}</button>
+        </section>
       </main>
     );
   }

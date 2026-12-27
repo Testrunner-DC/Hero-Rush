@@ -8,6 +8,8 @@
 import { useLocale } from "../i18n/locale";
 import { LanguagePicker } from "../i18n/LanguagePicker";
 import { setBattleCompactCards, useBattleCompactCards } from "../hooks/useBattleCompactCards";
+import { changeFeedback, feedbackDefaults, useBattleFeedback } from "../hooks/useBattleFeedback";
+import { playSound, stopSound, unlockSound } from "../features/battle/presentation/battleSound";
 import { useState, useCallback, useEffect } from "react";
 
 import { DEFAULT_SETTINGS, STORAGE_KEY, loadSettings, saveSettings, type AppSettings } from "../lib/displaySettings";
@@ -15,6 +17,7 @@ import { DEFAULT_SETTINGS, STORAGE_KEY, loadSettings, saveSettings, type AppSett
 export default function SettingsPage() {
   const { t } = useLocale();
   const battleCompact = useBattleCompactCards();
+  const feedback = useBattleFeedback();
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [loaded, setLoaded] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
@@ -37,16 +40,17 @@ export default function SettingsPage() {
   }, []);
 
   const handleReset = useCallback(() => {
-    if (!confirm(t("Reset card and deck settings?", "恢复卡牌与组卡默认设置吗？", "คืนค่าการแสดงการ์ดและการจัดเด็คเป็นค่าเริ่มต้นหรือไม่?"))) return;
+    if (!confirm(t("Reset battle, card and deck settings?", "恢复对战、卡牌与组卡默认设置吗？", "คืนค่าการต่อสู้ การแสดงการ์ดและการจัดเด็คเป็นค่าเริ่มต้นหรือไม่?"))) return;
     setBattleCompactCards(false);
+    changeFeedback(feedbackDefaults);
     setSettings({ ...DEFAULT_SETTINGS });
   }, [t]);
 
   const handleClearData = useCallback(() => {
     if (!confirm(t(
-      "Delete legacy decks and chat history on this device and reset card and deck settings? This cannot be undone.",
-      "删除此设备上的旧版卡组和聊天记录，并恢复卡牌与组卡默认设置吗？此操作不可撤销。",
-      "ลบเด็คเก่าและประวัติแชตในอุปกรณ์นี้ พร้อมคืนค่าการแสดงการ์ดและการจัดเด็คหรือไม่? การดำเนินการนี้ย้อนกลับไม่ได้",
+      "Delete legacy decks and chat history on this device and reset battle, card and deck settings? This cannot be undone.",
+      "删除此设备上的旧版卡组和聊天记录，并恢复对战、卡牌与组卡默认设置吗？此操作不可撤销。",
+      "ลบเด็คเก่าและประวัติแชตในอุปกรณ์นี้ พร้อมคืนค่าการต่อสู้ การแสดงการ์ดและการจัดเด็คหรือไม่? การดำเนินการนี้ย้อนกลับไม่ได้",
     ))) return;
     try {
       localStorage.removeItem("marvel_tcg_decks");
@@ -57,6 +61,7 @@ export default function SettingsPage() {
       return;
     }
     setBattleCompactCards(false);
+    changeFeedback(feedbackDefaults);
     setSettings({ ...DEFAULT_SETTINGS });
     alert(t("Local records cleared.", "本地记录已清除。", "ลบข้อมูลในอุปกรณ์แล้ว"));
   }, [t]);
@@ -89,6 +94,28 @@ export default function SettingsPage() {
               "ภาษาจีนใช้ภาพการ์ดจีน ส่วนภาษาอังกฤษและไทยใช้ภาพการ์ดอังกฤษ หากไม่มีจะแสดงภาพฉบับพิมพ์เดียวกันในภาษาอื่น ดูคำแปลได้ในรายละเอียดการ์ด",
             )}
           </p>
+        </SettingsSection>
+
+        <SettingsSection title={t("Battle feedback", "对战音效与动效", "เสียงและภาพในการต่อสู้")} icon="M3 9h4l5-4v14l-5-4H3z M16 9a5 5 0 0 1 0 6M19 5a10 10 0 0 1 0 14">
+          <ToggleRow label={t("Sound effects", "对战音效", "เสียงเอฟเฟกต์")}
+            desc={t("Card play, powers and combat.", "出牌、发动卡效和交战时播放。", "เล่นเมื่อวางการ์ด ใช้พลัง และต่อสู้")}
+            checked={feedback.sound} onChange={sound => changeFeedback({ sound })} />
+          <div className="flex flex-wrap items-center gap-3 text-sm text-stone-700">
+            <label className="flex min-w-40 flex-1 items-center gap-2">
+              {t("Volume", "音量", "ระดับเสียง")}
+              <input type="range" min="0" max="100" step="1" disabled={!feedback.sound} value={feedback.volume}
+                className="min-w-16 flex-1 accent-red-600" onChange={e => changeFeedback({ volume: e.currentTarget.valueAsNumber })} />
+              <span className="w-10 text-right tabular-nums">{feedback.volume}%</span>
+            </label>
+            <button type="button" data-sound-preview disabled={!feedback.sound || !feedback.volume}
+              className="min-h-10 rounded-md bg-red-50 px-3 font-semibold text-red-700 disabled:opacity-40"
+              onClick={() => { stopSound(); unlockSound(); void playSound("summon", feedback.volume, true); }}>
+              {t("Preview", "试听", "ลองฟัง")}
+            </button>
+          </div>
+          <ToggleRow label={t("Battle animations", "对战动效", "ภาพเคลื่อนไหวในการต่อสู้")}
+            desc={t("Respects your device’s reduced motion setting.", "系统开启减少动态效果时，自动停用动画。", "ปิดอัตโนมัติเมื่ออุปกรณ์เปิดโหมดลดการเคลื่อนไหว")}
+            checked={feedback.motion} onChange={motion => changeFeedback({ motion })} />
         </SettingsSection>
 
         {/* ── Card Display ────────────────────────────────────── */}
@@ -173,7 +200,7 @@ export default function SettingsPage() {
               onClick={handleReset}
               className="w-full py-2 text-sm rounded-lg bg-stone-50 text-stone-500 hover:text-stone-700 border border-stone-200 transition"
             >
-              {t("Reset card and deck settings", "恢复卡牌与组卡默认设置", "คืนค่าการแสดงการ์ดและการจัดเด็ค")}
+              {t("Reset battle, card and deck settings", "恢复对战、卡牌与组卡默认设置", "คืนค่าการต่อสู้ การแสดงการ์ดและการจัดเด็ค")}
             </button>
             <button
               onClick={handleClearData}

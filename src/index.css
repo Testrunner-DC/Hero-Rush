@@ -142,8 +142,8 @@ textarea:focus {
 }
 
 @keyframes heroEffectPresentation {
-  0% { opacity: 0; transform: translateX(22px) scale(.96); }
-  12%, 84% { opacity: 1; transform: translateX(0) scale(1); }
+  0% { opacity: 0; transform: translateX(16px) scale(.96); }
+  7%, 89% { opacity: 1; transform: translateX(0) scale(1); }
   100% { opacity: 0; transform: translateX(-8px) scale(.985); }
 }
 
@@ -162,23 +162,16 @@ textarea:focus {
   to { opacity: 1; }
 }
 
-@keyframes heroGameResultBurst {
-  from { transform: rotate(0deg) scale(.86); }
-  to { transform: rotate(8deg) scale(1.08); }
-}
-
 .hero-effect-presentation { animation: heroEffectPresentation 3s ease both; }
-.hero-effect-presentation-shine { background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.46) 50%, transparent 65%); animation: heroEffectShine 2.1s ease-out both; }
+.hero-effect-presentation-shine { background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.46) 50%, transparent 65%); animation: heroEffectShine .92s ease-out both; }
 .hero-effect-presentation-progress { transform-origin: left; animation: heroEffectProgress 3s linear both; }
 .hero-game-result { animation: heroGameResult .35s ease-out both; }
-.hero-game-result-burst { background: repeating-conic-gradient(from 0deg, transparent 0deg 13deg, rgba(251,191,36,.17) 14deg 17deg, transparent 18deg 29deg); animation: heroGameResultBurst 4s ease-in-out infinite alternate; }
 
 @media (prefers-reduced-motion: reduce) {
   .hero-effect-presentation,
   .hero-effect-presentation-shine,
   .hero-effect-presentation-progress,
-  .hero-game-result,
-  .hero-game-result-burst { animation: none; }
+  .hero-game-result { animation: none; }
 }
 
 .msa-gradient-strip {

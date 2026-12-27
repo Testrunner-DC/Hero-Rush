@@ -11,6 +11,8 @@ import CardDetailSidebar from "../CardDetailSidebar";
 import ActionPanelV2 from "./ActionPanelV2";
 import BattlePanelV2 from "./BattlePanelV2";
 import EffectPresentationV2 from "./EffectPresentationV2";
+import ArenaFeedback, { SoundToggle } from "./ArenaFeedback";
+import { useBattleFeedback } from "../../hooks/useBattleFeedback";
 import GameResultOverlayV2 from "./GameResultOverlayV2";
 import MulliganPanelV2 from "./MulliganPanelV2";
 import PlayerBoardV2, { CardActionMenu, type CardEmphasisV2 } from "./PlayerBoardV2";
@@ -183,7 +185,14 @@ function CombatOverlayV2({ view, selfSeat }: { view: BattleViewV2; selfSeat: Pla
             <linearGradient id="battle-line-gradient-v2" x1={line.x1} y1={line.y1} x2={line.x2} y2={line.y2} gradientUnits="userSpaceOnUse"><stop offset="0%" stopColor={attackerColor} /><stop offset="100%" stopColor={targetColor} /></linearGradient>
             <marker id="battle-arrow-v2" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L9,4.5 L0,9 z" fill={targetColor} /></marker>
           </defs>
-          {curve && <path d={`M ${line.x1} ${line.y1} Q ${curve.x} ${curve.y} ${line.x2} ${line.y2}`} fill="none" stroke="url(#battle-line-gradient-v2)" strokeWidth="2.5" strokeLinecap="round" markerEnd="url(#battle-arrow-v2)" />}
+          {curve && <g key={combat.attacker.cardId + ":" + (combat.target?.kind === "character" ? combat.target.cardId : combat.target?.zone)}>
+            <path id="hra-attack-arc" d={`M ${line.x1} ${line.y1} Q ${curve.x} ${curve.y} ${line.x2} ${line.y2}`}
+              pathLength="100" stroke="white" strokeOpacity=".85" strokeWidth="6" strokeLinecap="round" fill="none" />
+            <path d={`M ${line.x1} ${line.y1} Q ${curve.x} ${curve.y} ${line.x2} ${line.y2}`} fill="none" stroke="url(#battle-line-gradient-v2)" strokeWidth="3" strokeLinecap="round" markerEnd="url(#battle-arrow-v2)" />
+            <circle className="hra-tracer" r="4" fill="white" stroke={attackerColor} strokeWidth="2">
+              <animateMotion dur=".4s" begin="0s" fill="freeze"><mpath href="#hra-attack-arc" /></animateMotion>
+            </circle>
+          </g>}
         </svg>
       )}
     </div>
@@ -232,6 +241,7 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
   const { locale, t } = useLocale();
   const cardText = useCardText();
   const viewportRef = useRef<HTMLDivElement>(null);
+  const { motion } = useBattleFeedback();
   const [scale, setScale] = useState(1);
   const [compactViewport, setCompactViewport] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -553,7 +563,7 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
   </>);
   const stageWidth = compactViewport ? MOBILE_STAGE_WIDTH : STAGE_WIDTH;
   return (
-    <div className="relative flex h-full min-h-0 flex-col bg-white text-slate-900">
+    <div data-arena-motion={motion ? "on" : "off"} className="relative flex h-full min-h-0 flex-col bg-white text-slate-900">
       {compactViewport && <div className="flex min-h-12 shrink-0 items-center gap-2 pl-2 pr-36 text-xs font-bold">
         <button type="button" className="flex min-h-10 items-center gap-1" aria-label={battleLabel("对局记录", t)} onClick={() => setLogOpen(!logOpen)}>
           <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6m3-4v7l4 2"/></svg>
@@ -568,7 +578,10 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
       </div>}
       {compactViewport && inlineGuide}
       {compactViewport && logOpen && <aside className="absolute inset-y-0 left-0 z-[84] flex w-[min(300px,80vw)] flex-col bg-white shadow-xl">
-        <button type="button" className="flex min-h-12 items-center justify-between px-4 font-semibold" onClick={() => setLogOpen(false)}>{battleLabel("对局记录", t)}<span>×</span></button>
+        <div className="flex items-center px-3">
+          <button type="button" className="flex min-h-12 flex-1 items-center gap-2 font-semibold" onClick={() => setLogOpen(false)}><span>×</span>{battleLabel("对局记录", t)}</button>
+          <SoundToggle />
+        </div>
         <PlayerScore player={view.players[topSeat]} timer={clock && <ThinkingTime clock={clock} seat={topSeat} />} side="opponent" active={topSeat === view.activePlayer} />
         <PlayerScore player={view.players[bottomSeat]} timer={clock && <ThinkingTime clock={clock} seat={bottomSeat} />} side="self" active={bottomSeat === view.activePlayer} />
         {log}
@@ -578,9 +591,10 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
       <div style={{ width: stageWidth, height: STAGE_HEIGHT, transform: `scale(${scale})`, transformOrigin: "top left" }} data-ui-contract="hero-rush-v2-1440x900-stage">
         <div className={compactViewport ? "grid h-full" : "grid h-full grid-cols-[252px_minmax(0,1fr)_244px]"}>
           {!compactViewport && <aside className="flex min-h-0 flex-col bg-white" data-ui-contract="hero-rush-v2-card-detail-reserved-column">
-            <header className="flex items-center gap-2 px-4 py-4 text-lg font-black italic tracking-tight">
+            <header className="flex items-center gap-2 px-3 py-3 text-base font-black italic tracking-tight">
               <img src="/logo.png" alt="" width="32" height="32" className="rounded-lg bg-[#be1b2a] p-1" />
               HeroRushArena
+              <SoundToggle />
             </header>
             <h2 className="flex items-center gap-2 border-y border-slate-100 px-4 py-3 text-sm font-bold">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-4 text-slate-500"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6m3-4v7l4 2"/></svg>
@@ -595,6 +609,7 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
             <PlayerBoardV2 narrow={compactViewport} player={boardPlayers[bottomSeat]} db={db} playerSeat={bottomSeat} viewerOwnsBoard={omniscient || bottomSeat === actor} perspective="self" activeTurn={bottomSeat === view.activePlayer} cardByDefinitionId={cardByDefinitionId} attachments={view.attachments} selectedCardIds={displayedSelection} selectableCardIds={selectable} cardEmphasis={cardEmphasis} onCardClick={toggleCard} onCardFocus={focusCard} targetableDestinations={bottomSeat === actor ? targetableDestinations : undefined} targetableBreachZones={bottomSeat !== actor ? targetableBreachZones : undefined} onZoneClick={submitDestination} onBreachClick={submitBreach} cardActions={bottomSeat === actor ? cardActions : undefined} zoneActions={bottomSeat === actor ? zoneActions : undefined} voidLeftControl={!compactViewport && bottomSeat === actor ? layoutConfirmControl : undefined} />
             <div className="pointer-events-none absolute inset-x-0 top-1/2 z-20 h-[2px] -translate-y-1/2 bg-gradient-to-b from-blue-500/75 to-red-500/75" data-ui-contract="hero-rush-v2-battle-divider" />
             <CombatOverlayV2 view={view} selfSeat={bottomSeat} />
+            <ArenaFeedback view={view} events={events} neutral={omniscient} bottomSeat={bottomSeat} />
           </main>
           {!compactViewport && <aside className="relative flex min-h-0 flex-col bg-white pt-14" data-ui-contract="hero-rush-v2-match-controls">
             <PlayerScore player={view.players[topSeat]} timer={clock && <ThinkingTime clock={clock} seat={topSeat} />} side="opponent" active={topSeat === view.activePlayer} />

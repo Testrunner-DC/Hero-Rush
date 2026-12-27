@@ -2,6 +2,8 @@ import { useLocale } from "../../i18n/locale";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
+import { useBattleFeedback } from "../../hooks/useBattleFeedback";
+import ResultHeading from "./ResultHeading";
 import { type BattleViewV2, type GameEventV2 } from "@hero-rush/game-core";
 
 function lastWinEvent(events: readonly unknown[]): Extract<GameEventV2, { type: "GAME_WON" }> | null {
@@ -15,6 +17,7 @@ function lastWinEvent(events: readonly unknown[]): Extract<GameEventV2, { type: 
 export default function GameResultOverlayV2({ view, events, omniscient, onReturnToLobby, resultActions }: { view: BattleViewV2; events: readonly unknown[]; omniscient: boolean; onReturnToLobby?: () => void; resultActions?: React.ReactNode }) {
   const { t } = useLocale();
   const navigate = useNavigate();
+  const { motion } = useBattleFeedback();
   const [minimized, setMinimized] = useState(false);
   if (view.status !== "finished" || view.winner === null) return null;
 
@@ -22,7 +25,7 @@ export default function GameResultOverlayV2({ view, events, omniscient, onReturn
   const loser = winner === 0 ? 1 : 0;
   const winnerScore = view.players[winner].timeline.length;
   const loserScore = view.players[loser].timeline.length;
-  const outcome = omniscient ? t("Game over", "对局结束", "จบเกม") : winner === view.viewer ? t("Victory", "胜利", "ชนะ") : t("Defeat", "战败", "แพ้");
+  const outcome = omniscient ? "neutral" : winner === view.viewer ? "win" : "loss";
   const resultEvent = lastWinEvent(events);
   const reason = resultEvent?.reason === "deck_empty"
     ? `${view.players[loser].name} ${t("ran out of cards", "的主卡组耗尽", "ไม่มีการ์ดเหลือในเด็ค")}`
@@ -40,11 +43,11 @@ export default function GameResultOverlayV2({ view, events, omniscient, onReturn
   return createPortal(
     <div className="hero-game-result fixed inset-0 z-[150] grid place-items-center overflow-auto bg-slate-950/40 p-4"
       role="dialog" aria-modal="true" aria-label={t("Results", "对局结果", "ผลเกม")} data-ui-contract="hero-rush-v2-game-result"
-      onKeyDown={(event) => { if (event.key === "Escape") setMinimized(true); }}>
-      <section className="w-full max-w-md rounded-xl bg-white px-6 py-7 text-center text-slate-900 shadow-lg sm:p-9">
-        <p className="text-xs font-bold tracking-wide text-[#c73327]">HRA · {t("Results", "对局结果", "สรุปผล")}</p>
-        <h1 className="mt-3 text-4xl font-extrabold tracking-tight">{outcome}</h1>
-        <p className="mt-3 break-words text-base font-semibold">{view.players[winner].name} {t("wins", "获得胜利", "เป็นผู้ชนะ")}</p>
+      onKeyDown={(event) => { if (event.key === "Escape") setMinimized(true); }}
+      data-arena-motion={motion ? "on" : "off"} data-result={outcome}>
+      <section className="hra-result-sheet w-full max-w-md overflow-hidden rounded-xl bg-white px-6 pb-7 text-center text-slate-900 shadow-lg sm:px-9 sm:pb-9">
+        <ResultHeading outcome={outcome} />
+        <p className="mt-5 break-words text-base font-semibold">{view.players[winner].name} {t("wins", "获得胜利", "เป็นผู้ชนะ")}</p>
         {reason && <p className="mt-1 break-words text-sm text-slate-500">{reason}</p>}
         <div className="my-7 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
           <div>

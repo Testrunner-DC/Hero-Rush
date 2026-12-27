@@ -1,0 +1,124 @@
+// Run against the single local preview. Capture Web Audio starts without changing audio output.
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+import assert from "node:assert/strict";
+const origin = "http://127.0.0.1:5177";
+const [path = process.env.PLAYWRIGHT_PATH, executablePath = process.env.CHROME_PATH] = process.argv.slice(2);
+const { chromium } = createRequire(import.meta.url)(path ? resolve(path) : "playwright");
+const browser = await chromium.launch({ headless: true, executablePath });
+try {
+  for (const [locale, width, practice, start, keep, deploy, undo, log, muted, reduced] of [
+    ["zh-CN", 390, "自由练习", "开始练习", "不调度", "基地部署", "撤销", "对局记录", false, false],
+    ["en-US", 375, "Practice", "Start practice", "Keep hand", "Deploy", "Undo", "Match log", true, false],
+    ["th-TH", 320, "ฝึกเล่น", "เริ่มฝึก", "เก็บมือเดิม", "วางฐาน", "ย้อนกลับ", "", false, true],
+  ]) {
+    const context = await browser.newContext({ locale, viewport: { width, height: 740 }, isMobile: true, hasTouch: true,
+      reducedMotion: reduced ? "reduce" : "no-preference", serviceWorkers: "block" });
+    context.setDefaultTimeout(9000);
+    await context.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    await context.routeWebSocket(url => url.origin !== "ws://127.0.0.1:5177", ws => ws.close());
+    const page = await context.newPage();
+    const errors = [];
+    let downloads = 0;
+    page.on("pageerror", e => errors.push(e.message));
+    page.on("request", req => { if (new URL(req.url()).pathname.endsWith("arena.wav")) downloads++; });
+    await page.addInitScript(() => {
+      window.played = [];
+      window.cues = [];
+      const start = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        start.apply(this, args);
+        window.played.push({ duration: this.buffer.duration, context: this.context.state, offset: args[1] });
+      };
+      document.addEventListener("animationstart", event => {
+        if (event.target.dataset.arenaCue) window.cues.push(event.target.dataset.arenaCue);
+      });
+    });
+    const button = name => page.getByRole("button", { name, exact: true });
+    await page.goto(origin + "/settings");
+    const preview = page.locator("[data-sound-preview]");
+    await preview.waitFor();
+    assert.equal(downloads, 0);
+    const section = preview.locator("../..");
+    const switches = section.getByRole("switch");
+    assert.equal(await switches.count(), 2);
+    if (muted) {
+      await switches.first().tap();
+      await switches.last().tap();
+      assert.ok(await preview.isDisabled());
+    } else {
+      await preview.tap();
+      await page.waitForFunction(() => window.played.length === 2);
+      assert.equal(downloads, 1);
+      assert.ok(await page.evaluate(() => window.played.every(p => p.context === "running" && Math.abs(p.duration - 1.31) < .001)));
+    }
+    downloads = 0;
+    await page.goto(origin + "/battle");
+    await button(practice).tap();
+    await button(start).tap();
+    for (let i = 0; i < 2; i++) {
+      const first = await page.locator('[data-ui-contract="hero-rush-v2-mulligan-six-card-grid"] button').first().elementHandle();
+      await button(keep).tap();
+      await first.waitForElementState("hidden");
+    }
+    const counter = page.locator('[data-counter="deploy"][aria-label$="1/1"]');
+    await counter.waitFor();
+    await page.locator('[data-hand-edge] [data-card-id][aria-disabled="false"]').first().tap();
+    const action = page.locator('[data-ui-contract="hero-rush-v2-card-actions"]').getByRole("button", { name: deploy, exact: true });
+    await action.waitFor();
+    await page.evaluate(() => { window.played = []; window.cues = []; });
+    await action.tap();
+    await page.locator('[data-counter="deploy"][aria-label$="0/1"]').waitFor();
+    if (!reduced && !muted) await page.waitForFunction(() => window.cues.includes("deploy"));
+    if (!muted) await page.waitForFunction(() => window.played.length === 1);
+    await button(undo).tap();
+    await counter.waitFor();
+    assert.equal(downloads, muted ? 0 : 1);
+    const downloadsDuringPlay = downloads;
+    assert.deepEqual(await page.evaluate(() => window.played.map(p => p.offset)), muted ? [] : [0]);
+    assert.deepEqual(await page.evaluate(() => window.cues), muted || reduced ? [] : ["deploy"]);
+    if (log) {
+      await button(log).tap();
+      const toggle = page.locator("[data-sound-toggle]");
+      const label = await toggle.getAttribute("aria-label");
+      await toggle.tap();
+      assert.notEqual(await toggle.getAttribute("aria-label"), label);
+    }
+    if (!muted && !reduced) {
+      // Isolate the presentation layer and remove a defeated target. Its previous zone must remain the anchor.
+      await context.route(url => url.origin === origin && url.pathname === "/src/main.tsx", async route => {
+        const response = await route.fetch();
+        const imports = (await response.text()).split("\n").filter(line => line.startsWith("import ") || line.startsWith("var React")).join("\n");
+        await route.fulfill({ response, body: imports + `
+          import Feedback from "/src/components/battle-v2/ArenaFeedback.tsx";
+          const h = React.createElement;
+          function Fixture() {
+            const [resolved, set] = React.useState(false);
+            const view = {matchId: "test", revision: Number(resolved), status: "playing", viewer: 0,
+              combat: resolved ? null : {target: {seat: 1, zone: "flankLeft"}}};
+            return h("main", {style:{position:"relative", width:480, height:600, transform:"scale(.7)", transformOrigin:"top left"}},
+              h("article", {"data-seat":1}, h("button", {"data-zone":"flankLeft", style:{position:"absolute",left:130,top:100,width:80,height:100},
+                onClick:()=>set(true)}, resolved ? "Empty" : "Target")),
+              h(Feedback, {view, bottomSeat:0, neutral:false, events:resolved?[{type:"CHARACTER_BATTLE_RESOLVED",targetId:"gone"}]:[]}));
+          }
+          ReactDOM.createRoot(document.getElementById("root")).render(h(Fixture));
+        ` });
+      });
+      await page.goto(origin + "/battle");
+      const zone = page.locator('[data-zone="flankLeft"]');
+      await zone.tap();
+      const pulse = page.locator('[data-arena-cue="hit"][data-side="opponent"]');
+      const [z, p] = await Promise.all([zone.boundingBox(), pulse.boundingBox()]);
+      for (const [axis, size] of [["x", "width"], ["y", "height"]]) {
+        assert.ok(Math.abs((z[axis] + z[size] / 2) - (p[axis] + p[size] / 2)) < 1);
+      }
+      await pulse.waitFor({state: "detached"});
+      console.log("Hit anchor and cleanup passed at 70% board scale");
+    }
+    assert.deepEqual(errors, []);
+    console.log(locale, { muted, reduced, downloadsDuringPlay }, "preview, placement, undo passed");
+    await context.close();
+  }
+} finally {
+  await browser.close();
+}
