@@ -1,3 +1,4 @@
+import "../design/workspace.css";
 /**
  * SettingsPage — 设置页面 (MSA Light Theme)
  *
@@ -6,6 +7,8 @@
  */
 
 import { useLocale } from "../i18n/locale";
+import { setTheme, ThemePicker } from "../design/theme";
+import "../design/settings.css";
 import { useMusic } from "../features/music/Music";
 import { musicDefaults } from "../features/music/score";
 import { LanguagePicker } from "../i18n/LanguagePicker";
@@ -43,18 +46,19 @@ export default function SettingsPage() {
   }, []);
 
   const handleReset = useCallback(() => {
-    if (!confirm(t("Reset music, battle, card and deck settings?", "恢复音乐、对战、卡牌与组卡默认设置吗？", "คืนค่าเพลง การต่อสู้ การแสดงการ์ดและการจัดเด็คเป็นค่าเริ่มต้นหรือไม่?"))) return;
+    if (!confirm(t("Reset theme, music, battle, card and deck settings?", "恢复主题、音乐、对战、卡牌与组卡默认设置吗？", "คืนค่าธีม เพลง การต่อสู้ การแสดงการ์ดและการจัดเด็คเป็นค่าเริ่มต้นหรือไม่?"))) return;
     updateMusic(musicDefaults);
     setBattleCompactCards(false);
+    setTheme(null);
     changeFeedback(feedbackDefaults);
     setSettings({ ...DEFAULT_SETTINGS });
   }, [t, updateMusic]);
 
   const handleClearData = useCallback(() => {
     if (!confirm(t(
-      "Delete legacy decks and chat history on this device and reset music, battle, card and deck settings? This cannot be undone.",
-      "删除此设备上的旧版卡组和聊天记录，并恢复音乐、对战、卡牌与组卡默认设置吗？此操作不可撤销。",
-      "ลบเด็คเก่าและประวัติแชตในอุปกรณ์นี้ พร้อมคืนค่าเพลง การต่อสู้ การแสดงการ์ดและการจัดเด็คหรือไม่? การดำเนินการนี้ย้อนกลับไม่ได้",
+      "Delete legacy decks and chat history on this device and reset theme, music, battle, card and deck settings? This cannot be undone.",
+      "删除此设备上的旧版卡组和聊天记录，并恢复主题、音乐、对战、卡牌与组卡默认设置吗？此操作不可撤销。",
+      "ลบเด็คเก่าและประวัติแชตในอุปกรณ์นี้ พร้อมคืนค่าธีม เพลง การต่อสู้ การแสดงการ์ดและการจัดเด็คหรือไม่? การดำเนินการนี้ย้อนกลับไม่ได้",
     ))) return;
     try {
       localStorage.removeItem("marvel_tcg_decks");
@@ -65,6 +69,7 @@ export default function SettingsPage() {
       return;
     }
     setBattleCompactCards(false);
+    setTheme(null);
     changeFeedback(feedbackDefaults);
     updateMusic(musicDefaults);
     setSettings({ ...DEFAULT_SETTINGS });
@@ -72,7 +77,7 @@ export default function SettingsPage() {
   }, [t, updateMusic]);
 
   return (
-    <div className="h-full overflow-y-auto scrollbar-thin bg-[#fcfaf7]">
+    <div className="hra-settings h-full overflow-y-auto scrollbar-thin">
       <div className="max-w-2xl mx-auto px-6 py-8 space-y-6">
         {/* ── Page header ─────────────────────────────────────── */}
         <div className="flex items-center justify-between">
@@ -90,6 +95,9 @@ export default function SettingsPage() {
           )}
         </div>
 
+        <SettingsSection title={t("Appearance", "外观", "รูปลักษณ์")} icon="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM12 2v20">
+          <ThemePicker />
+        </SettingsSection>
         <SettingsSection title={t("Language", "语言", "ภาษา")} icon="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM2 12h20M12 2c-5 5-5 15 0 20M12 2c5 5 5 15 0 20">
           <LanguagePicker />
           <p className="text-sm leading-relaxed text-stone-600">
@@ -219,7 +227,7 @@ export default function SettingsPage() {
               onClick={handleReset}
               className="w-full py-2 text-sm rounded-lg bg-stone-50 text-stone-500 hover:text-stone-700 border border-stone-200 transition"
             >
-              {t("Reset music, battle, card and deck settings", "恢复音乐、对战、卡牌与组卡默认设置", "คืนค่าเพลง การต่อสู้ การแสดงการ์ดและการจัดเด็ค")}
+              {t("Reset theme, music, battle, card and deck settings", "恢复主题、音乐、对战、卡牌与组卡默认设置", "คืนค่าธีม เพลง การต่อสู้ การแสดงการ์ดและการจัดเด็ค")}
             </button>
             <button
               onClick={handleClearData}

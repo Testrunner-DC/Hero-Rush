@@ -1,0 +1,84 @@
+/* Shared by the lazy screens, including portal content. */
+/* Keep solid team colours and printed cards intact. */
+:root[data-theme=dark] :where(.bg-white,.bg-white\/80,.bg-white\/90,.bg-white\/95){background-color:var(--surface)}
+:root[data-theme=dark] :where(.bg-\[\#fcfaf7\],.bg-slate-50,.bg-stone-50){background-color:var(--paper)}
+:root[data-theme=dark] :where(.bg-slate-100,.bg-slate-200,.bg-stone-100,.bg-stone-200,.bg-stone-300,.bg-gray-100){background-color:var(--raised)}
+:root[data-theme=dark] :where(.border-slate-100,.border-slate-200,.border-slate-300,.border-stone-100,.border-stone-200,.border-stone-300),
+:root[data-theme=dark] :is(.divide-stone-100,.divide-slate-100,.divide-slate-200)>*+*{border-color:var(--line)}
+:root[data-theme=dark] :where(.text-slate-700,.text-slate-800,.text-slate-900,.text-stone-700,.text-stone-800,.text-stone-900,.text-stone-950){color:var(--ink)}
+:root[data-theme=dark] :where(.text-slate-400,.text-slate-500,.text-slate-600,.text-stone-400,.text-stone-500,.text-stone-600,.text-gray-400){color:var(--muted)}
+:root[data-theme=dark] :where(.bg-red-50,.bg-red-100){background-color:#482139}
+:root[data-theme=dark] :where(.text-red-500,.text-red-600,.text-red-700,.text-red-800,.text-msa-600,.text-msa-700){color:#ff92a0}
+:root[data-theme=dark] :where(.bg-amber-50,.bg-amber-100){background-color:#4a361e}
+:root[data-theme=dark] :where(.text-amber-600,.text-amber-700,.text-amber-800,.text-amber-900){color:#ffdc80}
+:root[data-theme=dark] :where(.bg-emerald-50,.bg-emerald-100,.bg-teal-50,.bg-green-100){background-color:#103d40}
+:root[data-theme=dark] :where(.text-emerald-600,.text-emerald-700,.text-emerald-900,.text-green-600,.text-green-700,.text-teal-700,.text-teal-950){color:#6df4c6}
+:root[data-theme=dark] :where(.bg-blue-50,.bg-indigo-50,.bg-purple-50){background-color:#253263}
+:root[data-theme=dark] :where(.text-blue-600,.text-blue-700,.text-indigo-700,.text-purple-600,.text-purple-700){color:#a6caff}
+:root[data-theme=dark] :where(.hover\:bg-stone-50,.hover\:bg-stone-100,.hover\:bg-stone-200,.hover\:bg-slate-50,.hover\:bg-slate-100,.hover\:bg-slate-200,.hover\:bg-red-50,.hover\:bg-red-100,.hover\:bg-white\/65):hover{background-color:#35405f}
+:root[data-theme=dark] :where(input,select,textarea):not([class*="bg-"]){background-color:var(--surface)}
+:root[data-theme=dark] option{color:var(--ink);background:var(--surface)}
+.scrollbar-thin::-webkit-scrollbar-thumb{background:var(--line)}
+.hra-shell:where(:not([data-page=battle],[data-page=home])) main h1 {
+  color:var(--ink);font-size:clamp(1.4rem,2.15vw,2.1rem);line-height:1.22;font-weight:950;
+  font-style:italic;text-transform:uppercase;letter-spacing:-.025em;
+}
+.hra-shell:where(:not([data-page=battle],[data-page=home])) main h1::before{
+  content:"";display:inline-block;vertical-align:-.1em;transform:skewX(-18deg);
+  height:.93em;width:.21em;background:var(--ink);box-shadow:.28em 0 var(--gold);margin-inline:.09em .55em;
+}
+.hra-shell:is([data-page=help],[data-page=settings],[data-page=login],[data-page=profile],[data-page=replays],[data-page=chat],[data-page=admin],[data-page=observe]) main>div{
+  background:var(--facets),var(--paper);
+}
+.hra-shell:is([data-page=help],[data-page=settings],[data-page=login],[data-page=profile],[data-page=replays],[data-page=chat],[data-page=admin],[data-page=observe]) main :is(.rounded-xl,.rounded-lg,.rounded-2xl){
+  border-radius:3px;
+}
+.hra-shell:is([data-page=help],[data-page=login],[data-page=profile],[data-page=replays],[data-page=admin]) main :is(section.bg-white,.rounded-xl.bg-white,form.rounded-xl,li.bg-white){
+  border:0;border-top:4px solid #485588;box-shadow:0 4px 0 #0d143222;
+}
+.hra-shell:is([data-page=help],[data-page=login],[data-page=chat],[data-page=profile]) main :is(a,button):is(.bg-red-700,.bg-red-500,.bg-red-600,.bg-\[\#b71c1c\]){
+  color:var(--edge);background:var(--gold);border:none;font-weight:900;border-radius:0;
+  clip-path:polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%);
+}
+.hra-shell:is([data-page=help],[data-page=login],[data-page=chat],[data-page=profile]) main :is(a,button):is(.bg-red-700,.bg-red-500,.bg-red-600,.bg-\[\#b71c1c\]):hover{
+  background:#ffed88;
+}
+[data-page=help] main header{
+  padding:clamp(18px,4vw,36px);background:linear-gradient(90deg,#141830 0%,#101633da 58%,transparent),url("./storm.webp") center/cover;border-left:6px solid var(--gold);
+}
+.hra-shell[data-page=help] main header h1{color:white;font-size:clamp(1.9rem,3.4vw,3rem)}
+[data-page=help] main header p.text-slate-600{color:#e3e9ff;max-width:75%;text-shadow:0 1px 3px #02041f}
+[data-page=help] main ul{counter-reset:step}
+[data-page=help] main ul li:last-child{grid-column:1/-1}
+[data-page=help] main header h1::before{background:#fff}
+.hra-shell:not([data-page=battle]) main :is(.text-stone-400,.text-slate-400):not(button *){color:var(--muted)}
+.hra-shell[data-page=admin] main header a{flex-shrink:0;font-weight:700}
+[data-page=admin] main form button{color:#121629;background:var(--gold)}
+[data-page=help] main li h2::before{
+  counter-increment:step;content:counter(step,decimal-leading-zero);
+  display:inline-block;margin-right:10px;transform:skew(-12deg);background:#323d76;color:white;
+  padding:1px 8px;font-size:1.1rem;font-weight:950;
+}
+[data-page=chat] main>div>div:first-child{background:#202947;color:white;border-left:5px solid var(--gold)}
+[data-page=chat] main>div>div:first-child :is(span,button){color:#dde5ff}
+[data-page=chat] main>div>div:first-child span:first-child{font-size:1.1rem;font-weight:900;font-style:italic;color:white}
+[data-page=chat] main>div>div{padding-inline:max(14px,calc((100% - 980px) / 2))}
+[data-page=chat] main .rounded-full:not(div){border-radius:3px;font-weight:700}
+.hra-shell[data-page=login] main h1.hra-signature::before{display:none}
+[data-page=observe] main>div{color:var(--ink)}
+[data-page=observe] main>div>div>div:first-child p,[data-page=observe] main section .text-white\/60{color:var(--muted)}
+[data-page=observe] main section.bg-white\/5{background:var(--surface)}
+[data-page=observe] main button.border-white\/20{background:#242e50;color:white}
+:where([role=dialog],dialog):is(.bg-white,[class*="--msa-surface"]),[role=dialog]>.bg-white{
+ border-radius:4px;border-top:4px solid var(--gold);box-shadow:0 12px 45px #060b2055;
+}
+[data-result] .hra-result-sheet {border-radius:2px;background:var(--surface);box-shadow:0 12px 48px #060c2840}
+main[data-result] {background:var(--facets),var(--paper);color:var(--ink)}
+.hra-shell[data-page=observe] main section.bg-slate-900 {border-top:3px solid var(--gold);border-radius:0}
+.hra-shell[data-page=login] main form button[type=submit]{background:var(--gold);color:var(--edge);font-weight:900}
+.hra-shell[data-page=login] main form button[type=submit]:hover{background:#ffeb77}
+:where([role=dialog],dialog) :is(h2,h3){font-weight:900}
+:where([role=dialog],dialog) button.rounded-lg{border-radius:3px}
+@media(prefers-reduced-motion:reduce){
+  :where(.hra-shell, [role=dialog]) *{transition-duration:0s!important;animation-duration:0s!important;animation-iteration-count:1!important}
+}

@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import type { BattleBaseLocationV2, Card, CardDatabase, FieldZoneV2, OfficialKeywordV2, PlayerIndex, PlayerViewV2, VisibleCardV2 } from "@hero-rush/game-core";
 import LocalizedCardFace from "../LocalizedCardFace";
 import CompactCard from "../CompactCard";
-import { Formation, PositionMark } from "./Formation";
+import { FieldInk, Formation, PositionMark } from "./Formation";
 import { useBattleCompactCards } from "../../hooks/useBattleCompactCards";
 import { hiddenBaseChoices, type ZoneEffectAction } from "../../features/battle/presentation/decisionPresentationV2";
 
@@ -132,6 +132,7 @@ function CardTile({ card, definition, selected, selectable, emphasis, onClick, o
       onFocus={onFocus}
       className={`relative ${preview ? "w-full" : handEdge ? "w-[76px]" : compact ? "w-[86px]" : "w-[64px]"} shrink-0 overflow-visible rounded-[5px] border-0 bg-transparent p-0 shadow-md transition duration-150 ${exhausted ? "rotate-[10deg] brightness-[.7]" : dimmed ? "brightness-[.86] hover:brightness-100" : ""} ${emphasisClass} ${selected ? "z-30 ring-2 ring-red-500" : selectable ? "cursor-pointer hover:z-20 hover:shadow-lg" : "cursor-default"} ${preview ? "" : handEdge === "top" ? selected ? "translate-y-2" : "hover:translate-y-1" : selected ? "-translate-y-2" : "hover:-translate-y-1"}`}
       data-card-instance={card.instanceId}
+      data-selected={selected || undefined}
       data-short={compact || undefined}
       data-exhausted={exhausted || undefined}
       aria-label={[`${name} · ${t("Power", "战力", "พลัง")} ${card.effectivePower} · ${t("Range", "射程", "ระยะ")} ${card.effectiveRange}`, ...keywords].join(" · ")}
@@ -203,7 +204,7 @@ function Zone({ zone, label, cards, attachments, attachedById, mirrored = false,
         </button>
       )}
       {!cards.length && <div aria-hidden="true" data-slot={targetable ? "target" : "open"} className={`pointer-events-none absolute inset-y-0 grid w-[86px] place-items-center rounded-lg text-center text-[11px] font-semibold transition-colors ${targetable ? "bg-red-100 text-red-700 ring-2 ring-red-500" : "bg-slate-900/[.045] text-slate-500"}`}>
-        {!common.narrow && !targetable && <PositionMark zone={zone} />}
+        {!targetable && <PositionMark zone={zone} />}
         <span className={targetable ? "absolute top-2" : ""}>{battleLabel(label, t)}</span>
       </div>}
        {cards.length ? <><div className="flex max-h-full max-w-full flex-wrap items-center justify-center gap-1">{cards.map((card) => <CardWithAttachments key={card.instanceId} card={card} attachmentIds={attachments[card.instanceId] ?? []} attachedById={attachedById} {...common} />)}</div>{breachTargetable && <button type="button" onClick={() => onBreachClick?.(zone)} className={`absolute right-1 z-40 rounded bg-sky-600 px-1.5 py-0.5 text-[10px] font-black text-white shadow ${mirrored ? "bottom-1" : "top-1"}`} aria-label={`${battleLabel(label, t)} · ${t("AIR STRIKE target", "空袭破绽目标", "เป้าโจมตีทางอากาศ")}`}>{t("AIR STRIKE", "空袭破绽", "โจมตีทางอากาศ")}</button>}</> : emptyTargetable ? (
@@ -284,7 +285,7 @@ export function ZoneContentsModal({ label, cards, common, onClose, zoneActions }
   const [selectedCardId, setSelectedCardId] = useState(cards[cards.length - 1]?.instanceId ?? "");
   const selectedCard = cards.find((card) => card.instanceId === selectedCardId) ?? cards[cards.length - 1];
   return createPortal(
-    <div className="fixed inset-0 z-[107] grid place-items-center bg-slate-950/35 py-4 pr-4" style={{ paddingLeft: "calc(var(--hero-rush-v2-detail-inset, 232px) + 16px)" }} role="dialog" aria-modal="true" aria-label={`${battleLabel(label, t)} · ${t("Card details", "卡牌明细", "รายละเอียดการ์ด")}`} onMouseDown={(event) => { if (event.currentTarget === event.target) onClose(); }}>
+    <div className="hra-match-modal fixed inset-0 z-[107] grid place-items-center bg-slate-950/35 py-4 pr-4" style={{ paddingLeft: "calc(var(--hero-rush-v2-detail-inset, 232px) + 16px)" }} role="dialog" aria-modal="true" aria-label={`${battleLabel(label, t)} · ${t("Card details", "卡牌明细", "รายละเอียดการ์ด")}`} onMouseDown={(event) => { if (event.currentTarget === event.target) onClose(); }}>
       <section className="max-h-[85dvh] w-full max-w-3xl overflow-y-auto rounded-xl bg-white p-4 text-slate-900 shadow-xl scrollbar-thin">
         <div className="flex items-center justify-between gap-4">
           <h2 className="text-lg font-bold">{battleLabel(label, t)} · {cards.length}</h2>
@@ -496,6 +497,7 @@ export default function PlayerBoardV2({ player, playerSeat, viewerOwnsBoard, per
   return (
     <>
     <article aria-label={`${player.name} · ${perspective === "self" ? t("Your field", "我方战场", "สนามของคุณ") : t("Opponent field", "对手战场", "สนามคู่แข่ง")}`} data-perspective={perspective} data-seat={playerSeat} data-active-turn={activeTurn || undefined} data-board-layout={mirrored ? "mirrored-top" : "bottom"} className={`relative h-full min-h-0 overflow-visible transition-[filter] duration-200 ${activeTurn ? "brightness-100" : "brightness-[.96]"}`}>
+      <FieldInk />
       {narrow ? <div className="grid h-full min-h-0 gap-1.5 p-1.5 grid-cols-[68px_minmax(0,1fr)_68px]">
         <div className="grid min-h-0 grid-rows-3 gap-1.5" data-layout-column="timeline-rush">
           {mirrored && rushDeck}

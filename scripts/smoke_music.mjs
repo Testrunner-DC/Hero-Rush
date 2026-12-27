@@ -40,9 +40,9 @@ try {
     await toggle.waitFor();
     assert.equal(requests.length, 0);
     await page.keyboard.press("Shift");
-    await audible(40);
+    await audible(30);
     await nav("/search");
-    await audible(48);
+    await audible(32);
     await nav("/builder");
     await nav("/settings");
     const sw = page.getByRole("switch", {name: label, exact: true});
@@ -59,7 +59,7 @@ try {
       delete document.hidden;
       document.dispatchEvent(new Event("visibilitychange"));
     });
-    await audible(48);
+    await audible(32);
     assert.ok(await page.evaluate(() => window.voices.at(-1).offset > 0));
     assert.equal(requests.length, 2);
     await click(sw);
@@ -70,19 +70,19 @@ try {
     await page.keyboard.press("Shift");
     assert.equal(requests.length, 2);
     await click(toggle);
-    await audible(48);
+    await audible(32);
     const slider = page.locator("[data-music-volume]");
     await slider.fill("0");
     await quiet();
     await slider.fill("42");
-    await audible(48);
+    await audible(32);
     await nav("/battle");
-    await audible(35.556);
+    await audible(27.692);
     await toggle.waitFor();
     if (width === 1440) {
       await page.getByRole("button", {name:"自由练习",exact:true}).click();
       await page.getByRole("button", {name:"开始练习",exact:true}).click();
-      await audible(48);
+      await audible(32);
       await page.waitForFunction(() => window.voices.filter(v => !v.ended).length === 1);
       assert.equal(requests.at(-1), "duel");
       assert.ok(await toggle.evaluate(el => el.getBoundingClientRect().right <= el.closest("header").getBoundingClientRect().right));

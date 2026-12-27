@@ -51,7 +51,7 @@ try {
       await preview.tap();
       await page.waitForFunction(() => window.played.length === 2);
       assert.equal(downloads, 1);
-      assert.ok(await page.evaluate(() => window.played.every(p => p.context === "running" && Math.abs(p.duration - 1.31) < .001)));
+      assert.ok(await page.evaluate(() => window.played.every(p => p.context === "running" && Math.abs(p.duration - 9.14) < .001)));
     }
     downloads = 0;
     await page.goto(origin + "/battle");
@@ -71,12 +71,12 @@ try {
     await action.tap();
     await page.locator('[data-counter="deploy"][aria-label$="0/1"]').waitFor();
     if (!reduced && !muted) await page.waitForFunction(() => window.cues.includes("deploy"));
-    if (!muted) await page.waitForFunction(() => window.played.length === 1);
+    if (!muted) await page.waitForFunction(() => window.played.length === 2);
     await button(undo).tap();
     await counter.waitFor();
     assert.equal(downloads, muted ? 0 : 1);
     const downloadsDuringPlay = downloads;
-    assert.deepEqual(await page.evaluate(() => window.played.map(p => p.offset)), muted ? [] : [0]);
+    assert.deepEqual(await page.evaluate(() => window.played.map(p => p.offset)), muted ? [] : [0, 7.04]);
     assert.deepEqual(await page.evaluate(() => window.cues), muted || reduced ? [] : ["deploy"]);
     if (log) {
       await button(log).tap();

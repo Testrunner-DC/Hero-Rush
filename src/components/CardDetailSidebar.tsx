@@ -129,14 +129,13 @@ function PrintSidebar({ card, db, onAddToDeck, showAddButton = true, compact = f
   const sectionClass = "py-2";
 
   return (
-    <div className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto px-2 text-[13px] scrollbar-thin" data-ui-contract="hero-rush-unified-card-detail">
+    <div className="hra-print-detail min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto px-2 text-[13px] scrollbar-thin" data-ui-contract="hero-rush-unified-card-detail">
       <section className={sectionClass}>
-        <div className="mx-auto" style={{ maxWidth: "260px" }}>
+        <div className="hra-detail-art mx-auto">
           <div className="relative aspect-[746/1041] w-full overflow-hidden rounded-lg bg-stone-100">
             <LocalizedCardFace card={currentCard} intent="detail" loading="lazy" className="absolute inset-0 h-full w-full object-contain" />
-            <span className="absolute right-1 top-1 rounded px-1.5 py-0.5 text-[9px] font-bold text-white shadow" style={{ backgroundColor: currentCard.rarity_color }}>{currentCard.rarity_code}</span>
           </div>
-          {variants.length > 1 && <div className="mt-2 flex flex-wrap justify-center gap-1" aria-label={t("Alternate artwork", "罕贵卡图切换", "เปลี่ยนภาพการ์ด")}>{variants.map(variant => <button key={variant.id} type="button" aria-pressed={variant.id === currentCard.id} onClick={() => setSelectedId(variant.id)} className={`rounded border px-1.5 py-0.5 text-[9px] font-bold transition ${variant.id === currentCard.id ? "border-transparent text-white" : "border-stone-200 bg-white text-stone-500 hover:border-stone-400"}`} style={variant.id === currentCard.id ? { backgroundColor: variant.rarity_color } : undefined}>{variant.rarity_code}</button>)}</div>}
+          {variants.length > 1 && <div className="hra-art-switch mt-2 flex flex-wrap justify-center gap-1" aria-label={t("Alternate artwork", "罕贵卡图切换", "เปลี่ยนภาพการ์ด")}>{variants.map(variant => <button key={variant.id} type="button" aria-pressed={variant.id === currentCard.id} onClick={() => setSelectedId(variant.id)} className={`rounded border px-1.5 py-0.5 text-[9px] font-bold transition ${variant.id === currentCard.id ? "border-transparent text-white" : "border-stone-200 bg-white text-stone-500 hover:border-stone-400"}`} style={variant.id === currentCard.id ? { backgroundColor: variant.rarity_color } : undefined}>{variant.rarity_code}</button>)}</div>}
         </div>
         <div className="mt-2.5 text-center"><h3 className="text-lg font-bold leading-tight text-stone-800">{localized.name}</h3><p className="mt-0.5 font-mono text-[10px] text-stone-400">{currentCard.card_no}</p></div>
       </section>
@@ -144,8 +143,16 @@ function PrintSidebar({ card, db, onAddToDeck, showAddButton = true, compact = f
       <section className={sectionClass}>
         <h4 className="mb-2 text-[9px] font-bold uppercase tracking-[.14em] text-stone-400">{t("Card info", "卡牌信息", "ข้อมูลการ์ด")}</h4>
         <div className="grid grid-cols-3 gap-1.5 text-center font-bold">
-          {currentCard.card_type === 1 ? <><span className="rounded-md bg-stone-900 px-1 py-1.5 text-white">{level}</span><span className="rounded-md bg-stone-900 px-1 py-1.5 text-white">{power}</span><span className="rounded-md bg-stone-900 px-1 py-1.5 text-white">R{range}</span></> : <span className="col-span-3 rounded-md bg-stone-200 px-2 py-1.5 text-stone-600">{t("Rush Point", "冲击卡", "การ์ดรัชพอยต์")}</span>}
+          {currentCard.card_type === 1 ? <><span className="rounded-md bg-stone-900 px-1 py-1.5 text-white">Lv {level}</span><span className="rounded-md bg-stone-900 px-1 py-1.5 text-white">{power}</span><span className="rounded-md bg-stone-900 px-1 py-1.5 text-white">R{range}</span></> : <span className="col-span-3 rounded-md bg-stone-200 px-2 py-1.5 text-stone-600">{t("Rush Point", "冲击卡", "การ์ดรัชพอยต์")}</span>}
         </div>
+      </section>
+
+      <section className={sectionClass}>
+        <h4 className="mb-2 text-[9px] font-bold uppercase tracking-[.14em] text-stone-400">{t("Effect", "效果", "เอฟเฟกต์")}</h4>
+        <LocalizedEffect card={currentCard} />
+      </section>
+
+      <section className={sectionClass}>
         <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-1.5 leading-4">
           <dt className="text-stone-400">{t("Color", "颜色", "สี")}</dt><dd className="flex min-w-0 items-center gap-1.5 font-bold text-stone-700"><span className="h-2.5 w-2.5 shrink-0 rounded-full border border-black/10" style={{ backgroundColor: currentCard.attribute_color }} />{attributeLabel(currentCard.attribute_name, locale) || t("Unspecified", "未标注", "ไม่ระบุ")}</dd>
           <dt className="text-stone-400">{t("Type", "类型", "ประเภท")}</dt><dd className="font-medium text-stone-700">{currentCard.card_type === 1 ? t("Character", "角色卡", "การ์ดตัวละคร") : t("Rush Point", "冲击卡", "การ์ดรัชพอยต์")}</dd>
@@ -157,11 +164,6 @@ function PrintSidebar({ card, db, onAddToDeck, showAddButton = true, compact = f
       <section className={sectionClass}>
         <h4 className="mb-2 text-[9px] font-bold uppercase tracking-[.14em] text-stone-400">{t("Traits", "特性", "คุณลักษณะ")}</h4>
         {currentCard.feature_text || currentCard.feature ? <div className="flex flex-wrap gap-1">{(currentCard.feature_text || currentCard.feature || "").split("/").filter(Boolean).map((feature, index) => <span key={`${feature}-${index}`} className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[9px] font-medium text-indigo-700">{traitLabel(feature, locale)}</span>)}</div> : <p className="text-stone-400">{t("No traits", "无特性", "ไม่มีคุณลักษณะ")}</p>}
-      </section>
-
-      <section className={sectionClass}>
-        <h4 className="mb-2 text-[9px] font-bold uppercase tracking-[.14em] text-stone-400">{t("Effect", "效果", "เอฟเฟกต์")}</h4>
-        <LocalizedEffect card={currentCard} />
       </section>
 
       {showAddButton && onAddToDeck && currentCard.card_type === 1 && <button type="button" onClick={() => onAddToDeck(currentCard)} className="w-full rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-red-700">{t("＋ Add to main deck", "＋ 加入主卡组", "＋ เพิ่มลงเด็คหลัก")}</button>}

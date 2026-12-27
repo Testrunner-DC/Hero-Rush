@@ -1,14 +1,115 @@
 """Validate a local set of user-provided English faces and add missing prints only."""
 import argparse
+import json
 import os
+import re
+from collections import Counter
 from pathlib import Path
 from io import BytesIO
-from PIL import Image
+from PIL import Image, ImageChops, ImageStat
 
 if __package__:
     from . import card_asset_release as assets
 else:
     import card_asset_release as assets
+
+
+# These cross-rarity and variant decisions apply only to the reviewed snapshot.
+# The manifest digest pins every filename, variant number and image SHA-256.
+REVIEWED_MANIFEST = "e67ed7625bf5f82e90d29bf4b379fb24bb6dcfe616b5d665c3b8403f856f98fb"
+REVIEWED_VARIANTS = {
+    ("SP01-021", "HR"): ("SP01-021-HRG", "SP01-021-HRS"),
+    ("SP01-022", "HR"): ("SP01-022-HRG", "SP01-022-HRS"),
+    ("SP01-063", "HR"): ("SP01-063-HRG", "SP01-063-HRS"),
+    ("TB01-001", "TR"): ("TB01-001（金）-TR", "TB01-001（银）-TR", "TB01-001-TR"),
+}
+
+
+def match_print(row: dict, ids: set[str], counts: Counter, reviewed: bool) -> tuple[str, str]:
+    number, rarity = row["card_no"], row["rarity"]
+    key = (number, rarity)
+    if reviewed and key in REVIEWED_VARIANTS:
+        return REVIEWED_VARIANTS[key][row["variant"] - 1], "variant"
+    exact = f"{number}-{rarity}"
+    if exact in ids:
+        if counts[key] != 1:
+            raise RuntimeError(f"Ambiguous English print: {exact}")
+        return exact, "exact"
+    if reviewed and rarity == "C" and re.fullmatch(r"BP01-1(?:2[1-9]|[34]\d|50)|SD0[1-4]-019|SP01-(?:08[1-9]|09\d|100)", number):
+        return f"{number}-U", "C/U"
+    if reviewed and rarity == "ER" and re.fullmatch(r"EB01-00[4-9]", number):
+        return f"{number}-PR", "ER/PR"
+    return "", "unused"
+
+
+def art_sample(image: Image.Image) -> Image.Image:
+    # Exclude the frame and translated text for comparison only.
+    return image.crop(image.getbbox()).convert("RGB").resize((84, 120)).crop((10, 12, 74, 64))
+
+
+def verify_print(row: dict, card: dict, data: bytes, original: Path) -> None:
+    if card["card_type"] == 1:
+        fields = (str(card["cost"]), str(card["power"]), str(card["r"]),
+                  {"红": "Red", "黄": "Yellow", "蓝": "Blue", "绿": "Green"}[card["attribute_name"]])
+        valid = row["card_type"] == "character" and fields == tuple(
+            row[key].strip() for key in ("level", "power", "attack_range", "attribute"))
+    else:
+        valid = card["card_type"] == 2 and row["card_type"] == "impact" and row["name"].strip() == "RUSH POINT"
+    if not valid or card["card_no"].split("（")[0] != row["card_no"]:
+        raise RuntimeError(f"English metadata mismatch: {card['id']}")
+    with Image.open(BytesIO(data)) as image, Image.open(assets.locate_source(original, card)) as local:
+        if image.format != "PNG" or image.size != (row["width"], row["height"]) or image.width >= image.height:
+            raise RuntimeError(f"Invalid English face: {card['id']}")
+        difference = ImageStat.Stat(ImageChops.difference(art_sample(image), art_sample(local)))
+        if sum(difference.mean) / 3 > 35:
+            raise RuntimeError(f"Review differing English artwork: {card['id']}")
+
+
+def register_archive(folder: Path, root: Path, apply: bool = False) -> dict:
+    """Read the local archive in place. Never copy originals or follow manifest URLs."""
+    expected = assets.child(assets.child(root.parent, "downloads"), folder.name)
+    if Path(os.path.abspath(folder)) != expected or not expected.is_dir():
+        raise RuntimeError("Choose a local archive directly under the sibling downloads directory")
+    raw = assets.child(expected, "manifest.json").read_bytes()
+    digest = assets.sha256_bytes(raw)
+    manifest = json.loads(raw)
+    rows = manifest["images"]
+    if (manifest["schema"] != 1 or manifest["source"]["language"] != "en" or
+            not rows or len(rows) != manifest["counts"]["images"]):
+        raise RuntimeError("Expected a complete English archive manifest")
+    _, cards = assets.read_database()
+    by_id = {card["id"]: card for card in cards}
+    ids = set(by_id)
+    original = assets.child(root, "original")
+    existing = assets.flat_english_sources(original, ids)
+    counts = Counter((row["card_no"], row["rarity"]) for row in rows)
+    stats = Counter()
+    files = {}
+    for row in rows:
+        suffix = f"-v{row['variant']}" if row["variant"] else ""
+        if row["file"] != f"images/{row['series']}/{row['card_no']}-{row['rarity']}{suffix}.png":
+            raise RuntimeError(f"Unexpected archive filename: {row['file']}")
+        data = assets.archive_image(expected, row["file"]).read_bytes()
+        if len(data) != row["bytes"] or assets.sha256_bytes(data) != row["sha256"]:
+            raise RuntimeError(f"Archive checksum mismatch: {row['file']}")
+        card_id, kind = match_print(row, ids, counts, digest == REVIEWED_MANIFEST)
+        stats[kind] += 1
+        if not card_id:
+            continue
+        if card_id not in ids or card_id in existing or card_id in files:
+            raise RuntimeError(f"Unknown or duplicate archive print: {card_id}")
+        verify_print(row, by_id[card_id], data, original)
+        files[card_id] = {"file": row["file"], "sha256": row["sha256"]}
+    if not files:
+        raise RuntimeError("No matching English faces")
+    index = {"schema": 1, "folder": folder.name, "manifestHash": digest, "files": files}
+    path = assets.child(original, "english-archive.json")
+    if path.exists() and json.loads(path.read_bytes()) != index:
+        raise RuntimeError("Review existing English archive before replacing it")
+    if apply and not path.exists():
+        assets.atomic_json(path, index)
+    return {**stats, "registered": len(files), "missing": sorted(ids - files.keys() - existing.keys()),
+            "applied": apply}
 
 
 def import_faces(folder: Path, root: Path, apply: bool = False) -> dict:
@@ -66,7 +167,9 @@ def import_faces(folder: Path, root: Path, apply: bool = False) -> dict:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
+    parser.add_argument("--official", action="store_true", help="Register a local English manifest archive in place")
     parser.add_argument("--apply", action="store_true", help="Add new files after checking the whole batch")
     parser.add_argument("--root", type=Path, default=assets.DEFAULT_ASSET_ROOT)
     args = parser.parse_args()
-    print(import_faces(args.folder, assets.assert_external_root(args.root, False), args.apply))
+    importer = register_archive if args.official else import_faces
+    print(importer(args.folder, assets.assert_external_root(args.root, False), args.apply))

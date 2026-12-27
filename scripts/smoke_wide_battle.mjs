@@ -88,6 +88,17 @@ async function check(browser, [locale, practice, start, keep, undo, deploy]) {
           a.effect?.target?.closest("[data-wide-arena]") && a.effect.getTiming().iterations !== Infinity
         ).map(a => a.finished));
       });
+      const log = page.locator(".hra-match-log header");
+      assert.ok(await log.evaluate(header => {
+        const logo = header.querySelector('img[src="/hra.svg"]');
+        if (!logo?.naturalWidth) return false;
+        const buttons = Array.from(header.querySelectorAll("button"));
+        return buttons.length >= 3 && buttons.every(button => {
+          const bounds = button.getBoundingClientRect();
+          return bounds.left >= logo.getBoundingClientRect().right &&
+            bounds.right <= header.getBoundingClientRect().right + 1;
+        });
+      }), "HRA must fit beside the sound, music and theme controls");
       const sides = await page.locator(".hra-wide-side").evaluateAll(nodes => nodes.map(side => {
         const rect = selector => side.querySelector(selector).getBoundingClientRect();
         const cards = Array.from(side.querySelectorAll("[data-zone] [data-card-id]"));

@@ -53,7 +53,7 @@ export default function UserMenu() {
   if (!isAuthenticated || !user) {
     return (
       <button
-        onClick={handleLogin}
+        data-login="" onClick={handleLogin}
         className="px-3 py-1.5 text-xs font-medium rounded-lg bg-[#b71c1c] text-white hover:bg-[#8b0000] transition whitespace-nowrap"
       >
         {t('Sign in', '登录', 'เข้าสู่ระบบ')}

@@ -1,3 +1,4 @@
+import "../design/workspace.css";
 /**
  * ProfilePage — 个人资料页
  *

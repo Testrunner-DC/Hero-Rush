@@ -8,21 +8,12 @@
 [data-hand-edge][data-compact] > div > div > img { aspect-ratio: 746 / 759; object-fit: cover; }
 
 /* Desktop only. Both teams use the same geometry with the front slot at the seam. */
-[data-wide-arena] {
-  background: linear-gradient(#d4e5fb, #f4f9ff 49.9%, #fff8f5 50%, #ffe1d9);
-}
 .hra-wide-side {
-  --team: 207 54 35;
   display: grid;
   height: 100%;
   grid-template-columns: 160px minmax(0, 1fr) 160px;
   padding: 8px 12px;
   gap: 8px;
-  background: radial-gradient(ellipse 49% 70% at 50% 40%, rgb(var(--team) / .105), transparent);
-}
-[data-perspective="opponent"] .hra-wide-side {
-  --team: 30 98 205;
-  background-image: radial-gradient(ellipse 49% 70% at 50% 60%, rgb(var(--team) / .105), transparent);
 }
 .hra-squad {
   display: grid;
@@ -83,12 +74,6 @@
   font-size: 14px;
   align-content: center;
   gap: 6px;
-}
-.hra-squad [data-slot="open"] {
-  color: rgb(var(--team) / .82);
-  background: linear-gradient(145deg, #ffffffeb, #ffffffbd), rgb(var(--team));
-  border: 1px solid rgb(var(--team) / .25);
-  box-shadow: 0 3px 0 rgb(var(--team) / .12);
 }
 .hra-squad [data-slot] + button { inset: auto; width: var(--unit-width); height: var(--unit-height); }
 [data-perspective="opponent"] [data-zone="vanguard"] [data-slot] svg { transform: scale(1, -1); }

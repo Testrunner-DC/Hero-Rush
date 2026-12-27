@@ -2,7 +2,7 @@ import { LocalizedEffect } from "./CardDetailSidebar";
 import { useLocale } from "../i18n/locale";
 import { useCardText } from "../i18n/cardText";
 import { attributeLabel, traitLabel } from "../i18n/deck";
-import { useMemo, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import type { Card, CardDatabase } from "../types/card";
 import { detailVariants } from "../utils/cardVariants";
 import LocalizedCardFace from "./LocalizedCardFace";
@@ -24,25 +24,30 @@ function PrintModal({ card, db, onClose }: Props) {
   const [selectedId, setSelectedId] = useState(card.id);
   const currentCard = variants.find(print => print.id === selectedId) ?? card;
   const localized = cardText(currentCard);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 animate-fadeIn"
-      onClick={onClose}
+    <dialog ref={dialog} aria-label={localized.name} className="hra-card-dialog"
+      onCancel={onClose} onClick={onClose}
     >
       <div
-        className="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto scrollbar-thin animate-slideUp"
+        className="hra-card-scroll scrollbar-thin"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex flex-col md:flex-row gap-4 p-4">
           {/* Card image */}
           <div className="flex-shrink-0 mx-auto md:mx-0">
-            <div className="relative w-48 md:w-56 aspect-[746/1041] rounded-xl overflow-hidden bg-stone-100 border border-stone-200 shadow-md">
+            <div className="hra-modal-art relative aspect-[746/1041]">
               <LocalizedCardFace card={currentCard} intent="detail" />
             </div>
             {/* Variant selector */}
             {variants.length > 1 && (
-              <div className="flex gap-1.5 mt-2 justify-center flex-wrap">
+              <div className="hra-art-switch flex gap-1.5 mt-2 justify-center flex-wrap">
                 {variants.map(v => (
                   <button
                     key={v.id}
@@ -74,7 +79,7 @@ function PrintModal({ card, db, onClose }: Props) {
               <button
                 onClick={onClose}
                 aria-label={t("Close", "关闭", "ปิด")}
-                className="flex-shrink-0 w-8 h-8 rounded-full hover:bg-stone-100 flex items-center justify-center text-stone-400"
+                className="hra-card-close flex items-center justify-center"
               >
                 <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -83,10 +88,10 @@ function PrintModal({ card, db, onClose }: Props) {
             </div>
 
             {/* Stat badges */}
-            <div className="flex flex-wrap gap-2 mb-4">
+            <div className="hra-modal-stats flex flex-wrap gap-2 mb-4">
               <span
                 className="px-2.5 py-1 rounded-lg text-xs font-medium text-white"
-                style={{ backgroundColor: currentCard.attribute_color }}
+                style={{ "--badge": currentCard.attribute_color } as CSSProperties}
               >
                 {attributeLabel(currentCard.attribute_name, locale)}
               </span>
@@ -104,7 +109,7 @@ function PrintModal({ card, db, onClose }: Props) {
                     </span>
                   )}
                   {currentCard.power && (
-                    <span className="px-2.5 py-1 rounded-lg text-xs font-medium bg-red-50 text-red-700">
+                    <span className="hra-power px-2.5 py-1 rounded-lg text-xs font-medium bg-red-50 text-red-700">
                       {t("Power", "战力", "พลัง")} {currentCard.power}
                     </span>
                   )}
@@ -112,7 +117,7 @@ function PrintModal({ card, db, onClose }: Props) {
               )}
               <span
                 className="px-2.5 py-1 rounded-lg text-xs font-medium text-white"
-                style={{ backgroundColor: currentCard.rarity_color }}
+                style={{ "--badge": currentCard.rarity_color } as CSSProperties}
               >
                 {currentCard.rarity_code}{locale === "zh" && ` · ${currentCard.rarity_cn}`}
               </span>
@@ -150,6 +155,6 @@ function PrintModal({ card, db, onClose }: Props) {
           </div>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

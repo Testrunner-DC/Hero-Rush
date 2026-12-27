@@ -3,8 +3,10 @@ import type { BattleViewV2, PlayerIndex } from "@hero-rush/game-core";
 import { useLocale } from "../../i18n/locale";
 import { changeFeedback, useBattleFeedback } from "../../hooks/useBattleFeedback";
 import { newBattleEvents } from "../../features/battle/presentation/newBattleEvents";
-import { battleCue, type BattleCue } from "../../features/battle/presentation/battleCues";
+import { battleCue } from "../../features/battle/presentation/battleCues";
 import { playSound, stopSound, unlockSound } from "../../features/battle/presentation/battleSound";
+import { locateMotion, cardFrames, durationMs, type StageMark } from "../../features/battle/presentation/battleMotion";
+import { ImpactMark } from "./ImpactMark";
 import "./arenaFeedback.css";
 
 export function SoundToggle() {
@@ -27,33 +29,13 @@ export function SoundToggle() {
   </button>;
 }
 
-type Pulse = { kind: BattleCue["kind"]; x: number; y: number; self: boolean; id: number };
-
-function locate(board: HTMLElement, cue: BattleCue) {
-  const side = board.querySelector<HTMLElement>(`article[data-seat="${cue.seat}"]`);
-  if (!side) return;
-  const card = cue.card && [...board.querySelectorAll<HTMLElement>("[data-card-instance]")].find(c => c.dataset.cardInstance === cue.card);
-  const zone = cue.zone && [...side.querySelectorAll<HTMLElement>("[data-zone]")].find(z => z.dataset.zone === cue.zone);
-  const landing = cue.kind === "deploy" ? side.querySelector<HTMLElement>('[data-zone="base"] > div:last-child > :last-child')
-    : cue.kind === "deal" ? side.querySelector<HTMLElement>("[data-hand-edge]") : null;
-  const target = card || landing || zone || side;
-  const field = board.getBoundingClientRect();
-  const rect = target.getBoundingClientRect();
-  if (!field.width || !field.height) return;
-  return {
-    tile: card || landing,
-    x: 100 * (rect.left + rect.width / 2 - field.left) / field.width,
-    y: 100 * (rect.top + rect.height / 2 - field.top) / field.height,
-  };
-}
-
 export default function ArenaFeedback({ view, events, bottomSeat, neutral }: {
   view: BattleViewV2; events: readonly unknown[]; bottomSeat: PlayerIndex; neutral: boolean;
 }) {
   const { sound, volume, motion } = useBattleFeedback();
   const layer = useRef<HTMLDivElement>(null);
   const previous = useRef({ view, events });
-  const [pulse, setPulse] = useState<Pulse>();
+  const [pulse, setPulse] = useState<{ id: number; mark: StageMark }>();
   const tileAnimation = useRef<Animation>();
   useEffect(() => {
     function unlock() { if (sound && volume) unlockSound(); }
@@ -90,42 +72,34 @@ export default function ArenaFeedback({ view, events, bottomSeat, neutral }: {
   useLayoutEffect(() => {
     const before = previous.current;
     previous.current = { view, events };
-    if (before.view.matchId !== view.matchId || before.view.revision >= view.revision || document.hidden) return;
+    if (before.view.matchId !== view.matchId || before.view.revision > view.revision) {
+      tileAnimation.current?.cancel();
+      setPulse(undefined);
+      return;
+    }
+    if (before.view.revision === view.revision || document.hidden) return;
     const cue = battleCue(newBattleEvents(before.events, events), before.view, view, neutral);
     if (!cue) return;
     if (sound) void playSound(cue.kind, volume);
     const board = layer.current?.parentElement;
     if (!board || !motion || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    if (cue.kind === "win" || cue.kind === "loss") return;
-    const point = locate(board, cue);
-    if (!point) return;
-    const self = cue.seat === bottomSeat;
     tileAnimation.current?.cancel();
-    if (point.tile?.animate && cue.kind !== "deal") {
-      const offset = self ? 1 : -1;
-      // On the wide board a unit has only 7px of free space on each end.
-      const wide = board.hasAttribute("data-wide-arena");
-      const distance = wide ? (cue.kind === "attack" ? -7 : 4)
-        : cue.kind === "attack" ? -16 : cue.kind === "hit" ? 8 : 13;
-      const scale = cue.kind === "hit" ? .91 : wide ? 1.035 : 1.075;
-      tileAnimation.current = point.tile.animate([
-        { translate: "0 0", scale: "1" },
-        { translate: "0 " + offset * distance + "px", scale: String(scale), offset: .27 },
-        { translate: "0 0", scale: "1" },
-      ], { duration: 260, easing: "cubic-bezier(.22,.72,.32,1)" });
+    const self = cue.seat === bottomSeat;
+    const position = locateMotion(board, cue, self);
+    if (!position) {
+      setPulse(undefined);
+      return;
     }
-    setPulse({ kind: cue.kind, self, x: point.x, y: point.y, id: view.revision });
+    const { tile, mark } = position;
+    const frames = cardFrames(mark, self);
+    if (tile?.animate && frames) {
+      tileAnimation.current = tile.animate(frames, { duration: durationMs[mark.kind] });
+    }
+    setPulse({ id: view.revision, mark });
   }, [events, view, bottomSeat, neutral, sound, volume, motion]);
 
   return <div ref={layer} aria-hidden="true" className="pointer-events-none absolute inset-0 z-40 overflow-hidden">
-    {pulse && motion && <div key={pulse.id} data-arena-cue={pulse.kind} data-side={pulse.self ? "self" : "opponent"}
-      style={{ left: pulse.x + "%", top: pulse.y + "%" }} className="hra-pulse"
-      onAnimationEnd={event => { if (event.target === event.currentTarget) setPulse(undefined); }}>
-      <i/><b/>
-      <svg viewBox="-100 -100 200 200" fill="currentColor">
-        <path d="M-20-22 -65-87 -30-31 -29-51 -13-22 M20-15 88-52 43-20 64-23 22-8 M28 8 87 21 45 17 63 34 25 14 M14 20 39 72 24 51 30 87 6 25 M-21 18 -86 56 -46 25 -61 26 -24 11 M-23-7 -87-24 -45-17 -60-32Z"/>
-        <path fill="#fff" d="M-15-15 -40-64 -10-21 M18-8 67-30 24-6 M12 16 31 62 5 24 M-16 9 -64 36 -24 9"/>
-      </svg>
-    </div>}
+    {pulse && motion && <ImpactMark key={pulse.id} mark={pulse.mark}
+      onFinish={() => setPulse(current => current === pulse ? undefined : current)} />}
   </div>;
 }

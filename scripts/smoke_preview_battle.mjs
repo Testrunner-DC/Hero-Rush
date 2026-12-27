@@ -373,7 +373,7 @@ try {
   await button(a, "投降").click();
   await Promise.all([a, b].map(async (page, i) => {
     await page.getByRole("heading", { name: i ? "胜利" : "战败", exact: true }).waitFor();
-    await page.waitForFunction(() => Math.abs(window.lastMusicDuration - 24) < .1);
+    await page.waitForFunction(duration => Math.abs(window.lastMusicDuration - duration) < .1, i ? 15 : 24);
     await page.getByRole("status").filter({ hasText: "投降" }).waitFor();
     if (await running(page).count() || await page.locator("[data-clock-seat]").count() !== 2) throw new Error();
   }));
@@ -384,7 +384,7 @@ try {
   await b.getByText("对方邀请你再战", { exact: true }).waitFor();
   await button(b, "接受再战").click();
   await keepHands(a, b);
-  await Promise.all([a,b].map(page => page.waitForFunction(() => Math.abs(window.lastMusicDuration - 48) < .1)));
+  await Promise.all([a,b].map(page => page.waitForFunction(() => Math.abs(window.lastMusicDuration - 32) < .1)));
   stage = "再战后退出邀请";
   b.once("dialog", dialog => dialog.accept());
   await button(b, "投降").click();

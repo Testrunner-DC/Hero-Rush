@@ -1,3 +1,4 @@
+import "../design/workspace.css";
 import { useLocation, useNavigate } from "react-router-dom";
 import { replayLocation, replayPath } from "../features/battle/presentation/replayLink";
 import { useMusicScene } from "../features/music/Music";

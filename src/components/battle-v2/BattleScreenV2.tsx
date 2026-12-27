@@ -18,6 +18,8 @@ import GameResultOverlayV2 from "./GameResultOverlayV2";
 import MulliganPanelV2 from "./MulliganPanelV2";
 import PlayerBoardV2, { CardActionMenu, type CardEmphasisV2 } from "./PlayerBoardV2";
 import "./formation.css";
+import { ThemeToggle } from "../../design/theme";
+import "../../design/arena.css";
 import { effectDestinations, toggleEffectSelection, visibleCards, zoneEffectActions } from "../../features/battle/presentation/decisionPresentationV2";
 import { formatBattleLog } from "../../features/battle/presentation/battleLogV2";
 
@@ -69,7 +71,7 @@ function PlayerScore({ player, side, active, timer }: { timer?: React.ReactNode;
   const score = player.timeline.length;
   const tone = side === "self" ? "bg-[#d73723]" : "bg-blue-600";
   return (
-    <section className="px-4 py-3" data-side={side}>
+    <section className="hra-score px-4 py-3" data-side={side} data-playing={active || undefined}>
       <div className="flex items-center gap-2">
         <span className={`size-2 shrink-0 rounded-full ${tone}`} />
         <strong className="truncate text-base">{player.name}</strong>
@@ -549,7 +551,7 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
     { label: "回合结束" },
   ];
   const log = (
-    <ol className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto px-4 text-[13px] leading-5 text-slate-600 scrollbar-thin">
+    <ol className="hra-feed min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto px-4 text-[13px] leading-5 text-slate-600 scrollbar-thin">
       {eventLines.length ? eventLines.map((line, index) => (
         <li key={`${line}-${index}`} className="py-3 first:font-semibold first:text-slate-900">{line}</li>
       )) : <li className="py-3">{t("Waiting for a move", "等待对局操作", "กำลังรอการเล่น")}</li>}
@@ -568,8 +570,8 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
   </>);
   const stageWidth = compactViewport ? MOBILE_STAGE_WIDTH : wideWidth;
   return (
-    <div data-arena-motion={motion ? "on" : "off"} className="relative flex h-full min-h-0 flex-col bg-white text-slate-900">
-      {compactViewport && <div className="flex min-h-12 shrink-0 items-center gap-2 pl-2 pr-36 text-xs font-bold">
+    <div data-arena-motion={motion ? "on" : "off"} className="hra-match relative flex h-full min-h-0 flex-col bg-white text-slate-900">
+      {compactViewport && <div className="hra-match-bar flex min-h-12 shrink-0 items-center gap-2 pl-2 pr-36 text-xs font-bold">
         <button type="button" className="flex min-h-10 items-center gap-1" aria-label={battleLabel("对局记录", t)} onClick={() => setLogOpen(!logOpen)}>
           <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6m3-4v7l4 2"/></svg>
           {view.turnNumber}
@@ -582,11 +584,12 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
         <span className="whitespace-nowrap tabular-nums"><b className="text-blue-700">{view.players[topSeat].timeline.length}</b> / <b className="text-red-700">{view.players[bottomSeat].timeline.length}</b></span>
       </div>}
       {compactViewport && inlineGuide}
-      {compactViewport && logOpen && <aside className="absolute inset-y-0 left-0 z-[84] flex w-[min(300px,80vw)] flex-col bg-white shadow-xl">
+      {compactViewport && logOpen && <aside className="hra-match-log absolute inset-y-0 left-0 z-[84] flex w-[min(300px,80vw)] flex-col bg-white shadow-xl">
         <div className="flex items-center px-3">
           <button type="button" className="flex min-h-12 flex-1 items-center gap-2 font-semibold" onClick={() => setLogOpen(false)}><span>×</span>{battleLabel("对局记录", t)}</button>
           <SoundToggle />
           <MusicToggle />
+          <ThemeToggle />
         </div>
         <PlayerScore player={view.players[topSeat]} timer={clock && <ThinkingTime clock={clock} seat={topSeat} />} side="opponent" active={topSeat === view.activePlayer} />
         <PlayerScore player={view.players[bottomSeat]} timer={clock && <ThinkingTime clock={clock} seat={bottomSeat} />} side="self" active={bottomSeat === view.activePlayer} />
@@ -596,12 +599,12 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
       <div className={compactViewport ? "relative m-auto shrink-0 overflow-clip" : "absolute left-1/2 top-1/2"} style={{ width: stageWidth * scale, height: STAGE_HEIGHT * scale, transform: compactViewport ? undefined : "translate(-50%, -50%)" }}>
       <div style={{ width: stageWidth, height: STAGE_HEIGHT, transform: `scale(${scale})`, transformOrigin: "top left" }} data-ui-contract="hero-rush-v2-1440x900-stage">
         <div className={compactViewport ? "grid h-full" : "grid h-full grid-cols-[252px_minmax(0,1fr)_244px]"}>
-          {!compactViewport && <aside className="flex min-h-0 flex-col bg-white" data-ui-contract="hero-rush-v2-card-detail-reserved-column">
+          {!compactViewport && <aside className="hra-match-log flex min-h-0 flex-col bg-white" data-ui-contract="hero-rush-v2-card-detail-reserved-column">
             <header className="flex items-center gap-1 px-2 py-3 text-sm font-black italic tracking-tight">
-              <img src="/logo.png" alt="" width="32" height="32" className="rounded-lg bg-[#be1b2a] p-1" />
-              HeroRushArena
+              <img src="/hra.svg" alt="HeroRushArena" width="83" height="36" />
               <SoundToggle />
               <MusicToggle />
+              <ThemeToggle />
             </header>
             <h2 className="flex items-center gap-2 border-y border-slate-100 px-4 py-3 text-sm font-bold">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-4 text-slate-500"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6m3-4v7l4 2"/></svg>
@@ -610,8 +613,7 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
             {log}
             <p className="px-4 py-4 text-xs leading-5 text-slate-500">{t("Point to a card for details.", "悬停或点选卡牌查看详情", "แตะหรือชี้การ์ดเพื่อดูรายละเอียด")}</p>
           </aside>}
-          <main data-wide-arena={!compactViewport || undefined} className="relative grid min-h-0 grid-rows-2 gap-1 overflow-visible bg-[linear-gradient(180deg,#dbeafe,#eef5ff_49.9%,#fff4f0_50%,#ffe2dc)]" data-ui-contract="hero-rush-v2-battlefield">
-            <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(-45deg,transparent_0_42px,rgba(255,255,255,.25)_42px_43px)]" />
+          <main data-wide-arena={!compactViewport || undefined} className="hra-pitch relative grid min-h-0 grid-rows-2 gap-1 overflow-visible" data-ui-contract="hero-rush-v2-battlefield">
             <PlayerBoardV2 narrow={compactViewport} player={boardPlayers[topSeat]} db={db} playerSeat={topSeat} viewerOwnsBoard={omniscient || topSeat === actor} perspective="opponent" activeTurn={topSeat === view.activePlayer} cardByDefinitionId={cardByDefinitionId} attachments={view.attachments} selectedCardIds={displayedSelection} selectableCardIds={selectable} cardEmphasis={cardEmphasis} onCardClick={toggleCard} onCardFocus={focusCard} targetableDestinations={topSeat === actor ? targetableDestinations : undefined} targetableBreachZones={topSeat !== actor ? targetableBreachZones : undefined} onZoneClick={submitDestination} onBreachClick={submitBreach} zoneActions={topSeat === actor ? zoneActions : undefined} voidLeftControl={!compactViewport && topSeat === actor ? layoutConfirmControl : undefined} />
             <PlayerBoardV2 narrow={compactViewport} player={boardPlayers[bottomSeat]} db={db} playerSeat={bottomSeat} viewerOwnsBoard={omniscient || bottomSeat === actor} perspective="self" activeTurn={bottomSeat === view.activePlayer} cardByDefinitionId={cardByDefinitionId} attachments={view.attachments} selectedCardIds={displayedSelection} selectableCardIds={selectable} cardEmphasis={cardEmphasis} onCardClick={toggleCard} onCardFocus={focusCard} targetableDestinations={bottomSeat === actor ? targetableDestinations : undefined} targetableBreachZones={bottomSeat !== actor ? targetableBreachZones : undefined} onZoneClick={submitDestination} onBreachClick={submitBreach} zoneActions={bottomSeat === actor ? zoneActions : undefined} voidLeftControl={!compactViewport && bottomSeat === actor ? layoutConfirmControl : undefined} />
             <div className="pointer-events-none absolute inset-x-0 top-1/2 z-20 h-[2px] -translate-y-1/2 bg-gradient-to-b from-blue-500/75 to-red-500/75" data-ui-contract="hero-rush-v2-battle-divider" />
@@ -670,7 +672,7 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
       )}
       {baseChoiceCardId && baseChoiceMinimized && createPortal(<button type="button" onClick={() => setBaseChoiceMinimized(false)} className="fixed bottom-5 right-5 z-[120] rounded-full border border-amber-200 bg-slate-900 px-4 py-2 text-xs font-bold text-white shadow-2xl" data-ui-contract="hero-rush-v2-restore-decision">{t("Resume base action", "恢复：选择基地操作", "กลับไปเลือกการเล่นฐาน")}</button>, document.body)}
       {baseChoiceCardId && !baseChoiceMinimized && createPortal(
-        <div className="fixed inset-0 z-[106] grid place-items-center bg-slate-950/35 py-5 pr-5" style={{ paddingLeft: `calc(var(${DETAIL_INSET_CSS_VAR}, 232px) + 16px)` }} role="dialog" aria-modal="true" aria-label={t("Choose base action", "选择基地操作", "เลือกคำสั่งฐาน")} onMouseDown={(event) => { if (event.currentTarget === event.target) setBaseChoiceCardId(null); }}>
+        <div className="hra-match-modal fixed inset-0 z-[106] grid place-items-center bg-slate-950/35 py-5 pr-5" style={{ paddingLeft: `calc(var(${DETAIL_INSET_CSS_VAR}, 232px) + 16px)` }} role="dialog" aria-modal="true" aria-label={t("Choose base action", "选择基地操作", "เลือกคำสั่งฐาน")} onMouseDown={(event) => { if (event.currentTarget === event.target) setBaseChoiceCardId(null); }}>
           <section className="w-full max-w-sm rounded-xl bg-white p-4 text-slate-900 shadow-xl">
             <div className="flex items-center justify-between gap-3"><strong className="text-lg">{t("Choose base action", "选择基地操作", "เลือกคำสั่งฐาน")}</strong><button type="button" onClick={() => setBaseChoiceMinimized(true)} className="px-2 py-1 text-sm text-slate-600">{t("Minimize", "最小化", "ย่อ")}</button></div>
             <p className="mt-1 text-[13px] leading-5 text-slate-600">{t("Call this card to your base or deploy it face down.", "这张手牌既可以号召到基地区，也可以背面进行基地部署。", "เรียกการ์ดใบนี้ลงฐานหรือวางคว่ำที่ฐาน")}</p>

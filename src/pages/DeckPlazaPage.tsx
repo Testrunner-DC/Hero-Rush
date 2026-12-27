@@ -1,3 +1,5 @@
+import "../design/workspace.css";
+import "../design/cards.css";
 import { useLocale } from "../i18n/locale";
 import { useCardText } from "../i18n/cardText";
 import { attributeLabel, deckLabel, traitLabel, deckImportError } from "../i18n/deck";
@@ -19,6 +21,7 @@ import {
 import { useAuth } from "../hooks/useAuth";
 import { useDecks } from "../hooks/useDecks";
 import { useFavorites } from "../hooks/useFavorites";
+import CardDetailModal from "../components/CardDetailModal";
 import AuthModal from "../components/AuthModal";
 import PublishDeckModal from "../components/PublishDeckModal";
 import CardDetailSidebar from "../components/CardDetailSidebar";
@@ -317,14 +320,14 @@ export default function DeckPlazaPage({ db, cardMap, onLoadDeck }: DeckPlazaPage
   }, [localItems, publishDeckName, createDeck]);
 
   return (
-    <div className="h-full overflow-y-auto scrollbar-thin bg-[var(--msa-bg)]">
+    <div className="hra-cards hra-plaza h-full overflow-y-auto scrollbar-thin bg-[var(--msa-bg)]">
       <div className="space-y-4 p-4">
-        <header className="flex flex-wrap items-end justify-between gap-3">
+        <header className="hra-cards-title flex flex-wrap items-end justify-between gap-3">
           <div><p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--msa-text-muted)]">HRA DECKS</p><h1 className="text-xl font-bold text-[var(--msa-text-primary)]">{t("Decks", "卡组", "เด็ค")}</h1><p className="text-xs text-[var(--msa-text-muted)]">{t("Browse starter decks, manage your decks and share them.", "查看官方预组，管理并分享自己的卡组。", "ดูเด็คเริ่มต้น จัดการและแชร์เด็คของคุณ")}</p></div>
           <button onClick={() => navigate("/builder")} className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-500">{t("＋ New deck", "＋ 新建卡组", "＋ สร้างเด็ค")}</button>
         </header>
 
-        <div className="grid grid-cols-2 rounded-xl border border-[var(--msa-border)] bg-[var(--msa-surface)] p-1">{(["plaza", "mine"] as LibraryTab[]).map((tab) => <button key={tab} onClick={() => setActiveTab(tab)} className={`rounded-lg px-4 py-2 text-sm font-medium transition ${activeTab === tab ? "bg-red-600 text-white shadow-sm" : "text-[var(--msa-text-muted)] hover:bg-[var(--msa-bg-alt)] hover:text-[var(--msa-text-primary)]"}`}>{tab === "mine" ? `${t("My decks", "我的卡组", "เด็คของฉัน")} (${localItems.length})` : t("Community decks", "卡组广场", "เด็คชุมชน")}</button>)}</div>
+        <div className="hra-plaza-tabs grid grid-cols-2 rounded-xl border border-[var(--msa-border)] bg-[var(--msa-surface)] p-1">{(["plaza", "mine"] as LibraryTab[]).map((tab) => <button key={tab} aria-pressed={activeTab === tab} onClick={() => setActiveTab(tab)} className={`rounded-lg px-4 py-2 text-sm font-medium transition ${activeTab === tab ? "bg-red-600 text-white shadow-sm" : "text-[var(--msa-text-muted)] hover:bg-[var(--msa-bg-alt)] hover:text-[var(--msa-text-primary)]"}`}>{tab === "mine" ? `${t("My decks", "我的卡组", "เด็คของฉัน")} (${localItems.length})` : t("Community decks", "卡组广场", "เด็คชุมชน")}</button>)}</div>
 
         {activeTab === "mine" ? <section className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--msa-border)] bg-[var(--msa-surface)] p-3">
           <input type="text" value={codeInput} onChange={(event) => { setCodeInput(event.target.value); setImportError(null); setImportedItem(null); }} onKeyDown={(event) => { if (event.key === "Enter") handleImport(); }} placeholder={t("Paste a deck code or link", "粘贴卡组码或分享链接", "วางรหัสเด็คหรือลิงก์แชร์")} className="min-w-[260px] flex-1 rounded-lg border border-[var(--msa-border-strong)] bg-[var(--msa-bg)] px-3 py-2 text-sm text-[var(--msa-text-secondary)] focus:border-red-500 focus:outline-none" />
@@ -339,10 +342,10 @@ export default function DeckPlazaPage({ db, cardMap, onLoadDeck }: DeckPlazaPage
           <button onClick={openPublish} className="rounded-lg border border-[var(--msa-border-strong)] bg-[var(--msa-bg-alt)] px-3 py-2 text-sm font-medium text-[var(--msa-text-secondary)]">{t("Publish my deck", "发布我的卡组", "เผยแพร่เด็คของฉัน")}</button><span className="text-xs text-[var(--msa-text-muted)]">{visibleLibraryItems.length} {t("decks", "副", "เด็ค")}</span>
         </section>}
 
-        {(preconLoading || cloudLoading) && activeTab === "plaza" && visibleLibraryItems.length === 0 ? <div className="grid grid-cols-1 min-[540px]:grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">{[0, 1, 2, 3].map((index) => <div key={index} className="h-52 animate-pulse rounded-xl border border-[var(--msa-border)] bg-[var(--msa-surface)]" />)}</div> : libraryPagination.items.length === 0 ? <EmptyState message={activeTab === "mine" ? t("Create a deck or paste a deck code to get started.", "还没有自定义卡组，可新建或粘贴卡组码导入。", "สร้างเด็คหรือวางรหัสเพื่อนำเข้าเด็คแรก") : t("No public decks match your filters.", "没有符合条件的公开卡组。", "ไม่พบเด็คสาธารณะที่ตรงกับตัวกรอง")} /> : <><div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">{libraryPagination.items.map((item) => <DeckCard key={`${item.category}-${item.deck.id || item.deck.name}-${item.deck.created_at || "preset"}`} item={item} db={db} cardMap={cardMap} onClick={() => setSelectedDeck(item.deck)} onLoad={() => handleLoadDeck(item.deck)} onDelete={item.category === "local" ? () => handleDeleteLocal(item.deck.name) : undefined} onFavoriteClick={handleFavoriteClick} favorited={item.deck.id ? isFavorited(item.deck.id) : false} onCopyCode={item.category === "local" ? () => handleCopyCode(item.deck) : undefined} onDeckImage={item.category === "local" ? () => downloadDeckImage(item.deck, cardMap, locale) : undefined} />)}</div><PaginationControls page={libraryPagination.page} pageCount={libraryPagination.pageCount} total={libraryPagination.total} pageSize={CARD_PAGE_SIZE} onPageChange={setLibraryPage} /></>}
+        {(preconLoading || cloudLoading) && activeTab === "plaza" && visibleLibraryItems.length === 0 ? <div className="grid grid-cols-1 min-[540px]:grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">{[0, 1, 2, 3].map((index) => <div key={index} className="h-52 animate-pulse rounded-xl border border-[var(--msa-border)] bg-[var(--msa-surface)]" />)}</div> : libraryPagination.items.length === 0 ? <EmptyState message={activeTab === "mine" ? t("Create a deck or paste a deck code to get started.", "还没有自定义卡组，可新建或粘贴卡组码导入。", "สร้างเด็คหรือวางรหัสเพื่อนำเข้าเด็คแรก") : t("No public decks match your filters.", "没有符合条件的公开卡组。", "ไม่พบเด็คสาธารณะที่ตรงกับตัวกรอง")} /> : <><div className="hra-deck-grid grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">{libraryPagination.items.map((item) => <DeckCard key={`${item.category}-${item.deck.id || item.deck.name}-${item.deck.created_at || "preset"}`} item={item} db={db} cardMap={cardMap} onClick={() => setSelectedDeck(item.deck)} onLoad={() => handleLoadDeck(item.deck)} onDelete={item.category === "local" ? () => handleDeleteLocal(item.deck.name) : undefined} onFavoriteClick={handleFavoriteClick} favorited={item.deck.id ? isFavorited(item.deck.id) : false} onCopyCode={item.category === "local" ? () => handleCopyCode(item.deck) : undefined} onDeckImage={item.category === "local" ? () => downloadDeckImage(item.deck, cardMap, locale) : undefined} />)}</div><PaginationControls page={libraryPagination.page} pageCount={libraryPagination.pageCount} total={libraryPagination.total} pageSize={CARD_PAGE_SIZE} onPageChange={setLibraryPage} /></>}
       </div>
 
-      {selectedDeck && detailStats && <div className="fixed inset-0 z-40 grid place-items-center bg-black/45 p-4 backdrop-blur-sm" onClick={() => setSelectedDeck(null)}><section className="h-[min(90vh,900px)] w-[min(1180px,96vw)] overflow-hidden rounded-xl border border-[var(--msa-border-strong)] bg-[var(--msa-bg)] shadow-2xl" onClick={(event) => event.stopPropagation()}><DeckDetailView deck={selectedDeck} stats={detailStats} cardMap={cardMap} db={db} onBack={() => setSelectedDeck(null)} onLoad={() => handleLoadDeck(selectedDeck)} onDelete={isSelectedLocal ? () => handleDeleteLocal(selectedDeck.name) : undefined} onCopyCode={() => handleCopyCode(selectedDeck)} /></section></div>}
+      {selectedDeck && detailStats && <div className="hra-deck-overlay fixed inset-0 z-40 grid place-items-center bg-black/45 p-4 backdrop-blur-sm" onClick={() => setSelectedDeck(null)}><section className="h-[min(90vh,900px)] w-[min(1180px,96vw)] overflow-hidden rounded-xl border border-[var(--msa-border-strong)] bg-[var(--msa-bg)] shadow-2xl" onClick={(event) => event.stopPropagation()}><DeckDetailView deck={selectedDeck} stats={detailStats} cardMap={cardMap} db={db} onBack={() => setSelectedDeck(null)} onLoad={() => handleLoadDeck(selectedDeck)} onDelete={isSelectedLocal ? () => handleDeleteLocal(selectedDeck.name) : undefined} onCopyCode={() => handleCopyCode(selectedDeck)} /></section></div>}
       <AuthModal open={showAuthModal} onClose={() => setShowAuthModal(false)} />
       <PublishDeckModal open={showPublish} deckName={publishDeckName} onPublish={handlePublish} onClose={() => setShowPublish(false)} />
     </div>
@@ -562,9 +565,9 @@ function DeckCard({ item, db, cardMap, onClick, onLoad, onDelete, onFavoriteClic
     .slice(0, 5);
 
   return (
-    <div onClick={onClick} className="group relative cursor-pointer bg-[var(--msa-surface)] rounded-xl border border-[var(--msa-border)] overflow-hidden hover:shadow-lg hover:border-[var(--msa-border-strong)] transition animate-fadeIn">
+    <div onClick={onClick} className="hra-deck-tile group relative cursor-pointer bg-[var(--msa-surface)] rounded-xl border border-[var(--msa-border)] overflow-hidden hover:shadow-lg hover:border-[var(--msa-border-strong)] transition animate-fadeIn">
       <div className="h-1.5" style={{ background: attrColors.length > 0 ? `linear-gradient(to right, ${attrColors.map(a => a.color).join(", ")})` : "var(--msa-border-strong)" }} />
-      <div className="flex h-28 overflow-hidden bg-stone-100">{bannerCards.length ? bannerCards.map((card) => <CardImage key={card.card_no} cardId={card.id} legacyUrl={card.image_url} intent="thumb" alt={cardText(card).name} className="min-w-0 flex-1 object-cover object-top" loading="lazy" />) : <div className="grid flex-1 place-items-center text-xs text-stone-400">{t("No artwork", "暂无卡图", "ไม่มีภาพการ์ด")}</div>}</div>
+      <div className="hra-deck-art flex h-28 overflow-hidden bg-stone-100">{bannerCards.length ? bannerCards.map((card) => <CardImage key={card.card_no} cardId={card.id} legacyUrl={card.image_url} intent="thumb" alt={cardText(card).name} className="min-w-0 flex-1 object-cover object-top" loading="lazy" />) : <div className="grid flex-1 place-items-center text-xs text-stone-400">{t("No artwork", "暂无卡图", "ไม่มีภาพการ์ด")}</div>}</div>
       <div className="p-3.5 space-y-2">
         <div className="flex items-start justify-between gap-1">
           <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium whitespace-nowrap ${categoryColor[category]}`}>{categoryLabel[category]}</span>
@@ -621,6 +624,7 @@ function DeckDetailView({ deck, stats, cardMap, db, onBack, onLoad, onDelete, on
     number: t("Number", "编号", "หมายเลข"),
   };
   const [copied, setCopied] = useState(false);
+  const [expandedPrint, setExpandedPrint] = useState<Card | null>(null);
   const [selectedCardDetail, setSelectedCardDetail] = useState<Card | null>(null);
   const [sortMode, setSortMode] = useState<DeckSortMode>("cost");
   const [sortAsc, setSortAsc] = useState(false);
@@ -687,7 +691,7 @@ function DeckDetailView({ deck, stats, cardMap, db, onBack, onLoad, onDelete, on
   const hasDistanceData = stats.distanceDistribution.length > 0;
 
   return (
-    <div className="flex flex-col h-full animate-fadeIn">
+    <div className="hra-deck-detail flex flex-col h-full animate-fadeIn">
       <div className="sticky top-0 z-20 mx-4 mt-3 bg-white/95 backdrop-blur rounded-xl border border-stone-200 shadow-sm px-5 py-4 flex-shrink-0 space-y-2">
         <div className="flex items-center gap-2">
           <button aria-label={t("Back to decks", "返回卡组", "กลับไปที่เด็ค")} onClick={onBack} className="flex items-center gap-1 text-sm text-stone-400 hover:text-red-500 transition flex-shrink-0">
@@ -744,7 +748,7 @@ function DeckDetailView({ deck, stats, cardMap, db, onBack, onLoad, onDelete, on
         </div>
 
         <div className="flex gap-4 flex-col lg:flex-row lg:items-start">
-          <div className="lg:flex-[25] lg:min-w-[240px] lg:max-w-[300px] max-lg:order-2">
+          <div className="lg:flex-[25] lg:min-w-[240px] lg:max-w-[300px] max-lg:hidden">
             <div className="bg-white rounded-xl border border-stone-200 shadow-sm overflow-hidden sticky top-20 flex flex-col" style={{ maxHeight: "calc(100vh - 220px)" }}>
               <div className="flex items-center justify-between px-3 py-2 border-b border-stone-200 bg-white flex-shrink-0">
                 <span className="text-xs font-semibold text-stone-600">{t("Card details", "卡牌详情", "รายละเอียดการ์ด")}</span>
@@ -766,8 +770,11 @@ function DeckDetailView({ deck, stats, cardMap, db, onBack, onLoad, onDelete, on
               <>
                 <div className="grid grid-cols-4 sm:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-10 gap-2">
                   {cardPagination.items.map((card, idx) => (
-                    <div key={`${card.card_no}-${cardPagination.page}-${idx}`} className="flex flex-col items-center cursor-pointer group"
-                      onClick={() => setSelectedCardDetail(card)}>
+                    <button key={`${card.card_no}-${cardPagination.page}-${idx}`} type="button" className="flex min-w-0 flex-col items-center cursor-pointer group"
+                      onClick={() => {
+                        setSelectedCardDetail(card);
+                        if (window.matchMedia("(width < 1024px)").matches) setExpandedPrint(card);
+                      }}>
                       <div className="w-full">
                         <div className={`w-full aspect-[746/1041] rounded overflow-hidden bg-gray-100 border-2 transition ${selectedCardDetail?.card_no === card.card_no ? "border-red-500 shadow-md" : "border-stone-200 group-hover:border-red-400 group-hover:shadow-md"}`}>
                           {card.image_url ? (
@@ -779,7 +786,7 @@ function DeckDetailView({ deck, stats, cardMap, db, onBack, onLoad, onDelete, on
                       </div>
                       <span className="text-[10px] text-stone-700 mt-1 text-center leading-tight truncate w-full group-hover:text-red-600 transition">{cardText(card).name}</span>
                       <span className="text-[9px] text-stone-400">Lv{card.cost}</span>
-                    </div>
+                    </button>
                   ))}
                 </div>
                 <PaginationControls
@@ -940,6 +947,7 @@ function DeckDetailView({ deck, stats, cardMap, db, onBack, onLoad, onDelete, on
           </div>
         </div>
       </div>
+      {expandedPrint && <CardDetailModal card={expandedPrint} db={db} onClose={() => setExpandedPrint(null)} />}
     </div>
   );
 }

@@ -3,6 +3,8 @@ export const tracks = {
   atelier: new URL("./atelier.mp3", import.meta.url).href,
   rally: new URL("./rally.mp3", import.meta.url).href,
   duel: new URL("./duel.mp3", import.meta.url).href,
+  crisis: new URL("./crisis.mp3", import.meta.url).href,
+  victory: new URL("./victory.mp3", import.meta.url).href,
   afterglow: new URL("./afterglow.mp3", import.meta.url).href,
 };
 export type Track = keyof typeof tracks;
@@ -28,7 +30,16 @@ export function routeMusic(pathname: string): Track | null {
   return "atelier";
 }
 
-export function matchMusic(status: string, finished: boolean): Track {
-  if (finished || status === "ended") return "afterglow";
-  return status === "inGame" || status === "reconnecting" ? "duel" : "rally";
+type MusicView = {
+  players: readonly { timeline: { length: number } }[];
+  winner?: number | null;
+  viewer?: number | string;
+};
+
+// Only read the visible counters. The score has no access to card contents.
+export function matchMusic(status: string, finished: boolean, view?: MusicView | null,
+  winner = view?.winner, viewer = view?.viewer): Track {
+  if (finished || status === "ended") return winner != null && winner === viewer ? "victory" : "afterglow";
+  if (status !== "inGame" && status !== "reconnecting") return "rally";
+  return view?.players.some(p => p.timeline.length >= 7) ? "crisis" : "duel";
 }

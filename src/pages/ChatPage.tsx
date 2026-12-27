@@ -1,3 +1,4 @@
+import "../design/workspace.css";
 /**
  * ChatPage — 聊天页面 (MSA Light Theme)
  *

@@ -6,7 +6,8 @@ period.  The long-term asset source and all derived variants live beside the
 repository (``../assets`` by default), so new card sets do not keep expanding
 Git history.  Derived objects are addressed by the SHA-256 of their source and
 shared by every release that references the same image. Optional English
-prints are read in place from original/en/<exact card.id>.<png|jpg|jpeg|webp>.
+prints are read in place from original/en/<exact card.id>.<png|jpg|jpeg|webp>
+or the local archive registered by import_english_faces.py.
 """
 
 from __future__ import annotations
@@ -138,7 +139,7 @@ def locate_source(source_dir: Path, card: dict[str, Any]) -> Path:
     return matches[0]
 
 
-def english_sources(source_dir: Path, card_ids: set[str]) -> dict[str, Path]:
+def flat_english_sources(source_dir: Path, card_ids: set[str]) -> dict[str, Path]:
     directory = child(source_dir, "en")
     sources: dict[str, Path] = {}
     if not directory.exists():
@@ -155,6 +156,32 @@ def english_sources(source_dir: Path, card_ids: set[str]) -> dict[str, Path]:
             raise RuntimeError(f"expected an exact local card id for English source: {path.name}")
         if card_id in sources:
             raise RuntimeError(f"duplicate English sources for {card_id}: {sources[card_id].name}, {path.name}")
+        sources[card_id] = path
+    return sources
+
+
+def archive_image(folder: Path, relative: str) -> Path:
+    parts = relative.split("/")
+    if len(parts) != 3 or parts[0] != "images" or not parts[2].endswith(".png"):
+        raise RuntimeError(f"invalid archive image path: {relative}")
+    return child(child(child(folder, "images"), parts[1]), parts[2])
+
+
+def english_sources(source_dir: Path, card_ids: set[str]) -> dict[str, Path]:
+    sources = flat_english_sources(source_dir, card_ids)
+    index_path = child(source_dir, "english-archive.json")
+    if not index_path.exists():
+        return sources
+    index = json.loads(index_path.read_text(encoding="utf-8"))
+    folder = child(child(source_dir.parent.parent, "downloads"), index["folder"])
+    if index["schema"] != 1 or sha256_bytes(child(folder, "manifest.json").read_bytes()) != index["manifestHash"]:
+        raise RuntimeError("English archive changed, review and re-register it before building")
+    for card_id, record in index["files"].items():
+        if card_id not in card_ids or card_id in sources:
+            raise RuntimeError(f"unknown or duplicate English archive print: {card_id}")
+        path = archive_image(folder, record["file"])
+        if sha256_bytes(path.read_bytes()) != record["sha256"]:
+            raise RuntimeError(f"English archive image changed for {card_id}")
         sources[card_id] = path
     return sources
 

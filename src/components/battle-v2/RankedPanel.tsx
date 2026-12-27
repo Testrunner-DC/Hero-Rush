@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useLocale } from "../../i18n/locale";
 import { loadRankings, type RankedTable } from "../../transport/http/rankedApi";
 
@@ -15,8 +16,10 @@ export default function RankedPanel({ token }: { token?: string }) {
     }, () => { if (!controller.signal.aborted) setTable(null); });
     return () => controller.abort();
   }, [token, retry]);
-  if (!token) return <p className="mt-5 text-sm text-red-700">{t(
-    "Sign in to play ranked matches and view the leaderboard.", "登录后可参加排位并查看排行榜。", "ลงชื่อเข้าใช้เพื่อเล่นและดูอันดับ")}</p>;
+  if (!token) return <p className="mt-4 text-sm">
+    <Link className="font-bold underline underline-offset-4" to="/login">{t("Sign in", "登录", "ลงชื่อเข้าใช้")}</Link>
+    {t(" to play ranked matches and view the leaderboard.", "后可参加排位并查看排行榜。", "เพื่อเล่นและดูอันดับ")}
+  </p>;
   if (table === undefined) return <p role="status" className="mt-5 text-sm">{t("Loading standings…", "正在读取排名…", "กำลังโหลดอันดับ…")}</p>;
   if (!table) return <button className="mt-4 min-h-11 text-sm text-red-700 underline" onClick={() => setRetry(n => n + 1)}>
     {t("Standings unavailable. Retry", "排名加载失败，重新加载", "โหลดอันดับไม่สำเร็จ ลองอีกครั้ง")}</button>;

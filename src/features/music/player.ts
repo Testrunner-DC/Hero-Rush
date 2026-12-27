@@ -1,4 +1,4 @@
-import { unlockAudio } from "../audio/audioContext";
+import { musicBus, unlockAudio } from "../audio/audioContext";
 import { tracks, type Track } from "./score";
 
 type Voice = { name: Track; source: AudioBufferSourceNode; gain: GainNode; start: number };
@@ -139,7 +139,7 @@ export class MusicPlayer {
     gain.gain.value = 0;
     source.buffer = buffer;
     source.loop = true;
-    source.connect(gain).connect(engine.destination);
+    source.connect(gain).connect(musicBus(engine));
     const voice = { source, gain, name, start: engine.currentTime - offset };
     source.onended = () => {
       if (this.fading === voice) this.fading = undefined;

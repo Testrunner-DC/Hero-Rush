@@ -1,3 +1,4 @@
+import "../design/workspace.css";
 import { Link } from "react-router-dom";
 import { useLocale } from "../i18n/locale";
 
@@ -18,6 +19,14 @@ export default function HelpPage() {
         "Choose Find a match and wait for another player. You can queue as a guest.",
         "点「进入休闲匹配」，等待另一位玩家。游客也能排队。",
         "เลือกค้นหาคู่แข่งแล้วรอผู้เล่นอีกคน คุณเข้าคิวได้โดยไม่ต้องลงชื่อเข้าใช้",
+      ),
+    },
+    {
+      title: t("Ranked", "排位", "จัดอันดับ"),
+      body: t(
+        "Sign in to check your season points and the leaderboard, then queue for a ranked match.",
+        "登录后可以查看本赛季积分和排行榜，选择卡组后加入排位队列。",
+        "ลงชื่อเข้าใช้เพื่อดูคะแนนประจำฤดูกาลและอันดับ จากนั้นเลือกเด็คและเข้าคิวเล่นจัดอันดับ",
       ),
     },
     {
@@ -44,9 +53,9 @@ export default function HelpPage() {
           <h1 className="text-3xl font-black tracking-tight">{t("Your first match", "开始第一局", "เริ่มเกมแรก")}</h1>
           <p className="max-w-2xl text-sm leading-6 text-slate-600">
             {t(
-              "Open the lobby, choose a mode, then pick a starter deck and enter a display name. All three modes need a connection to the battle server.",
-              "打开对战大厅，选择模式，再选一套预组卡组并填写对战名称。三种模式都需要连接对战服务器。",
-              "เปิดล็อบบี้ เลือกโหมดและเด็คเริ่มต้น แล้วกรอกชื่อในเกม ทั้งสามโหมดต้องเชื่อมต่อกับเซิร์ฟเวอร์ต่อสู้",
+              "Open the lobby, choose a mode, then pick a starter deck and enter a display name. All modes need a connection to the battle server.",
+              "打开对战大厅，选择模式，再选一套预组卡组并填写对战名称。所有模式都需要连接对战服务器。",
+              "เปิดล็อบบี้ เลือกโหมดและเด็คเริ่มต้น แล้วกรอกชื่อในเกม ทุกโหมดต้องเชื่อมต่อกับเซิร์ฟเวอร์ต่อสู้",
             )}
           </p>
           <Link to="/battle" className="inline-flex items-center gap-3 rounded-lg bg-red-700 px-5 py-3 text-sm font-bold text-white hover:bg-red-800">

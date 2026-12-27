@@ -5,7 +5,7 @@
 本管线参考 GrandUMI 的“原图外置、派生图分档、图片独立同步”方案，并采用 Legion12 的内容寻址、原子 manifest、长缓存和版本回滚设计。
 
 - Git 只保存代码、卡牌数据、管线和发布清单契约，不再把持续增长的二进制当作普通源码管理。
-- 原图和生成物默认位于仓库同级 `F:\Projects\Hero-Rush\assets`，不会写入 C 盘。
+- 中文原图、英文索引和生成物默认位于仓库同级 `F:\Projects\Hero-Rush\assets`。已提供的英文原包按只读方式引用，保留在同级 `downloads` 目录。
 - 迁移期间 `public/cards/` 仍保留为兼容兜底；删除 Git 当前版本中的旧卡图和历史减重必须分别验收、分别批准。
 - 图片发布与代码发布分离。任何 manifest、对象或公网缓存头不完整都会阻止图片切换，但不会影响旧图兜底。
 
@@ -14,8 +14,10 @@
 ```text
 F:\Projects\Hero-Rush\
 ├── app\                         # Git 工作树
+├── downloads\en-official-20261227\  # 用户提供的英文原包，保留清单和原始目录
 └── assets\                      # 不属于 Git
-    ├── original\                # 唯一原图归档，管线永不自动删除
+    ├── original\                # 中文原图归档，管线永不自动删除
+    │   ├── english-archive.json # 指向英文原包的相对路径和内容摘要
     │   └── en\                 # 可选英文原图，按精确印刷 ID 命名
     ├── store\objects\           # SHA-256 内容寻址派生对象
     ├── releases\<assetVersion>\ # 历史 manifest，默认保留 3 版
@@ -42,7 +44,24 @@ objects/<哈希前两位>/<64位SHA-256>/detail-960.webp
 
 ## 英泰共用一张英文卡图
 
-### 批量导入本地英文原图
+### P20 按清单登记英文原包
+
+在仓库根目录运行以下命令。首条命令预检，第二条写入外置索引。后两条生成三档图并检查本机当前版本。整个流程只读本机原图，不访问清单中的外部地址。
+
+```powershell
+.venv\Scripts\python.exe -B scripts/import_english_faces.py ..\downloads\en-official-20261227 --official
+.venv\Scripts\python.exe -B scripts/import_english_faces.py ..\downloads\en-official-20261227 --official --apply
+.venv\Scripts\python.exe -B scripts/card_asset_release.py build --concurrency 6
+.venv\Scripts\python.exe -B scripts/card_asset_release.py audit
+```
+
+保持一个 5177 开发预览，使用本机已有的 Playwright 和 Chrome 运行 `node scripts/smoke_english_archive.mjs <Playwright目录> <Chrome可执行文件>`。测试检查三语图档路径以及 BP01-050-R 详情实际加载的图片。此项测试需要已构建的英文资源。
+
+导入时逐文件核对字节数和 SHA-256。匹配的印次还要通过卡号、角色数值与颜色或冲击点类型、PNG 解码、尺寸和图稿抽样检查。图稿比较只使用去除边缘、排除文字区的小样。生成物保留完整卡面。异罕贵或同号多图的人工判断绑定本批清单摘要，其他清单不会沿用这些决定。详见[本批核对记录](CARD_REFERENCE_AUDIT.md)。
+
+原包中 852 张图片合计 1,621,112,054 字节，属于现有下载目录，独立于 `assets/original` 存储统计。重建时需要保留该目录和清单。备份时应一并保留。前端只读取派生图和发布清单，索引和原包路径不会进入发布清单。重建会核对清单和已登记图片的摘要，冲突或变动时中止，保留当前版本。复核新批次时先将旧索引备份到外置归档，再显式登记新批次。
+
+### 逐印次补充本地英文原图
 
 将本地素材目录作为参数传给 `scripts/import_english_faces.py`。脚本默认预检，添加 `--apply` 才写入外置归档。仅扫描目录第一层的受支持图片。按印刷 ID 核对竖版、扩展名、实际解码及哈希。图片内容与语言仍须人工确认。重复编号、未知编号、同名内容变化均需先处理。原图导入完成后按下文构建和审计。
 

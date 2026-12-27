@@ -54,6 +54,85 @@ class CardAssetReleaseTests(unittest.TestCase):
     def build(self, budget=release.MAX_TOTAL_BYTES):
         return release.build_release(self.assets, budget, 2)
 
+    def english_fixture(self):
+        self.cards[1]["card_type"] = 2
+        self.write_database()
+        folder = self.root / "downloads" / "example"
+        image = folder / "images" / "DEMO" / "DEMO-001-B.png"
+        digest = self.image(image, "ivory")
+        record = {"series": "DEMO", "card_no": "DEMO-001", "rarity": "B", "variant": None,
+                  "card_type": "impact", "name": "RUSH POINT", "width": 248, "height": 350,
+                  "file": image.relative_to(folder).as_posix(), "sha256": digest, "bytes": image.stat().st_size,
+                  "app_print_id": self.print_id}
+        manifest = {"schema": 1, "source": {"language": "en"}, "counts": {"images": 1}, "images": [record]}
+        release.atomic_json(folder / "manifest.json", manifest)
+        return folder, image, manifest
+
+    def test_archive_registered_in_place_and_revalidated(self):
+        from scripts.import_english_faces import register_archive
+        folder, image, manifest = self.english_fixture()
+        index = self.original / "english-archive.json"
+        self.assertEqual(register_archive(folder, self.assets)["missing"], [self.print_id])
+        self.assertFalse(index.exists())
+        for _ in range(2):
+            self.assertEqual(register_archive(folder, self.assets, True)["exact"], 1)
+        self.assertFalse(self.en.exists())
+        result = self.build()
+        self.assertEqual(release.audit_release(self.assets)["english"], 1)
+        self.assertNotIn("downloads", json.dumps(result))
+        self.assertNotIn("localized", result["cards"][self.print_id])
+        self.assertEqual(result["cards"]["DEMO-001-B"]["localizedMetadata"]["en"]["contentHash"],
+                         manifest["images"][0]["sha256"])
+        self.image(image, "black")
+        with self.assertRaisesRegex(RuntimeError, "archive image changed"):
+            self.build()
+        with self.assertRaisesRegex(RuntimeError, "checksum mismatch"):
+            register_archive(folder, self.assets, True)
+        self.assertEqual(release.read_manifest(self.current), result)
+
+    def test_archive_rejects_ambiguous_metadata_or_artwork(self):
+        from scripts.import_english_faces import register_archive
+        folder, image, manifest = self.english_fixture()
+        row = manifest["images"][0]
+        row["sha256"] = self.image(image, "black")
+        row["bytes"] = image.stat().st_size
+        for reason in ["artwork", "metadata", "Ambiguous"]:
+            if reason == "metadata":
+                row["card_type"] = "character"
+            if reason == "Ambiguous":
+                manifest["counts"]["images"] = 2
+                manifest["images"].append(row)
+            release.atomic_json(folder / "manifest.json", manifest)
+            with self.assertRaisesRegex(RuntimeError, reason):
+                register_archive(folder, self.assets, True)
+            self.assertFalse((self.original / "english-archive.json").exists())
+
+    def test_archive_blocks_duplicate_sources_and_path_escape(self):
+        from scripts.import_english_faces import register_archive
+        folder, _, _ = self.english_fixture()
+        register_archive(folder, self.assets, True)
+        index = self.original / "english-archive.json"
+        contents = json.loads(index.read_bytes())
+        contents["files"]["DEMO-001-B"]["file"] = "images/../escape.png"
+        release.atomic_json(index, contents)
+        with self.assertRaisesRegex(RuntimeError, "unsafe"):
+            self.build()
+        self.image(self.en / "DEMO-001-B.png", "ivory")
+        with self.assertRaisesRegex(RuntimeError, "duplicate"):
+            self.build()
+
+    def test_archive_cross_rarity_mapping_requires_reviewed_digest(self):
+        from scripts.import_english_faces import match_print
+        from collections import Counter
+        for number, rarity, expected in [("BP01-121", "C", "BP01-121-U"),
+                                         ("EB01-009", "ER", "EB01-009-PR"),
+                                         ("SP01-063", "HR", "SP01-063-HRS"),
+                                         ("TB01-001", "TR", "TB01-001（银）-TR")]:
+            row = {"card_no": number, "rarity": rarity, "variant": 2}
+            ids = {expected}
+            self.assertEqual(match_print(row, ids, Counter(), False)[0], "")
+            self.assertEqual(match_print(row, ids, Counter(), True)[0], expected)
+
     def test_import_english_batch_preview_repeat_and_change_detection(self):
         from scripts.import_english_faces import import_faces
         folder = self.root / "incoming"

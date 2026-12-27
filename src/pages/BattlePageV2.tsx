@@ -1,7 +1,11 @@
+import "../design/workspace.css";
+import { LobbyCover, ModeMark, WaitingPair } from "../components/battle-v2/LobbyArt";
+import "../components/battle-v2/lobby.css";
 import { DisconnectNotice, ResultTimes } from "../components/battle-v2/ThinkingTime";
 import { battleError, battleLabel } from "../i18n/battle";
 import { useLocale } from "../i18n/locale";
 import { LanguagePicker } from "../i18n/LanguagePicker";
+import { ThemeToggle } from "../design/theme";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { Card, CardDatabase, Deck } from "@hero-rush/game-core";
@@ -27,7 +31,8 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
   const { user, session, isLoading: authLoading } = useAuth();
   const online = useOnlineBattleV2(db, session?.user.id);
   const { motion } = useBattleFeedback();
-  useMusicScene(matchMusic(online.status, online.battle.view?.status === "finished"));
+  useMusicScene(matchMusic(online.status, online.battle.view?.status === "finished", online.battle.view,
+    online.battle.result?.winner, online.battle.seat ?? undefined));
   const navigate = useNavigate();
   const [customPlayerName, setPlayerName] = useState<string | null>(null);
   const playerName = customPlayerName ?? user?.username ?? (authLoading ? "" : "Player 1");
@@ -154,8 +159,8 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
     navigate("/battle/sandbox", { state });
   };
 
-  const inputStyle = "mt-2 h-11 w-full min-w-0 rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-900 outline-none transition focus:border-red-500 focus:ring-2 focus:ring-red-100";
-  const primary = "min-h-11 rounded-md bg-[#d83c30] px-6 py-2 text-sm font-semibold text-white transition hover:bg-[#bd3027] disabled:cursor-not-allowed disabled:opacity-45";
+  const inputStyle = "hra-lobby-field";
+  const resultButton = "min-h-11 rounded-md bg-[#d83c30] px-6 py-2 text-sm font-semibold text-white transition hover:bg-[#bd3027] disabled:cursor-not-allowed disabled:opacity-45";
   const modes = [
     { key: "casual", label: t("Casual", "休闲匹配", "จับคู่") },
     { key: "ranked", label: t("Ranked", "排位", "จัดอันดับ") },
@@ -182,122 +187,131 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
           <p role="status" className="text-sm text-slate-600">{reason}</p>
           {times}
           {rematch}
-          <button type="button" onClick={online.returnToLobby} className={rematch ? "min-h-11 text-sm font-semibold text-slate-600 hover:underline" : primary}>{t("Back to lobby", "返回对战大厅", "กลับห้องต่อสู้")}</button>
+          <button type="button" onClick={online.returnToLobby} className={rematch ? "min-h-11 text-sm font-semibold text-slate-600 hover:underline" : resultButton}>{t("Back to lobby", "返回对战大厅", "กลับห้องต่อสู้")}</button>
         </section>
       </main>
     );
   }
+  const primary = "hra-lobby-go";
+  const queuing = online.status === "queuing";
+  const currentMode = modes.find(item => item.key === mode)!;
   return (
-    <main className="h-full overflow-y-auto bg-white text-slate-900 scrollbar-thin">
-      <div className="mx-auto max-w-3xl px-5 py-7 sm:px-10 sm:py-12">
-        <header className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <p className="text-xs font-extrabold tracking-wider text-[#d83c30]">HeroRushArena</p>
-            <h1 className="mt-1 text-3xl font-bold tracking-tight">{t("Battle lobby", "对战大厅", "ห้องต่อสู้")}</h1>
-          </div>
-          <div className="flex items-center gap-2">
-            <MusicToggle />
-            <LanguagePicker />
-            <Link to="/" className="text-sm font-medium text-slate-600 hover:text-red-700">{t("← Home", "← 返回主页", "← หน้าหลัก")}</Link>
-          </div>
-        </header>
-        <nav className="mt-7 flex flex-wrap justify-between gap-x-2 border-b sm:justify-start border-slate-200 sm:gap-9" aria-label={t("Game mode", "对战模式", "โหมดการเล่น")}>
-          {modes.map((item) => (
-            <button key={item.key} aria-pressed={mode === item.key} disabled={online.status === "queuing" || online.submitting} onClick={() => setMode(item.key)}
-              className={`-mb-px border-b-2 py-3 text-sm font-semibold transition ${mode === item.key ? "border-[#d83c30] text-[#c73327]" : "border-transparent text-slate-500 hover:text-slate-900"}`}>
+    <main className="hra-lobby h-full overflow-y-auto scrollbar-thin" data-arena-motion={motion ? "on" : "off"}>
+      <header className="hra-lobby-top">
+        <div>
+          <Link to="/" aria-label={t("← Home", "← 返回主页", "← หน้าหลัก")} title={t("Home", "返回主页", "หน้าหลัก")} className="hra-lobby-home">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
+              <path d="M11 4 3 12l8 8M3 12h18" />
+            </svg>
+            <img src="/hra.svg" alt="HeroRushArena" width="104" height="46" />
+          </Link>
+          <ThemeToggle />
+          <MusicToggle />
+          <LanguagePicker />
+        </div>
+      </header>
+      <div className="hra-lobby-layout">
+        <LobbyCover />
+        <nav className="hra-lobby-modes" aria-label={t("Game mode", "对战模式", "โหมดการเล่น")}>
+          {modes.map(item => (
+            <button key={item.key} aria-pressed={mode === item.key} disabled={queuing || online.submitting} onClick={() => setMode(item.key)}>
+              <ModeMark mode={item.key} />
               {item.label}
             </button>
           ))}
         </nav>
-
-        {mode === "ranked" && <RankedPanel key={session?.user.id ?? "guest"} token={session?.access_token} />}
-        {online.status === "queuing" ? (
-          <section className="space-y-5 py-12 text-center">
-            <p role="status" className="text-sm text-slate-600">{online.privateRoomCode
-              ? t("Share this code with your friend to start.", "分享房间码，等待好友加入。", "ส่งรหัสนี้ให้เพื่อนเพื่อเริ่มเล่น")
-              : t("Finding an opponent…", "正在寻找对手…", "กำลังค้นหาคู่แข่ง…")}</p>
-            {online.privateRoomCode && <RoomInvite key={online.privateRoomCode} code={online.privateRoomCode} />}
-            <button onClick={online.leaveQueue} className="px-5 py-2 text-sm font-semibold text-red-700 hover:underline">{t("Cancel", "取消等待", "ยกเลิก")}</button>
-          </section>
-        ) : (
-          <section className="py-6">
-            {practice && <div role="group" aria-label={t("Opponent", "练习对手", "คู่ฝึก")} className="mb-4 grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1">
-              {([undefined, "easy", "standard"] as const).map(level =>
-                <button key={level ?? "manual"} type="button" data-practice-level={level ?? "manual"}
-                  aria-pressed={opponent === level} onClick={() => setOpponent(level)}
-                  className="min-h-11 rounded-md px-1 text-sm font-semibold text-slate-600 aria-pressed:bg-white aria-pressed:text-red-700 aria-pressed:shadow-sm">
-                  {level === "standard" ? t("Standard bot", "标准陪练", "บอตมาตรฐาน") :
-                    level === "easy" ? t("Easy bot", "入门陪练", "บอตง่าย") : t("Both sides", "双手操作", "เล่นสองฝ่าย")}
-                </button>)}
-            </div>}
-            <p className="text-sm leading-6 text-slate-600">{practice && opponent
-              ? t("Play the bottom seat against a bot. Hands stay hidden from each other. Practice is unranked.", "你操作下方，陪练操作上方。双方手牌互不可见，练习不计入战绩。", "คุณเล่นฝั่งล่างกับบอต ทั้งสองฝ่ายไม่เห็นไพ่ในมืออีกฝ่าย เกมฝึกไม่นับผล")
-              : practice
-              ? t("Play both sides with both hands visible. Practice games stay out of your match history.", "你可以操作双方并查看两边的手牌。练习不计入对战记录。", "เล่นได้ทั้งสองฝ่ายและเห็นไพ่ทั้งสองมือ เกมฝึกจะไม่บันทึกในประวัติ")
-              : mode === "ranked"
-                ? t("Play at a similar rating. Your display name will appear in the standings.", "优先匹配积分接近的对手。对战昵称将显示在赛季排行榜。", "จับคู่ตามคะแนนใกล้เคียง ชื่อในเกมจะแสดงบนตารางอันดับ")
-              : mode === "friend" && hasRoomCode
-                ? t("Check your name and deck, then join the room.", "确认昵称和卡组后，点击加入房间。", "ตรวจสอบชื่อและเด็คแล้วกดเข้าห้อง")
-              : mode === "friend"
-                ? t("Create a room and share the code, or enter a friend’s code to join.", "创建房间并分享房间码，或输入好友的房间码加入对局。", "สร้างห้องแล้วส่งรหัสให้เพื่อน หรือใส่รหัสของเพื่อนเพื่อเข้าห้อง")
-                : t("Play as a guest or sign in. Your rank won’t change.", "游客也可参与，不影响排位积分。", "เล่นได้โดยไม่ต้องลงชื่อเข้าใช้ ไม่มีผลต่อคะแนนอันดับ")}</p>
-            <div className="mt-6 grid gap-x-5 gap-y-4 text-sm font-semibold text-slate-700 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-              <label className="min-w-0">{practice ? t("Player 1 name", "玩家 1 昵称", "ชื่อผู้เล่น 1") : t("Display name", "昵称", "ชื่อในเกม")}
-                <input value={playerName} maxLength={24} onChange={(event) => setPlayerName(event.target.value)} className={inputStyle} />
-              </label>
-              <label className="min-w-0">{practice ? t("Player 1 deck", "玩家 1 卡组", "เด็คผู้เล่น 1") : t("Your deck", "本局卡组", "เด็คของคุณ")}
-                <select value={selectedDeck?.id ?? ""} onChange={(event) => setSelectedDeckId(event.target.value)} className={inputStyle}>{deckList}</select>
-              </label>
-              {practice && <div className="contents" data-ui-contract="hero-rush-v2-lobby-sandbox-setup">
-                {!opponent && <label className="min-w-0">{t("Player 2 name", "玩家 2 昵称", "ชื่อผู้เล่น 2")}
-                  <input value={sandboxOpponentName} maxLength={24} onChange={(event) => setSandboxOpponentName(event.target.value)} className={inputStyle} />
-                </label>}
-                <label className="min-w-0">{opponent ? t("Bot deck", "陪练卡组", "เด็คบอต") : t("Player 2 deck", "玩家 2 卡组", "เด็คผู้เล่น 2")}
-                  <select value={sandboxOpponentDeck?.id ?? ""} onChange={(event) => setSandboxOpponentDeckId(event.target.value)} className={inputStyle}>{deckList}</select>
-                </label>
+        <div className="hra-lobby-desk">
+          <h2>{currentMode.label}</h2>
+          {mode === "ranked" && <RankedPanel key={session?.user.id ?? "guest"} token={session?.access_token} />}
+          {queuing ? (
+            <section className="hra-lobby-wait">
+              <WaitingPair name={playerName} />
+              <p role="status">{online.privateRoomCode
+                ? t("Share this code with your friend to start.", "分享房间码，等待好友加入。", "ส่งรหัสนี้ให้เพื่อนเพื่อเริ่มเล่น")
+                : t("Finding an opponent…", "正在寻找对手…", "กำลังค้นหาคู่แข่ง…")}</p>
+              {online.privateRoomCode && <RoomInvite key={online.privateRoomCode} code={online.privateRoomCode} />}
+              <button onClick={online.leaveQueue} className="hra-lobby-cancel">{t("Cancel", "取消等待", "ยกเลิก")}</button>
+            </section>
+          ) : (
+            <section className="hra-lobby-form">
+              {practice && <div role="group" aria-label={t("Opponent", "练习对手", "คู่ฝึก")} className="hra-lobby-levels">
+                {([undefined, "easy", "standard"] as const).map(level =>
+                  <button key={level ?? "manual"} type="button" data-practice-level={level ?? "manual"}
+                    aria-pressed={opponent === level} onClick={() => setOpponent(level)}
+                    className="min-h-11">
+                    {level === "standard" ? t("Standard bot", "标准陪练", "บอตมาตรฐาน") :
+                      level === "easy" ? t("Easy bot", "入门陪练", "บอตง่าย") : t("Both sides", "双手操作", "เล่นสองฝ่าย")}
+                  </button>)}
               </div>}
-            </div>
-            <div className="mt-3 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 text-xs text-slate-500">
-              {deckProblems.length > 0
-                ? <span role="alert" className="text-red-700">{deckProblems.join(" / ")}</span>
-                : <span>{practice ? t("50 main + 9 Rush per deck", "每副卡组含 50 张主卡和 9 张冲击卡", "เด็คละ 50 การ์ดหลักและ 9 การ์ดรัช") : deckSize}</span>}
-              <Link to="/builder" className="font-semibold text-slate-700 underline">{t("Deck builder", "组卡器", "จัดเด็ค")}</Link>
-              <Link to="/plaza" className="font-semibold text-slate-700 underline decoration-slate-300 underline-offset-4 hover:text-red-700">{t("Manage decks", "管理卡组", "จัดการเด็ค")}</Link>
-            </div>
-
-            {practice && <label className="mt-4 flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
-              <input type="checkbox" className="size-4 accent-red-700" checked={guided} onChange={event => setGuided(event.target.checked)} />
-              {t("Guide me through each move", "开启新手操作引导", "แนะนำการเล่นทีละขั้น")}
-            </label>}
-            {mode === "friend" ? (
-              <div className="mt-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <button disabled={!canEnter || waitingForConnection} onClick={createRoom} className={primary}>{t("Create room", "创建房间", "สร้างห้อง")}</button>
-                <div className="flex min-w-0 items-center gap-3">
-                  <input value={roomCode} maxLength={6} onChange={(event) => { setInvalidInvite(false); setRoomCode(event.target.value.toUpperCase()); }}
-                    onPaste={event => {
-                      const text = event.clipboardData.getData("text");
-                      const code = pastedRoomCode(text, window.location.origin);
-                      if (!code && text.length < 6) return;
-                      event.preventDefault();
-                      setInvalidInvite(!code);
-                      setRoomCode(code ?? "");
-                    }}
-                    aria-label={t("Room code", "房间码", "รหัสห้อง")} placeholder={t("6-character code", "输入六位房间码", "ใส่รหัสห้อง 6 ตัว")}
-                    className="h-11 min-w-0 flex-1 rounded-md border border-slate-200 px-3 font-mono text-sm uppercase tracking-widest outline-none placeholder:font-sans placeholder:normal-case placeholder:tracking-normal focus:border-red-500 focus:ring-2 focus:ring-red-100 sm:w-44" />
-                  <button disabled={!canEnter || waitingForConnection || !hasRoomCode} onClick={joinRoom} className="h-11 shrink-0 rounded-md bg-slate-100 px-5 text-sm font-semibold hover:bg-slate-200 disabled:opacity-50">{t("Join room", "加入房间", "เข้าห้อง")}</button>
-                </div>
+              <p className="hra-lobby-hint">{practice && opponent
+                ? t("Play the bottom seat against a bot. Hands stay hidden from each other. Practice is unranked.", "你操作下方，陪练操作上方。双方手牌互不可见，练习不计入战绩。", "คุณเล่นฝั่งล่างกับบอต ทั้งสองฝ่ายไม่เห็นไพ่ในมืออีกฝ่าย เกมฝึกไม่นับผล")
+                : practice
+                ? t("Play both sides with both hands visible. Practice games stay out of your match history.", "你可以操作双方并查看两边的手牌。练习不计入对战记录。", "เล่นได้ทั้งสองฝ่ายและเห็นไพ่ทั้งสองมือ เกมฝึกจะไม่บันทึกในประวัติ")
+                : mode === "ranked"
+                  ? t("Play at a similar rating. Your display name will appear in the standings.", "优先匹配积分接近的对手。对战昵称将显示在赛季排行榜。", "จับคู่ตามคะแนนใกล้เคียง ชื่อในเกมจะแสดงบนตารางอันดับ")
+                : mode === "friend" && hasRoomCode
+                  ? t("Check your name and deck, then join the room.", "确认昵称和卡组后，点击加入房间。", "ตรวจสอบชื่อและเด็คแล้วกดเข้าห้อง")
+                : mode === "friend"
+                  ? t("Create a room and share the code, or enter a code to join a friend.", "创建房间并分享房间码，或输入好友的房间码加入对局。", "สร้างห้องแล้วส่งรหัสให้เพื่อน หรือใส่รหัสของเพื่อนเพื่อเข้าห้อง")
+                  : t("Play as a guest or sign in. Your rank won’t change.", "游客也可参与，不影响排位积分。", "เล่นได้โดยไม่ต้องลงชื่อเข้าใช้ ไม่มีผลต่อคะแนนอันดับ")}</p>
+              <div className="hra-lobby-fields">
+                <label className="min-w-0">{practice ? t("Player 1 name", "玩家 1 昵称", "ชื่อผู้เล่น 1") : t("Display name", "昵称", "ชื่อในเกม")}
+                  <input value={playerName} maxLength={24} onChange={(event) => setPlayerName(event.target.value)} className={inputStyle} />
+                </label>
+                <label className="min-w-0">{practice ? t("Player 1 deck", "玩家 1 卡组", "เด็คผู้เล่น 1") : t("Your deck", "本局卡组", "เด็คของคุณ")}
+                  <select value={selectedDeck?.id ?? ""} onChange={(event) => setSelectedDeckId(event.target.value)} className={inputStyle}>{deckList}</select>
+                </label>
+                {practice && <div className="contents" data-ui-contract="hero-rush-v2-lobby-sandbox-setup">
+                  {!opponent && <label className="min-w-0">{t("Player 2 name", "玩家 2 昵称", "ชื่อผู้เล่น 2")}
+                    <input value={sandboxOpponentName} maxLength={24} onChange={(event) => setSandboxOpponentName(event.target.value)} className={inputStyle} />
+                  </label>}
+                  <label className={opponent ? "hra-lobby-bot" : "min-w-0"}>{opponent ? t("Bot deck", "陪练卡组", "เด็คบอต") : t("Player 2 deck", "玩家 2 卡组", "เด็คผู้เล่น 2")}
+                    <select value={sandboxOpponentDeck?.id ?? ""} onChange={(event) => setSandboxOpponentDeckId(event.target.value)} className={inputStyle}>{deckList}</select>
+                  </label>
+                </div>}
               </div>
-            ) : (
-              <button disabled={practice ? !canEnterSandbox : !canEnter || waitingForConnection || (mode === "ranked" && (!session || !playerName.trim()))} onClick={practice ? enterSandbox : joinQueue} className={`${primary} mt-8 w-full sm:w-auto sm:min-w-48`}>
-                {practice ? t("Start practice", "开始练习", "เริ่มฝึก") : mode === "ranked" ? t("Find ranked match", "开始排位", "เริ่มจัดอันดับ") : t("Find a match", "进入休闲匹配", "ค้นหาคู่แข่ง")}
-              </button>
-            )}
-            {mode === "friend" && (invalidInvite || (roomCode.length === 6 && !hasRoomCode)) &&
-              <p role="alert" className="mt-2 text-sm text-red-700">{t("Check the invite link or enter a six-digit room code (0–9, A–F).", "请检查邀请链接，或输入六位房间码（0–9、A–F）。", "ตรวจสอบลิงก์เชิญหรือใส่รหัสห้อง 6 ตัว (0–9, A–F)")}</p>}
-          </section>
-        )}
-        {deckError && <p role="alert" className="text-sm text-red-700">{t("Starter decks didn’t load. Refresh to try again.", "预组加载失败，请刷新页面重试。", "โหลดเด็คเริ่มต้นไม่ได้ โปรดรีเฟรชหน้าแล้วลองอีกครั้ง")}</p>}
-        {!practice && warning && <p role="status" className="text-sm text-red-700">{warning}</p>}
+              <div className="hra-lobby-meta">
+                {deckProblems.length > 0
+                  ? <span role="alert" className="text-red-700">{deckProblems.join(" / ")}</span>
+                  : <span>{practice ? t("50 main + 9 Rush per deck", "每副卡组含 50 张主卡和 9 张冲击卡", "เด็คละ 50 การ์ดหลักและ 9 การ์ดรัช") : deckSize}</span>}
+                <Link to="/builder">{t("Deck builder", "组卡器", "จัดเด็ค")}</Link>
+                <Link to="/plaza">{t("Manage decks", "管理卡组", "จัดการเด็ค")}</Link>
+              </div>
+
+              {practice && <label className="mt-4 flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
+                <input type="checkbox" className="size-4 accent-red-700" checked={guided} onChange={event => setGuided(event.target.checked)} />
+                {t("Guide me through each move", "开启新手操作引导", "แนะนำการเล่นทีละขั้น")}
+              </label>}
+              {mode === "friend" ? (
+                <div className="hra-lobby-access">
+                  <button disabled={!canEnter || waitingForConnection} onClick={createRoom} className={hasRoomCode ? "hra-lobby-alternate" : primary}>{t("Create room", "创建房间", "สร้างห้อง")}</button>
+                  <div className="hra-lobby-join">
+                    <input value={roomCode} maxLength={6} onChange={(event) => { setInvalidInvite(false); setRoomCode(event.target.value.toUpperCase()); }}
+                      onPaste={event => {
+                        const text = event.clipboardData.getData("text");
+                        const code = pastedRoomCode(text, window.location.origin);
+                        if (!code && text.length < 6) return;
+                        event.preventDefault();
+                        setInvalidInvite(!code);
+                        setRoomCode(code ?? "");
+                      }}
+                      aria-label={t("Room code", "房间码", "รหัสห้อง")} placeholder={t("6-character code", "输入六位房间码", "ใส่รหัสห้อง 6 ตัว")}
+                      className="hra-lobby-code" />
+                    <button disabled={!canEnter || waitingForConnection || !hasRoomCode} onClick={joinRoom} className={hasRoomCode ? primary : "hra-lobby-alternate"}>{t("Join room", "加入房间", "เข้าห้อง")}</button>
+                  </div>
+                </div>
+              ) : (
+                <button disabled={practice ? !canEnterSandbox : !canEnter || waitingForConnection || (mode === "ranked" && (!session || !playerName.trim()))} onClick={practice ? enterSandbox : joinQueue} className={primary}>
+                  {practice ? t("Start practice", "开始练习", "เริ่มฝึก") : mode === "ranked" ? t("Find ranked match", "开始排位", "เริ่มจัดอันดับ") : t("Find a match", "进入休闲匹配", "ค้นหาคู่แข่ง")}
+                </button>
+              )}
+              {mode === "friend" && (invalidInvite || (roomCode.length === 6 && !hasRoomCode)) &&
+                <p role="alert" className="mt-2 text-sm text-red-700">{t("Check the invite link or enter a six-digit room code (0–9, A–F).", "请检查邀请链接，或输入六位房间码（0–9、A–F）。", "ตรวจสอบลิงก์เชิญหรือใส่รหัสห้อง 6 ตัว (0–9, A–F)")}</p>}
+            </section>
+          )}
+          {deckError && <p role="alert" className="text-sm text-red-700">{t("Starter decks didn’t load. Refresh to try again.", "预组加载失败，请刷新页面重试。", "โหลดเด็คเริ่มต้นไม่ได้ โปรดรีเฟรชหน้าแล้วลองอีกครั้ง")}</p>}
+          {!practice && warning && <p role="status" className="text-sm text-red-700">{warning}</p>}
+        </div>
       </div>
     </main>
   );

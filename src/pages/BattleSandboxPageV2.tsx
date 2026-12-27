@@ -1,3 +1,4 @@
+import "../design/workspace.css";
 import { useLocale } from "../i18n/locale";
 import { useCardText } from "../i18n/cardText";
 import { battleError, battleLabel, sandboxLogLabel, operationLabel } from "../i18n/battle";
@@ -10,6 +11,7 @@ import BattleScreenV2 from "../components/battle-v2/BattleScreenV2";
 import { practiceGuide, practiceText } from "../features/battle/presentation/practiceGuide";
 import { isSandboxLaunchStateV2 } from "../battle-v2/sandboxLaunchV2";
 import { useSandboxBattleV2 } from "../hooks/useSandboxBattleV2";
+import { matchMusic } from "../features/music/score";
 import { useMusicScene } from "../features/music/Music";
 
 export default function BattleSandboxPageV2({ db }: { db: CardDatabase }) {
@@ -26,7 +28,7 @@ export default function BattleSandboxPageV2({ db }: { db: CardDatabase }) {
   const [gmDestination, setGmDestination] = useState<FieldZoneV2>("vanguard");
   const autoCreateRef = useRef(false);
   const sandbox = useSandboxBattleV2();
-  useMusicScene(sandbox.view?.status === "finished" ? "afterglow" : "duel");
+  useMusicScene(matchMusic("inGame", sandbox.view?.status === "finished", sandbox.view, sandbox.view?.winner, "practice"));
 
   useEffect(() => {
     if (!launch || sandbox.view || sandbox.status !== "connected" || autoCreateRef.current) return;

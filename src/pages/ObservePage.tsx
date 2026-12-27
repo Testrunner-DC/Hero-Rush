@@ -1,3 +1,4 @@
+import "../design/workspace.css";
 import { useLocale } from "../i18n/locale";
 import { battleError, battleLabel } from "../i18n/battle";
 import { useEffect, useState } from "react";
@@ -6,6 +7,7 @@ import PublicBoardV2 from "../components/battle-v2/PublicBoardV2";
 import type { ObserverBattleViewV2 } from "@hero-rush/game-core";
 import { PROTOCOL_VERSION_V2, publicBoardV2, type ServerMessageV2 } from "@hero-rush/protocol";
 import { useAuth } from "../hooks/useAuth";
+import { matchMusic } from "../features/music/score";
 import { useMusicScene } from "../features/music/Music";
 import { createBattleV2Socket } from "../transport/websocket/battleV2WebSocket";
 
@@ -18,7 +20,7 @@ export default function ObservePage() {
   const [viewpoint, setViewpoint] = useState<"public" | "referee" | null>(null);
   const [events, setEvents] = useState<Array<Record<string, unknown>>>([]);
   const [ended, setEnded] = useState(false);
-  useMusicScene(ended || state?.status === "finished" ? "afterglow" : "duel");
+  useMusicScene(matchMusic("inGame", ended || state?.status === "finished", state));
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -67,9 +69,9 @@ export default function ObservePage() {
     <div className="mx-auto max-w-6xl">
       <div className="flex items-center justify-between"><div><h1 className="text-xl font-bold">{t("Watch live", "实时观战", "ชมสด")}</h1><p className="mt-1 text-xs text-white/50">{viewpoint === "public" ? t("Spectator", "公开观战", "ผู้ชม") : viewpoint === "referee" ? t("Referee", "裁判视角", "กรรมการ") : t("Checking access…", "正在验证权限", "กำลังตรวจสอบสิทธิ์…")}</p></div><button onClick={() => navigate("/battle")} className="rounded border border-white/20 px-3 py-1.5 text-xs">{t("Back to lobby", "返回对战", "กลับห้องต่อสู้")}</button></div>
       {error && <p role="alert" className="mt-4 rounded bg-red-950/70 p-3 text-sm text-red-200">{error === "CONNECTION_FAILED" ? t("Cannot connect to spectator service", "无法连接观战服务", "เชื่อมต่อบริการรับชมไม่ได้") : battleError(error, t)}</p>}
-      {!state && !error && <div className="grid min-h-[28rem] place-items-center text-white/40">{t("Connecting to match…", "正在连接对局…", "กำลังเชื่อมต่อกับเกม…")}</div>}
+      {!state && !error && <div className="grid min-h-[28rem] place-items-center text-[var(--muted)]">{t("Connecting to match…", "正在连接对局…", "กำลังเชื่อมต่อกับเกม…")}</div>}
       {state?.matchId === matchId && <>
-        <p role="status" className="mt-4 text-sm text-white/70">
+        <p role="status" className="mt-4 text-sm text-[var(--muted)]">
           {ended ? t("Match over", "对局结束", "จบเกม") : battleLabel(state.flow.kind, t)}
         </p>
         <PublicBoardV2 board={publicBoardV2(state)} names={state.players.map(player => player.name)} />

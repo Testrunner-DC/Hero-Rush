@@ -22,6 +22,20 @@ describe("scene music", () => {
     expect(matchMusic("ended", false)).toBe("afterglow");
   });
 
+  it("changes on either visible timeline, then distinguishes seat zero from a neutral viewer", () => {
+    const players = [6, 7].map(length => ({ timeline: { length } }));
+    const view = { players, viewer: 0, winner: 0 };
+    expect(matchMusic("inGame", false, view)).toBe("crisis");
+    players.reverse();
+    expect(matchMusic("reconnecting", false, view)).toBe("crisis");
+    expect(matchMusic("ended", false, view)).toBe("victory");
+    expect(matchMusic("ended", false, view, 1)).toBe("afterglow");
+    expect(matchMusic("ended", false, view, null)).toBe("afterglow");
+    expect(matchMusic("inGame", true, { ...view, viewer: "public" })).toBe("afterglow");
+    players[0].timeline.length = 6;
+    expect(matchMusic("inGame", false, view)).toBe("duel");
+  });
+
   it("bounds persistent volume independently of battle sounds", () => {
     expect(readMusic(null)).toEqual(musicDefaults);
     expect(readMusic("{")).toEqual(musicDefaults);
@@ -29,9 +43,9 @@ describe("scene music", () => {
     expect(readMusic('{"enabled":false,"volume":0}')).toEqual({ enabled: false, volume: 0 });
   });
 
-  it("keeps all five tracks under 2 MiB combined", () => {
+  it("keeps all seven tracks under 2 MiB combined", () => {
     const bytes = Object.keys(tracks).map(n => statSync("src/features/music/" + n + ".mp3").size);
-    expect(bytes.length).toBe(5);
+    expect(bytes.length).toBe(7);
     expect(Math.min(...bytes)).toBeGreaterThan(10000);
     expect(bytes.reduce((a, b) => a + b)).toBeLessThan(2 * 1024 * 1024);
   });

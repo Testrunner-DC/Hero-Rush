@@ -1,3 +1,4 @@
+import { cuts } from "../features/battle/presentation/battleSound";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { battleCue } from "../features/battle/presentation/battleCues";
@@ -43,14 +44,19 @@ describe("battle feedback", () => {
     expect(parseFeedback(JSON.stringify(quiet))).toEqual(quiet);
   });
 
-  it("keeps a single small mono sprite with four fade-to-zero cuts", () => {
+  it("keeps a single small mono sprite with 24 fade-to-zero cuts", () => {
     const wav = readFileSync("src/features/battle/presentation/arena.wav");
-    expect(wav.length).toBeLessThan(65536);
+    expect(wav.length).toBeLessThan(448 * 1024);
     expect(wav.readUInt16LE(22)).toBe(1);
     expect(wav.readUInt32LE(24)).toBe(24000);
-    for (const time of [0, .32, .59, .77, 1.31]) {
-      if (time > 0) expect(wav.readInt16LE(42 + time * 48000)).toBe(0);
-      if (time < 1.31) expect(wav.readInt16LE(44 + time * 48000)).toBe(0);
+    let offset = 0;
+    expect(Object.keys(cuts)).toHaveLength(24);
+    for (const [start, duration] of Object.values(cuts)) {
+      expect(Math.round(start * 24000)).toBe(offset);
+      expect(wav.readInt16LE(44 + offset * 2)).toBe(0);
+      offset += Math.round(duration * 24000);
+      expect(wav.readInt16LE(42 + offset * 2)).toBe(0);
     }
+    expect(wav.length).toBe(44 + 2 * offset);
   });
 });

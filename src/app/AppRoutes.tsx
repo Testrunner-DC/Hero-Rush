@@ -4,11 +4,11 @@ import { useAuth } from "../hooks/useAuth";
 import { needsCards, useCardCatalog } from "../features/cards/CardCatalogProvider";
 import { useDeckWorkspace } from "../features/decks/DeckWorkspaceProvider";
 import AppShell from "./AppShell";
-import LazyRouteBoundary from "./LazyRouteBoundary";
-import WelcomePage from "../pages/WelcomePage";
+import LazyRouteBoundary, { RetryPage } from "./LazyRouteBoundary";
 import { useLocale } from "../i18n/locale";
 import { useLocation } from "react-router-dom";
 
+const WelcomePage = lazy(() => import("../pages/WelcomePage"));
 const AuthPage = lazy(() => import("../pages/AuthPage"));
 const CardSearchPage = lazy(() => import("../pages/CardSearchPage"));
 const ChatPage = lazy(() => import("../pages/ChatPage"));
@@ -26,7 +26,7 @@ const ReplayPage = lazy(() => import("../pages/ReplayPage"));
 const ObservePage = lazy(() => import("../pages/ObservePage"));
 
 function deferred(content: ReactNode, label: string) {
-  return <LazyRouteBoundary><Suspense fallback={<div className="grid h-full place-items-center bg-slate-950 text-white/60">{label}</div>}>{content}</Suspense></LazyRouteBoundary>;
+  return <LazyRouteBoundary><Suspense fallback={<div className="hra-wait grid h-full place-items-center" role="status">{label}</div>}>{content}</Suspense></LazyRouteBoundary>;
 }
 
 export default function AppRoutes() {
@@ -39,11 +39,9 @@ export default function AppRoutes() {
   const guarded = (element: ReactNode) => isLoading ? <div className="p-6">{waiting}</div>
     : isAuthenticated ? element : <Navigate to="/login" replace state={pathname === "/replays" ? { replayHash: hash } : null} />;
   const cardRoute = needsCards(pathname);
-  if (cardRoute && !db && error) return <div role="alert" className="grid min-h-screen place-content-center gap-4">
-    {t("Card library unavailable", "卡库暂时无法加载", "โหลดคลังการ์ดไม่ได้")}
-    <button onClick={() => window.location.reload()}>{t("Retry", "重试", "ลองอีกครั้ง")}</button></div>;
+  if (cardRoute && !db && error) return <AppShell><RetryPage library /></AppShell>;
   return <AppShell>{cardRoute && (loading || !db)
-    ? <div className="grid h-full place-items-center" role="status">{waiting}</div>
+    ? <div className="hra-wait grid h-full place-items-center" role="status">{waiting}</div>
     : deferred(<Routes>
     <Route path="/" element={<WelcomePage />} />
     <Route path="/login" element={<AuthPage />} /><Route path="/chat" element={<ChatPage />} />

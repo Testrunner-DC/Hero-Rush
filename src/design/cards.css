@@ -1,0 +1,235 @@
+/* Shared by the card library, deck builder and deck plaza. */
+.hra-cards {
+  --cut:polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%);
+  --indigo:linear-gradient(113deg,#18203e 45%,#37467c);
+  --panel:linear-gradient(125deg,#7287ce2e 18%,transparent 18% 54%,#99b5ff19 54% 64%,transparent 64%),
+    linear-gradient(48deg,#55649916 32%,transparent 32% 72%,#5364a71a 72%),
+    linear-gradient(154deg,transparent 48%,#7381b617 48%),var(--paper);
+  background:var(--panel);
+}
+.hra-cards-title {
+  background:linear-gradient(112deg,var(--surface) 46%,transparent 46%),var(--dots),var(--raised);
+  padding:9px clamp(12px,2vw,28px);align-items:center;border:0;
+}
+.hra-cards-title > div > p:first-child,.hra-archive-side > div:first-child p,
+.hra-builder main header p.uppercase,.hra-builder-filters > p.uppercase {display:none}
+.hra-card-total {font-variant-numeric:tabular-nums;font-weight:700}
+.hra-card-total b {font-weight:950;font-style:italic;color:var(--ink)}
+.hra-archive-filters,.hra-archive-options {display:grid;gap:6px;align-items:center}
+.hra-archive-filters {grid-template-columns:minmax(195px,1.7fr) 8fr;padding:8px 12px;background:var(--surface)}
+.hra-archive-options {grid-template-columns:repeat(7,minmax(0,1fr)) 1.3fr auto}
+.hra-archive-options label {grid-area:1/8;display:flex;align-items:center;gap:5px;font-size:11px;line-height:1.1}
+.hra-archive-options label input {min-width:0;width:60%;flex:1;padding:5px}
+.hra-cards :is(input,select),.hra-archive-options button {border:0;border-radius:2px;background:var(--raised);color:var(--ink);min-height:34px;font-size:12px}
+.hra-cards :is(input,select):focus-visible {outline:2px solid #728ef6;outline-offset:0}
+.hra-archive-filters input[type=search],.hra-plaza section > input {border-left:3px solid #687bce;font-size:14px}
+.hra-archive-options button {font-weight:800;clip-path:var(--cut);background:var(--indigo);color:#fff}
+.hra-filter-toggle {display:none}
+.hra-archive [role=list] {gap:14px 10px}
+.hra-print {
+  min-width:0;cursor:pointer;text-align:left;background:var(--indigo);overflow:hidden;
+  border-radius:6px 6px 2px 2px;box-shadow:0 2px 0 #10183219;
+  transition:box-shadow .15s,background-color .15s;
+}
+.hra-print > .relative {border-radius:0;background:transparent}
+.hra-print > :is(.p-2,.hra-expand-print) {
+  display:block;width:100%;padding:5px 10px;text-align:left;background:var(--surface);
+  clip-path:polygon(8px 0,100% 0,100% 100%,0 100%);transition:background-color .15s;
+}
+.hra-print > :is(.p-2,.hra-expand-print) b {font-size:clamp(11px,.91vw,14px);font-weight:800}
+.hra-print > :is(.p-2,.hra-expand-print) span {font-size:10px}
+.hra-print[data-selected=true] {background:var(--indigo);box-shadow:0 0 0 2px var(--gold),0 3px 0 2px #1d2449}
+.hra-print:is([data-selected=true],:hover,:focus-within) > :is(.p-2,.hra-expand-print) {background:var(--gold)}
+.hra-print:is([data-selected=true],:hover,:focus-within) :is(.p-2,.hra-expand-print) :is(b,span) {color:var(--edge)}
+.hra-print [data-variant-index] > button {background:#111932ad;color:white;width:23%;max-width:34px;height:34%;max-height:52px}
+.hra-print [data-variant-index] > span {width:max-content;max-width:98%;padding:1px 5px;text-align:center;background:#0d142bdd}
+@media(hover:hover){
+  .hra-print:hover {box-shadow:0 0 0 2px var(--gold),0 4px 5px #141c5238}
+  .hra-print [data-variant-index] > button {opacity:0}
+  .hra-print:is(:hover,:focus-within) [data-variant-index] > button {opacity:1}
+}
+.hra-archive-side {border:0}
+.hra-archive-side > div:first-child,.hra-builder main header {
+  background:var(--indigo);border:0;min-height:40px;display:flex;align-items:center;
+}
+.hra-archive-side > div:first-child h2,
+.hra-builder main header :is(h2,b,div>span) {color:white;font-weight:900}
+.hra-print-detail {padding-inline:14px}
+.hra-detail-art {width:min(100%,clamp(190px,28vh,300px))}
+.hra-print-detail h3 {font-size:17px;font-weight:900}
+.hra-print-detail h4,.hra-card-dialog h3 {font-size:12px;color:var(--muted);font-weight:800}
+.hra-print-detail section {border-color:var(--line)}
+.hra-print-detail section:nth-child(2) h4 {display:none}
+.hra-print-detail .grid-cols-3 > span {clip-path:var(--cut);border-radius:0;background:var(--indigo);color:#fff}
+.hra-print-detail .grid-cols-3 > span:nth-child(2) {background:var(--gold);color:var(--edge)}
+.hra-print-detail :is(dt,dd) {font-size:12px}
+.hra-print-detail .rounded-full {border:0;border-radius:2px;font-size:12px}
+.hra-print-detail dt {color:var(--muted)}
+.hra-art-switch button {min-width:40px;min-height:28px;font-size:12px;clip-path:var(--cut);border-radius:0;border:0}
+.hra-art-switch [aria-pressed=false] {background:var(--raised);color:var(--muted)}
+.hra-art-switch [aria-pressed=true] {background:var(--gold)!important;color:var(--edge);font-weight:900}
+.hra-card-dialog {
+  width:min(850px,96vw);max-width:none;margin:auto;padding:0;border:0;border-top:5px solid var(--gold);
+  max-height:96dvh;background:var(--surface);color:var(--ink);box-shadow:0 20px 50px #06091d59;
+}
+.hra-card-dialog::backdrop {background:#080e27ce}
+.hra-card-scroll {max-height:calc(96dvh - 5px);overflow:auto;overscroll-behavior:contain}
+.hra-modal-art {width:min(41vw,340px,50vh)}
+.hra-card-dialog .hra-card-close {
+  position:absolute;z-index:2;top:6px;right:5px;width:42px;height:38px;clip-path:var(--cut);background:var(--indigo);color:white;
+}
+.hra-card-dialog h2 {padding-right:38px;color:var(--ink);font-size:20px;line-height:1.3}
+.hra-card-dialog :is(.rounded-lg,.rounded-full) {border-radius:2px;border:0}
+.hra-card-dialog .whitespace-pre-wrap {background:none;padding:0}
+.hra-card-dialog :is(.bg-indigo-50,.bg-blue-50,.bg-red-50,.bg-purple-50,.bg-stone-100) {background:var(--raised);color:var(--ink)}
+.hra-builder > main > * {border:0;border-radius:0}
+.hra-builder .hra-cards-title h1 {font-size:20px;white-space:nowrap}
+.hra-builder .hra-cards-title {padding-inline:12px}
+.hra-builder-actions button,.hra-builder .hra-cards-title > button {
+  color:var(--ink);font-size:12px;font-weight:700;background:var(--surface);border-radius:2px;border:0;min-height:32px;
+}
+.hra-builder-actions button:last-child {color:var(--brand)}
+.hra-builder-actions button:nth-child(2):enabled,.hra-plaza .hra-cards-title button,
+.hra-cards :is(nav,.hra-plaza-tabs,.hra-column-count) [aria-pressed=true] {
+  background:var(--gold);color:var(--edge);font-weight:900;clip-path:var(--cut);border-radius:0;
+}
+.hra-builder main header {padding-block:6px;gap:4px}
+.hra-builder main header > b {font-size:20px;line-height:1}
+.hra-builder main header div > span {font-size:11px}
+.hra-builder .hra-column-count {background:#151c36;border-radius:0}
+.hra-column-count button {padding:5px 8px;min-width:28px}
+.hra-column-count [aria-pressed=false] {color:#dbe2ff}
+.hra-cards :is(.hra-column-count,.hra-quantity) button {--cut:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)}
+.hra-builder nav,.hra-plaza-tabs {background:var(--raised);border:0;padding:4px;gap:0;border-radius:0}
+.hra-cards :is(nav,.hra-plaza-tabs) button {min-height:33px;font-weight:800;line-height:1.2}
+.hra-cards :is(nav,.hra-plaza-tabs) button[aria-pressed=false] {color:var(--muted);background:none}
+.hra-builder-filters h2 {font-size:16px;font-weight:900;font-style:italic}
+.hra-builder-filters button:not(.rounded-full) {border-radius:2px;min-height:26px;font-weight:700}
+.hra-builder-filters :is(.bg-red-500,.bg-red-600) {background:var(--indigo);color:white}
+.hra-builder-filters input {min-width:0}
+.hra-builder-filters button.rounded-full:first-child {width:auto;min-width:25px;padding-inline:3px;white-space:nowrap}
+.hra-builder-filters .border-stone-800 {border-color:var(--ink)}
+.hra-deck-tile button[title] {opacity:1}
+.hra-cards button:focus-visible {outline-offset:-3px}
+.hra-builder main > aside,.hra-builder main > section {min-width:0}
+.hra-archive-options > select {max-width:100%}
+
+.hra-plaza .hra-deck-detail button.bg-red-600 {background:var(--gold);color:var(--edge);font-weight:800}
+.hra-card-dialog .hra-modal-stats span {color:var(--ink);background:var(--raised);border-radius:1px}
+.hra-card-dialog .hra-modal-stats span[style] {border-left:4px solid var(--badge)}
+.hra-card-dialog .hra-modal-stats .hra-power {color:var(--edge);background:var(--gold)}
+.hra-deck-detail button:has([data-full-card]):hover {background:var(--gold);color:var(--edge)}
+.hra-deck-detail button:has([data-full-card]):hover > span {color:var(--edge)}
+.hra-deck-detail .grid:has(> button.group) {grid-template-columns:repeat(auto-fill,minmax(84px,1fr))}
+.hra-deck-detail .grid > button.group > div > div {border:0}
+.hra-deck-detail .grid > button.group > div > div.border-red-500 {box-shadow:0 0 0 2px var(--gold)}
+.hra-deck-detail .grid > button.group > span:last-child {color:var(--muted)}
+
+.hra-pool > .scrollbar-thin {background:var(--panel)}
+.hra-pool .hra-print {display:flex;flex-direction:column;justify-content:space-between}
+.hra-pool .hra-expand-print {position:relative;padding-right:19px}
+.hra-expand-print::after {content:"↗";position:absolute;right:5px;top:6px;font-weight:800;color:#7587c2;font-size:12px}
+.hra-quantity {border:0;grid-template-columns:1fr 25% 1fr;background:var(--raised)}
+.hra-quantity strong {border:0;color:var(--ink);font-size:13px}
+.hra-quantity button {font-size:18px;font-weight:800;line-height:1.2;min-height:32px}
+.hra-quantity button:last-child:enabled {background:var(--indigo);color:#fff;clip-path:var(--cut)}
+.hra-print[data-in-deck=true] .hra-quantity {background:var(--gold);color:var(--edge)}
+.hra-print[data-in-deck=true] .hra-quantity :is(strong,button:first-child) {color:var(--edge)}
+.hra-deck-list > div:nth-child(2) {border:0}
+.hra-deck-list > div:nth-child(2) :is(small,b) {font-size:10px}
+.hra-deck-list > div:nth-child(2) span {background:#7085dd}
+.hra-deck-list article > span.absolute {background:linear-gradient(95deg,var(--surface),color-mix(in srgb,var(--surface) 73%,transparent),var(--surface))}
+.hra-deck-list article {border-radius:0}
+.hra-deck-list article b {font-size:12px}
+.hra-deck-list article small {font-size:10px}
+.hra-deck-list article button {border:none;background:var(--raised)}
+.hra-plaza > div:first-child {max-width:1700px;margin-inline:auto;padding:clamp(10px,2vw,28px)}
+.hra-plaza .hra-cards-title {padding:0;background:none}
+.hra-plaza .hra-cards-title > div > p:last-child {margin-top:4px}
+.hra-plaza .hra-cards-title button {min-height:42px;padding-inline:20px}
+.hra-plaza-tabs {max-width:510px;padding:0;background:var(--indigo)}
+.hra-plaza .hra-plaza-tabs button {min-height:42px}
+.hra-plaza .hra-plaza-tabs button[aria-pressed=false] {color:#eef1ff}
+.hra-plaza .hra-plaza-tabs [aria-pressed=true] {--cut:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);color:var(--edge)}
+.hra-plaza .hra-plaza-tabs button:first-child[aria-pressed=true] {clip-path:polygon(0 0,100% 0,calc(100% - 10px) 100%,0 100%)}
+.hra-plaza > div:first-child > section {padding:8px;border:0;border-radius:0}
+.hra-plaza > div:first-child > section button {border:0;border-radius:2px;font-weight:700}
+.hra-deck-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:18px}
+.hra-deck-tile {
+  max-width:540px;border:0;border-radius:0;background:var(--surface);box-shadow:0 3px 0 #11152d26;
+}
+.hra-deck-tile > :first-child {height:4px}
+.hra-deck-art {height:auto;aspect-ratio:3.5;background:var(--indigo);gap:2px;padding:3px}
+.hra-deck-art img {object-fit:contain;object-position:center}
+.hra-deck-tile > div:last-child {position:relative;padding:12px}
+.hra-deck-tile h3 {font-size:17px;font-weight:900;margin:0 80px 4px 0}
+.hra-deck-tile > div:last-child > div:first-child {position:absolute;top:10px;right:9px}
+.hra-deck-tile > div:last-child > div:first-child span {font-size:11px;font-weight:900;clip-path:var(--cut);background:var(--indigo);color:#fff;padding:4px 12px}
+.hra-deck-tile > div:last-child > .grid {margin-top:14px}
+.hra-deck-tile .grid button {clip-path:var(--cut);border:none;border-radius:0;min-height:36px;font-size:12px;font-weight:800;color:var(--ink)}
+.hra-deck-tile .grid button:first-child {background:var(--indigo);color:white}
+.hra-cards :is(.hra-deck-tile .grid,.hra-quantity,.hra-builder-actions) button:hover:enabled {background:var(--gold);color:var(--edge)}
+.hra-deck-overlay {z-index:60;padding:min(1vw,12px);background:#080e27cf;backdrop-filter:none}
+.hra-deck-overlay > section {border:0;border-radius:0;border-top:5px solid var(--gold);height:min(96dvh,1000px)}
+.hra-deck-detail > div:first-child {margin:0;padding:10px 15px;background:var(--surface);border:0;border-radius:0}
+.hra-deck-detail > div:first-child button {min-height:32px;border-radius:2px}
+.hra-deck-detail > div:first-child > div:first-child button {min-width:34px;justify-content:center;background:var(--indigo);clip-path:var(--cut);color:white}
+.hra-deck-detail > div:first-child > div:last-child > div:last-child {flex-wrap:wrap}
+.hra-deck-detail > div:nth-child(2) {padding:10px;background:var(--panel)}
+.hra-deck-detail :is(.rounded-xl,.rounded-lg) {border:none;border-radius:0;box-shadow:none}
+.hra-deck-detail .sticky {top:0}
+.hra-deck-detail h3 {color:var(--ink)}
+.hra-deck-detail .space-y-3 > .rounded-xl {padding:0}
+@media(min-width:780px) and (max-width:965px){
+  .hra-builder > main {grid-template-columns:180px minmax(0,1fr) minmax(240px,30%)}
+}
+@media(max-width:1199px) {
+  .hra-archive-filters {grid-template-columns:1fr auto;flex-shrink:0;max-height:44dvh;overflow:auto}
+  .hra-filter-toggle {display:flex;align-items:center;gap:6px;padding:8px 13px;font-size:13px;font-weight:800;color:white;background:var(--indigo);clip-path:var(--cut)}
+  .hra-filter-toggle[aria-expanded=true] {background:var(--gold);color:var(--edge)}
+  .hra-archive-options {grid-area:2/1/3/-1;grid-template-columns:repeat(5,minmax(0,1fr))}
+  .hra-archive-options[data-expanded=false] {display:none}
+  .hra-archive-options label {grid-area:auto;grid-column:span 2}
+  .hra-builder-actions {width:100%;overflow:auto;flex-wrap:nowrap;scrollbar-width:thin}
+  .hra-builder-actions button {flex-shrink:0;white-space:nowrap}
+}
+@media(max-width:779px){
+  .hra-cards-title {padding:6px 10px}
+  .hra-builder .hra-cards-title h1 {font-size:16px}
+  .hra-builder .hra-cards-title {gap:5px;padding:5px 8px}
+  .hra-builder .hra-cards-title > div:nth-child(2) {position:absolute;width:1px;height:1px;overflow:hidden}
+  .hra-builder .hra-cards-title label {flex:1;min-width:0}
+  .hra-builder .hra-cards-title label span {position:absolute;width:1px;height:1px;overflow:hidden}
+  .hra-builder .hra-cards-title label input {width:100%;min-width:0}
+  .hra-builder > main {padding:0}
+  .hra-builder main header {min-height:36px;padding:4px 8px}
+  .hra-builder nav button {padding-inline:4px}
+  .hra-quantity button {min-height:36px}
+  .hra-archive-filters {padding:6px 8px}
+  .hra-archive-options {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .hra-archive-options label {grid-column:span 1;display:grid;grid-template-columns:1fr 1.2fr}
+  .hra-archive-options label input {width:100%}
+  .hra-archive main {padding:9px 7px}
+  .hra-archive [role=list] {gap:10px 6px}
+  .hra-archive .hra-print > .p-2 {padding:5px 4px 5px 8px}
+  .hra-pool .hra-print .hra-expand-print {padding-inline:8px 17px}
+  .hra-plaza .hra-cards-title > div > p:last-child {display:none}
+  .hra-plaza > div:first-child > section :is(input,select) {min-width:0;max-width:100%}
+  .hra-plaza > div:first-child > section input {flex-basis:100%}
+  .hra-plaza > div:first-child > section :is(button,select) {flex:auto;font-size:12px;padding-inline:7px}
+  .hra-deck-detail > div:first-child > div:last-child {padding:0;gap:4px}
+  .hra-deck-detail > div:first-child > div:last-child > div:last-child {overflow:auto;flex-wrap:nowrap;max-width:100%;min-width:0}
+  .hra-deck-detail > div:first-child > div:last-child button {padding-inline:7px}
+  .hra-deck-detail > div:first-child > div:nth-child(2) {padding:0}
+  .hra-deck-detail > div:first-child {padding:6px}
+}
+@media(max-width:767px){
+  .hra-modal-art {width:min(72vw,38dvh,calc(96vw - 96px))}
+}
+@media(max-width:650px){
+  .hra-archive-side {display:none}
+}
+@media(max-height:540px) and (orientation:landscape) {
+  .hra-builder, .hra-archive {overflow-y:auto}
+  .hra-builder > main,.hra-archive > div:not(.fixed) {flex-shrink:0;min-height:70dvh}
+}
