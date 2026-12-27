@@ -25,7 +25,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
       "type": "BASE_DEPLOYED",
     },
   ],
-  "finalHash": "25d719e87b75bcc8",
+  "finalHash": "396657694cf610b0",
   "finalState": {
     "activePlayer": 0,
     "attachments": {},
@@ -36,7 +36,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-001",
         "deckKind": "main",
         "definitionId": "SD01-001-UR",
-        "effectText": "触发【战区/回合1次】：此卡被结附时，若敌方战区存在Lv5或以上的角色，则可以撤退此卡的所有结附卡。如此做后，裁剪敌方场上1张LvX或以下的角色，X为因此效果撤退的结附卡Lv合计数。",
+        "effectText": "TRIG",
         "features": [
           "人类",
           "复仇者联盟",
@@ -46,7 +46,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "level": 6,
         "name": "「自毁程式」钢铁侠",
         "owner": 0,
-        "power": 3000,
+        "power": 3500,
         "printedKeywords": [],
         "range": 3,
       },
@@ -55,8 +55,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-002",
         "deckKind": "main",
         "definitionId": "SD01-002-GR",
-        "effectText": "应对·起动【场上/回合1次】：把场上的此卡结附于我方场上1张角色。如此做后，撤退该角色1张除此卡以外的结附卡。
-常驻【场上】：此卡结附的角色获得R+2、战力+2500。",
+        "effectText": "COUNTER·ACTI,AUTO",
         "features": [
           "机械",
         ],
@@ -74,8 +73,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-002",
         "deckKind": "main",
         "definitionId": "SD01-002-GR",
-        "effectText": "应对·起动【场上/回合1次】：把场上的此卡结附于我方场上1张角色。如此做后，撤退该角色1张除此卡以外的结附卡。
-常驻【场上】：此卡结附的角色获得R+2、战力+2500。",
+        "effectText": "COUNTER·ACTI,AUTO",
         "features": [
           "机械",
         ],
@@ -93,7 +91,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-003",
         "deckKind": "main",
         "definitionId": "SD01-003-GR",
-        "effectText": "触发【战区/回合1次】：我方角色的R或战力增加时，敌方战区1张角色本回合获得战力-1000。",
+        "effectText": "TRIG",
         "features": [
           "人类",
           "复仇者联盟",
@@ -112,7 +110,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-003",
         "deckKind": "main",
         "definitionId": "SD01-003-GR",
-        "effectText": "触发【战区/回合1次】：我方角色的R或战力增加时，敌方战区1张角色本回合获得战力-1000。",
+        "effectText": "TRIG",
         "features": [
           "人类",
           "复仇者联盟",
@@ -131,7 +129,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-004",
         "deckKind": "main",
         "definitionId": "SD01-004-SR",
-        "effectText": "常驻【战区】：敌方战斗阶段，此卡获得战力+X000,X为敌方战区角色数。",
+        "effectText": "AUTO",
         "features": [
           "人类",
           "复仇者联盟",
@@ -150,7 +148,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-004",
         "deckKind": "main",
         "definitionId": "SD01-004-SR",
-        "effectText": "常驻【战区】：敌方战斗阶段，此卡获得战力+X000,X为敌方战区角色数。",
+        "effectText": "AUTO",
         "features": [
           "人类",
           "复仇者联盟",
@@ -169,7 +167,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-004",
         "deckKind": "main",
         "definitionId": "SD01-004-SR",
-        "effectText": "常驻【战区】：敌方战斗阶段，此卡获得战力+X000,X为敌方战区角色数。",
+        "effectText": "AUTO",
         "features": [
           "人类",
           "复仇者联盟",
@@ -188,7 +186,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-005",
         "deckKind": "main",
         "definitionId": "SD01-005-SR",
-        "effectText": "触发【场上】：此卡因号召放置进场时，可以撤退我方基地2张卡。如此做后，若因此效果撤退的卡牌均为红色，则我方抽2张卡。",
+        "effectText": "TRIG",
         "features": [
           "复仇者联盟",
           "阿斯加德",
@@ -198,7 +196,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "level": 3,
         "name": "「充盈呼唤」雷神",
         "owner": 0,
-        "power": 3000,
+        "power": 3500,
         "printedKeywords": [],
         "range": 1,
       },
@@ -207,7 +205,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-005",
         "deckKind": "main",
         "definitionId": "SD01-005-SR",
-        "effectText": "触发【场上】：此卡因号召放置进场时，可以撤退我方基地2张卡。如此做后，若因此效果撤退的卡牌均为红色，则我方抽2张卡。",
+        "effectText": "TRIG",
         "features": [
           "复仇者联盟",
           "阿斯加德",
@@ -217,7 +215,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "level": 3,
         "name": "「充盈呼唤」雷神",
         "owner": 0,
-        "power": 3000,
+        "power": 3500,
         "printedKeywords": [],
         "range": 1,
       },
@@ -226,7 +224,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-005",
         "deckKind": "main",
         "definitionId": "SD01-005-SR",
-        "effectText": "触发【场上】：此卡因号召放置进场时，可以撤退我方基地2张卡。如此做后，若因此效果撤退的卡牌均为红色，则我方抽2张卡。",
+        "effectText": "TRIG",
         "features": [
           "复仇者联盟",
           "阿斯加德",
@@ -236,7 +234,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "level": 3,
         "name": "「充盈呼唤」雷神",
         "owner": 0,
-        "power": 3000,
+        "power": 3500,
         "printedKeywords": [],
         "range": 1,
       },
@@ -245,7 +243,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-006",
         "deckKind": "main",
         "definitionId": "SD01-006-SR",
-        "effectText": "起动【手牌】：舍弃手牌的此卡。如此做后，撤退我方战区1张角色，我方基地1张卡，和敌方战区1张Lv5或以下的角色。",
+        "effectText": "ACTI",
         "features": [
           "人类",
           "复仇者联盟",
@@ -264,7 +262,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-006",
         "deckKind": "main",
         "definitionId": "SD01-006-SR",
-        "effectText": "起动【手牌】：舍弃手牌的此卡。如此做后，撤退我方战区1张角色，我方基地1张卡，和敌方战区1张Lv5或以下的角色。",
+        "effectText": "ACTI",
         "features": [
           "人类",
           "复仇者联盟",
@@ -283,7 +281,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-006",
         "deckKind": "main",
         "definitionId": "SD01-006-SR",
-        "effectText": "起动【手牌】：舍弃手牌的此卡。如此做后，撤退我方战区1张角色，我方基地1张卡，和敌方战区1张Lv5或以下的角色。",
+        "effectText": "ACTI",
         "features": [
           "人类",
           "复仇者联盟",
@@ -302,7 +300,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-007",
         "deckKind": "main",
         "definitionId": "SD01-007-R",
-        "effectText": "触发【场上】：此卡因号召放置进场时，可以舍弃我方1张手牌。如此做后，敌方战区1张Lv5或以下的角色本回合获得战力-2000。",
+        "effectText": "TRIG",
         "features": [
           "人类",
           "复仇者联盟",
@@ -321,7 +319,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-007",
         "deckKind": "main",
         "definitionId": "SD01-007-R",
-        "effectText": "触发【场上】：此卡因号召放置进场时，可以舍弃我方1张手牌。如此做后，敌方战区1张Lv5或以下的角色本回合获得战力-2000。",
+        "effectText": "TRIG",
         "features": [
           "人类",
           "复仇者联盟",
@@ -340,7 +338,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-007",
         "deckKind": "main",
         "definitionId": "SD01-007-R",
-        "effectText": "触发【场上】：此卡因号召放置进场时，可以舍弃我方1张手牌。如此做后，敌方战区1张Lv5或以下的角色本回合获得战力-2000。",
+        "effectText": "TRIG",
         "features": [
           "人类",
           "复仇者联盟",
@@ -359,7 +357,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-008",
         "deckKind": "main",
         "definitionId": "SD01-008-R",
-        "effectText": "常驻【手牌】：若双方场上均不存在Lv4或以上的角色，则此卡获得Lv-2。",
+        "effectText": "AUTO",
         "features": [
           "人类",
           "复仇者联盟",
@@ -378,7 +376,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-008",
         "deckKind": "main",
         "definitionId": "SD01-008-R",
-        "effectText": "常驻【手牌】：若双方场上均不存在Lv4或以上的角色，则此卡获得Lv-2。",
+        "effectText": "AUTO",
         "features": [
           "人类",
           "复仇者联盟",
@@ -397,7 +395,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-008",
         "deckKind": "main",
         "definitionId": "SD01-008-R",
-        "effectText": "常驻【手牌】：若双方场上均不存在Lv4或以上的角色，则此卡获得Lv-2。",
+        "effectText": "AUTO",
         "features": [
           "人类",
           "复仇者联盟",
@@ -416,8 +414,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-009",
         "deckKind": "main",
         "definitionId": "SD01-009-R",
-        "effectText": "起动【手牌】：舍弃我方1张除此卡以外的手牌。如此做后，把手牌的此卡结附于我方场上1张角色。
-触发【撤退】：场上的此卡放置进撤退区时，展示我方基地1张盖卡。如此做后，把我方撤退区2张和该盖卡Lv相同的角色盖放进我方基地。",
+        "effectText": "ACTI,TRIG",
         "features": [
           "机械",
         ],
@@ -435,8 +432,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-009",
         "deckKind": "main",
         "definitionId": "SD01-009-R",
-        "effectText": "起动【手牌】：舍弃我方1张除此卡以外的手牌。如此做后，把手牌的此卡结附于我方场上1张角色。
-触发【撤退】：场上的此卡放置进撤退区时，展示我方基地1张盖卡。如此做后，把我方撤退区2张和该盖卡Lv相同的角色盖放进我方基地。",
+        "effectText": "ACTI,TRIG",
         "features": [
           "机械",
         ],
@@ -454,8 +450,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-009",
         "deckKind": "main",
         "definitionId": "SD01-009-R",
-        "effectText": "起动【手牌】：舍弃我方1张除此卡以外的手牌。如此做后，把手牌的此卡结附于我方场上1张角色。
-触发【撤退】：场上的此卡放置进撤退区时，展示我方基地1张盖卡。如此做后，把我方撤退区2张和该盖卡Lv相同的角色盖放进我方基地。",
+        "effectText": "ACTI,TRIG",
         "features": [
           "机械",
         ],
@@ -473,8 +468,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-010",
         "deckKind": "main",
         "definitionId": "SD01-010-R",
-        "effectText": "起动【手牌】：把手牌的此卡结附于我方场上1张特征含有【人类】的角色。
-常驻【场上】：此卡结附的角色获得R+1。",
+        "effectText": "ACTI,AUTO",
         "features": [
           "人类",
           "复仇者联盟",
@@ -493,8 +487,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-010",
         "deckKind": "main",
         "definitionId": "SD01-010-R",
-        "effectText": "起动【手牌】：把手牌的此卡结附于我方场上1张特征含有【人类】的角色。
-常驻【场上】：此卡结附的角色获得R+1。",
+        "effectText": "ACTI,AUTO",
         "features": [
           "人类",
           "复仇者联盟",
@@ -513,8 +506,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-010",
         "deckKind": "main",
         "definitionId": "SD01-010-R",
-        "effectText": "起动【手牌】：把手牌的此卡结附于我方场上1张特征含有【人类】的角色。
-常驻【场上】：此卡结附的角色获得R+1。",
+        "effectText": "ACTI,AUTO",
         "features": [
           "人类",
           "复仇者联盟",
@@ -533,7 +525,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-011",
         "deckKind": "main",
         "definitionId": "SD01-011-R",
-        "effectText": "应对（常驻【手牌】：此卡可以应对号召。）",
+        "effectText": "COUNTER",
         "features": [
           "人类",
           "复仇者联盟",
@@ -555,7 +547,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-011",
         "deckKind": "main",
         "definitionId": "SD01-011-R",
-        "effectText": "应对（常驻【手牌】：此卡可以应对号召。）",
+        "effectText": "COUNTER",
         "features": [
           "人类",
           "复仇者联盟",
@@ -577,7 +569,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-011",
         "deckKind": "main",
         "definitionId": "SD01-011-R",
-        "effectText": "应对（常驻【手牌】：此卡可以应对号召。）",
+        "effectText": "COUNTER",
         "features": [
           "人类",
           "复仇者联盟",
@@ -599,12 +591,12 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-012",
         "deckKind": "main",
         "definitionId": "SD01-012-R",
-        "effectText": "无效果",
+        "effectText": "",
         "features": [
           "人类",
           "复仇者联盟",
         ],
-        "hasEffectText": true,
+        "hasEffectText": false,
         "instanceId": "p0-main-029",
         "level": 6,
         "name": "「英雄档案」钢铁侠",
@@ -618,12 +610,12 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-012",
         "deckKind": "main",
         "definitionId": "SD01-012-R",
-        "effectText": "无效果",
+        "effectText": "",
         "features": [
           "人类",
           "复仇者联盟",
         ],
-        "hasEffectText": true,
+        "hasEffectText": false,
         "instanceId": "p0-main-030",
         "level": 6,
         "name": "「英雄档案」钢铁侠",
@@ -637,12 +629,12 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-012",
         "deckKind": "main",
         "definitionId": "SD01-012-R",
-        "effectText": "无效果",
+        "effectText": "",
         "features": [
           "人类",
           "复仇者联盟",
         ],
-        "hasEffectText": true,
+        "hasEffectText": false,
         "instanceId": "p0-main-031",
         "level": 6,
         "name": "「英雄档案」钢铁侠",
@@ -656,12 +648,12 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-013",
         "deckKind": "main",
         "definitionId": "SD01-013-R",
-        "effectText": "无效果",
+        "effectText": "",
         "features": [
           "人类",
           "复仇者联盟",
         ],
-        "hasEffectText": true,
+        "hasEffectText": false,
         "instanceId": "p0-main-032",
         "level": 3,
         "name": "「英雄档案」浩克",
@@ -675,12 +667,12 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-013",
         "deckKind": "main",
         "definitionId": "SD01-013-R",
-        "effectText": "无效果",
+        "effectText": "",
         "features": [
           "人类",
           "复仇者联盟",
         ],
-        "hasEffectText": true,
+        "hasEffectText": false,
         "instanceId": "p0-main-033",
         "level": 3,
         "name": "「英雄档案」浩克",
@@ -694,12 +686,12 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-013",
         "deckKind": "main",
         "definitionId": "SD01-013-R",
-        "effectText": "无效果",
+        "effectText": "",
         "features": [
           "人类",
           "复仇者联盟",
         ],
-        "hasEffectText": true,
+        "hasEffectText": false,
         "instanceId": "p0-main-034",
         "level": 3,
         "name": "「英雄档案」浩克",
@@ -713,7 +705,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-014",
         "deckKind": "main",
         "definitionId": "SD01-014-R",
-        "effectText": "触发【场上】：此卡因号召放置进场时，若双方战区角色数相比下我方较少，则敌方战区1张Lv3或以下的角色本回合获得战力-2000。",
+        "effectText": "TRIG",
         "features": [
           "人类",
           "复仇者联盟",
@@ -732,7 +724,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-014",
         "deckKind": "main",
         "definitionId": "SD01-014-R",
-        "effectText": "触发【场上】：此卡因号召放置进场时，若双方战区角色数相比下我方较少，则敌方战区1张Lv3或以下的角色本回合获得战力-2000。",
+        "effectText": "TRIG",
         "features": [
           "人类",
           "复仇者联盟",
@@ -751,7 +743,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-014",
         "deckKind": "main",
         "definitionId": "SD01-014-R",
-        "effectText": "触发【场上】：此卡因号召放置进场时，若双方战区角色数相比下我方较少，则敌方战区1张Lv3或以下的角色本回合获得战力-2000。",
+        "effectText": "TRIG",
         "features": [
           "人类",
           "复仇者联盟",
@@ -770,7 +762,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-015",
         "deckKind": "main",
         "definitionId": "SD01-015-R",
-        "effectText": "触发【场上】：此卡因号召放置进场时，裁剪我方撤退区1张红色角色。如此做后，我方抽1张卡。",
+        "effectText": "TRIG",
         "features": [
           "人类",
           "复仇者联盟",
@@ -789,7 +781,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-015",
         "deckKind": "main",
         "definitionId": "SD01-015-R",
-        "effectText": "触发【场上】：此卡因号召放置进场时，裁剪我方撤退区1张红色角色。如此做后，我方抽1张卡。",
+        "effectText": "TRIG",
         "features": [
           "人类",
           "复仇者联盟",
@@ -808,7 +800,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-015",
         "deckKind": "main",
         "definitionId": "SD01-015-R",
-        "effectText": "触发【场上】：此卡因号召放置进场时，裁剪我方撤退区1张红色角色。如此做后，我方抽1张卡。",
+        "effectText": "TRIG",
         "features": [
           "人类",
           "复仇者联盟",
@@ -827,8 +819,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-016",
         "deckKind": "main",
         "definitionId": "SD01-016-R",
-        "effectText": "应对·起动【场上/回合1次】：把场上的此卡结附于我方场上1张角色。如此做后，撤退该角色除此卡以外的所有结附卡。
-常驻【场上】：此卡结附的角色获得战力+1000。",
+        "effectText": "COUNTER·ACTI,AUTO",
         "features": [
           "机械",
         ],
@@ -846,8 +837,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-016",
         "deckKind": "main",
         "definitionId": "SD01-016-R",
-        "effectText": "应对·起动【场上/回合1次】：把场上的此卡结附于我方场上1张角色。如此做后，撤退该角色除此卡以外的所有结附卡。
-常驻【场上】：此卡结附的角色获得战力+1000。",
+        "effectText": "COUNTER·ACTI,AUTO",
         "features": [
           "机械",
         ],
@@ -865,8 +855,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-016",
         "deckKind": "main",
         "definitionId": "SD01-016-R",
-        "effectText": "应对·起动【场上/回合1次】：把场上的此卡结附于我方场上1张角色。如此做后，撤退该角色除此卡以外的所有结附卡。
-常驻【场上】：此卡结附的角色获得战力+1000。",
+        "effectText": "COUNTER·ACTI,AUTO",
         "features": [
           "机械",
         ],
@@ -884,7 +873,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-017",
         "deckKind": "main",
         "definitionId": "SD01-017-R",
-        "effectText": "常驻【战区】：若我方战区只存在此卡，则此卡获得能力【连击】（常驻【战区】：此卡拥有第2次攻击机会）。",
+        "effectText": "AUTO",
         "features": [
           "复仇者联盟",
           "阿斯加德",
@@ -903,7 +892,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-017",
         "deckKind": "main",
         "definitionId": "SD01-017-R",
-        "effectText": "常驻【战区】：若我方战区只存在此卡，则此卡获得能力【连击】（常驻【战区】：此卡拥有第2次攻击机会）。",
+        "effectText": "AUTO",
         "features": [
           "复仇者联盟",
           "阿斯加德",
@@ -922,7 +911,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-017",
         "deckKind": "main",
         "definitionId": "SD01-017-R",
-        "effectText": "常驻【战区】：若我方战区只存在此卡，则此卡获得能力【连击】（常驻【战区】：此卡拥有第2次攻击机会）。",
+        "effectText": "AUTO",
         "features": [
           "复仇者联盟",
           "阿斯加德",
@@ -941,7 +930,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-018",
         "deckKind": "main",
         "definitionId": "SD01-018-R",
-        "effectText": "触发【撤退】：场上的此卡因号召放置进撤退区时，可以把我方卡组顶1张卡盖放进我方基地。如此做后，把撤退区的此卡移回卡组底。",
+        "effectText": "TRIG",
         "features": [
           "费恩拉",
         ],
@@ -959,7 +948,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-018",
         "deckKind": "main",
         "definitionId": "SD01-018-R",
-        "effectText": "触发【撤退】：场上的此卡因号召放置进撤退区时，可以把我方卡组顶1张卡盖放进我方基地。如此做后，把撤退区的此卡移回卡组底。",
+        "effectText": "TRIG",
         "features": [
           "费恩拉",
         ],
@@ -977,7 +966,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD01-018",
         "deckKind": "main",
         "definitionId": "SD01-018-R",
-        "effectText": "触发【撤退】：场上的此卡因号召放置进撤退区时，可以把我方卡组顶1张卡盖放进我方基地。如此做后，把撤退区的此卡移回卡组底。",
+        "effectText": "TRIG",
         "features": [
           "费恩拉",
         ],
@@ -1139,9 +1128,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-001",
         "deckKind": "main",
         "definitionId": "SD02-001-UR",
-        "effectText": "唯一（常驻【场上】：我方场上不能存在其他和此卡名称相同的卡牌，此效果不能失去。）
-常驻【战区】：此卡获得战力+X000，X为我方基地盖卡数。
-常驻【战区】：若我方撤退区存在9张或以上的黄色角色，则我方战区所有Lv1，特征含有【机械】的角色均获得战力+X000，X为我方基地盖卡数。",
+        "effectText": "UNIQUE,AUTO,AUTO",
         "features": [
           "机械",
         ],
@@ -1161,9 +1148,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-002",
         "deckKind": "main",
         "definitionId": "SD02-002-GR",
-        "effectText": "唯一（常驻【场上】：我方场上不能存在其他和此卡名称相同的卡牌，此效果不能失去。）
-常驻【战区】：此卡获得R+X，X为我方基地盖卡数。
-触发【战区】：我方战区特征含有【机械】的角色因战败放置进撤退区时，把该角色盖放进我方基地。",
+        "effectText": "UNIQUE,AUTO,TRIG",
         "features": [
           "复仇者联盟",
           "机械",
@@ -1184,9 +1169,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-002",
         "deckKind": "main",
         "definitionId": "SD02-002-GR",
-        "effectText": "唯一（常驻【场上】：我方场上不能存在其他和此卡名称相同的卡牌，此效果不能失去。）
-常驻【战区】：此卡获得R+X，X为我方基地盖卡数。
-触发【战区】：我方战区特征含有【机械】的角色因战败放置进撤退区时，把该角色盖放进我方基地。",
+        "effectText": "UNIQUE,AUTO,TRIG",
         "features": [
           "复仇者联盟",
           "机械",
@@ -1207,8 +1190,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-003",
         "deckKind": "main",
         "definitionId": "SD02-003-GR",
-        "effectText": "常驻【先锋】：此卡不会因相杀撤退。
-常驻【后卫】：敌方先锋区角色获得战力-500。",
+        "effectText": "AUTO,AUTO",
         "features": [
           "人类",
           "复仇者联盟",
@@ -1228,8 +1210,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-003",
         "deckKind": "main",
         "definitionId": "SD02-003-GR",
-        "effectText": "常驻【先锋】：此卡不会因相杀撤退。
-常驻【后卫】：敌方先锋区角色获得战力-500。",
+        "effectText": "AUTO,AUTO",
         "features": [
           "人类",
           "复仇者联盟",
@@ -1249,7 +1230,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-004",
         "deckKind": "main",
         "definitionId": "SD02-004-SR",
-        "effectText": "应对（常驻【手牌】：此卡可以应对号召。）",
+        "effectText": "COUNTER",
         "features": [
           "人类",
           "复仇者联盟",
@@ -1259,7 +1240,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "level": 3,
         "name": "「坚实守卫」浩克",
         "owner": 1,
-        "power": 9000,
+        "power": 3000,
         "printedKeywords": [
           "counter",
         ],
@@ -1270,7 +1251,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-004",
         "deckKind": "main",
         "definitionId": "SD02-004-SR",
-        "effectText": "应对（常驻【手牌】：此卡可以应对号召。）",
+        "effectText": "COUNTER",
         "features": [
           "人类",
           "复仇者联盟",
@@ -1280,7 +1261,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "level": 3,
         "name": "「坚实守卫」浩克",
         "owner": 1,
-        "power": 9000,
+        "power": 3000,
         "printedKeywords": [
           "counter",
         ],
@@ -1291,7 +1272,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-004",
         "deckKind": "main",
         "definitionId": "SD02-004-SR",
-        "effectText": "应对（常驻【手牌】：此卡可以应对号召。）",
+        "effectText": "COUNTER",
         "features": [
           "人类",
           "复仇者联盟",
@@ -1301,7 +1282,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "level": 3,
         "name": "「坚实守卫」浩克",
         "owner": 1,
-        "power": 9000,
+        "power": 3000,
         "printedKeywords": [
           "counter",
         ],
@@ -1312,7 +1293,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-005",
         "deckKind": "main",
         "definitionId": "SD02-005-SR",
-        "effectText": "起动【基地/回合1次】：舍弃我方卡组顶3张卡。如此做后，我方抽1张卡，并且盖伏此卡。",
+        "effectText": "ACTI",
         "features": [
           "机械",
         ],
@@ -1330,7 +1311,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-005",
         "deckKind": "main",
         "definitionId": "SD02-005-SR",
-        "effectText": "起动【基地/回合1次】：舍弃我方卡组顶3张卡。如此做后，我方抽1张卡，并且盖伏此卡。",
+        "effectText": "ACTI",
         "features": [
           "机械",
         ],
@@ -1348,7 +1329,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-005",
         "deckKind": "main",
         "definitionId": "SD02-005-SR",
-        "effectText": "起动【基地/回合1次】：舍弃我方卡组顶3张卡。如此做后，我方抽1张卡，并且盖伏此卡。",
+        "effectText": "ACTI",
         "features": [
           "机械",
         ],
@@ -1366,8 +1347,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-006",
         "deckKind": "main",
         "definitionId": "SD02-006-SR",
-        "effectText": "触发【战区】：此卡因号召放置进场时，可以把我方撤退区2张Lv1，特征含有【机械】的角色结附于此卡。
-起动【战区/回合1次】：把战区的此卡的1张Lv1的结附卡解除至我方基地。",
+        "effectText": "TRIG,ACTI",
         "features": [
           "人类",
           "复仇者联盟",
@@ -1377,7 +1357,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "level": 4,
         "name": "「等价交换」钢铁侠",
         "owner": 1,
-        "power": 9000,
+        "power": 3000,
         "printedKeywords": [],
         "range": 1,
       },
@@ -1386,8 +1366,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-006",
         "deckKind": "main",
         "definitionId": "SD02-006-SR",
-        "effectText": "触发【战区】：此卡因号召放置进场时，可以把我方撤退区2张Lv1，特征含有【机械】的角色结附于此卡。
-起动【战区/回合1次】：把战区的此卡的1张Lv1的结附卡解除至我方基地。",
+        "effectText": "TRIG,ACTI",
         "features": [
           "人类",
           "复仇者联盟",
@@ -1397,7 +1376,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "level": 4,
         "name": "「等价交换」钢铁侠",
         "owner": 1,
-        "power": 9000,
+        "power": 3000,
         "printedKeywords": [],
         "range": 1,
       },
@@ -1406,8 +1385,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-006",
         "deckKind": "main",
         "definitionId": "SD02-006-SR",
-        "effectText": "触发【战区】：此卡因号召放置进场时，可以把我方撤退区2张Lv1，特征含有【机械】的角色结附于此卡。
-起动【战区/回合1次】：把战区的此卡的1张Lv1的结附卡解除至我方基地。",
+        "effectText": "TRIG,ACTI",
         "features": [
           "人类",
           "复仇者联盟",
@@ -1417,7 +1395,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "level": 4,
         "name": "「等价交换」钢铁侠",
         "owner": 1,
-        "power": 9000,
+        "power": 3000,
         "printedKeywords": [],
         "range": 1,
       },
@@ -1426,7 +1404,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-007",
         "deckKind": "main",
         "definitionId": "SD02-007-R",
-        "effectText": "起动【手牌】：若我方撤退区只存在黄色角色，并且角色数为9张或以上，则把手牌的此卡放置进我方场上。",
+        "effectText": "ACTI",
         "features": [
           "人类",
         ],
@@ -1444,7 +1422,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-007",
         "deckKind": "main",
         "definitionId": "SD02-007-R",
-        "effectText": "起动【手牌】：若我方撤退区只存在黄色角色，并且角色数为9张或以上，则把手牌的此卡放置进我方场上。",
+        "effectText": "ACTI",
         "features": [
           "人类",
         ],
@@ -1462,7 +1440,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-007",
         "deckKind": "main",
         "definitionId": "SD02-007-R",
-        "effectText": "起动【手牌】：若我方撤退区只存在黄色角色，并且角色数为9张或以上，则把手牌的此卡放置进我方场上。",
+        "effectText": "ACTI",
         "features": [
           "人类",
         ],
@@ -1480,7 +1458,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-008",
         "deckKind": "main",
         "definitionId": "SD02-008-R",
-        "effectText": "起动【基地/回合1次】：我方战区1张角色本回合获得R+1。如此做后，盖伏此卡。",
+        "effectText": "ACTI",
         "features": [
           "复仇者联盟",
           "机械",
@@ -1499,7 +1477,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-008",
         "deckKind": "main",
         "definitionId": "SD02-008-R",
-        "effectText": "起动【基地/回合1次】：我方战区1张角色本回合获得R+1。如此做后，盖伏此卡。",
+        "effectText": "ACTI",
         "features": [
           "复仇者联盟",
           "机械",
@@ -1518,7 +1496,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-008",
         "deckKind": "main",
         "definitionId": "SD02-008-R",
-        "effectText": "起动【基地/回合1次】：我方战区1张角色本回合获得R+1。如此做后，盖伏此卡。",
+        "effectText": "ACTI",
         "features": [
           "复仇者联盟",
           "机械",
@@ -1537,7 +1515,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-009",
         "deckKind": "main",
         "definitionId": "SD02-009-R",
-        "effectText": "起动【基地/回合1次】：敌方战区1张角色本回合获得战力-1000。如此做后，盖伏此卡。",
+        "effectText": "ACTI",
         "features": [
           "复仇者联盟",
           "机械",
@@ -1556,7 +1534,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-009",
         "deckKind": "main",
         "definitionId": "SD02-009-R",
-        "effectText": "起动【基地/回合1次】：敌方战区1张角色本回合获得战力-1000。如此做后，盖伏此卡。",
+        "effectText": "ACTI",
         "features": [
           "复仇者联盟",
           "机械",
@@ -1575,7 +1553,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-009",
         "deckKind": "main",
         "definitionId": "SD02-009-R",
-        "effectText": "起动【基地/回合1次】：敌方战区1张角色本回合获得战力-1000。如此做后，盖伏此卡。",
+        "effectText": "ACTI",
         "features": [
           "复仇者联盟",
           "机械",
@@ -1594,7 +1572,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-010",
         "deckKind": "main",
         "definitionId": "SD02-010-R",
-        "effectText": "触发【战区】：此卡因号召放置进场时，把我方撤退区1张Lv1，特征含有【机械】的角色放置进我方基地。",
+        "effectText": "TRIG",
         "features": [
           "人类",
           "复仇者联盟",
@@ -1613,7 +1591,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-010",
         "deckKind": "main",
         "definitionId": "SD02-010-R",
-        "effectText": "触发【战区】：此卡因号召放置进场时，把我方撤退区1张Lv1，特征含有【机械】的角色放置进我方基地。",
+        "effectText": "TRIG",
         "features": [
           "人类",
           "复仇者联盟",
@@ -1632,7 +1610,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-010",
         "deckKind": "main",
         "definitionId": "SD02-010-R",
-        "effectText": "触发【战区】：此卡因号召放置进场时，把我方撤退区1张Lv1，特征含有【机械】的角色放置进我方基地。",
+        "effectText": "TRIG",
         "features": [
           "人类",
           "复仇者联盟",
@@ -1651,7 +1629,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-011",
         "deckKind": "main",
         "definitionId": "SD02-011-R",
-        "effectText": "触发【后卫/回合1次】：我方原本Lv3或以下的角色战败时，展示我方基地1张盖卡。如此做后，若该盖卡和该角色Lv相同，则翻开该盖卡。",
+        "effectText": "TRIG",
         "features": [
           "复仇者联盟",
           "阿斯加德",
@@ -1670,7 +1648,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-011",
         "deckKind": "main",
         "definitionId": "SD02-011-R",
-        "effectText": "触发【后卫/回合1次】：我方原本Lv3或以下的角色战败时，展示我方基地1张盖卡。如此做后，若该盖卡和该角色Lv相同，则翻开该盖卡。",
+        "effectText": "TRIG",
         "features": [
           "复仇者联盟",
           "阿斯加德",
@@ -1689,7 +1667,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-011",
         "deckKind": "main",
         "definitionId": "SD02-011-R",
-        "effectText": "触发【后卫/回合1次】：我方原本Lv3或以下的角色战败时，展示我方基地1张盖卡。如此做后，若该盖卡和该角色Lv相同，则翻开该盖卡。",
+        "effectText": "TRIG",
         "features": [
           "复仇者联盟",
           "阿斯加德",
@@ -1708,12 +1686,12 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-012",
         "deckKind": "main",
         "definitionId": "SD02-012-R",
-        "effectText": "无效果",
+        "effectText": "",
         "features": [
           "复仇者联盟",
           "阿斯加德",
         ],
-        "hasEffectText": true,
+        "hasEffectText": false,
         "instanceId": "p1-main-029",
         "level": 3,
         "name": "「英雄档案」雷神",
@@ -1727,12 +1705,12 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-012",
         "deckKind": "main",
         "definitionId": "SD02-012-R",
-        "effectText": "无效果",
+        "effectText": "",
         "features": [
           "复仇者联盟",
           "阿斯加德",
         ],
-        "hasEffectText": true,
+        "hasEffectText": false,
         "instanceId": "p1-main-030",
         "level": 3,
         "name": "「英雄档案」雷神",
@@ -1746,12 +1724,12 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-012",
         "deckKind": "main",
         "definitionId": "SD02-012-R",
-        "effectText": "无效果",
+        "effectText": "",
         "features": [
           "复仇者联盟",
           "阿斯加德",
         ],
-        "hasEffectText": true,
+        "hasEffectText": false,
         "instanceId": "p1-main-031",
         "level": 3,
         "name": "「英雄档案」雷神",
@@ -1765,12 +1743,12 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-013",
         "deckKind": "main",
         "definitionId": "SD02-013-R",
-        "effectText": "无效果",
+        "effectText": "",
         "features": [
           "复仇者联盟",
           "机械",
         ],
-        "hasEffectText": true,
+        "hasEffectText": false,
         "instanceId": "p1-main-032",
         "level": 2,
         "name": "「英雄档案」幻视",
@@ -1784,12 +1762,12 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-013",
         "deckKind": "main",
         "definitionId": "SD02-013-R",
-        "effectText": "无效果",
+        "effectText": "",
         "features": [
           "复仇者联盟",
           "机械",
         ],
-        "hasEffectText": true,
+        "hasEffectText": false,
         "instanceId": "p1-main-033",
         "level": 2,
         "name": "「英雄档案」幻视",
@@ -1803,12 +1781,12 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-013",
         "deckKind": "main",
         "definitionId": "SD02-013-R",
-        "effectText": "无效果",
+        "effectText": "",
         "features": [
           "复仇者联盟",
           "机械",
         ],
-        "hasEffectText": true,
+        "hasEffectText": false,
         "instanceId": "p1-main-034",
         "level": 2,
         "name": "「英雄档案」幻视",
@@ -1822,7 +1800,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-014",
         "deckKind": "main",
         "definitionId": "SD02-014-R",
-        "effectText": "触发【战区】：此卡攻击时，若攻击目标为Lv4或以上的角色，则此卡本回合获得战力+1500。",
+        "effectText": "TRIG",
         "features": [
           "机械",
         ],
@@ -1840,7 +1818,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-014",
         "deckKind": "main",
         "definitionId": "SD02-014-R",
-        "effectText": "触发【战区】：此卡攻击时，若攻击目标为Lv4或以上的角色，则此卡本回合获得战力+1500。",
+        "effectText": "TRIG",
         "features": [
           "机械",
         ],
@@ -1858,7 +1836,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-014",
         "deckKind": "main",
         "definitionId": "SD02-014-R",
-        "effectText": "触发【战区】：此卡攻击时，若攻击目标为Lv4或以上的角色，则此卡本回合获得战力+1500。",
+        "effectText": "TRIG",
         "features": [
           "机械",
         ],
@@ -1876,7 +1854,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-015",
         "deckKind": "main",
         "definitionId": "SD02-015-R",
-        "effectText": "触发【场上】：此卡因号召放置进场时，把我方撤退区1张Lv1，特征含有【机械】的角色放置进我方基地。",
+        "effectText": "TRIG",
         "features": [
           "复仇者联盟",
           "机械",
@@ -1895,7 +1873,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-015",
         "deckKind": "main",
         "definitionId": "SD02-015-R",
-        "effectText": "触发【场上】：此卡因号召放置进场时，把我方撤退区1张Lv1，特征含有【机械】的角色放置进我方基地。",
+        "effectText": "TRIG",
         "features": [
           "复仇者联盟",
           "机械",
@@ -1914,7 +1892,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-015",
         "deckKind": "main",
         "definitionId": "SD02-015-R",
-        "effectText": "触发【场上】：此卡因号召放置进场时，把我方撤退区1张Lv1，特征含有【机械】的角色放置进我方基地。",
+        "effectText": "TRIG",
         "features": [
           "复仇者联盟",
           "机械",
@@ -1933,7 +1911,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-016",
         "deckKind": "main",
         "definitionId": "SD02-016-R",
-        "effectText": "触发【场上】：此卡因号召放置进场时，此卡本回合获得能力【强袭】（常驻【战区】：若此卡因攻击战胜，则判定此卡成功攻击破绽）。",
+        "effectText": "TRIG",
         "features": [
           "人类",
           "复仇者联盟",
@@ -1953,7 +1931,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-016",
         "deckKind": "main",
         "definitionId": "SD02-016-R",
-        "effectText": "触发【场上】：此卡因号召放置进场时，此卡本回合获得能力【强袭】（常驻【战区】：若此卡因攻击战胜，则判定此卡成功攻击破绽）。",
+        "effectText": "TRIG",
         "features": [
           "人类",
           "复仇者联盟",
@@ -1973,7 +1951,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-016",
         "deckKind": "main",
         "definitionId": "SD02-016-R",
-        "effectText": "触发【场上】：此卡因号召放置进场时，此卡本回合获得能力【强袭】（常驻【战区】：若此卡因攻击战胜，则判定此卡成功攻击破绽）。",
+        "effectText": "TRIG",
         "features": [
           "人类",
           "复仇者联盟",
@@ -1993,7 +1971,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-017",
         "deckKind": "main",
         "definitionId": "SD02-017-R",
-        "effectText": "触发【场上】：此卡因号召放置进场时，敌方先锋区角色本回合获得战力-1000。",
+        "effectText": "TRIG",
         "features": [
           "人类",
           "复仇者联盟",
@@ -2012,7 +1990,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-017",
         "deckKind": "main",
         "definitionId": "SD02-017-R",
-        "effectText": "触发【场上】：此卡因号召放置进场时，敌方先锋区角色本回合获得战力-1000。",
+        "effectText": "TRIG",
         "features": [
           "人类",
           "复仇者联盟",
@@ -2031,7 +2009,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-017",
         "deckKind": "main",
         "definitionId": "SD02-017-R",
-        "effectText": "触发【场上】：此卡因号召放置进场时，敌方先锋区角色本回合获得战力-1000。",
+        "effectText": "TRIG",
         "features": [
           "人类",
           "复仇者联盟",
@@ -2050,7 +2028,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-018",
         "deckKind": "main",
         "definitionId": "SD02-018-R",
-        "effectText": "常驻【战区】：若敌方先锋区角色的R为1，则此卡获得战力+1500。",
+        "effectText": "AUTO",
         "features": [
           "复仇者联盟",
           "阿斯加德",
@@ -2069,7 +2047,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-018",
         "deckKind": "main",
         "definitionId": "SD02-018-R",
-        "effectText": "常驻【战区】：若敌方先锋区角色的R为1，则此卡获得战力+1500。",
+        "effectText": "AUTO",
         "features": [
           "复仇者联盟",
           "阿斯加德",
@@ -2088,7 +2066,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "cardNo": "SD02-018",
         "deckKind": "main",
         "definitionId": "SD02-018-R",
-        "effectText": "常驻【战区】：若敌方先锋区角色的R为1，则此卡获得战力+1500。",
+        "effectText": "AUTO",
         "features": [
           "复仇者联盟",
           "阿斯加德",
@@ -2474,7 +2452,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
     "matchId": "golden-sd01-vs-sd02",
     "seed": "hero-rush-p1-authority-golden-v1",
   },
-  "initialHash": "912a267f79c8f4e8",
+  "initialHash": "b606247e9a780fec",
   "journal": [
     {
       "actor": 0,
@@ -2487,7 +2465,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
       },
       "commandId": "golden-command-1",
       "expectedRevision": 0,
-      "stateHash": "8a6c2fa6fd144442",
+      "stateHash": "0b443d67a5550072",
     },
     {
       "actor": 1,
@@ -2497,7 +2475,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
       },
       "commandId": "golden-command-2",
       "expectedRevision": 1,
-      "stateHash": "5f279fdcf64d46fb",
+      "stateHash": "d83bbe2928e62287",
     },
     {
       "actor": 0,
@@ -2507,7 +2485,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
       },
       "commandId": "golden-command-3",
       "expectedRevision": 3,
-      "stateHash": "25d719e87b75bcc8",
+      "stateHash": "396657694cf610b0",
     },
   ],
   "projections": [
@@ -2784,7 +2762,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
       ],
       "revision": 4,
       "rulesetVersion": "1.02",
-      "stateHash": "25d719e87b75bcc8",
+      "stateHash": "396657694cf610b0",
       "status": "playing",
       "turnNumber": 1,
       "turnResponse": null,
@@ -2911,7 +2889,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
               "definitionId": "SD02-004-SR",
               "effectIds": [],
               "effectiveLevel": 3,
-              "effectivePower": 9000,
+              "effectivePower": 3000,
               "effectiveRange": 1,
               "gainedKeywords": [],
               "instanceId": "p1-main-007",
@@ -2919,7 +2897,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
                 "counter",
               ],
               "level": 3,
-              "power": 9000,
+              "power": 3000,
               "range": 1,
             },
             {
@@ -2946,7 +2924,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
       ],
       "revision": 4,
       "rulesetVersion": "1.02",
-      "stateHash": "25d719e87b75bcc8",
+      "stateHash": "396657694cf610b0",
       "status": "playing",
       "turnNumber": 1,
       "turnResponse": null,
@@ -2954,7 +2932,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
       "winner": null,
     },
   ],
-  "replayHash": "25d719e87b75bcc8",
+  "replayHash": "396657694cf610b0",
   "results": [
     {
       "commandId": "golden-command-1",
@@ -2962,7 +2940,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "MULLIGAN_SUBMITTED",
       ],
       "revision": 1,
-      "stateHash": "8a6c2fa6fd144442",
+      "stateHash": "0b443d67a5550072",
     },
     {
       "commandId": "golden-command-2",
@@ -2971,7 +2949,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "TURN_CARDS_DRAWN",
       ],
       "revision": 3,
-      "stateHash": "5f279fdcf64d46fb",
+      "stateHash": "d83bbe2928e62287",
     },
     {
       "commandId": "golden-command-3",
@@ -2979,7 +2957,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "BASE_DEPLOYED",
       ],
       "revision": 4,
-      "stateHash": "25d719e87b75bcc8",
+      "stateHash": "396657694cf610b0",
     },
   ],
   "schemaVersion": 1,

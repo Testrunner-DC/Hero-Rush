@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Audit or apply a safe synchronization from the official Hero Rush card API.
-
-Default mode is read-only apart from the ignored .tmp snapshot. Use --apply to
-update the canonical JSON/XLSX, download only missing assets, normalize them,
-and rebuild public/cards.json.
-"""
+"""Legacy Chinese catalog audit. Use npm run cards:prints:audit for the current two-language comparison."""
 
 from __future__ import annotations
 
@@ -416,6 +411,8 @@ def main() -> int:
     parser.add_argument("--quality", type=int, default=DEFAULT_WEBP_QUALITY)
     parser.add_argument("--max-downloads", type=int, default=100)
     args = parser.parse_args()
+    if args.apply:
+        parser.error("The legacy source cannot publish over the reviewed English catalog. Use npm run cards:prints:audit to review updates.")
 
     source_dir = args.source_dir.resolve()
     stage_dir = args.stage_dir.resolve()
@@ -483,7 +480,7 @@ def main() -> int:
     )
     print(f"Report: {stage_dir / 'report.json'}")
     if not args.apply:
-        print("AUDIT ONLY: re-run with --apply after reviewing the report.")
+        print("AUDIT ONLY: reconcile against the English reference and reviewed print IDs.")
     return 0
 
 

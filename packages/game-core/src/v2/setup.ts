@@ -1,7 +1,7 @@
 import type { Card } from "../types/card";
 import { createRandomState, nextRandom, shuffleDeterministic } from "./random";
 import { assertStateInvariantsV2, otherPlayerV2 } from "./invariants";
-import { extractPrintedKeywordsV2 } from "./effects/keywords";
+import { extractPrintedKeywordsV2, printedAbilitiesV2 } from "./effects/keywords";
 import { CARD_DATA_VERSION_V2, ENGINE_VERSION_V2, RULESET_VERSION_V2 } from "./version";
 import type {
   CardInstanceIdV2,
@@ -69,6 +69,7 @@ function instantiateDeckV2(
     const definition = definitions.get(definitionId);
     if (!definition) throw new Error(`卡牌定义不存在：${definitionId}`);
     const power = Number.parseInt(definition.power ?? "0", 10);
+    const abilityKinds = definition.abilityKinds ?? (definition.card_type === 2 && definition.effect.trim() === "-" ? "" : undefined);
     cards[instanceId] = {
       instanceId,
       definitionId,
@@ -81,9 +82,12 @@ function instantiateDeckV2(
       power: Number.isFinite(power) ? power : 0,
       attribute: definition.attribute,
       features: (definition.feature_text ?? definition.feature ?? "").split("/").map((value) => value.trim()).filter(Boolean),
-      hasEffectText: definition.effect.trim().length > 0,
-      effectText: definition.effect,
-      printedKeywords: extractPrintedKeywordsV2(definition.effect),
+      hasEffectText: (abilityKinds ?? definition.effect).trim().length > 0,
+      // Store compact, locale-independent heading codes, not the printed paragraphs.
+      effectText: abilityKinds ?? definition.effect,
+      printedKeywords: abilityKinds === undefined
+        ? extractPrintedKeywordsV2(definition.effect)
+        : printedAbilitiesV2(abilityKinds),
     };
     return instanceId;
   });
@@ -129,6 +133,15 @@ export function createMulliganDecisionV2(
 }
 
 export function createGameV2(input: CreateGameInputV2): GameStateV2 {
+  return createGameWithRandomSeedV2(input, `${input.matchId}:${input.seed}`);
+}
+
+// Practice restarts get a fresh room ID for command isolation, but replay the same shuffle.
+export function createSandboxGameV2(input: CreateGameInputV2): GameStateV2 {
+  return createGameWithRandomSeedV2(input, `practice-v1:${input.seed}`);
+}
+
+function createGameWithRandomSeedV2(input: CreateGameInputV2, randomSeed: string): GameStateV2 {
   const definitions = new Map(input.cardDefinitions.map((card) => [card.id, card]));
   validateDeckV2(0, input.players[0], definitions);
   validateDeckV2(1, input.players[1], definitions);
@@ -139,7 +152,7 @@ export function createGameV2(input: CreateGameInputV2): GameStateV2 {
   const main1 = instantiateDeckV2(input.players[1].mainDeck, 1, "main", cards, definitions);
   const rush1 = instantiateDeckV2(input.players[1].rushDeck, 1, "rush", cards, definitions);
 
-  let randomState = createRandomState(`${input.matchId}:${input.seed}`);
+  let randomState = createRandomState(randomSeed);
   const shuffledMain0 = shuffleDeterministic(main0, randomState);
   randomState = shuffledMain0.state;
   const shuffledRush0 = shuffleDeterministic(rush0, randomState);

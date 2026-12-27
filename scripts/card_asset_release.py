@@ -5,7 +5,8 @@ The repository keeps card metadata and compatibility images for the transition
 period.  The long-term asset source and all derived variants live beside the
 repository (``../assets`` by default), so new card sets do not keep expanding
 Git history.  Derived objects are addressed by the SHA-256 of their source and
-shared by every release that references the same image.
+shared by every release that references the same image. Optional English
+prints are read in place from original/en/<exact card.id>.<png|jpg|jpeg|webp>.
 """
 
 from __future__ import annotations
@@ -14,14 +15,14 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
-from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from io import BytesIO
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any, Iterable
 
 try:
@@ -55,14 +56,32 @@ def sha256_bytes(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
 
 
+def check_component(name: str) -> None:
+    # Card IDs can contain Unicode (including full-width parentheses). They
+    # must still be single, unambiguous filenames on both Windows and Linux.
+    if (not name or name != name.strip() or name.endswith(".")
+            or re.search(r'[<>:"/\\|?*\x00-\x1f]', name) or PureWindowsPath(name).is_reserved()):
+        raise RuntimeError(f"unsafe asset path component: {name!r}")
+
+
+def child(parent: Path, name: str) -> Path:
+    check_component(name)
+    path = parent / name
+    if path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction()):
+        raise RuntimeError(f"asset path must not be a link or junction: {path}")
+    return path
+
+
 def read_database() -> tuple[dict[str, Any], list[dict[str, Any]]]:
     document = json.loads(CARDS_FILE.read_text(encoding="utf-8"))
     cards = document.get("cards")
     if not isinstance(cards, list) or not cards:
         raise RuntimeError("public/cards.json has no cards array")
     ids = [str(card.get("id") or "") for card in cards]
-    if "" in ids or len(ids) != len(set(ids)):
+    if "" in ids or len(ids) != len({name.casefold() for name in ids}):
         raise RuntimeError("card ids must be present and unique")
+    for card_id in ids:
+        check_component(card_id)
     return document, cards
 
 
@@ -77,9 +96,11 @@ def assert_external_root(asset_root: Path, allow_c_drive: bool) -> Path:
 
 def atomic_write(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f"{path.name}.{os.getpid()}.partial")
-    temporary.write_bytes(data)
-    temporary.replace(path)
+    destination = child(path.parent, path.name)
+    with tempfile.TemporaryDirectory(dir=path.parent) as staging:
+        temporary = Path(staging) / path.name
+        temporary.write_bytes(data)
+        temporary.replace(destination)
 
 
 def atomic_json(path: Path, value: Any) -> None:
@@ -91,7 +112,9 @@ def atomic_json(path: Path, value: Any) -> None:
 
 def referenced_filename(card: dict[str, Any]) -> str:
     image_url = str(card.get("image_url") or "")
-    filename = Path(image_url.split("?", 1)[0]).name
+    relative = image_url.split("?", 1)[0]
+    filename = relative.removeprefix("/cards/") if relative.startswith("/") else relative.removeprefix("cards/")
+    check_component(filename)
     if not filename or Path(filename).suffix.lower() not in SUPPORTED_SOURCE_EXTENSIONS:
         raise RuntimeError(f"unsupported image_url for {card.get('id')}: {image_url}")
     return filename
@@ -99,14 +122,14 @@ def referenced_filename(card: dict[str, Any]) -> str:
 
 def locate_source(source_dir: Path, card: dict[str, Any]) -> Path:
     filename = referenced_filename(card)
-    exact = source_dir / filename
+    exact = child(source_dir, filename)
     if exact.is_file():
         return exact
     stem = Path(filename).stem
     matches = [
-        source_dir / f"{stem}{extension}"
+        path
         for extension in sorted(SUPPORTED_SOURCE_EXTENSIONS)
-        if (source_dir / f"{stem}{extension}").is_file()
+        if (path := child(source_dir, f"{stem}{extension}")).is_file()
     ]
     if len(matches) != 1:
         raise RuntimeError(
@@ -115,19 +138,40 @@ def locate_source(source_dir: Path, card: dict[str, Any]) -> Path:
     return matches[0]
 
 
+def english_sources(source_dir: Path, card_ids: set[str]) -> dict[str, Path]:
+    directory = child(source_dir, "en")
+    sources: dict[str, Path] = {}
+    if not directory.exists():
+        return sources
+    if not directory.is_dir():
+        raise RuntimeError(f"expected an English source directory: {directory}")
+    # Enumerate once: filesystem lookups on Windows alone cannot enforce
+    # exact print ID case and would hide ambiguous alternate extensions.
+    for path in directory.iterdir():
+        if path.suffix.lower() not in SUPPORTED_SOURCE_EXTENSIONS:
+            continue
+        card_id = path.stem
+        if not child(directory, path.name).is_file() or card_id not in card_ids:
+            raise RuntimeError(f"expected an exact local card id for English source: {path.name}")
+        if card_id in sources:
+            raise RuntimeError(f"duplicate English sources for {card_id}: {sources[card_id].name}, {path.name}")
+        sources[card_id] = path
+    return sources
+
+
 def archive_sources(asset_root: Path) -> dict[str, int]:
     _, cards = read_database()
-    archive_dir = asset_root / "original"
+    archive_dir = child(asset_root, "original")
     archive_dir.mkdir(parents=True, exist_ok=True)
     copied = retained = 0
     referenced: set[str] = set()
     for card in cards:
         filename = referenced_filename(card)
         referenced.add(filename.lower())
-        source = LEGACY_IMAGE_DIR / filename
+        source = child(LEGACY_IMAGE_DIR, filename)
         if not source.is_file():
             raise RuntimeError(f"legacy source is missing: {source}")
-        destination = archive_dir / filename
+        destination = child(archive_dir, filename)
         source_bytes = source.read_bytes()
         if destination.is_file() and sha256_bytes(destination.read_bytes()) == sha256_bytes(source_bytes):
             retained += 1
@@ -190,17 +234,22 @@ def object_relative(hash_value: str, filename: str) -> str:
 
 
 def ensure_object(store_root: Path, source: bytes, source_hash: str) -> dict[str, int]:
-    object_dir = store_root / "objects" / source_hash[:2] / source_hash
+    if sha256_bytes(source) != source_hash:
+        raise RuntimeError(f"source changed during build: {source_hash}")
+    objects = child(store_root, "objects")
+    object_dir = child(child(objects, source_hash[:2]), source_hash)
     sizes: dict[str, int] = {}
     complete = True
     for name, config in VARIANTS.items():
-        path = object_dir / str(config["filename"])
+        path = child(object_dir, str(config["filename"]))
         if not path.is_file() or path.stat().st_size <= 0:
             complete = False
             break
         sizes[name] = path.stat().st_size
     if complete:
         return sizes
+    if object_dir.exists():
+        raise RuntimeError(f"incomplete immutable object: {source_hash}")
 
     object_dir.parent.mkdir(parents=True, exist_ok=True)
     temporary = Path(
@@ -227,28 +276,75 @@ def ensure_object(store_root: Path, source: bytes, source_hash: str) -> dict[str
     return sizes
 
 
+def manifest_faces(entries: dict[str, Any]) -> Iterable[tuple[str, dict[str, Any], dict[str, str]]]:
+    """Yield the version key, metadata and resolver paths of each print."""
+    for card_id, entry in entries.items():
+        check_component(card_id)
+        if not isinstance(entry, dict) or entry.get("cardId") != card_id:
+            raise RuntimeError(f"{card_id}: invalid card entry")
+        yield card_id, entry, entry.get("variants", {})
+        if "localized" not in entry and "localizedMetadata" not in entry:
+            continue
+        variants, metadata = entry.get("localized"), entry.get("localizedMetadata")
+        if (not isinstance(variants, dict) or set(variants) != {"en"}
+                or not isinstance(metadata, dict) or set(metadata) != {"en"}
+                or not isinstance(metadata["en"], dict)):
+            raise RuntimeError(f"{card_id}: expected matching English variants and metadata")
+        yield f"{card_id}:en", metadata["en"], variants["en"]
+
+
+def version_and_hashes(entries: dict[str, Any]) -> tuple[str, set[str]]:
+    rows: list[str] = []
+    hashes: set[str] = set()
+    for key, metadata, variants in manifest_faces(entries):
+        content_hash = metadata.get("contentHash")
+        if not isinstance(content_hash, str) or not re.fullmatch("[0-9a-f]{64}", content_hash):
+            raise RuntimeError(f"{key}: invalid content hash")
+        if variants != variant_paths(content_hash):
+            raise RuntimeError(f"{key}: non-canonical variant paths")
+        rows.append(f"{key}:{content_hash}")
+        hashes.add(content_hash)
+    return sha256_bytes("\n".join(sorted(rows)).encode("utf-8")), hashes
+
+
+def variant_paths(content_hash: str) -> dict[str, str]:
+    return {
+        name: object_relative(content_hash, str(config["filename"]))
+        for name, config in VARIANTS.items()
+    }
+
+
 def build_release(asset_root: Path, max_total_bytes: int, concurrency: int) -> dict[str, Any]:
     document, cards = read_database()
-    source_dir = asset_root / "original"
-    store_root = asset_root / "store"
-    releases_root = asset_root / "releases"
-    current_root = asset_root / "current"
-    prepared: list[dict[str, Any]] = []
+    source_dir = child(asset_root, "original")
+    store_root = child(asset_root, "store")
+    releases_root = child(asset_root, "releases")
+    current_root = child(asset_root, "current")
+    english = english_sources(source_dir, {str(card["id"]) for card in cards})
+    entries: dict[str, Any] = {}
     object_sources: dict[str, Path] = {}
-    for card in cards:
-        source_path = locate_source(source_dir, card)
+
+    def prepare(source_path: Path, key: str) -> dict[str, Any]:
         source = source_path.read_bytes()
         source_hash = sha256_bytes(source)
-        width, height = inspect_source(source, str(card["id"]))
+        width, height = inspect_source(source, key)
         object_sources.setdefault(source_hash, source_path)
-        prepared.append(
-            {
-                "card": card,
-                "sourceHash": source_hash,
-                "width": width,
-                "height": height,
-            }
-        )
+        return {"contentHash": source_hash, "width": width, "height": height}
+
+    for card in cards:
+        card_id = str(card["id"])
+        primary = prepare(locate_source(source_dir, card), card_id)
+        entries[card_id] = {
+            "cardId": card_id,
+            "cardNo": str(card.get("card_no") or ""),
+            **primary,
+            "legacyUrl": str(card.get("image_url") or ""),
+            "variants": variant_paths(primary["contentHash"]),
+        }
+        if card_id in english:
+            localized = prepare(english[card_id], f"{card_id}:en")
+            entries[card_id]["localized"] = {"en": variant_paths(localized["contentHash"])}
+            entries[card_id]["localizedMetadata"] = {"en": localized}
 
     sizes_by_hash: dict[str, dict[str, int]] = {}
     completed = 0
@@ -266,39 +362,14 @@ def build_release(asset_root: Path, max_total_bytes: int, concurrency: int) -> d
             if completed % 25 == 0 or completed == len(futures):
                 print(f"Built {completed}/{len(futures)} unique image objects", flush=True)
 
-    entries: dict[str, Any] = {}
-    objects: dict[str, dict[str, Any]] = {}
-    for item in prepared:
-        card = item["card"]
-        source_hash = item["sourceHash"]
-        width = item["width"]
-        height = item["height"]
-        sizes = sizes_by_hash[source_hash]
-        variants = {
-            name: object_relative(source_hash, str(config["filename"]))
-            for name, config in VARIANTS.items()
-        }
-        objects[source_hash] = {"bytes": sizes, "variants": variants}
-        entries[str(card["id"])] = {
-            "cardId": str(card["id"]),
-            "cardNo": str(card.get("card_no") or ""),
-            "contentHash": source_hash,
-            "width": width,
-            "height": height,
-            "legacyUrl": str(card.get("image_url") or ""),
-            "variants": variants,
-            "bytes": sizes,
-        }
-
-    total_bytes = sum(
-        sum(int(size) for size in item["bytes"].values()) for item in objects.values()
-    )
+    for _, metadata, _ in manifest_faces(entries):
+        metadata["bytes"] = sizes_by_hash[metadata["contentHash"]]
+    asset_version, objects = version_and_hashes(entries)
+    total_bytes = sum(sum(sizes.values()) for sizes in sizes_by_hash.values())
     if total_bytes > max_total_bytes:
         raise RuntimeError(
             f"derived object total {total_bytes} exceeds gate {max_total_bytes}"
         )
-    version_rows = [f"{card_id}:{entry['contentHash']}" for card_id, entry in entries.items()]
-    asset_version = sha256_bytes("\n".join(sorted(version_rows)).encode("utf-8"))
     catalog_version = str(document.get("generated_at") or utc_now())[:10].replace("-", "")
     manifest = {
         "schemaVersion": SCHEMA_VERSION,
@@ -325,7 +396,7 @@ def build_release(asset_root: Path, max_total_bytes: int, concurrency: int) -> d
         ],
     }
 
-    release_root = releases_root / asset_version
+    release_root = child(releases_root, asset_version)
     release_root.mkdir(parents=True, exist_ok=True)
     atomic_json(release_root / "card-assets.manifest.json", manifest)
     atomic_json(release_root / "card-assets.preload.json", preload)
@@ -337,72 +408,76 @@ def build_release(asset_root: Path, max_total_bytes: int, concurrency: int) -> d
         {"schemaVersion": 1, "assetVersion": asset_version, "release": str(release_root)},
     )
     print(
-        f"Release built: cards={len(entries)} objects={len(objects)} "
+        f"Release built: cards={len(entries)} english={len(english)} missingEnglish={len(entries) - len(english)} objects={len(objects)} "
         f"bytes={total_bytes} version={asset_version}"
     )
     return manifest
 
 
 def safe_object_path(store_root: Path, relative: str) -> Path:
-    normalized = relative.replace("\\", "/")
-    if normalized.startswith("/") or ".." in normalized.split("/"):
-        raise RuntimeError(f"unsafe asset path: {relative}")
-    full = (store_root / normalized).resolve()
-    if store_root.resolve() not in full.parents:
-        raise RuntimeError(f"asset path escapes store root: {relative}")
+    full = store_root
+    for part in relative.split("/"):
+        full = child(full, part)
     return full
+
+
+def read_manifest(path: Path) -> dict[str, Any]:
+    def unique_keys(items: list[tuple[str, Any]]) -> dict[str, Any]:
+        obj = dict(items)
+        if len(obj) != len(items):
+            raise RuntimeError(f"duplicate key in manifest: {path}")
+        return obj
+
+    manifest = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
+    if (not isinstance(manifest, dict) or manifest.get("schemaVersion") != SCHEMA_VERSION
+            or manifest.get("complete") is not True or not isinstance(manifest.get("cards"), dict)
+            or not manifest["cards"] or len(manifest["cards"]) != manifest.get("cardCount")):
+        raise RuntimeError(f"invalid or incomplete asset manifest: {path}")
+    return manifest
 
 
 def audit_release(asset_root: Path, manifest_path: Path | None = None) -> dict[str, Any]:
     _, cards = read_database()
-    path = manifest_path or asset_root / "current" / "card-assets.manifest.json"
-    manifest = json.loads(path.read_text(encoding="utf-8"))
+    path = manifest_path or child(child(asset_root, "current"), "card-assets.manifest.json")
+    manifest = read_manifest(path)
+    store_root = child(asset_root, "store")
     failures: list[str] = []
     expected_ids = {str(card["id"]) for card in cards}
-    entries = manifest.get("cards") or {}
-    if manifest.get("schemaVersion") != SCHEMA_VERSION:
-        failures.append("schemaVersion mismatch")
-    if manifest.get("complete") is not True:
-        failures.append("manifest is not complete")
+    entries = manifest["cards"]
     if set(entries) != expected_ids:
         failures.append("manifest card ids do not match public/cards.json")
 
+    calculated_version, _ = version_and_hashes(entries)
     unique_objects: dict[str, dict[str, int]] = {}
-    version_rows: list[str] = []
-    for card_id, entry in entries.items():
-        content_hash = str(entry.get("contentHash") or "")
-        if len(content_hash) != 64 or any(ch not in "0123456789abcdef" for ch in content_hash):
-            failures.append(f"{card_id}: invalid content hash")
+    for card_id, entry, variants in manifest_faces(entries):
+        content_hash = entry["contentHash"]
+        width, height = entry.get("width"), entry.get("height")
+        if not all(type(value) is int and value > 0 for value in (width, height)):
+            failures.append(f"{card_id}: invalid source dimensions")
             continue
-        version_rows.append(f"{card_id}:{content_hash}")
         measured: dict[str, int] = {}
         for name, config in VARIANTS.items():
-            expected = object_relative(content_hash, str(config["filename"]))
-            relative = (entry.get("variants") or {}).get(name)
-            if relative != expected:
-                failures.append(f"{card_id}:{name}: non-canonical path")
-                continue
-            full = safe_object_path(asset_root / "store", relative)
+            full = safe_object_path(store_root, variants[name])
             if not full.is_file() or full.stat().st_size <= 0:
                 failures.append(f"{card_id}:{name}: missing or empty")
                 continue
             size = full.stat().st_size
-            if size != (entry.get("bytes") or {}).get(name):
-                failures.append(f"{card_id}:{name}: size mismatch")
             if size > int(config["max_bytes"]):
                 failures.append(f"{card_id}:{name}: size gate exceeded")
             try:
                 with Image.open(full) as image:
                     image.verify()
                 with Image.open(full) as image:
-                    if image.format != "WEBP" or image.width > int(config["width"]):
-                        failures.append(f"{card_id}:{name}: invalid format or width")
+                    target = min(width, int(config["width"]))
+                    if image.format != "WEBP" or image.size != (target, max(1, round(height * target / width))):
+                        failures.append(f"{card_id}:{name}: invalid format or dimensions")
             except Exception as exc:  # noqa: BLE001 - audit should aggregate failures
                 failures.append(f"{card_id}:{name}: decode failed ({exc})")
             measured[name] = size
+        if measured != entry.get("bytes"):
+            failures.append(f"{card_id}: variant size mismatch")
         unique_objects[content_hash] = measured
 
-    calculated_version = sha256_bytes("\n".join(sorted(version_rows)).encode("utf-8"))
     if calculated_version != manifest.get("assetVersion"):
         failures.append("assetVersion does not match card content hashes")
     total_bytes = sum(sum(sizes.values()) for sizes in unique_objects.values())
@@ -418,14 +493,18 @@ def audit_release(asset_root: Path, manifest_path: Path | None = None) -> dict[s
         for failure in failures[:100]:
             print(f"- {failure}")
         raise RuntimeError(f"asset release audit failed with {len(failures)} issue(s)")
+    english_count = sum("en" in entry.get("localized", {}) for entry in entries.values())
     result = {
         "cards": len(entries),
+        "english": english_count,
+        "missingEnglish": len(entries) - english_count,
         "objects": len(unique_objects),
         "bytes": total_bytes,
         "assetVersion": calculated_version,
     }
     print(
-        f"Asset release audit passed: cards={len(entries)} objects={len(unique_objects)} "
+        f"Asset release audit passed: cards={len(entries)} english={english_count} "
+        f"missingEnglish={len(entries) - english_count} objects={len(unique_objects)} "
         f"bytes={total_bytes} version={calculated_version}"
     )
     return result
@@ -434,33 +513,40 @@ def audit_release(asset_root: Path, manifest_path: Path | None = None) -> dict[s
 def referenced_hashes(manifest_paths: Iterable[Path]) -> set[str]:
     hashes: set[str] = set()
     for path in manifest_paths:
-        manifest = json.loads(path.read_text(encoding="utf-8"))
-        hashes.update(
-            str(entry.get("contentHash"))
-            for entry in (manifest.get("cards") or {}).values()
-            if entry.get("contentHash")
-        )
+        manifest = read_manifest(path)
+        version, live = version_and_hashes(manifest["cards"])
+        if version != manifest.get("assetVersion") or len(live) != manifest.get("objectCount"):
+            raise RuntimeError(f"cannot prune against inconsistent manifest: {path}")
+        hashes.update(live)
     return hashes
 
 
 def prune_releases(asset_root: Path, keep: int, apply: bool) -> dict[str, int]:
-    releases_root = asset_root / "releases"
+    releases_root = child(asset_root, "releases")
     releases = sorted(
-        [path for path in releases_root.iterdir() if path.is_dir()],
+        [child(releases_root, path.name) for path in releases_root.iterdir()
+         if re.fullmatch("[0-9a-f]{64}", path.name) and path.is_dir()],
         key=lambda path: path.stat().st_mtime,
         reverse=True,
     ) if releases_root.is_dir() else []
     kept = releases[: max(1, keep)]
     removed_releases = releases[max(1, keep):]
-    manifests = [path / "card-assets.manifest.json" for path in kept]
-    manifests.append(asset_root / "current" / "card-assets.manifest.json")
-    live_hashes = referenced_hashes(path for path in manifests if path.is_file())
-    object_root = asset_root / "store" / "objects"
-    stale_objects = [
-        path
-        for prefix in object_root.iterdir() if prefix.is_dir()
-        for path in prefix.iterdir() if path.is_dir() and path.name not in live_hashes
+    manifests = [child(path, "card-assets.manifest.json") for path in kept]
+    current = child(child(asset_root, "current"), "card-assets.manifest.json")
+    if current.exists() or apply:
+        manifests.append(current)
+    live_hashes = referenced_hashes(manifests)
+    object_root = child(child(asset_root, "store"), "objects")
+    prefixes = [
+        child(object_root, path.name) for path in object_root.iterdir()
+        if re.fullmatch("[0-9a-f]{2}", path.name) and path.is_dir()
     ] if object_root.is_dir() else []
+    stale_objects = [
+        child(prefix, path.name)
+        for prefix in prefixes for path in prefix.iterdir()
+        if re.fullmatch("[0-9a-f]{64}", path.name) and path.name.startswith(prefix.name)
+        and path.name not in live_hashes and path.is_dir()
+    ]
     stale_bytes = sum(
         file.stat().st_size for directory in stale_objects for file in directory.rglob("*") if file.is_file()
     )
@@ -474,8 +560,8 @@ def prune_releases(asset_root: Path, keep: int, apply: bool) -> dict[str, int]:
             shutil.rmtree(path)
         for path in stale_objects:
             shutil.rmtree(path)
-        for prefix in object_root.iterdir() if object_root.is_dir() else []:
-            if prefix.is_dir() and not any(prefix.iterdir()):
+        for prefix in prefixes:
+            if not any(prefix.iterdir()):
                 prefix.rmdir()
     return {
         "kept_releases": len(kept),

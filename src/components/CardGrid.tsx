@@ -8,7 +8,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { Card } from "../types/card";
-import CardImage from "./CardImage";
+import LocalizedCardFace from "./LocalizedCardFace";
 import PaginationControls from "./PaginationControls";
 import { CARD_PAGE_SIZE, paginateItems } from "../utils/pagination";
 
@@ -64,16 +64,10 @@ export default function CardGrid({
             onClick={() => onSelect(card)}
           >
             {/* Scale wrapper: overflow-hidden clips the scaled image */}
-            <div className="overflow-hidden">
-              <CardImage
-                cardId={card.id}
-                legacyUrl={card.image_url}
-                intent="thumb"
-                alt={card.name}
-                className="card-img w-full object-cover"
-                style={{ transform: `scale(${cardScale})`, transformOrigin: "center" }}
-                loading="lazy"
-              />
+            <div className="aspect-[746/1041] overflow-hidden">
+              <div className="h-full w-full" style={{ transform: `scale(${cardScale})` }}>
+                <LocalizedCardFace card={card} intent="thumb" className="h-full w-full" />
+              </div>
             </div>
             {/* Rarity color bottom bar */}
             <div

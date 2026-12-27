@@ -4,14 +4,19 @@ import {
   advanceAutomaticFlowV2,
   ATOMIC_OPERATION_CATALOG_V2,
   applyAtomicOperationsV2,
+  applyStateBasedActionsV2,
   assertReplayEquivalentV2,
   clearEffectRegistryForTestsV2,
+  collectTriggeredEffectsV2,
+  implementedEffectIdsForCardInstanceV2,
   createGameV2,
   effectiveValueV2,
   executeAuthoritativeCommandV2,
   hashStateV2,
   projectBattleViewV2,
+  projectObserverBattleViewV2,
   registerEffectV2,
+  registerPromoEffectsEb01V2,
   rebuildGameV2,
   validateStateInvariantsV2,
   validateAtomicOperationsV2,
@@ -71,6 +76,7 @@ function expectDecisionReconnectStable(state: GameStateV2, actor: PlayerIndex): 
   const otherView = projectBattleViewV2(restored, other, stateHash);
   expect(actorView.pendingDecision?.kind).toBe(state.decision?.kind);
   expect(actorView.availableActions).toEqual(state.decision?.kind === "EFFECT_TARGETS"
+    && state.decision.continuation.kind === "RESUME_EFFECT_TARGETS"
     ? ["ANSWER_DECISION", "CANCEL_EFFECT_TARGETS"]
     : ["ANSWER_DECISION"]);
   expect(otherView.pendingDecision).toBeNull();
@@ -82,7 +88,253 @@ function expectDecisionReconnectStable(state: GameStateV2, actor: PlayerIndex): 
 
 afterEach(() => clearEffectRegistryForTestsV2());
 
+describe("304.1 同一时点的嵌套触发", () => {
+  function runChain() {
+    const input = fixtureInput();
+    let state = createGameV2(input);
+    const journal: AcceptedJournalEntryV2[] = [];
+    function accept(actor: PlayerIndex, command: GameCommandV2) {
+      const envelope = { actor, commandId: `chain-${state.revision}`, expectedRevision: state.revision, command };
+      const result = executeAuthoritativeCommandV2(state, envelope);
+      if (!result.ok) throw new Error(result.message);
+      journal.push({ ...envelope, stateHash: result.stateHash });
+      state = JSON.parse(JSON.stringify(result.state));
+      if (command.type !== "SUBMIT_MULLIGAN" && state.decision) {
+        expectDecisionReconnectStable(state, state.decision.actor);
+        const view = projectBattleViewV2(state, state.decision.actor, result.stateHash);
+        expect(JSON.stringify(view.pendingDecision)).not.toMatch(/remainingEffects|afterOrder|orderedBefore/);
+      }
+      return result.events;
+    }
+    for (let i = 0; i < 2; i++) accept(state.decision!.actor, { type: "SUBMIT_MULLIGAN", cardIds: [] });
+    const actor = state.activePlayer;
+    const [source, base] = state.players[actor].hand;
+    const cardNo = state.cards[source].cardNo;
+    const top = state.players[actor].deck[1]; // 首张由基地部署抽走，下一张才由触发效果抽走。
+    registerEffectV2({
+      cardNo, effectId: "draw", trigger: "BASE_DEPLOYED", sourceZones: ["hand"],
+      buildOperations: () => [{ kind: "DRAW", actor, count: 1 }],
+    });
+    registerEffectV2({
+      cardNo, effectId: "later", trigger: "BASE_DEPLOYED", sourceZones: ["hand"], optional: true,
+      buildOperations: () => [],
+    });
+    function answer(cardIds?: string[]) {
+      const decision = state.decision!;
+      return accept(decision.actor, { type: "ANSWER_DECISION", decisionId: decision.id, cardIds: cardIds ?? decision.choices });
+    }
+    return {
+      get state() { return state; }, actor, source, cardNo, top, answer,
+      start() { accept(actor, { type: "DEPLOY_BASE", cardId: base }); answer(); },
+      checkReplay() { assertReplayEquivalentV2(state, rebuildGameV2(input, journal)); },
+    };
+  }
+
+  it("抽牌引出的弃牌先于外层选发，决策可恢复且不漏触发或二次触发", () => {
+    const chain = runChain();
+    registerEffectV2({
+      cardNo: chain.cardNo, effectId: "discard", trigger: "TURN_CARDS_DRAWN", sourceZones: ["hand"],
+      eventFilter: (_s, _p, _id, ctx) => ctx?.triggerEvent?.type === "TURN_CARDS_DRAWN" && ctx.triggerEvent.sourceCardId === chain.source,
+      targeting: (s, p) => ({ choices: s.players[p].hand, min: 1, max: 1, prompt: "弃一张牌" }),
+      buildOperations: (_s, _p, _id, ids) => [{ kind: "DISCARD", cardIds: [...ids] }],
+    });
+    chain.start();
+    expect(chain.state.decision?.kind).toBe("EFFECT_TARGETS");
+    expect(chain.state.decision?.choices).toContain(chain.top);
+    chain.answer([chain.top]);
+    expect(chain.state.players[chain.actor].retreat).toContain(chain.top);
+    expect(chain.state.decision).toMatchObject({ kind: "OPTIONAL_EFFECT", continuation: { effect: { effectId: "later" } } });
+    chain.answer(["resolve"]);
+    expect(chain.state.decision).toBeNull();
+    expect(new Set(chain.state.effects.resolvedEffectIds).size).toBe(3);
+    chain.checkReplay();
+  });
+
+  it("内层两方分别排序，恢复外层已排定的效果时不重排", () => {
+    const chain = runChain();
+    const other = chain.actor === 0 ? 1 : 0;
+    for (const seat of [chain.actor, other]) {
+      const source = chain.state.players[seat].hand[0];
+      for (const effectId of [`a${seat}`, `b${seat}`]) registerEffectV2({
+        cardNo: chain.state.cards[source].cardNo, effectId, trigger: "TURN_CARDS_DRAWN", sourceZones: ["hand"],
+        eventFilter: (_s, _p, _id, ctx) => ctx?.triggerEvent?.type === "TURN_CARDS_DRAWN" && ctx.triggerEvent.sourceCardId === chain.source,
+        buildOperations: () => [],
+      });
+    }
+    chain.start();
+    expect(chain.state.decision).toMatchObject({ kind: "ORDER_TRIGGERS", actor: chain.actor });
+    const prompt = chain.state.decision!;
+    const answer = { type: "ANSWER_DECISION", decisionId: prompt.id, cardIds: prompt.choices } as const;
+    expect(submit(chain.state, other, answer)).toMatchObject({ ok: false, code: "NOT_DECISION_ACTOR" });
+    expect(submit(chain.state, chain.actor, { ...answer, decisionId: "old" })).toMatchObject({ ok: false, code: "STALE_DECISION" });
+    expect(submit(chain.state, chain.actor, { ...answer, cardIds: [prompt.choices[0], prompt.choices[0]] }).ok).toBe(false);
+    chain.answer([...chain.state.decision!.choices].reverse());
+    expect(chain.state.decision).toMatchObject({ kind: "ORDER_TRIGGERS", actor: other });
+    const events = chain.answer();
+    expect(events.flatMap(e => e.type === "EFFECT_PRESENTED" ? [e.effectId] : []))
+      .toEqual([`b${chain.actor}`, `a${chain.actor}`, `a${other}`, `b${other}`]);
+    expect(chain.state.decision?.kind).toBe("OPTIONAL_EFFECT");
+    chain.answer(["skip"]);
+    expect(chain.state.decision).toBeNull();
+    expect(new Set(chain.state.effects.resolvedEffectIds).size).toBe(5);
+    chain.checkReplay();
+  });
+
+  it("新加入手牌的卡也能响应原时点，旧手牌不会重复触发", () => {
+    const chain = runChain();
+    registerEffectV2({
+      cardNo: chain.state.cards[chain.top].cardNo, effectId: "new-hand", trigger: "BASE_DEPLOYED",
+      sourceZones: ["hand"], optional: true, buildOperations: () => [],
+    });
+    chain.start();
+    expect(chain.state.players[chain.actor].hand).toContain(chain.top);
+    expect(chain.state.effects.resolvedEffectIds).toHaveLength(1);
+    expect(chain.state.decision).toMatchObject({ kind: "OPTIONAL_EFFECT", continuation: { effect: { effectId: "new-hand" } } });
+    chain.answer(["resolve"]);
+    expect(chain.state.decision).toMatchObject({ kind: "OPTIONAL_EFFECT", continuation: { effect: { effectId: "later" } } });
+    chain.answer(["skip"]);
+    expect(chain.state.decision).toBeNull();
+    chain.checkReplay();
+  });
+
+  it.each([true, false])("循环触发拒绝整条命令，原对局与哈希不变（选发 %s）", optional => {
+    const initial = actionState();
+    const actor = initial.activePlayer;
+    const [source, base] = initial.players[actor].hand;
+    const cardNo = initial.cards[source].cardNo;
+    for (const trigger of ["BASE_DEPLOYED", "CARDS_REVEALED"] as const) registerEffectV2({
+      cardNo, effectId: trigger, trigger, sourceZones: ["hand"], optional: trigger === "BASE_DEPLOYED" && optional,
+      buildOperations: () => [{ kind: "REVEAL", cardIds: [source] }],
+    });
+    const deploy = { type: "DEPLOY_BASE", cardId: base } as const;
+    const start = optional ? submit(initial, actor, deploy) : null;
+    if (start && !start.ok) throw new Error(start.message);
+    const state = start?.state ?? initial;
+    const before = hashStateV2(state);
+    const result = submit(state, actor, optional
+      ? { type: "ANSWER_DECISION", decisionId: state.decision!.id, cardIds: ["resolve"] }
+      : deploy);
+    expect(result).toMatchObject({ ok: false, code: "EFFECT_LOOP_LIMIT", stateHash: before, currentRevision: state.revision });
+    expect(hashStateV2(state)).toBe(before);
+  });
+
+  it("排队时在手牌、处理前已被舍弃的来源不再弹出手牌选发", () => {
+    const chain = runChain();
+    registerEffectV2({
+      cardNo: chain.cardNo, effectId: "leave-hand", trigger: "TURN_CARDS_DRAWN", sourceZones: ["hand"],
+      eventFilter: (_s, _p, _id, ctx) => ctx.triggerEvent?.type === "TURN_CARDS_DRAWN" && ctx.triggerEvent.sourceCardId === chain.source,
+      buildOperations: () => [{ kind: "DISCARD", cardIds: [chain.source] }],
+    });
+    chain.start();
+    expect(chain.state.players[chain.actor].retreat).toContain(chain.source);
+    expect(chain.state.decision).toBeNull();
+    chain.checkReplay();
+  });
+});
+
 describe("V2 M4 效果运行时骨架", () => {
+  it("查看对局不构造效果操作，观战也不检查玩家私有的起动条件", () => {
+    const state = actionState();
+    const actor = state.activePlayer;
+    const sourceCardId = state.players[actor].hand[0];
+    const cardNo = state.cards[sourceCardId].cardNo;
+    let checked = 0;
+    let built = 0;
+    registerEffectV2({
+      cardNo, effectId: "ready", activation: "action", sourceZones: ["hand"],
+      canActivate: (_, __, id) => { checked++; return id === sourceCardId; },
+      buildOperations: () => { built++; return []; },
+    });
+    registerEffectV2({
+      cardNo, effectId: "missing", activation: "action", sourceZones: ["hand"],
+      targeting: () => ({ choices: [sourceCardId, sourceCardId, "missing"], min: 2, max: 2, prompt: "选择两张牌" }),
+      buildOperations: () => { built++; return []; },
+    });
+    const before = hashStateV2(state);
+    for (const role of ["public", "referee", "admin"] as const) {
+      const observer = projectObserverBattleViewV2(state, role, before);
+      expect(observer.legalActions).toEqual([]);
+      expect(observer.players[actor].hand.length > 0).toBe(role !== "public");
+    }
+    expect(checked).toBe(0);
+    const view = projectBattleViewV2(state, actor, before);
+    expect(view.legalActions.filter(a => a.type === "ACTIVATE_EFFECT")).toEqual([
+      { type: "ACTIVATE_EFFECT", sourceCardId, effectIds: ["ready"] },
+    ]);
+    expect(checked).toBeGreaterThan(0);
+    expect(built).toBe(0);
+    expect(hashStateV2(state)).toBe(before);
+    expect(submit(state, actor, { type: "ACTIVATE_EFFECT", sourceCardId, effectId: "missing" }).ok).toBe(false);
+    expect(submit(state, actor, { type: "ACTIVATE_EFFECT", sourceCardId, effectId: "ready" }).ok).toBe(true);
+    expect(built).toBe(1);
+  });
+
+  it("按事件和卡号检索，复制能力保持全局顺序、座次、事件编号，重复复制不重入", () => {
+    const s = actionState();
+    const actor = s.activePlayer;
+    const source = s.players[actor].hand[0];
+    const other = s.players[1 - actor].hand[0];
+    const printed = s.cards[source].cardNo;
+    const copied = s.cards[other].cardNo;
+    clearEffectRegistryForTestsV2();
+    for (const [cardNo, effectId] of [[copied, "copy-z"], [printed, "native"], [copied, "copy-a"]]) {
+      registerEffectV2({ cardNo, effectId, sourceZones: ["hand"], trigger: "END_TRIGGERS_PROCESSED", buildOperations: () => [] });
+    }
+    s.effectCopies = ["first", "again"].map(id => ({
+      id, sourceCardId: other, targetCardId: source, copiedFromCardId: other, copiedCardNo: copied, duration: "turn" as const,
+    }));
+    const read = () => collectTriggeredEffectsV2(s, [
+      { type: "MULLIGAN_SUBMITTED", actor, replacedCount: 0 },
+      { type: "END_TRIGGERS_PROCESSED", actor },
+    ]);
+    const result = read();
+    expect(result.map(item => [item.sourceCardId, item.effectId])).toEqual([
+      [source, "copy-z"], [source, "native"], [source, "copy-a"], [other, "copy-z"], [other, "copy-a"],
+    ]);
+    expect(result[0].id).toBe("trigger:" + s.revision + ":1:" + s.effects.resolvedEffectIds.length);
+    // Replacing a registration must invalidate both indexes, including warm lookups.
+    expect(implementedEffectIdsForCardInstanceV2(s, source)).toEqual([]);
+    registerEffectV2({ cardNo: copied, effectId: "copy-z", activation: "action", buildOperations: () => [] });
+    expect(read().map(item => item.effectId)).toEqual(["native", "copy-a", "copy-a"]);
+    expect(implementedEffectIdsForCardInstanceV2(s, source)).toEqual(["copy-z"]);
+    clearEffectRegistryForTestsV2();
+    expect(read()).toEqual([]);
+    expect(implementedEffectIdsForCardInstanceV2(s, source)).toEqual([]);
+  });
+
+  it("明置进基地和战区共用入场限制，场上移动与盖放不新增限制", () => {
+    const s = actionState();
+    const actor = s.activePlayer;
+    const [id, covered, moved] = s.players[actor].hand;
+    s.players[actor].hand = s.players[actor].hand.filter(card => card !== moved);
+    s.players[actor].field.rear.push(moved);
+    const placed = applyAtomicOperationsV2(s, [
+      { kind: "MOVE_TO_BASE", cardId: id, face: "up" },
+      { kind: "MOVE_TO_BASE", cardId: covered, face: "down" },
+      { kind: "MOVE_TO_BASE", cardId: moved, face: "up" },
+      { kind: "MOVE_BATTLE_BASE", cardId: id, destination: "rear" },
+    ]);
+    expect(placed.state.usage.enteredThisTurn).toEqual([id]);
+    expect(placed.trace.map(step => step.succeeded)).toEqual([true, true, true, false]);
+    expect(placed.events.filter(e => e.type === "CHARACTER_PLACED")).toEqual([
+      { type: "CHARACTER_PLACED", actor, cardId: id, destination: "base", placementKind: "effect" },
+    ]);
+  });
+
+  it("未指定虚空来源时，普通撤退不能把虚空区卡牌移走", () => {
+    const s = actionState();
+    const p = s.players[s.activePlayer];
+    const id = p.hand.shift()!;
+    p.void.push(id);
+    const blocked = applyAtomicOperationsV2(s, [{ kind: "RETREAT", cardIds: [id] }]);
+    expect(blocked.trace[0].succeeded).toBe(false);
+    expect(blocked.state.players[s.activePlayer].void).toContain(id);
+    const invalid = applyAtomicOperationsV2(s, [{ kind: "RETREAT", fromZone: "void", cardIds: [id, p.hand[0]] }]);
+    expect(invalid.trace[0].succeeded).toBe(false);
+    expect(invalid.state.players[s.activePlayer].void).toContain(id);
+    expect(invalid.events).toEqual([]);
+  });
+
   it("公开稳定的原子目录、参数校验和逐步执行轨迹", () => {
     const state = actionState();
     expect(ATOMIC_OPERATION_CATALOG_V2.map((atom) => atom.kind)).toEqual([
@@ -94,6 +346,78 @@ describe("V2 M4 效果运行时骨架", () => {
     const result = applyAtomicOperationsV2(state, [{ kind: "DRAW", actor: state.activePlayer, count: 1 }]);
     expect(result.trace).toEqual([expect.objectContaining({ index: 0, kind: "DRAW", validationIssues: [] })]);
     expect(result.trace[0].emittedEvents).toContain("TURN_CARDS_DRAWN");
+  });
+
+  it.each(["deck", "rushDeck"] as const)("%s 中的卡只能用 MOVE_TO_HAND 加入手牌，RETURN_TO_HAND 会阻断依赖操作", (zone) => {
+    const state = actionState();
+    const actor = state.activePlayer;
+    const player = state.players[actor];
+    const cardId = player[zone][0];
+    const blocked = applyAtomicOperationsV2(state, [
+      { kind: "RETURN_TO_HAND", cardIds: [cardId] },
+      { kind: "DRAW", actor, count: 1, requiresPreviousSuccess: true },
+    ]);
+    expect(blocked.state.players).toEqual(state.players);
+    expect(blocked.events).toEqual([]);
+    expect(blocked.trace).toMatchObject([
+      { index: 0, kind: "RETURN_TO_HAND", succeeded: false, validationIssues: [], emittedEvents: [] },
+      { index: 1, kind: "DRAW", succeeded: false, validationIssues: [expect.stringContaining("前段未完整成功")], emittedEvents: [] },
+    ]);
+
+    const moved = applyAtomicOperationsV2(state, [
+      { kind: "MOVE_TO_HAND", cardIds: [cardId], sourceCardId: player.hand[0] },
+    ]);
+    expect(moved.state.players[actor][zone]).toEqual(player[zone].slice(1));
+    expect(moved.state.players[actor].hand).toEqual([...player.hand, cardId]);
+    expect(moved.events).toEqual([{ type: "CARDS_RETURNED_TO_HAND", cardIds: [cardId] }]);
+    expect(moved.trace).toMatchObject([
+      { index: 0, kind: "MOVE_TO_HAND", succeeded: true, validationIssues: [], emittedEvents: ["CARDS_RETURNED_TO_HAND"] },
+    ]);
+    expect(validateStateInvariantsV2(moved.state)).toEqual([]);
+  });
+
+  it.each(["RETURN_TO_HAND", "MOVE_TO_HAND"] as const)("%s 整批校验目标，宿主及结附卡分别回到拥有者手牌且只产生一次事件", (kind) => {
+    const state = structuredClone(actionState());
+    const [first, second] = state.players;
+    const host = first.deck.shift()!;
+    const attached = second.deck.shift()!;
+    first.field.vanguard = [host];
+    state.attachments[host] = [attached];
+    const invalid = applyAtomicOperationsV2(state, [{ kind, cardIds: [host, first.hand[0]] }]);
+    expect(invalid.state.players).toEqual(state.players);
+    expect(invalid.state.attachments).toEqual(state.attachments);
+    expect(invalid.events).toEqual([]);
+    expect(invalid.trace).toMatchObject([{ kind, succeeded: false, emittedEvents: [] }]);
+
+    const moved = applyAtomicOperationsV2(state, [{ kind, cardIds: [host] }]);
+    expect(moved.state.players[0].field.vanguard).toEqual([]);
+    expect(moved.state.attachments).toEqual({});
+    expect(moved.state.players[0].hand).toEqual([...first.hand, host]);
+    expect(moved.state.players[1].hand).toEqual([...second.hand, attached]);
+    expect(moved.events).toEqual([{ type: "CARDS_RETURNED_TO_HAND", cardIds: [host, attached] }]);
+    expect(moved.trace).toMatchObject([{ kind, succeeded: true, emittedEvents: ["CARDS_RETURNED_TO_HAND"] }]);
+    expect(validateStateInvariantsV2(moved.state)).toEqual([]);
+  });
+
+  it.each(["RETURN_TO_HAND", "MOVE_TO_HAND"] as const)("%s 先过滤免疫角色，仅记录实际移动的目标", (kind) => {
+    const state = structuredClone(actionState());
+    const [first, second] = state.players;
+    const source = first.hand[0];
+    const protectedId = second.deck.shift()!;
+    const other = second.deck.shift()!;
+    state.cards[protectedId].cardNo = "BP01-062";
+    second.baseCards = [protectedId, other];
+    const result = applyAtomicOperationsV2(state, [
+      { kind, cardIds: [protectedId, other] },
+      { kind, cardIds: [protectedId] },
+    ], source);
+    expect(result.state.players[1].baseCards).toEqual([protectedId]);
+    expect(result.state.players[1].hand).toEqual([...second.hand, other]);
+    expect(result.events).toEqual([{ type: "CARDS_RETURNED_TO_HAND", cardIds: [other] }]);
+    expect(result.trace).toMatchObject([
+      { kind, succeeded: true, emittedEvents: ["CARDS_RETURNED_TO_HAND"] },
+      { kind, succeeded: false, validationIssues: ["目标免疫该角色卡效果"], emittedEvents: [] },
+    ]);
   });
 
   it("未登记效果以稳定错误码拒绝，且不改变 stateHash", () => {
@@ -239,6 +563,70 @@ describe("V2 M4 效果运行时骨架", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.state.modifiers.map((modifier) => modifier.id)).toEqual(["permanent"]);
+  });
+
+  it("303.2.a.6 先结算期限结束引起的选发，再按最新手牌弃至九张", () => {
+    const s = actionState();
+    const actor = s.activePlayer;
+    const player = s.players[actor];
+    const source = player.hand.shift()!;
+    player.field.rear = [source];
+    player.hand.push(...player.deck.splice(0, 10 - player.hand.length));
+    const top = player.deck[0];
+    s.modifiers = [{ id: "expires", sourceCardId: source, targetCardId: source, type: "power", value: 500, duration: "turn" }];
+    s.flow = { kind: "TURN_RESPONSE", actor, priority: actor };
+    s.turnResponse = { priorityPlayer: actor, consecutivePasses: 1, responseSummoned: [false, false] };
+    registerEffectV2({
+      cardNo: s.cards[source].cardNo, effectId: "expire-draw", trigger: "CARD_VALUE_CHANGED", sourceZones: ["field"], optional: true,
+      eventFilter: (_s, _p, _id, ctx) => ctx.triggerEvent?.type === "CARD_VALUE_CHANGED" && ctx.triggerEvent.delta === -500,
+      buildOperations: () => [
+        { kind: "DRAW", actor, count: 1 },
+        { kind: "ADD_MODIFIER", modifier: { id: "late", sourceCardId: source, targetCardId: source, type: "power", value: 1000, duration: "turn" } },
+      ],
+    });
+    const result = submit(s, actor, { type: "PASS_PRIORITY" });
+    if (!result.ok) throw new Error(result.message);
+    expect(result.state.decision?.kind).toBe("OPTIONAL_EFFECT");
+    expect(result.events.some(e => e.type === "DISCARD_TO_LIMIT_REQUESTED")).toBe(false);
+    expectDecisionReconnectStable(result.state, actor);
+    expect(advanceAutomaticFlowV2(result.state)).toMatchObject({ ok: false, code: "INVALID_FLOW" });
+    const answer = (option: string) => submit(JSON.parse(JSON.stringify(result.state)), actor, {
+      type: "ANSWER_DECISION", decisionId: result.state.decision!.id, cardIds: [option],
+    });
+    expect(answer("skip")).toMatchObject({ ok: true, state: { decision: { kind: "DISCARD_TO_LIMIT", min: 1 } } });
+    const accepted = answer("resolve");
+    if (!accepted.ok || !accepted.state.decision) throw new Error("缺少弃至上限选择");
+    expect(accepted.state.decision).toMatchObject({ kind: "DISCARD_TO_LIMIT", min: 2, max: 2 });
+    expect(accepted.state.decision.choices).toContain(top);
+    expect(accepted.state.modifiers).toEqual([]);
+    expect(accepted.events.flatMap(event => event.type === "CARD_VALUE_CHANGED" ? [event.delta] : [])).toEqual([1000, -1000]);
+    const discarded = submit(accepted.state, actor, {
+      type: "ANSWER_DECISION", decisionId: accepted.state.decision.id, cardIds: [top, player.hand[0]],
+    });
+    expect(discarded).toMatchObject({ ok: true, state: { activePlayer: 1 - actor, flow: { kind: "ACTION" }, modifiers: [] } });
+    if (discarded.ok) expect(discarded.state.players[actor].hand).toHaveLength(9);
+  });
+
+  it("期限结束时战力归零及持续来源离场导致的连锁撤退，在换回合前处理完毕", () => {
+    const s = actionState();
+    const actor = s.activePlayer;
+    const [first, second, third] = s.players[actor].hand.splice(0, 3);
+    Object.assign(s.players[actor].field, { vanguard: [first], flankLeft: [second], rear: [third] });
+    for (const [i, target] of [first, second, third].entries()) {
+      s.modifiers.push({ id: "loss-" + i, sourceCardId: target, targetCardId: target, type: "power", value: -1000, duration: "permanent" });
+      s.modifiers.push({
+        id: "support-" + i, sourceCardId: i === 2 ? second : first, targetCardId: target, type: "power", value: 1000,
+        duration: i === 0 ? "turn" : "while_source_present",
+      });
+    }
+    s.flow = { kind: "TURN_RESPONSE", actor, priority: actor };
+    s.turnResponse = { priorityPlayer: actor, consecutivePasses: 1, responseSummoned: [false, false] };
+    const result = submit(s, actor, { type: "PASS_PRIORITY" });
+    if (!result.ok) throw new Error(result.message);
+    expect(result.events.flatMap(e => e.type === "STATE_BASED_RETREAT" ? [e.cardIds] : [])).toEqual([[first], [second], [third]]);
+    expect(result.state.players[actor].retreat).toEqual([first, second, third]);
+    expect(result.state.activePlayer).not.toBe(actor);
+    expect(applyStateBasedActionsV2(result.state).events).toEqual([]);
   });
 
   it("同一玩家的同时触发效果进入显式排序决策，并按提交顺序结算", () => {
@@ -399,6 +787,9 @@ describe("V2 M4 效果运行时骨架", () => {
     if (!requested.ok || requested.state.decision?.kind !== "EFFECT_TARGETS") return;
     expectDecisionReconnectStable(requested.state, actor);
     expect(requested.state.decision.continuation.kind).toBe("RESUME_TRIGGER_EFFECT_TARGETS");
+    expect(submit(requested.state, actor, {
+      type: "CANCEL_EFFECT_TARGETS", decisionId: requested.state.decision.id,
+    })).toMatchObject({ ok: false, code: "INVALID_FLOW" });
     const answered = submit(requested.state, actor, {
       type: "ANSWER_DECISION",
       decisionId: requested.state.decision.id,
@@ -406,6 +797,64 @@ describe("V2 M4 效果运行时骨架", () => {
     });
     expect(answered.ok).toBe(true);
     if (answered.ok) expect(answered.state.players[defender].retreat).toContain(target);
+  });
+
+  it("选发触发可先跳过，指定对手选牌后仍由来源控制者校验并结算", () => {
+    const state = actionState();
+    const actor = state.activePlayer;
+    const chooser = actor === 0 ? 1 : 0;
+    const source = state.players[actor].hand.shift()!;
+    state.players[actor].baseCards.push(source);
+    const [target] = state.players[chooser].hand;
+    registerEffectV2({
+      cardNo: state.cards[source].cardNo, effectId: "choose-on-behalf", trigger: "BASE_DEPLOYED",
+      sourceZones: ["base"], optional: true, targetingActor: "opponent",
+      targeting: () => ({ choices: [target], min: 1, max: 1, prompt: "选择手牌" }),
+      validateTargets: (_s, controller) => controller === actor ? null : "效果控制者有误",
+      buildOperations: (_s, controller) => [{ kind: "DRAW", actor: controller, count: 1 }],
+    });
+    const request = submit(state, actor, { type: "DEPLOY_BASE", cardId: state.players[actor].hand[0] });
+    if (!request.ok || request.state.decision?.kind !== "OPTIONAL_EFFECT") throw new Error("缺少选发决策");
+    const choose = (choice: string) => submit(request.state, actor, {
+      type: "ANSWER_DECISION", decisionId: request.state.decision!.id, cardIds: [choice],
+    });
+    expect(choose("skip")).toMatchObject({ ok: true, state: { decision: null } });
+    const accepted = choose("resolve");
+    if (!accepted.ok || accepted.state.decision?.kind !== "EFFECT_TARGETS") throw new Error("缺少目标选择");
+    expectDecisionReconnectStable(accepted.state, chooser);
+    const answered = submit(accepted.state, chooser, {
+      type: "ANSWER_DECISION", decisionId: accepted.state.decision.id, cardIds: [target],
+    });
+    if (!answered.ok) throw new Error(answered.message);
+    expect(answered.state.players[actor].hand).toHaveLength(request.state.players[actor].hand.length + 1);
+    expect(answered.state.players[chooser].hand).toEqual(state.players[chooser].hand);
+    expect(answered.events).toContainEqual(expect.objectContaining({ type: "EFFECT_TARGETS_SELECTED", actor: chooser }));
+  });
+
+  it("让对方选择卡和区域时，落点提示与命令校验使用相同的效果控制者", () => {
+    const state = actionState();
+    const actor = state.activePlayer;
+    const chooser = actor === 0 ? 1 : 0;
+    const [source, base] = state.players[actor].hand;
+    const target = state.players[chooser].hand[0];
+    registerEffectV2({
+      cardNo: state.cards[source].cardNo, effectId: "choose-zone", trigger: "BASE_DEPLOYED",
+      sourceZones: ["hand"], targetingActor: "opponent",
+      targeting: () => ({ choices: [target, "zone:rear", "zone:vanguard"], choiceKind: "mixed", min: 2, max: 2, prompt: "选择卡牌和战区" }),
+      validateTargets: (_s, p, _source, ids, ctx) => p === actor && ctx?.triggerEvent?.type === "BASE_DEPLOYED"
+        && ids.includes(target) && ids.includes("zone:rear") ? null : "不可放置",
+      buildOperations: () => [],
+    });
+    const request = submit(state, actor, { type: "DEPLOY_BASE", cardId: base });
+    if (!request.ok || !request.state.decision) throw new Error("缺少目标选择");
+    const view = projectBattleViewV2(request.state, chooser, request.stateHash);
+    expect(view.decisionCards).toMatchObject([{ instanceId: target, destinationChoices: ["zone:rear"] }]);
+    expect(projectBattleViewV2(request.state, actor, request.stateHash).decisionCards).toEqual([]);
+    const answer = (zone: string) => submit(request.state, chooser, {
+      type: "ANSWER_DECISION", decisionId: request.state.decision!.id, cardIds: [target, zone],
+    });
+    expect(answer("zone:vanguard")).toMatchObject({ ok: false, code: "INVALID_TARGET" });
+    expect(answer("zone:rear").ok).toBe(true);
   });
 
   it("数值层先应用替换值，再叠加增减值，且允许最终 R 为 0", () => {
@@ -582,5 +1031,96 @@ describe("V2 M4 效果运行时骨架", () => {
     const rebuilt = rebuildGameV2(gameInput, journal);
     assertReplayEquivalentV2(state, rebuilt);
     expect(rebuilt).toEqual(state);
+  });
+});
+
+describe("V2 可选放置的私有落点提示", () => {
+  function requestPlacement(kind: "placement" | "hand-only" | "variable" | "different-hands" | "zone-only") {
+    const state = actionState();
+    const actor = state.activePlayer;
+    const player = state.players[actor];
+    const source = player.hand.shift()!;
+    const rear = player.hand.shift()!;
+    player.field.vanguard.push(source);
+    player.field.rear.push(rear);
+    const [first, second] = player.hand;
+    const costs = kind === "hand-only" ? [first, second] : [source, rear];
+    const choices = [...new Set([...costs, first, second]), "zone:vanguard", "zone:rear", "zone:flankLeft"];
+    let checks = 0;
+    registerEffectV2({
+      cardNo: state.cards[source].cardNo, effectId: "optional-placement", activation: "action", sourceZones: ["field"],
+      destinationHint: kind === "placement" || kind === "variable" ? "cost-hand-zone" : undefined,
+      targeting: () => ({ choices, min: 1, max: kind === "variable" ? 2 : 3, prompt: "选择目标", choiceKind: "mixed" }),
+      validateTargets: (_state, _actor, _source, selected) => {
+        checks++;
+        const cost = selected.find(id => costs.includes(id));
+        if (selected.length === 1) {
+          if (kind === "zone-only") return selected[0].startsWith("zone:") ? null : "选择战区";
+          return cost ? null : "费用不符";
+        }
+        if (!cost || selected.length !== 3 || !selected.some(id => player.hand.includes(id))) return "缺少目标";
+        if (kind === "different-hands" && selected.includes(second)) return "该手牌不能放置";
+        return selected.includes("zone:flankLeft") || selected.includes(cost === rear ? "zone:rear" : "zone:vanguard") ? null : "战区不符";
+      },
+      buildOperations: () => [],
+    });
+    const result = submit(state, actor, { type: "ACTIVATE_EFFECT", sourceCardId: source, effectId: "optional-placement" });
+    if (!result.ok) throw new Error(result.message);
+    if (result.state.decision?.kind !== "EFFECT_TARGETS") throw new Error("missing placement decision");
+    checks = 0;
+    return { pending: result.state, actor, source, rear, first, second, checks: () => checks };
+  }
+
+  it("只向决策者投影可单选费用各自的空位与腾空位，手牌及状态不写入提示", () => {
+    const { pending, actor, source, rear, first, second, checks } = requestPlacement("placement");
+    const hash = hashStateV2(pending);
+    expect(projectBattleViewV2(pending, actor === 0 ? 1 : 0, hash).decisionCards).toEqual([]);
+    expect(checks()).toBe(0);
+    const view = projectBattleViewV2(pending, actor, hash);
+    expect(checks()).toBe(4 + 2 * 3); // Four singles and two costs by three zones, independent of the number of hand cards.
+    expect(view.decisionCards.map(card => [card.instanceId, card.destinationChoices])).toEqual([
+      [source, ["zone:vanguard", "zone:flankLeft"]], [rear, ["zone:rear", "zone:flankLeft"]],
+      [first, undefined], [second, undefined],
+    ]);
+    expectDecisionReconnectStable(pending, actor);
+    expect(hashStateV2(pending)).toBe(hash);
+    const answer = (cardIds: string[]) => submit(pending, actor, { type: "ANSWER_DECISION", decisionId: pending.decision!.id, cardIds });
+    expect(answer([rear]).ok).toBe(true);
+    expect(answer([first, rear, "zone:rear"]).ok).toBe(true);
+    expect(answer([source, second, "zone:rear"]).ok).toBe(false);
+    expect(answer([source, first]).ok).toBe(false);
+  });
+
+  it.each(["hand-only", "variable", "different-hands", "zone-only"] as const)("不对其他可变选择或依赖不同手牌的落点附加错误提示 %s", kind => {
+    const { pending, actor, checks } = requestPlacement(kind);
+    const view = projectBattleViewV2(pending, actor, hashStateV2(pending));
+    expect(view.decisionCards.every(card => !("destinationChoices" in card))).toBe(true);
+    expect(checks()).toBe(0);
+  });
+
+  it("心灵共鸣满场时仅战区费用有腾空落点，明置基地费用仍能单独支付", () => {
+    registerPromoEffectsEb01V2();
+    const state = actionState();
+    const actor = state.activePlayer;
+    const player = state.players[actor];
+    const source = player.hand.shift()!;
+    const base = player.hand.shift()!;
+    const hand = player.hand[0];
+    state.cards[source].cardNo = "EB01-007";
+    for (const id of [source, base, hand]) Object.assign(state.cards[id], { level: 3, features: ["复仇者联盟"] });
+    player.field.rear.push(source);
+    player.baseCards.push(base);
+    for (const zone of ["vanguard", "flankLeft", "flankRight"] as const) player.field[zone].push(player.deck.shift()!);
+    const result = submit(state, actor, { type: "ACTIVATE_EFFECT", sourceCardId: source, effectId: "mind-resonance" });
+    if (!result.ok) throw new Error(result.message);
+    const view = projectBattleViewV2(result.state, actor, result.stateHash);
+    const destinations = (id: string) => view.decisionCards.find(card => card.instanceId === id)?.destinationChoices;
+    expect(destinations(source)).toEqual(["zone:rear"]);
+    expect(destinations(base)).toEqual([]);
+    expect(destinations(hand)).toBeUndefined();
+    const answer = (cardIds: string[]) => submit(result.state, actor, { type: "ANSWER_DECISION", decisionId: result.state.decision!.id, cardIds });
+    expect(answer([base]).ok).toBe(true);
+    expect(answer([hand, base, "zone:rear"]).ok).toBe(false);
+    expect(answer([hand, source, "zone:rear"]).ok).toBe(true);
   });
 });

@@ -1,6 +1,6 @@
 # Hero Rush 当前架构
 
-状态：2026-09-27 P7 架构事实基线。本文描述当前主线的真实结构；分阶段改造目标见 [`docs/HERO_RUSH_PHASED_ARCHITECTURE_TARGET.md`](docs/HERO_RUSH_PHASED_ARCHITECTURE_TARGET.md)。
+更新于 2026-12-27，含 P12 卡效复用、只读动作判定和浏览器依赖边界。项目分阶段改造目标见 [`docs/HERO_RUSH_PHASED_ARCHITECTURE_TARGET.md`](docs/HERO_RUSH_PHASED_ARCHITECTURE_TARGET.md)。
 
 ## 1. 项目定位
 
@@ -61,7 +61,7 @@ Hero Rush（斗界竞技场）是超英击战卡牌查询、构筑与服务端�
 | Web 传输 | `src/transport`、`src/services` | WebSocket、HTTP、Supabase 适配、读取协调和平台写命令 | 保存或重建权威对局、解释卡效规则 |
 | 协议包 | `packages/protocol` | 协议版本、Zod Schema、消息类型 | 依赖 UI、服务端或规则实现 |
 | 规则核心 | `packages/game-core` | 状态机、卡效、原子操作、投影、哈希、重放 | 网络、数据库、React、文件系统 |
-| 服务接入 | `server/src/index.ts`、`auth`、`admin` | HTTP/WS、认证、健康和管理入口 | 具体卡牌规则 |
+| 服务接入 | `server/src/index.ts`、`auth`、`admin`、`access`、`operations` | HTTP/WS、认证、接收者授权、健康、管理和运行事件 | 具体卡牌规则 |
 | 匹配与房间 | `server/src/matchmaking`、`server/src/game`、`server/src/ports` | 匹配、席位、连接代际、串行、端口编排、重连和广播 | 在内核之外结算卡效、直连传输或具体存储 |
 | 持久化与事实 | `server/src/store`、`server/src/facts`、`server/src/replay` | 命令、快照、终局事实、outbox、回放和统计投影 | 参与实时合法性判断、用当前规则重算旧版本 |
 | 数据与资产 | `public`、`scripts`、`packages/game-core/src/v2/contracts` | 卡牌源、生成目录、预组、卡图清单和资产发布 | 作为运行时规则旁路或维护多份手工真相 |
@@ -97,6 +97,30 @@ React Web ───────→ protocol ←────── server 接入
 
 普通正式命令的目标写入口是 `executeAuthoritativeCommandV2`。沙盒 GM 原子能力由服务端隔离调用，不是正式对局的备用写入口。
 
+### 5.1 卡效的复用顺序
+
+借鉴 L12 的分层方式，将每个能力拆成条件、费用、目标、结算、期限、可见性六项。英文规则和卡表决定卡效语义。翻译、卡图及组件均不可参与判定。
+
+| 需要修改的内容 | 归属 | 验证重点 |
+| --- | --- | --- |
+| 某张卡的时机、参数、触发来源 | `v2/cards/` 内对应产品的注册项 | 同名机制的不同来源和触发顺序 |
+| 多张卡共同使用的候选集合 | `v2/effects/selectors.ts` | 控制者、区域、排除自身和目标失效 |
+| 抽牌后弃牌、回合内属性修正等组合 | `v2/effects/combinations.ts` | 先后顺序、选择窗口、期限和恢复 |
+| 最小状态变更 | `v2/effects/atomicOps.ts` | 状态、事件和不变量 |
+| 号召费用、次数与位置 | `v2/summonRules.ts` | 执行和投影使用同一判断 |
+| 起动条件与目标 | `v2/effects/activation.ts` | 只检查来源、时机、条件和候选。确认起动后才建立操作队列 |
+| 拦截与攻击目标 | `v2/battleAdmission.ts`、`v2/battleTargetRules.ts` | 统一使用当前控制者、射程、关键词和攻击机会 |
+| 战基移动和翻盖限制 | `v2/battleBaseRules.ts` | 区分通常移动和卡效移动，共用占位、移动次数和本回合进场限制 |
+| 当前控制者、正面场上卡和结附 | `v2/control.ts` | 场上按控制者，离场回拥有者，历史攻击按发生时的席位 |
+| 决策选项与隐藏信息 | `v2/decisionVisibility.ts` | 按对局修订和决策校验盖卡位置，投影排除触发事件、后续操作和队列 |
+| 可见动作、支付值与候选落点 | `v2/projection.ts` | 决策方、对手和观战者分别验证 |
+
+投影只读。联机广播复用本条命令提交后的摘要，两个席位各生成私有视图。公开观战和裁判各自生成一份更新，仅在本轮向同权限连接复用。单人练习使用独立入口 `projectSandboxBattleViewV2`，只列当前操作席的合法动作，一次构造双方手牌。浏览器和多人对局不得使用该入口。
+
+以 BP01-041、BP01-118、SD04-018 为例，注册项提供触发时机和来源匹配方式，`drawThenDiscard` 组合抽牌和弃牌。收到对应的抽牌事件后才从当前手牌生成候选，允许弃掉刚抽到的牌。网页只渲染决策方收到的选项。新增相同机制时先写注册参数和测试，只有现有操作无法表达时才增加原子操作。
+
+`effects/registry.ts` 按触发事件和卡号建索引，起动查询与复制能力复用注册顺序。注册表改变时下次查询重建索引。浏览器只消费权威投影，服务端通过 `playerEventsV2` 和 `publicReplayEventsV2` 过滤事件。变更流程与验证命令见 [P12 卡效分阶段目标](docs/P12_SEMANTIC_DEBT_RATCHET.md)。
+
 ## 6. 协议与房间
 
 `@hero-rush/protocol` 提供 V2 客户端消息和服务端消息 Schema。当前安全边界包括：
@@ -124,7 +148,7 @@ React Web ───────→ protocol ←────── server 接入
 
 `projectBattleViewV2` 为指定席位生成只读投影。客户端根据 `availableActions`、`pendingDecision` 和公开战斗上下文显示控件，但最终合法性仍由内核判断。
 
-当前玩家投影已存在；观战、裁判和后台视角的完整权限矩阵属于后续阶段，不能通过向所有客户端发送完整状态实现。
+`projectBattleViewV2` 生成玩家席位投影，`projectObserverBattleViewV2` 生成 public/referee/admin 只读投影。公开视角同时裁剪双方手牌、盖放牌、Decision、合法动作和 flow 私密细节；裁判身份只能由服务端配置产生。完整状态不会先发送到浏览器再由组件隐藏。
 
 ## 8. 持久化与恢复
 
@@ -141,7 +165,7 @@ React Web ───────→ protocol ←────── server 接入
 - 断线宽限、活动房间重启恢复和签名身份恢复；
 - 检查点/Journal/版本损坏隔离和失败关闭。
 
-P4 已补齐事务内终局事实和固定身份 outbox。回放服务提供 public/player/referee/admin 视图：当前版本可以通过 Journal 重建并核验终态哈希；旧版本只读取保存事实和兼容投影，不调用当前规则运行时。独立保留的终局事实允许回放载荷按策略裁剪，统计投影可完全从事实重建。
+P4 已补齐事务内终局事实和固定身份 outbox。回放服务提供 public/player/referee/admin 视图：当前版本可以通过 Journal 重建并核验终态哈希；旧版本只读取保存事实和兼容投影，不调用当前规则运行时。受认证的 `/api/replays` 和 `/replays` 提供玩家入口，管理员审计使用独立认证入口。独立保留的终局事实允许回放载荷按策略裁剪，统计投影可完全从事实重建。
 
 恢复最低版本、算法和性能预算见 [`docs/MATCH_RECOVERY_CONTRACT_V2.md`](docs/MATCH_RECOVERY_CONTRACT_V2.md)。
 
@@ -155,8 +179,17 @@ V2 对战路径：
 - `/battle/sandbox`：服务端权威测试沙盒；
 - `/battle-v2`：兼容跳转到 `/battle`；
 - `/admin`：最小 V2 管理页。
+- `/replays`：当前玩家的已完成对局与权威事件回放；
+- `/observe/:matchId`：经服务端授权的公开或裁判实时观战。
 
 在线连接由 `useOnlineBattleV2` 管理，沙盒连接由 `useSandboxBattleV2` 管理。正式 UI 只消费服务端 `EFFECT_PRESENTED` 等权威事实，并通过 presentation 适配器生成标签；生产浏览器代码不查询卡效注册表。
+
+### 9.1 浏览器依赖边界
+
+- Web 通过 `import type` 引用规则类型。运行时仅可从 `@hero-rush/game-core/client` 获取卡组工具和 GM 操作说明。操作说明是静态数据，执行器留在服务端。
+- `src/features/battle/presentation/decisionPresentationV2.ts` 从本席位视图整理选项、可见卡牌和落点。`battleLogV2.ts` 仅把可见事件转换成玩家能读懂的日志。组件管理选中、悬停、关闭和提交等交互。
+- 修改语言、布局、卡图时，规则事件及回放结果应保持一致。修改卡效时，组件无需新增卡号分支。如需新增通用交互，先设计投影字段、权限和测试，再接入展示层。
+- `scripts/check_architecture_boundaries.mjs` 和 `scripts/check_frontend_boundaries.mjs` 约束源码依赖。Vite 在构建时检查所有输出分块，覆盖懒加载的对战和练习页面。
 
 ## 10. 数据与资产
 
@@ -174,12 +207,12 @@ V2 对战路径：
 
 当前测试源码分布：
 
-- `packages/game-core`：16 个测试文件；
+- `packages/game-core`：17 个测试文件；
 - `packages/protocol`：1 个测试文件；
 - Web：14 个测试文件；
-- server：11 个测试文件。
+- server：14 个测试文件。
 
-`npm test` 等价于 Batch：构建工作区、类型检查、运行 P1—P7 契约，再分别执行核心 16 个文件和排除核心后的应用 26 个文件。核心不再由根 Vitest 重复发现。Focused 接受相关测试路径并保留类型/边界检查；Release 在 Batch 上增加生产构建、性能、存储和部署契约。
+`npm test` 等价于 Batch：构建工作区、类型检查、运行架构、数据库和 P1—P7 契约，再分别执行核心 17 个文件/300 项和排除核心后的应用 29 个文件/151 项。核心不再由根 Vitest 重复发现。Focused 接受相关测试路径并保留类型/边界检查；Release 在 Batch 上增加生产构建、性能、存储和部署契约。
 
 现有主要门禁：
 
@@ -200,7 +233,7 @@ npm run verify:release
 npm run deploy:contract
 ```
 
-性能预算覆盖权威命令 P95、快照、恢复、持久化批次、检查点间隔和首屏请求。正式发布器生成不可变清单，绑定提交、工作树、Web/Server SHA-256、锁文件、运行版本、卡牌目录和卡图版本；健康探针及公网冒烟核对同一身份。
+性能预算覆盖权威命令、双方与公开观战视图、触发与起动查询、快照、恢复、持久化批次、检查点间隔和首屏请求。正式发布器生成不可变清单，绑定提交、工作树、Web/Server SHA-256、锁文件、运行版本、卡牌目录和卡图版本。健康探针及公网冒烟核对同一身份。
 
 正式发布以 `.github/workflows/deploy-production.yml` 和 `docs/ONE_CLICK_DEPLOYMENT.md` 为准。旧 `hero.grand-umi.com` root 直连入口已经从当前树移除。
 
@@ -215,4 +248,4 @@ P0“建立架构事实基线”已于 2026-09-27 完成文档收口：
 - 分阶段目标：[`docs/HERO_RUSH_PHASED_ARCHITECTURE_TARGET.md`](docs/HERO_RUSH_PHASED_ARCHITECTURE_TARGET.md)；
 - 历史文档清理：[`docs/archive/README.md`](docs/archive/README.md)。
 
-P0—P7 已完成：权威规则、协议/房间、活动恢复、终局事实/回放、前端分层、数据/资产/平台写入、分级验证、性能预算和发布身份均具备可重复门禁。后续进入持续质量棘轮和已登记债务偿还。
+P0—P7 已完成。P8—P11 的数据库预检、运行遥测、玩家回放、接收者权限和实时观战已纳入批量验证。P12 已清完费用、目标和期限内嵌项，继续核对英文裁定。真实数据库恢复与迁移、外部告警、长稳测试、维护切换和正式部署仍是独立的环境与授权阶段。

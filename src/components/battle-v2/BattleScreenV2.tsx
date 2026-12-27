@@ -1,6 +1,11 @@
+import { ThinkingTime } from "./ThinkingTime";
+import type { SessionClock } from "../../battle-v2/onlineBattleV2Session";
+import { useLocale } from "../../i18n/locale";
+import { useCardText } from "../../i18n/cardText";
+import { battleLabel } from "../../i18n/battle";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { type BattleBaseLocationV2, type BattleViewV2, type CardDatabase, type FieldZoneV2, type GameEventV2, type OfficialKeywordV2, type PlayerIndex, type PlayerViewV2, type VisibleCardV2 } from "@hero-rush/game-core";
+import type { BattleBaseLocationV2, BattleViewV2, CardDatabase, FieldZoneV2, PlayerIndex, PlayerViewV2, VisibleCardV2 } from "@hero-rush/game-core";
 import type { GameCommandV2Message } from "@hero-rush/protocol";
 import CardDetailSidebar from "../CardDetailSidebar";
 import ActionPanelV2 from "./ActionPanelV2";
@@ -8,11 +13,13 @@ import BattlePanelV2 from "./BattlePanelV2";
 import EffectPresentationV2 from "./EffectPresentationV2";
 import GameResultOverlayV2 from "./GameResultOverlayV2";
 import MulliganPanelV2 from "./MulliganPanelV2";
-import PlayerBoardV2, { type CardEmphasisV2 } from "./PlayerBoardV2";
-import { authoritativeEffectNameV2, buildAuthoritativeEffectLabelsV2, type AuthoritativeEffectLabelsV2 } from "../../features/battle/presentation/authoritativeEffectPresentationV2";
+import PlayerBoardV2, { CardActionMenu, type CardEmphasisV2 } from "./PlayerBoardV2";
+import { effectDestinations, toggleEffectSelection, visibleCards, zoneEffectActions } from "../../features/battle/presentation/decisionPresentationV2";
+import { formatBattleLog } from "../../features/battle/presentation/battleLogV2";
 
 const STAGE_WIDTH = 1440;
 const STAGE_HEIGHT = 900;
+const MOBILE_STAGE_WIDTH = 510;
 const DETAIL_INSET_CSS_VAR = "--hero-rush-v2-detail-inset";
 
 interface BattleScreenV2Props {
@@ -20,115 +27,14 @@ interface BattleScreenV2Props {
   db: CardDatabase;
   submitting?: boolean;
   omniscient?: boolean;
+  guide?: (selected: ReadonlySet<string>) => { cards: string[]; content: React.ReactNode } | null;
   orientationSeat?: PlayerIndex;
   events?: readonly unknown[];
   onSubmitMulligan: (cardIds: string[]) => void;
   onSubmitGameCommand: (command: GameCommandV2Message) => void;
-}
-
-const zoneNames: Record<BattleBaseLocationV2, string> = { base: "基地区", vanguard: "先锋区", flankLeft: "侧翼区", flankRight: "侧翼区", rear: "后卫区" };
-const keywordNames: Record<OfficialKeywordV2, string> = { counter: "应对", intercept: "拦截", combo: "连击", assault: "强袭", airRaid: "空袭", unique: "唯一" };
-
-function visibleCards(view: BattleViewV2): VisibleCardV2[] {
-  return view.players.flatMap((player) => [
-    ...player.hand,
-    ...player.baseCards,
-    ...player.baseCovered,
-    ...Object.values(player.field).flat(),
-    ...player.timeline,
-    ...player.retreat,
-    ...player.void,
-    ...player.attached,
-  ]);
-}
-
-function cardDefinitionForInstance(instanceId: string, view: BattleViewV2, db: CardDatabase) {
-  const visible = visibleCards(view).find((card) => card.instanceId === instanceId);
-  return visible ? db.cards.find((card) => card.id === visible.definitionId) : undefined;
-}
-
-function cardName(instanceId: string, view: BattleViewV2, db: CardDatabase): string {
-  return cardDefinitionForInstance(instanceId, view, db)?.name ?? "一张卡牌";
-}
-
-function cardList(cardIds: readonly string[], view: BattleViewV2, db: CardDatabase): string {
-  if (cardIds.length === 0) return "卡牌";
-  const names = cardIds.map((cardId) => cardName(cardId, view, db));
-  return names.every((name) => name === "一张卡牌") ? `${cardIds.length} 张卡牌` : names.join("、");
-}
-
-function effectName(sourceCardId: string, effectId: string, view: BattleViewV2, db: CardDatabase, labels: AuthoritativeEffectLabelsV2): string {
-  const source = cardDefinitionForInstance(sourceCardId, view, db);
-  return authoritativeEffectNameV2(labels, sourceCardId, effectId, source?.name ?? "该卡牌");
-}
-
-function battleEventText(input: unknown, view: BattleViewV2, db: CardDatabase, labels: AuthoritativeEffectLabelsV2): string {
-  if (!input || typeof input !== "object" || typeof (input as { type?: unknown }).type !== "string") return "对局状态已更新";
-  const event = input as GameEventV2;
-  const actorName = (actor: PlayerIndex) => view.players[actor].name;
-  switch (event.type) {
-    case "MULLIGAN_SUBMITTED": return `${actorName(event.actor)}完成起始手牌调度，换回 ${event.replacedCount} 张卡牌`;
-    case "TURN_CARDS_DRAWN": return `${actorName(event.actor)}抽取 ${event.count} 张卡牌`;
-    case "CARDS_DISCARDED": return `${cardList(event.cardIds, view, db)}被舍弃`;
-    case "CARDS_RETREATED": return `${cardList(event.cardIds, view, db)}进入撤退区`;
-    case "CARDS_BANISHED": return `${cardList(event.cardIds, view, db)}被裁剪至虚空区`;
-    case "CARDS_REVEALED": return `展示了${event.cards.map((item) => db.cards.find((card) => card.id === item.definitionId)?.name ?? "一张卡牌").join("、")}`;
-    case "CARDS_COVERED": return `${cardList(event.cardIds, view, db)}被盖伏`;
-    case "BASE_CARD_FLIPPED": return `${actorName(event.actor)}翻开基地中的${cardName(event.cardId, view, db)}`;
-    case "CARDS_PLACED_IN_BASE": return `${actorName(event.actor)}将${cardList(event.cardIds, view, db)}${event.face === "down" ? "背面" : "正面"}放入基地区`;
-    case "CARD_PLACED_FIELD_BY_EFFECT": return `${actorName(event.actor)}通过效果将${cardName(event.cardId, view, db)}放入${zoneNames[event.destination]}`;
-    case "CARD_MOVED_TO_DECK_BOTTOM": return `${actorName(event.actor)}将${cardName(event.cardId, view, db)}移至主卡组底`;
-    case "CARDS_RETURNED_TO_HAND": return `${cardList(event.cardIds, view, db)}返回手牌`;
-    case "CARD_VALUE_CHANGED": {
-      const valueName = event.valueType === "power" ? "战力" : event.valueType === "range" ? "距离" : "等级";
-      return `${cardName(event.targetCardId, view, db)}的${valueName}${event.delta >= 0 ? "提高" : "降低"} ${Math.abs(event.delta)}`;
-    }
-    case "EFFECT_USE_MARKED": return "已记录该效果本回合的使用次数";
-    case "BASE_DEPLOYED": return `${actorName(event.actor)}背面部署 1 张基地卡，并抽取 ${event.drawnCount} 张卡牌`;
-    case "SUMMON_PAYMENT_REQUESTED": return `${actorName(event.actor)}准备号召${cardName(event.cardId, view, db)}，需要选择合计 Lv${event.requiredLevel} 的撤退素材`;
-    case "SUMMON_DESTINATION_REQUESTED": return `${actorName(event.actor)}已完成高等级号召支付，正在选择${cardName(event.cardId, view, db)}的入场位置`;
-    case "SUMMON_PAYMENT_CANCELLED": return `${actorName(event.actor)}取消号召${cardName(event.cardId, view, db)}`;
-    case "CHARACTER_SUMMONED": return `${actorName(event.actor)}将${cardName(event.cardId, view, db)}号召至${zoneNames[event.destination]}`;
-    case "CHARACTER_PLACED": return `${cardName(event.cardId, view, db)}进入${zoneNames[event.destination]}`;
-    case "BATTLE_BASE_MOVED": return `${actorName(event.actor)}将${cardName(event.cardId, view, db)}从${zoneNames[event.from]}移动至${zoneNames[event.destination]}`;
-    case "ACTION_PHASE_ENDED": return `${actorName(event.actor)}结束行动阶段`;
-    case "BATTLE_PHASE_STARTED": return `${actorName(event.actor)}进入战斗阶段`;
-    case "BATTLE_LAYOUT_SUBMITTED": return `${actorName(event.actor)}完成战区调整`;
-    case "FLANK_ATTACKER_CHOSEN": return `${actorName(event.actor)}选择当前侧翼角色先攻击`;
-    case "ATTACK_OPPORTUNITY_PASSED": return `${actorName(event.actor)}让${cardName(event.attackerId, view, db)}放弃本次攻击机会`;
-    case "ATTACK_DECLARED": return `${actorName(event.actor)}令${cardName(event.attackerId, view, db)}攻击${event.target.kind === "character" ? cardName(event.target.cardId, view, db) : `${zoneNames[event.target.zone]}的破绽`}`;
-    case "ATTACK_TARGET_INVALIDATED": return `${cardName(event.attackerId, view, db)}原本的攻击目标已经无效${event.canReselect ? "，请重新选择目标" : "，本次攻击结束"}`;
-    case "PRIORITY_PASSED": return `${actorName(event.actor)}放弃${event.scope === "battle" ? "本次战斗" : "回合结束前"}的应对`;
-    case "CHARACTERS_RETREATED_BY_BATTLE": return `${cardList(event.cardIds, view, db)}因战斗进入撤退区`;
-    case "CHARACTER_BATTLE_RESOLVED": return event.tied ? `${cardName(event.attackerId, view, db)}与${cardName(event.targetId, view, db)}战力相同，战斗结算完毕` : `${cardName(event.winnerCardId ?? event.attackerId, view, db)}赢得本次角色战斗`;
-    case "BREACH_HIT": return `${actorName(event.attacker)}进攻破绽成功，获得 1 张冲击卡`;
-    case "BATTLE_PHASE_ENDED": return `${actorName(event.actor)}结束战斗阶段`;
-    case "TURN_RESPONSE_STARTED": return `进入${actorName(event.actor)}的回合结束应对，${actorName(event.priority)}先获得应对机会`;
-    case "END_TRIGGERS_PROCESSED": return `${actorName(event.actor)}正在处理己方回合结束时效果`;
-    case "TURN_EFFECTS_EXPIRED": return `${actorName(event.actor)}本回合的临时效果结束`;
-    case "DISCARD_TO_LIMIT_REQUESTED": return `${actorName(event.actor)}手牌超过上限，需要舍弃 ${event.count} 张卡牌`;
-    case "CARDS_DISCARDED_TO_LIMIT": return `${actorName(event.actor)}将手牌调整至上限，舍弃了${cardList(event.cardIds, view, db)}`;
-    case "TURN_ENDED": return `${actorName(event.actor)}结束回合，轮到${actorName(event.nextActor)}`;
-    case "EFFECT_QUEUED": return `${actorName(event.actor)}发动${effectName(event.sourceCardId, event.effectId, view, db, labels)}`;
-    case "EFFECT_PRESENTED": return `${actorName(event.actor)}发动${event.effectLabel}`;
-    case "EFFECT_TARGETS_REQUESTED": return `${actorName(event.actor)}正在为${effectName(event.sourceCardId, event.effectId, view, db, labels)}选择目标`;
-    case "EFFECT_TARGETS_SELECTED": return `${actorName(event.actor)}为${effectName(event.sourceCardId, event.effectId, view, db, labels)}选定目标`;
-    case "EFFECT_TARGETS_CANCELLED": return `${actorName(event.actor)}取消发动${effectName(event.sourceCardId, event.effectId, view, db, labels)}`;
-    case "EFFECT_RESOLVED": return "卡牌效果处理完毕";
-    case "TRIGGER_ORDER_REQUESTED": return `${actorName(event.actor)}有多个效果同时触发，正在选择处理顺序`;
-    case "TRIGGERS_ORDERED": return `${actorName(event.actor)}确定了同时触发效果的处理顺序`;
-    case "OPTIONAL_EFFECT_REQUESTED": return `${actorName(event.actor)}正在决定是否发动触发效果`;
-    case "OPTIONAL_EFFECT_CHOSEN": return `${actorName(event.actor)}${event.resolved ? "选择发动" : "选择不发动"}触发效果`;
-    case "STATE_BASED_RETREAT": return `${cardList(event.cardIds, view, db)}因战力归零进入撤退区`;
-    case "CARD_ATTACHED": return `${cardName(event.cardId, view, db)}结附到${cardName(event.hostCardId, view, db)}`;
-    case "CARD_MOVED_BY_EFFECT": return `${actorName(event.actor)}通过效果将${cardName(event.cardId, view, db)}从${zoneNames[event.from]}移动至${zoneNames[event.destination]}`;
-    case "CARD_DETACHED": return `${cardName(event.cardId, view, db)}解除结附并进入${event.destination === "hand" ? "手牌" : event.destination === "retreat" ? "撤退区" : "基地区"}`;
-    case "KEYWORD_GRANTED": return `${cardName(event.targetCardId, view, db)}获得【${keywordNames[event.keyword]}】`;
-    case "KEYWORD_REMOVED": return `角色失去【${keywordNames[event.keyword]}】`;
-    case "KEYWORD_ACTIVATED": return `${actorName(event.actor)}令${cardName(event.sourceCardId, view, db)}发动【${keywordNames[event.keyword]}】`;
-    case "GAME_WON": return `${actorName(event.winner)}获得胜利`;
-    default: return "对局状态已更新";
-  }
+  onReturnToLobby?: () => void;
+  resultActions?: React.ReactNode;
+  clock?: SessionClock | null;
 }
 
 function flowLabel(kind: BattleViewV2["flow"]["kind"]): string {
@@ -154,13 +60,61 @@ function flowLabel(kind: BattleViewV2["flow"]["kind"]): string {
   return labels[kind] ?? kind;
 }
 
-function RailPanel({ title, children, className = "", side = "neutral" }: { title: string; children: React.ReactNode; className?: string; side?: "self" | "opponent" | "neutral" }) {
-  const tone = side === "self"
-    ? "border-red-300 bg-red-50/80 text-red-800"
-    : side === "opponent"
-      ? "border-blue-300 bg-blue-50/80 text-blue-800"
-      : "border-stone-200 bg-stone-100/85 text-stone-500";
-  return <section className={`overflow-hidden rounded-lg border border-stone-300 bg-white/90 shadow-[0_6px_16px_rgba(55,38,30,.12)] ${className}`}><h2 className={`border-b px-3 py-2 text-[9px] font-bold tracking-[.15em] ${tone}`}>{title}</h2>{children}</section>;
+function PlayerScore({ player, side, active, timer }: { timer?: React.ReactNode; player: PlayerViewV2; side: "self" | "opponent"; active: boolean }) {
+  const { t } = useLocale();
+  const score = player.timeline.length;
+  const tone = side === "self" ? "bg-[#d73723]" : "bg-blue-600";
+  return (
+    <section className="px-4 py-3" data-side={side}>
+      <div className="flex items-center gap-2">
+        <span className={`size-2 shrink-0 rounded-full ${tone}`} />
+        <strong className="truncate text-base">{player.name}</strong>
+        {active && <span className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold text-white ${tone}`}>{t("Active", "行动中", "กำลังเล่น")}</span>}
+        <span className="ml-auto flex items-baseline tabular-nums" aria-label={`${t("Rush Points", "冲击点", "รัชพอยต์")} ${score}/9`}><b className="text-xl">{score}</b><span className="text-xs text-slate-500">/9</span></span>
+      </div>
+      <div className="mt-1.5 grid skew-x-[-12deg] grid-cols-9 gap-1" aria-hidden="true">
+        {Array.from({ length: 9 }, (_, i) => <span key={i} className={`h-1.5 ${i < score ? tone : "bg-slate-200"}`} />)}
+      </div>
+      <p className="mt-2 flex flex-wrap justify-between gap-1 text-xs tabular-nums text-slate-500">
+        <span>{t("Hand", "手牌", "มือ")} {player.handCount}　{t("Deck", "主卡组", "เด็ค")} {player.deckCount}</span>
+        {timer}
+      </p>
+    </section>
+  );
+}
+
+export function ActionCounter({ kind, limit, used }: { kind: "summon" | "deploy"; limit: number; used: number }) {
+  const { t } = useLocale();
+  const remaining = Math.max(0, limit - used);
+  const summon = kind === "summon";
+  const label = summon ? t("Calls left", "剩余号召次数", "เรียกได้อีก") : t("Base deployments left", "剩余基地部署次数", "วางฐานได้อีก");
+  const caption = `${label} ${remaining}/${limit}`;
+  return (
+    <button type="button" aria-label={caption} data-counter={kind} onClick={event => event.currentTarget.focus()}
+      className={`group relative flex min-h-11 flex-1 items-center justify-center gap-2 rounded-md tabular-nums hover:bg-slate-50 focus-visible:outline-2 ${!remaining ? "text-slate-400" : summon ? "text-teal-700" : "text-amber-700"}`}>
+      <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {summon ? <path d="M7 8H5a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1h-2M12 15V2m-4 4 4-4 4 4M8 17.5h8" />
+          : <path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5" />}
+      </svg>
+      <span className="text-lg font-extrabold">{remaining}<span className="text-[13px] font-medium text-slate-500"> / {limit}</span></span>
+      <span aria-hidden="true" className={`pointer-events-none absolute bottom-full z-10 hidden w-max max-w-52 rounded bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white shadow group-hover:block group-focus:block ${summon ? "left-0" : "right-0"}`}>{caption}</span>
+    </button>
+  );
+}
+
+function CombatSummary({ combat, view }: { combat: NonNullable<BattleViewV2["combat"]>; view: BattleViewV2 }) {
+  const { t } = useLocale();
+  if (!combat.target) return null;
+  const priorityName = combat.priorityPlayer === null ? null : view.players[combat.priorityPlayer].name;
+  return (
+      <div className="mx-3 mb-2 rounded-lg bg-slate-900 p-3 text-center text-white" data-ui-contract="hero-rush-v2-battle-notice-lane">
+        <div className="grid gap-0.5 text-sm font-black">
+          <span className="text-amber-200">{t("ATK", "攻击", "โจมตี")} {combat.attacker.power}</span>
+          <span className="text-rose-100">→ {combat.target.kind === "character" ? `${t("DEF", "防守", "ป้องกัน")} ${combat.target.power}` : t("Breach", "破绽", "ช่องว่าง")}</span>
+        </div>
+        <div className="mt-1 text-xs leading-5 text-white/80">R{combat.attacker.range}{combat.distance === null ? "" : ` · ${t("Distance", "距离", "ระยะ")} ${combat.distance}`}{priorityName ? <><br />{t("Priority", "优先权", "สิทธิ์เล่น")} · {priorityName}</> : null}{combat.consecutivePasses ? <><br />{t("Passes", "连续放弃", "ผ่านต่อเนื่อง")} {combat.consecutivePasses}</> : null}</div>
+      </div>
+  );
 }
 
 const fieldZones: FieldZoneV2[] = ["vanguard", "flankLeft", "flankRight", "rear"];
@@ -207,8 +161,8 @@ function CombatOverlayV2({ view, selfSeat }: { view: BattleViewV2; selfSeat: Pla
       observer.disconnect();
     };
   }, [combat?.attacker.cardId, combat?.target]);
+
   if (!combat) return null;
-  const priorityName = combat.priorityPlayer === null ? null : view.players[combat.priorityPlayer].name;
   const attackerColor = combat.attacker.seat === selfSeat ? "#dc2626" : "#2563eb";
   const targetColor = combat.attacker.seat === selfSeat ? "#2563eb" : "#dc2626";
   const curve = line ? (() => {
@@ -232,13 +186,6 @@ function CombatOverlayV2({ view, selfSeat }: { view: BattleViewV2; selfSeat: Pla
           {curve && <path d={`M ${line.x1} ${line.y1} Q ${curve.x} ${curve.y} ${line.x2} ${line.y2}`} fill="none" stroke="url(#battle-line-gradient-v2)" strokeWidth="2.5" strokeLinecap="round" markerEnd="url(#battle-arrow-v2)" />}
         </svg>
       )}
-      {combat.target && <div className="absolute right-[176px] top-1/2 w-[112px] -translate-y-1/2 rounded-lg border border-rose-300/60 bg-stone-950/95 px-2 py-2 text-center text-white shadow-[0_0_18px_rgba(225,29,72,.28)] backdrop-blur" data-ui-contract="hero-rush-v2-battle-notice-lane">
-        <div className="grid gap-0.5 text-[9px] font-black">
-          <span className="text-amber-200">攻击 {combat.attacker.power}</span>
-          <span className="text-rose-100">→ {combat.target.kind === "character" ? `防守 ${combat.target.power}` : "破绽"}</span>
-        </div>
-        <div className="mt-1 text-[7px] leading-3 text-white/55">R{combat.attacker.range}{combat.distance === null ? "" : ` · 距离 ${combat.distance}`}{priorityName ? <><br />优先权：{priorityName}</> : null}{combat.consecutivePasses ? <><br />连续放弃 {combat.consecutivePasses}</> : null}</div>
-      </div>}
     </div>
   );
 }
@@ -249,34 +196,41 @@ type PhaseRailStepV2 = {
 };
 
 function PhaseRailV2({ view, steps, selfSeat }: { view: BattleViewV2; steps: readonly PhaseRailStepV2[]; selfSeat: PlayerIndex }) {
-  const current = flowLabel(view.flow.kind);
+  const { t } = useLocale();
+  const kind = view.flow.kind;
+  const current = kind === "BATTLE_ADJUST" ? "调整" : kind === "ACTION" ? "行动"
+    : kind === "BATTLE_RESPONSE" || kind.startsWith("TURN_RESPONSE") ? "应对"
+    : kind.startsWith("BATTLE_") ? "战斗" : flowLabel(kind);
   const activeSide = view.activePlayer === selfSeat ? "self" : "opponent";
   return (
-    <aside className="flex min-h-0 flex-col items-center rounded-lg border border-stone-300 bg-gradient-to-b from-blue-50/90 via-white/95 to-red-50/90 px-2 py-3 shadow-[0_6px_16px_rgba(55,38,30,.12)]" data-active-side={activeSide} data-ui-contract="hero-rush-v2-vertical-phase-rail">
-      <span className="text-[8px] font-bold tracking-[.18em] text-stone-400">阶段</span>
-      <div className="mt-3 grid w-full flex-1 content-center gap-2">
+    <section className="min-h-0 flex-1 overflow-y-auto px-4 py-4 scrollbar-thin" data-active-side={activeSide} data-ui-contract="hero-rush-v2-vertical-phase-rail">
+      <h2 className="mb-3 flex items-center justify-between gap-1 font-semibold">
+        <span className="text-xs text-slate-500">{t("Turn", "回合", "เทิร์น")} {view.turnNumber}</span>
+        <span className={activeSide === "self" ? "text-red-700" : "text-blue-700"}>{battleLabel(flowLabel(kind), t)}</span>
+      </h2>
+      <ol className="relative grid gap-1 before:absolute before:inset-y-4 before:left-3 before:w-px before:bg-slate-200">
         {steps.map((step) => {
-          const active = current.includes(step.label.slice(0, 2));
+          const active = current === step.label;
           const reminder = step.role === "reminder";
           return (
-            <span
-              key={step.label}
-              aria-label={reminder ? `${step.label}（战区整体调整提醒，非独立阶段）` : step.label}
+            <li key={step.label} aria-current={active ? "step" : undefined}
               data-phase-role={step.role ?? "phase"}
-              title={reminder ? "战区整体调整提醒（非独立阶段）" : undefined}
-              className={`grid min-h-[38px] place-items-center rounded px-1 text-center text-[8px] font-bold leading-3 ${active ? activeSide === "self" ? "bg-red-600 text-white shadow" : "bg-blue-600 text-white shadow" : reminder ? "border border-dashed border-stone-300 bg-white/75 text-stone-500" : "bg-white/70 text-stone-400"}`}
-            >
-              {step.label}
-            </span>
+              title={reminder ? t("Formation reminder", "战区调整提醒", "เตือนให้จัดทัพ") : undefined}
+              className={`relative flex min-h-8 items-center gap-3 rounded-md pl-2 text-[13px] ${active ? activeSide === "self" ? "bg-red-50 font-bold text-red-700" : "bg-blue-50 font-bold text-blue-700" : "text-slate-500"}`}>
+              <span aria-hidden="true" className={`size-[9px] rotate-45 ${active ? "bg-current" : reminder ? "border border-slate-300 bg-white" : "bg-slate-200"}`} />
+              {battleLabel(step.label, t)}
+            </li>
           );
         })}
-      </div>
-      <div className="mt-3 w-full rounded bg-stone-950 px-1 py-2 text-center text-white"><b className="block font-mono text-xs">{view.turnNumber}</b><span className="text-[7px] text-white/55">回合</span></div>
-    </aside>
+      </ol>
+    </section>
   );
 }
 
-export default function BattleScreenV2({ view, db, submitting = false, omniscient = false, orientationSeat, events = [], onSubmitMulligan, onSubmitGameCommand }: BattleScreenV2Props) {
+
+export default function BattleScreenV2({ view, db, submitting = false, omniscient = false, guide, orientationSeat, events = [], onSubmitMulligan, onSubmitGameCommand, onReturnToLobby, resultActions, clock }: BattleScreenV2Props) {
+  const { locale, t } = useLocale();
+  const cardText = useCardText();
   const viewportRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
   const [compactViewport, setCompactViewport] = useState(false);
@@ -285,17 +239,22 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
   const [baseChoiceCardId, setBaseChoiceCardId] = useState<string | null>(null);
   const [baseChoiceMinimized, setBaseChoiceMinimized] = useState(false);
   const [battleLayout, setBattleLayout] = useState<Record<FieldZoneV2, string | null>>(() => Object.fromEntries(fieldZones.map((zone) => [zone, view.players[view.viewer].field[zone][0]?.instanceId ?? null])) as Record<FieldZoneV2, string | null>);
-  const [focusedCard, setFocusedCard] = useState<VisibleCardV2 | null>(null);
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const [logOpen, setLogOpen] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const focusCard = (card: VisibleCardV2) => { setLogOpen(false); setFocusedId(card.instanceId); };
+  const visible = useMemo(() => visibleCards(view), [view.players]);
+  const focusedCard = focusedId ? visible.find(card => card.instanceId === focusedId) : undefined;
   const decisionId = view.pendingDecision?.id;
   const cardByDefinitionId = useMemo(() => new Map(db.cards.map((card) => [card.id, card])), [db]);
   const actor = view.viewer;
   const bottomSeat = orientationSeat ?? actor;
   const topSeat: PlayerIndex = bottomSeat === 0 ? 1 : 0;
   const focusedDefinition = focusedCard ? cardByDefinitionId.get(focusedCard.definitionId) : undefined;
-  const eventLines = useMemo(() => {
-    const labels = buildAuthoritativeEffectLabelsV2(events);
-    return events.slice(-30).map((event) => battleEventText(event, view, db, labels)).reverse();
-  }, [db, events, view]);
+  const eventLines = useMemo(
+    () => formatBattleLog(events, view, visible, cardByDefinitionId, cardText, { locale, t }),
+    [events, view, visible, cardByDefinitionId, cardText, locale, t],
+  );
   const attackAction = view.legalActions.find((action) => action.type === "DECLARE_ATTACK");
   const legalSourceIds = useMemo(() => new Set(view.legalActions.flatMap((action) => {
     if (action.type === "DEPLOY_BASE" || action.type === "SUMMON_CHARACTER" || action.type === "MOVE_BATTLE_BASE") return [action.cardId];
@@ -311,8 +270,13 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
     if (view.flow.kind === "BATTLE_FLANK_CHOICE" && view.activePlayer === actor) return new Set(view.flow.choices.flatMap((zone) => view.players[actor].field[zone].map((card) => card.instanceId)));
     return new Set([...legalSourceIds, ...attackTargetCardIds]);
   }, [actor, attackTargetCardIds, legalSourceIds, view.activePlayer, view.flow.kind, view.pendingDecision, view.players]);
+  const suggestion = useMemo(() => guide?.(selected) ?? null, [guide, selected]);
+  const inlineGuide = view.pendingDecision ? null : suggestion?.content;
   const cardEmphasis = useMemo(() => {
     const emphasis = new Map<string, CardEmphasisV2>();
+    for (const id of suggestion?.cards ?? []) {
+      if (selectable.has(id) && !selected.has(id)) emphasis.set(id, "guide");
+    }
     if (view.flow.kind === "BATTLE_ADJUST" && view.activePlayer === actor) {
       for (const card of Object.values(view.players[actor].field).flat()) emphasis.set(card.instanceId, "adjustable");
     }
@@ -325,27 +289,27 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
       for (const zone of view.flow.choices) for (const card of view.players[actor].field[zone]) emphasis.set(card.instanceId, "attacker");
     }
     return emphasis;
-  }, [actor, view.activePlayer, view.combat, view.flow, view.pendingDecision, view.players]);
+  }, [actor, view.activePlayer, view.combat, view.flow, view.pendingDecision, view.players, selected, selectable, suggestion]);
   const responsePriority = view.flow.kind === "BATTLE_RESPONSE" || view.flow.kind === "TURN_RESPONSE" ? view.flow.priority : null;
-  const adjustingBattleLayout = view.flow.kind === "BATTLE_ADJUST" && view.activePlayer === actor;
+  const adjustingBattleLayout = !view.pendingDecision && view.flow.kind === "BATTLE_ADJUST" && view.activePlayer === actor;
 
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
     if (!viewport) return;
     const update = () => {
-      const { width, height } = viewport.getBoundingClientRect();
-      const compact = width < 820;
+      const { width, height } = (viewport.parentElement ?? viewport).getBoundingClientRect();
+      const compact = width < 1024 || height < 610;
       const nextScale = compact
-        ? Math.max(0.78, Math.min(1, height / STAGE_HEIGHT))
+        ? Math.max(0.62, Math.min(1.14, width / MOBILE_STAGE_WIDTH, (height - 96) / STAGE_HEIGHT))
         : Math.min(width / STAGE_WIDTH, height / STAGE_HEIGHT);
       const stageLeft = compact ? 8 : Math.max(0, (width - STAGE_WIDTH * nextScale) / 2);
-      const phaseRailLeft = stageLeft + (12 + 220 + 12) * nextScale;
+      const detailRight = stageLeft + 252 * nextScale;
       setCompactViewport(compact);
       setScale(nextScale);
-      document.documentElement.style.setProperty(DETAIL_INSET_CSS_VAR, `${Math.max(176, Math.round(phaseRailLeft - 8))}px`);
+      document.documentElement.style.setProperty(DETAIL_INSET_CSS_VAR, compact ? "0px" : `${Math.round(detailRight)}px`);
     };
     const observer = new ResizeObserver(update);
-    observer.observe(viewport);
+    observer.observe(viewport.parentElement ?? viewport);
     update();
     return () => {
       observer.disconnect();
@@ -353,45 +317,71 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
     };
   }, []);
 
+  const anchorHand = compactViewport && view.flow.kind === "ACTION" && actor === bottomSeat;
   useLayoutEffect(() => {
-    viewportRef.current?.scrollTo({ top: 0, left: 0 });
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const left = compactViewport ? (viewport.scrollWidth - viewport.clientWidth) / 2 : 0;
+    const maxScroll = () => Math.max(0, viewport.scrollHeight - viewport.clientHeight);
+    let previousBottom = maxScroll();
+    viewport.scrollTo({ top: anchorHand ? previousBottom : 0, left });
     if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo({ top: 0, left: 0 });
-  }, [decisionId, view.flow.kind, view.revision]);
+    if (!anchorHand) return;
+    // A wrapping toolbar or device rotation can hide the entire bottom hand.
+    // Follow the bottom only when the player hasn't scrolled up to inspect the board.
+    const observer = new ResizeObserver(() => {
+      const bottom = maxScroll();
+      if (viewport.scrollTop >= previousBottom - 1) viewport.scrollTop = bottom;
+      previousBottom = bottom;
+    });
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [compactViewport, scale, view.matchId, anchorHand]);
 
   useEffect(() => {
     setSelected(new Set());
     setSummonPlacementCardId(null);
     setBaseChoiceCardId(null);
   }, [decisionId, view.revision]);
+  useEffect(() => { setFocusedId(null); setDetailOpen(false); }, [decisionId, view.matchId]);
   useEffect(() => setBaseChoiceMinimized(false), [baseChoiceCardId]);
   useEffect(() => {
     if (!adjustingBattleLayout) return;
     setBattleLayout(Object.fromEntries(fieldZones.map((zone) => [zone, view.players[actor].field[zone][0]?.instanceId ?? null])) as Record<FieldZoneV2, string | null>);
   }, [actor, adjustingBattleLayout, view.revision]);
+  const closeDetail = () => {
+    setFocusedId(null);
+    setDetailOpen(false);
+  };
   useEffect(() => {
-    const allVisible = [...view.players[0].hand, ...view.players[0].baseCards, ...view.players[0].baseCovered, ...Object.values(view.players[0].field).flat(), ...view.players[1].hand, ...view.players[1].baseCards, ...view.players[1].baseCovered, ...Object.values(view.players[1].field).flat()];
-    if (!focusedCard || !allVisible.some((card) => card.instanceId === focusedCard.instanceId)) setFocusedCard(allVisible[0] ?? null);
-  }, [focusedCard, view.players, view.revision]);
+    if (!focusedCard) {
+      setFocusedId(null);
+      setDetailOpen(false);
+      return;
+    }
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeDetail();
+    };
+    window.addEventListener("keydown", dismiss);
+    return () => window.removeEventListener("keydown", dismiss);
+  }, [focusedCard]);
 
   const toggleSelection = (instanceId: string) => {
     if (submitting) return;
     if (!view.pendingDecision) {
       const deselecting = selected.has(instanceId);
       setSelected(deselecting ? new Set() : new Set([instanceId]));
-      const canSummon = view.legalActions.some((action) => action.type === "SUMMON_CHARACTER" && action.cardId === instanceId);
-      const summonCard = view.players[actor].hand.find((card) => card.instanceId === instanceId);
-      setSummonPlacementCardId(!deselecting && canSummon && (summonCard?.effectiveLevel ?? 0) < 4 ? instanceId : null);
+      const directSummon = view.legalActions.some(action =>
+        action.type === "SUMMON_CHARACTER" && action.cardId === instanceId && !action.requiresPayment);
+      setSummonPlacementCardId(!deselecting && directSummon ? instanceId : null);
       setBaseChoiceCardId(null);
       return;
     }
     setSummonPlacementCardId(null);
     setSelected((current) => {
+      if (view.pendingDecision?.kind === "EFFECT_TARGETS") return toggleEffectSelection(view, current, instanceId);
       const next = new Set(current);
-      if (next.has(instanceId)) next.delete(instanceId);
-      else {
-        const max = view.pendingDecision?.max ?? 1;
-        if (next.size < max) next.add(instanceId);
-      }
+      if (!next.delete(instanceId) && next.size < (view.pendingDecision?.max ?? 1)) next.add(instanceId);
       return next;
     });
   };
@@ -408,7 +398,7 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
     const directResponse = responsePriority === actor && view.players[actor].hand.some((card) => card.instanceId === instanceId)
       ? view.legalActions.find((action) => action.type === "ACTIVATE_EFFECT" && action.sourceCardId === instanceId)
       : undefined;
-    if (directResponse?.type === "ACTIVATE_EFFECT" && directResponse.effectIds.length === 1) {
+    if (!compactViewport && directResponse?.type === "ACTIVATE_EFFECT" && directResponse.effectIds.length === 1) {
       onSubmitGameCommand({ type: "ACTIVATE_EFFECT", sourceCardId: instanceId, effectId: directResponse.effectIds[0] });
       return;
     }
@@ -439,34 +429,16 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
     toggleSelection(instanceId);
   };
 
-  const selectedId = selected.size === 1 ? [...selected][0] : null;
+  const selectedId = !view.pendingDecision && selected.size === 1 ? [...selected][0] : null;
   const selectedSummon = (selectedId ? view.legalActions.find((action) => action.type === "SUMMON_CHARACTER" && action.cardId === selectedId) : undefined) as Extract<BattleViewV2["legalActions"][number], { type: "SUMMON_CHARACTER" }> | undefined;
-  const selectedSummonCard = selectedId ? view.players[actor].hand.find((card) => card.instanceId === selectedId) : undefined;
   const selectedDeploy = (selectedId ? view.legalActions.find((action) => action.type === "DEPLOY_BASE" && action.cardId === selectedId) : undefined) as Extract<BattleViewV2["legalActions"][number], { type: "DEPLOY_BASE" }> | undefined;
   const selectedMove = (selectedId ? view.legalActions.find((action) => action.type === "MOVE_BATTLE_BASE" && action.cardId === selectedId) : undefined) as Extract<BattleViewV2["legalActions"][number], { type: "MOVE_BATTLE_BASE" }> | undefined;
   const selectedEffect = (selectedId ? view.legalActions.find((action) => action.type === "ACTIVATE_EFFECT" && action.sourceCardId === selectedId) : undefined) as Extract<BattleViewV2["legalActions"][number], { type: "ACTIVATE_EFFECT" }> | undefined;
-  const activeSummon = selectedSummon && selectedSummon.cardId === summonPlacementCardId ? selectedSummon : undefined;
-  const pendingEffectDestinationChoices = view.pendingDecision?.kind === "EFFECT_TARGETS"
-    ? view.pendingDecision.choices.filter((choice) => choice.startsWith("zone:")).map((choice) => choice.replace(/^zone:/, "") as BattleBaseLocationV2)
-    : [];
+  const activeSummon = selectedSummon && !selectedSummon.requiresPayment && selectedSummon.cardId === summonPlacementCardId ? selectedSummon : undefined;
   const pendingSummonDestinationChoices = view.pendingDecision?.kind === "SUMMON_DESTINATION"
     ? view.pendingDecision.choices.map((choice) => choice.replace(/^zone:/, "") as BattleBaseLocationV2)
     : [];
-  const selectedEffectTargetId = view.pendingDecision?.kind === "EFFECT_TARGETS"
-    ? [...selected].find((choice) => !choice.startsWith("zone:")) ?? null
-    : null;
-  const selectedEffectTargetInBase = selectedEffectTargetId
-    ? view.players[actor].baseCards.some((card) => card.instanceId === selectedEffectTargetId)
-      || view.players[actor].baseCovered.some((card) => card.instanceId === selectedEffectTargetId)
-    : false;
-  const selectedEffectTargetInField = selectedEffectTargetId
-    ? Object.values(view.players[actor].field).flat().some((card) => card.instanceId === selectedEffectTargetId)
-    : false;
-  const effectTargetableDestinations = view.pendingDecision?.kind === "EFFECT_TARGETS" && view.pendingDecision.choiceKind === "field_location"
-    ? pendingEffectDestinationChoices
-    : selectedEffectTargetId
-      ? pendingEffectDestinationChoices.filter((destination) => selectedEffectTargetInBase ? destination !== "base" : selectedEffectTargetInField ? destination === "base" : true)
-      : [];
+  const effectTargetableDestinations = effectDestinations(view, selected);
   const targetableDestinations = new Set<BattleBaseLocationV2>([
     ...(activeSummon?.destinations ?? []),
     ...(selectedMove?.destinations ?? []),
@@ -479,6 +451,7 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
   const displayedSelection = new Set(selected);
   if (attackAction) displayedSelection.add(attackAction.attackerId);
   const canShowSelectedCardActions = view.flow.kind === "ACTION" || responsePriority === actor;
+  const zoneActions = useMemo(() => zoneEffectActions(view, submitting, onSubmitGameCommand), [view, submitting, onSubmitGameCommand]);
   const cardActions = canShowSelectedCardActions && selectedId && (selectedDeploy || selectedSummon || selectedEffect) ? {
     cardId: selectedId,
     canDeploy: Boolean(selectedDeploy),
@@ -486,12 +459,13 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
     effectIds: selectedEffect?.effectIds ?? [],
     effectLabel: responsePriority === actor ? "应对·起动" : "起动效果",
     onDeploy: () => onSubmitGameCommand({ type: "DEPLOY_BASE", cardId: selectedId }),
-    onSummon: () => selectedSummonCard && selectedSummonCard.effectiveLevel >= 4
+    onSummon: () => selectedSummon?.requiresPayment
       ? onSubmitGameCommand({ type: "SUMMON_CHARACTER", cardId: selectedId })
       : setSummonPlacementCardId(selectedId),
     onActivateEffect: (effectId: string) => onSubmitGameCommand({ type: "ACTIVATE_EFFECT", sourceCardId: selectedId, effectId }),
   } : undefined;
   const submitDestination = (destination: BattleBaseLocationV2) => {
+    if (submitting) return;
     const effectChoice = `zone:${destination}`;
     if (adjustingBattleLayout && destination !== "base" && selectedId) {
       const sourceZone = fieldZones.find((zone) => battleLayout[zone] === selectedId);
@@ -547,7 +521,7 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
       disabled={submitting}
       className="whitespace-nowrap rounded-md border-0 bg-violet-600 px-3 py-2 text-[10px] font-black text-white shadow-[0_5px_15px_rgba(91,33,182,.38)] transition hover:bg-violet-500 disabled:cursor-wait disabled:opacity-55"
       data-ui-contract="hero-rush-v2-confirm-layout"
-    >{submitting ? "确认中…" : "确认布局"}</button>
+    >{submitting ? t("Confirming…", "确认中…", "กำลังยืนยัน…") : t("Confirm", "确认布局", "ยืนยัน")}</button>
   ) : undefined;
 
   const phaseSteps: readonly PhaseRailStepV2[] = [
@@ -559,57 +533,135 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
     { label: "应对" },
     { label: "回合结束" },
   ];
+  const log = (
+    <ol className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto px-4 text-[13px] leading-5 text-slate-600 scrollbar-thin">
+      {eventLines.length ? eventLines.map((line, index) => (
+        <li key={`${line}-${index}`} className="py-3 first:font-semibold first:text-slate-900">{line}</li>
+      )) : <li className="py-3">{t("Waiting for a move", "等待对局操作", "กำลังรอการเล่น")}</li>}
+    </ol>
+  );
+  const actions = (<>
+    {compactViewport && cardActions && <CardActionMenu cardId={cardActions.cardId} actions={cardActions} docked />}
+    {view.flow.kind === "ACTION" && !(compactViewport && cardActions) && (
+      <div className={compactViewport ? "flex min-w-[148px] items-center gap-1" : "mx-3 flex items-center gap-1 border-t border-slate-100 py-1"} data-ui-contract="hero-rush-v2-action-info-lane">
+        <ActionCounter kind="summon" used={view.actionUsage.summonsUsed} limit={view.actionUsage.summonLimit} />
+        <span className="h-5 w-px bg-slate-200" />
+        <ActionCounter kind="deploy" used={view.actionUsage.baseDeploymentsUsed} limit={view.actionUsage.baseDeploymentLimit} />
+      </div>
+    )}
+    <ActionPanelV2 view={view} narrow={compactViewport} cardByDefinitionId={cardByDefinitionId} selectedCardIds={selected} onToggleCard={toggleCard} onClear={() => { setSelected(new Set()); setSummonPlacementCardId(null); }} onSubmit={onSubmitGameCommand} />
+  </>);
+  const stageWidth = compactViewport ? MOBILE_STAGE_WIDTH : STAGE_WIDTH;
   return (
-    <div ref={viewportRef} className={`relative h-full min-h-[480px] bg-[radial-gradient(circle_at_18%_50%,rgba(185,28,28,.09),transparent_31%),radial-gradient(circle_at_80%_42%,rgba(120,113,108,.11),transparent_34%),#eeeae4] text-stone-900 ${compactViewport ? "overflow-auto overscroll-contain" : "overflow-hidden"}`} data-ui-contract="hero-rush-v2-fit-viewport">
-      <div className={compactViewport ? "relative m-2" : "absolute left-1/2 top-1/2"} style={{ width: STAGE_WIDTH * scale, height: STAGE_HEIGHT * scale, transform: compactViewport ? undefined : "translate(-50%, -50%)" }}>
-      <div style={{ width: STAGE_WIDTH, height: STAGE_HEIGHT, transform: `scale(${scale})`, transformOrigin: "top left" }} data-ui-contract="hero-rush-v2-1440x900-stage">
-        <div className="grid h-full grid-cols-[220px_62px_minmax(0,1fr)_200px] gap-3 p-3">
-          <aside aria-hidden="true" data-ui-contract="hero-rush-v2-card-detail-reserved-column" />
-
-          <PhaseRailV2 view={view} steps={phaseSteps} selfSeat={bottomSeat} />
-
-          <main className="relative grid min-h-0 grid-rows-2 gap-2 rounded-xl border border-stone-400/70 bg-[linear-gradient(to_bottom,rgba(219,234,254,.52)_0%,rgba(245,245,244,.62)_48%,rgba(254,226,226,.52)_52%,rgba(245,245,244,.62)_100%)] p-2 shadow-[inset_0_0_60px_rgba(82,59,47,.13),0_10px_28px_rgba(52,35,28,.18)]" data-ui-contract="hero-rush-v2-battlefield">
-            <PlayerBoardV2 player={boardPlayers[topSeat]} db={db} playerSeat={topSeat} viewerOwnsBoard={omniscient || topSeat === actor} perspective="opponent" activeTurn={topSeat === view.activePlayer} cardByDefinitionId={cardByDefinitionId} attachments={view.attachments} selectedCardIds={displayedSelection} selectableCardIds={selectable} cardEmphasis={cardEmphasis} onCardClick={toggleCard} onCardFocus={setFocusedCard} targetableDestinations={topSeat === actor ? targetableDestinations : undefined} targetableBreachZones={topSeat !== actor ? targetableBreachZones : undefined} onZoneClick={submitDestination} onBreachClick={submitBreach} cardActions={topSeat === actor ? cardActions : undefined} voidLeftControl={topSeat === actor ? layoutConfirmControl : undefined} />
-            <PlayerBoardV2 player={boardPlayers[bottomSeat]} db={db} playerSeat={bottomSeat} viewerOwnsBoard={omniscient || bottomSeat === actor} perspective="self" activeTurn={bottomSeat === view.activePlayer} cardByDefinitionId={cardByDefinitionId} attachments={view.attachments} selectedCardIds={displayedSelection} selectableCardIds={selectable} cardEmphasis={cardEmphasis} onCardClick={toggleCard} onCardFocus={setFocusedCard} targetableDestinations={bottomSeat === actor ? targetableDestinations : undefined} targetableBreachZones={bottomSeat !== actor ? targetableBreachZones : undefined} onZoneClick={submitDestination} onBreachClick={submitBreach} cardActions={bottomSeat === actor ? cardActions : undefined} voidLeftControl={bottomSeat === actor ? layoutConfirmControl : undefined} />
-            <div className="pointer-events-none absolute inset-x-2 top-1/2 z-20 h-[2px] -translate-y-1/2 bg-gradient-to-b from-blue-500/75 to-red-500/75" data-ui-contract="hero-rush-v2-battle-divider" />
+    <div className="relative flex h-full min-h-0 flex-col bg-white text-slate-900">
+      {compactViewport && <div className="flex min-h-12 shrink-0 items-center gap-2 pl-2 pr-36 text-xs font-bold">
+        <button type="button" className="flex min-h-10 items-center gap-1" aria-label={battleLabel("对局记录", t)} onClick={() => setLogOpen(!logOpen)}>
+          <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6m3-4v7l4 2"/></svg>
+          {view.turnNumber}
+        </button>
+        <span className={`min-w-0 truncate ${view.activePlayer === bottomSeat ? "text-red-700" : "text-blue-700"}`}>{battleLabel(flowLabel(view.flow.kind), t)}</span>
+        {clock && <div className="grid shrink-0 gap-0.5 text-[11px]">
+          <ThinkingTime clock={clock} seat={topSeat} />
+          <ThinkingTime clock={clock} seat={bottomSeat} />
+        </div>}
+        <span className="whitespace-nowrap tabular-nums"><b className="text-blue-700">{view.players[topSeat].timeline.length}</b> / <b className="text-red-700">{view.players[bottomSeat].timeline.length}</b></span>
+      </div>}
+      {compactViewport && inlineGuide}
+      {compactViewport && logOpen && <aside className="absolute inset-y-0 left-0 z-[84] flex w-[min(300px,80vw)] flex-col bg-white shadow-xl">
+        <button type="button" className="flex min-h-12 items-center justify-between px-4 font-semibold" onClick={() => setLogOpen(false)}>{battleLabel("对局记录", t)}<span>×</span></button>
+        <PlayerScore player={view.players[topSeat]} timer={clock && <ThinkingTime clock={clock} seat={topSeat} />} side="opponent" active={topSeat === view.activePlayer} />
+        <PlayerScore player={view.players[bottomSeat]} timer={clock && <ThinkingTime clock={clock} seat={bottomSeat} />} side="self" active={bottomSeat === view.activePlayer} />
+        {log}
+      </aside>}
+      <div ref={viewportRef} className={`relative min-h-0 flex-1 bg-slate-100 ${compactViewport ? "flex overflow-auto overscroll-contain" : "overflow-hidden"}`} data-ui-contract="hero-rush-v2-fit-viewport">
+      <div className={compactViewport ? "relative m-auto shrink-0 overflow-clip" : "absolute left-1/2 top-1/2"} style={{ width: stageWidth * scale, height: STAGE_HEIGHT * scale, transform: compactViewport ? undefined : "translate(-50%, -50%)" }}>
+      <div style={{ width: stageWidth, height: STAGE_HEIGHT, transform: `scale(${scale})`, transformOrigin: "top left" }} data-ui-contract="hero-rush-v2-1440x900-stage">
+        <div className={compactViewport ? "grid h-full" : "grid h-full grid-cols-[252px_minmax(0,1fr)_244px]"}>
+          {!compactViewport && <aside className="flex min-h-0 flex-col bg-white" data-ui-contract="hero-rush-v2-card-detail-reserved-column">
+            <header className="flex items-center gap-2 px-4 py-4 text-lg font-black italic tracking-tight">
+              <img src="/logo.png" alt="" width="32" height="32" className="rounded-lg bg-[#be1b2a] p-1" />
+              HeroRushArena
+            </header>
+            <h2 className="flex items-center gap-2 border-y border-slate-100 px-4 py-3 text-sm font-bold">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-4 text-slate-500"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6m3-4v7l4 2"/></svg>
+              {battleLabel("对局记录", t)}
+            </h2>
+            {log}
+            <p className="px-4 py-4 text-xs leading-5 text-slate-500">{t("Point to a card for details.", "悬停或点选卡牌查看详情", "แตะหรือชี้การ์ดเพื่อดูรายละเอียด")}</p>
+          </aside>}
+          <main className="relative grid min-h-0 grid-rows-2 gap-1 overflow-visible bg-[linear-gradient(180deg,#dbeafe,#eef5ff_49.9%,#fff4f0_50%,#ffe2dc)]" data-ui-contract="hero-rush-v2-battlefield">
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(-45deg,transparent_0_42px,rgba(255,255,255,.25)_42px_43px)]" />
+            <PlayerBoardV2 narrow={compactViewport} player={boardPlayers[topSeat]} db={db} playerSeat={topSeat} viewerOwnsBoard={omniscient || topSeat === actor} perspective="opponent" activeTurn={topSeat === view.activePlayer} cardByDefinitionId={cardByDefinitionId} attachments={view.attachments} selectedCardIds={displayedSelection} selectableCardIds={selectable} cardEmphasis={cardEmphasis} onCardClick={toggleCard} onCardFocus={focusCard} targetableDestinations={topSeat === actor ? targetableDestinations : undefined} targetableBreachZones={topSeat !== actor ? targetableBreachZones : undefined} onZoneClick={submitDestination} onBreachClick={submitBreach} cardActions={topSeat === actor ? cardActions : undefined} zoneActions={topSeat === actor ? zoneActions : undefined} voidLeftControl={!compactViewport && topSeat === actor ? layoutConfirmControl : undefined} />
+            <PlayerBoardV2 narrow={compactViewport} player={boardPlayers[bottomSeat]} db={db} playerSeat={bottomSeat} viewerOwnsBoard={omniscient || bottomSeat === actor} perspective="self" activeTurn={bottomSeat === view.activePlayer} cardByDefinitionId={cardByDefinitionId} attachments={view.attachments} selectedCardIds={displayedSelection} selectableCardIds={selectable} cardEmphasis={cardEmphasis} onCardClick={toggleCard} onCardFocus={focusCard} targetableDestinations={bottomSeat === actor ? targetableDestinations : undefined} targetableBreachZones={bottomSeat !== actor ? targetableBreachZones : undefined} onZoneClick={submitDestination} onBreachClick={submitBreach} cardActions={bottomSeat === actor ? cardActions : undefined} zoneActions={bottomSeat === actor ? zoneActions : undefined} voidLeftControl={!compactViewport && bottomSeat === actor ? layoutConfirmControl : undefined} />
+            <div className="pointer-events-none absolute inset-x-0 top-1/2 z-20 h-[2px] -translate-y-1/2 bg-gradient-to-b from-blue-500/75 to-red-500/75" data-ui-contract="hero-rush-v2-battle-divider" />
             <CombatOverlayV2 view={view} selfSeat={bottomSeat} />
-            <BattlePanelV2 view={view} />
-            {view.flow.kind === "ACTION" && <div className="pointer-events-none absolute right-[176px] top-1/2 z-30 w-[112px] -translate-y-1/2 rounded-lg border border-emerald-300/55 bg-stone-950/95 px-2 py-2 text-center text-white shadow-xl backdrop-blur" data-ui-contract="hero-rush-v2-action-info-lane"><div className="text-[9px] font-black text-emerald-200">行动信息</div><div className="mt-1 grid gap-0.5 text-[8px] text-white/75"><span>号召 {view.actionUsage.summonsUsed}/{view.actionUsage.summonLimit}</span><span>基地部署 {view.actionUsage.baseDeploymentsUsed}/{view.actionUsage.baseDeploymentLimit}</span></div></div>}
-            {!view.combat && responsePriority !== null && <div className="pointer-events-none absolute right-[176px] top-1/2 z-30 w-[112px] -translate-y-1/2 rounded-lg border border-amber-300/60 bg-stone-950/95 px-2 py-2 text-center text-[8px] font-bold text-amber-100 shadow-xl" data-ui-contract="hero-rush-v2-priority">优先权<br />{view.players[responsePriority].name}</div>}
-            {view.pendingDecision?.kind === "EFFECT_TARGETS" && view.pendingDecision.choiceKind !== "field_location" && <div className="pointer-events-none absolute right-[176px] top-1/2 z-30 w-[112px] -translate-y-1/2 rounded-lg border border-cyan-300/60 bg-stone-950/95 px-2 py-2 text-center text-[7px] font-bold leading-3 text-cyan-100 shadow-xl" data-ui-contract="hero-rush-v2-effect-targets">青色高亮为合法效果目标<br />已选 {selected.size} / {view.pendingDecision.min}-{view.pendingDecision.max}</div>}
           </main>
-
-          <aside className="grid min-h-0 grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-3">
-            <RailPanel title="上方玩家" side="opponent"><div className="bg-blue-50/55 p-3"><strong className="block text-sm text-blue-800">{view.players[topSeat].name}</strong><span className="text-[9px] text-blue-700/65">手牌 {view.players[topSeat].handCount} · 主卡组 {view.players[topSeat].deckCount}</span></div></RailPanel>
-            <RailPanel title="下方玩家" side="self"><div className="bg-red-50/55 p-3"><strong className="block text-sm text-red-800">{view.players[bottomSeat].name}</strong><span className="text-[9px] text-red-700/65">手牌 {view.players[bottomSeat].handCount} · 主卡组 {view.players[bottomSeat].deckCount}</span></div></RailPanel>
-            <RailPanel title="对局记录" className="min-h-0"><div className="relative h-full min-h-0 overflow-hidden"><EffectPresentationV2 key={view.matchId} events={events} db={db} /><div className="h-full space-y-1 overflow-y-auto p-2 scrollbar-thin">{eventLines.length ? eventLines.map((line, index) => <p key={`${line}-${index}`} className="border-l-2 border-stone-300 bg-stone-50 px-2 py-1.5 text-[8px] leading-4 text-stone-600">{line}</p>) : <p className="p-2 text-[9px] text-stone-400">等待对局操作</p>}</div></div></RailPanel>
-            <RailPanel title="对局进程与操作">
-              <dl className="grid grid-cols-[42px_1fr] gap-x-2 gap-y-1.5 p-3 text-[9px]"><dt className="text-stone-400">回合</dt><dd className="font-bold">{view.turnNumber}</dd><dt className="text-stone-400">流程</dt><dd className={`font-bold ${view.activePlayer === bottomSeat ? "text-red-700" : "text-blue-700"}`}>{flowLabel(view.flow.kind)}</dd><dt className="text-stone-400">行动方</dt><dd className={`truncate font-bold ${view.activePlayer === bottomSeat ? "text-red-700" : "text-blue-700"}`}>{view.players[view.activePlayer].name}</dd><dt className="text-stone-400">规则</dt><dd>{view.rulesetVersion}</dd></dl>
-              <ActionPanelV2 view={view} cardByDefinitionId={cardByDefinitionId} selectedCardIds={selected} onToggleCard={toggleCard} onClear={() => { setSelected(new Set()); setSummonPlacementCardId(null); }} onSubmit={onSubmitGameCommand} />
-            </RailPanel>
-          </aside>
+          {!compactViewport && <aside className="relative flex min-h-0 flex-col bg-white pt-14" data-ui-contract="hero-rush-v2-match-controls">
+            <PlayerScore player={view.players[topSeat]} timer={clock && <ThinkingTime clock={clock} seat={topSeat} />} side="opponent" active={topSeat === view.activePlayer} />
+            <div className="mx-4 h-px bg-slate-100" />
+            <PlayerScore player={view.players[bottomSeat]} timer={clock && <ThinkingTime clock={clock} seat={bottomSeat} />} side="self" active={bottomSeat === view.activePlayer} />
+            <div className="relative border-t border-slate-100">
+              <EffectPresentationV2 key={view.matchId} events={events} db={db} />
+            </div>
+            <PhaseRailV2 view={view} steps={phaseSteps} selfSeat={bottomSeat} />
+            {inlineGuide}
+            <BattlePanelV2 view={view} />
+            {view.combat?.target && <CombatSummary combat={view.combat} view={view} />}
+            {!view.combat && responsePriority !== null && <p className="px-3 py-2 text-sm font-semibold text-amber-800" data-ui-contract="hero-rush-v2-priority">{t("Priority", "优先权", "สิทธิ์เล่น")} · {view.players[responsePriority].name}</p>}
+            {view.pendingDecision?.kind === "EFFECT_TARGETS" && view.pendingDecision.choiceKind !== "field_location" && view.decisionCards.length > 0 && <p className="px-3 py-2 text-[13px] font-semibold text-cyan-800" data-ui-contract="hero-rush-v2-effect-targets">{t("Choose a target", "选择目标", "เลือกเป้าหมาย")} · {selected.size}/{view.pendingDecision.max}</p>}
+            {actions}
+          </aside>}
         </div>
       </div>
       </div>
+      </div>
+      {compactViewport && (
+        <div className="relative flex shrink-0 flex-wrap items-center justify-around gap-x-1 bg-white px-1" data-ui-contract="hero-rush-v2-mobile-controls">
+          <div className="absolute inset-x-0 top-0 -translate-y-[140px]">
+            <EffectPresentationV2 key={view.matchId} events={events} db={db} />
+          </div>
+          {adjustingBattleLayout && layoutConfirmControl}
+          <BattlePanelV2 view={view} />
+          {view.combat?.target && <CombatSummary combat={view.combat} view={view} />}
+          {actions}
+        </div>
+      )}
 
-      <MulliganPanelV2 view={view} cardByDefinitionId={cardByDefinitionId} selectedCardIds={selected} submitting={submitting} onToggle={toggleSelection} onCardFocus={setFocusedCard} onClear={() => setSelected(new Set())} onSubmit={onSubmitMulligan} />
-      {focusedDefinition && createPortal(<aside className="fixed bottom-3 left-3 top-3 z-[121] flex min-w-[164px] max-w-[420px] flex-col overflow-hidden rounded-xl border border-stone-300 bg-white shadow-2xl" style={{ width: `calc(var(${DETAIL_INSET_CSS_VAR}, 232px) - 12px)` }} data-ui-contract="hero-rush-v2-floating-card-detail"><h2 className="border-b border-stone-200 bg-stone-100 px-3 py-2 text-[10px] font-bold tracking-[.12em] text-stone-500">卡牌详情</h2><CardDetailSidebar card={focusedDefinition} db={db} compact showAddButton={false} effectiveStats={focusedCard ? { level: focusedCard.effectiveLevel, power: focusedCard.effectivePower, range: focusedCard.effectiveRange } : null} /></aside>, document.body)}
-      {baseChoiceCardId && baseChoiceMinimized && createPortal(<button type="button" onClick={() => setBaseChoiceMinimized(false)} className="fixed bottom-5 right-5 z-[120] rounded-full border border-amber-200 bg-stone-950 px-4 py-2 text-xs font-bold text-amber-100 shadow-2xl" data-ui-contract="hero-rush-v2-restore-decision">恢复：选择基地操作</button>, document.body)}
+      <MulliganPanelV2 guide={suggestion?.content} view={view} cardByDefinitionId={cardByDefinitionId} selectedCardIds={selected} submitting={submitting} onToggle={toggleSelection} onCardFocus={focusCard} onShowDetail={compactViewport && focusedDefinition ? () => setDetailOpen(true) : undefined} onClear={() => setSelected(new Set())} onSubmit={onSubmitMulligan} />
+      {focusedDefinition && compactViewport && !detailOpen && view.pendingDecision?.kind !== "MULLIGAN" && createPortal(
+        <button type="button" className="fixed left-1 top-[calc(50%-18px)] z-[126] min-h-9 rounded-md bg-slate-900 px-2 text-xs font-bold text-white shadow" onClick={() => setDetailOpen(true)}>
+          {t("Card details", "查看卡牌", "ดูการ์ด")}
+        </button>, document.body,
+      )}
+      {focusedDefinition && (!compactViewport || detailOpen) && createPortal(
+        <aside className="fixed inset-y-0 left-0 z-[128] flex flex-col overflow-hidden bg-white text-slate-900 shadow-[5px_0_20px_rgba(30,41,59,.08)]"
+          style={{ width: compactViewport ? "min(88vw, 340px)" : `var(${DETAIL_INSET_CSS_VAR}, 252px)`, maxWidth: 420 }}
+          data-ui-contract="hero-rush-v2-floating-card-detail">
+          <button type="button" aria-keyshortcuts="Escape" onClick={closeDetail}
+            className="flex min-h-10 items-center justify-between px-3 text-[13px] font-semibold text-slate-600 hover:bg-slate-50">
+            <span>{compactViewport ? t("Close", "关闭", "ปิด") : t("Match log", "对局记录", "บันทึกเกม")}</span>
+            <span aria-hidden="true" className="text-xl">×</span>
+          </button>
+          <CardDetailSidebar key={focusedId} card={focusedDefinition} db={db} compact showAddButton={false}
+            effectiveStats={focusedCard ? { level: focusedCard.effectiveLevel, power: focusedCard.effectivePower, range: focusedCard.effectiveRange } : null} />
+        </aside>, document.body,
+      )}
+      {baseChoiceCardId && baseChoiceMinimized && createPortal(<button type="button" onClick={() => setBaseChoiceMinimized(false)} className="fixed bottom-5 right-5 z-[120] rounded-full border border-amber-200 bg-slate-900 px-4 py-2 text-xs font-bold text-white shadow-2xl" data-ui-contract="hero-rush-v2-restore-decision">{t("Resume base action", "恢复：选择基地操作", "กลับไปเลือกการเล่นฐาน")}</button>, document.body)}
       {baseChoiceCardId && !baseChoiceMinimized && createPortal(
-        <div className="fixed inset-0 z-[106] grid place-items-center bg-stone-950/[.58] py-5 pr-5 backdrop-blur-sm" style={{ paddingLeft: `calc(var(${DETAIL_INSET_CSS_VAR}, 232px) + 16px)` }} role="dialog" aria-modal="true" aria-label="选择基地操作" onMouseDown={(event) => { if (event.currentTarget === event.target) setBaseChoiceCardId(null); }}>
-          <section className="w-full max-w-sm rounded-2xl border border-amber-200/45 bg-stone-950 p-5 text-white shadow-2xl">
-            <div className="flex items-center justify-between gap-3"><strong className="text-sm text-amber-100">选择基地操作</strong><button type="button" onClick={() => setBaseChoiceMinimized(true)} className="rounded border border-white/15 px-2.5 py-1 text-[10px] text-white/70">最小化</button></div>
-            <p className="mt-1 text-xs leading-5 text-white/55">这张手牌既可以号召到基地区，也可以背面进行基地部署。</p>
+        <div className="fixed inset-0 z-[106] grid place-items-center bg-slate-950/35 py-5 pr-5" style={{ paddingLeft: `calc(var(${DETAIL_INSET_CSS_VAR}, 232px) + 16px)` }} role="dialog" aria-modal="true" aria-label={t("Choose base action", "选择基地操作", "เลือกคำสั่งฐาน")} onMouseDown={(event) => { if (event.currentTarget === event.target) setBaseChoiceCardId(null); }}>
+          <section className="w-full max-w-sm rounded-xl bg-white p-4 text-slate-900 shadow-xl">
+            <div className="flex items-center justify-between gap-3"><strong className="text-lg">{t("Choose base action", "选择基地操作", "เลือกคำสั่งฐาน")}</strong><button type="button" onClick={() => setBaseChoiceMinimized(true)} className="px-2 py-1 text-sm text-slate-600">{t("Minimize", "最小化", "ย่อ")}</button></div>
+            <p className="mt-1 text-[13px] leading-5 text-slate-600">{t("Call this card to your base or deploy it face down.", "这张手牌既可以号召到基地区，也可以背面进行基地部署。", "เรียกการ์ดใบนี้ลงฐานหรือวางคว่ำที่ฐาน")}</p>
             <div className="mt-4 grid gap-2">
-              <button type="button" onClick={() => { setBaseChoiceCardId(null); onSubmitGameCommand({ type: "SUMMON_CHARACTER", cardId: baseChoiceCardId, destination: "base" }); }} className="rounded-lg bg-cyan-600 px-4 py-2 text-xs font-bold">号召到基地区</button>
-              <button type="button" onClick={() => { setBaseChoiceCardId(null); onSubmitGameCommand({ type: "DEPLOY_BASE", cardId: baseChoiceCardId }); }} className="rounded-lg bg-amber-300 px-4 py-2 text-xs font-bold text-stone-950">基地部署</button>
-              <button type="button" onClick={() => setBaseChoiceCardId(null)} className="rounded-lg border border-white/15 px-4 py-2 text-xs text-white/65">取消</button>
+              <button type="button" onClick={() => { setBaseChoiceCardId(null); onSubmitGameCommand({ type: "SUMMON_CHARACTER", cardId: baseChoiceCardId, destination: "base" }); }} className="rounded-lg bg-[#d73723] px-4 py-2.5 text-sm font-bold">{t("Call to base", "号召到基地区", "เรียกลงฐาน")}</button>
+              <button type="button" onClick={() => { setBaseChoiceCardId(null); onSubmitGameCommand({ type: "DEPLOY_BASE", cardId: baseChoiceCardId }); }} className="rounded-lg bg-slate-100 px-4 py-2.5 text-sm font-bold text-stone-950">{t("Deploy face down", "基地部署", "วางคว่ำที่ฐาน")}</button>
+              <button type="button" onClick={() => setBaseChoiceCardId(null)} className="rounded-lg px-4 py-2 text-sm text-slate-600">{t("Cancel", "取消", "ยกเลิก")}</button>
             </div>
           </section>
         </div>,
         document.body,
       )}
-      <GameResultOverlayV2 key={`${view.matchId}:${view.status}`} view={view} events={events} omniscient={omniscient} />
+      <GameResultOverlayV2 key={`${view.matchId}:${view.status}`} view={view} events={events} omniscient={omniscient} onReturnToLobby={onReturnToLobby} resultActions={resultActions} />
     </div>
   );
 }

@@ -41,6 +41,20 @@ export const ProjectedStateV2Schema: z.ZodType<unknown> = z.object({
   players: z.array(z.unknown()).length(2),
 }).passthrough();
 
+export const ObserverProjectedStateV2Schema: z.ZodType<unknown> = z.object({
+  matchId: IdSchemaV2,
+  rulesetVersion: z.string().min(1).max(40),
+  engineVersion: z.string().min(1).max(120),
+  revision: z.number().int().nonnegative(),
+  stateHash: z.string().length(16),
+  status: z.enum(["setup", "playing", "finished"]),
+  viewer: z.enum(["public", "referee", "admin"]),
+  flow: z.object({ kind: z.string().min(1).max(80) }).passthrough(),
+  players: z.array(z.unknown()).length(2),
+  availableActions: z.array(z.unknown()).length(0),
+  legalActions: z.array(z.unknown()).length(0),
+}).passthrough();
+
 export const GameEventEnvelopeV2Schema: z.ZodType<unknown> = z.object({
   type: z.string().min(1).max(120),
 }).passthrough();
@@ -80,7 +94,7 @@ export const AtomicOperationV2Schema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("REVEAL_RANDOM_HAND"), actor: PlayerIndexSchemaV2, count: z.number().int().min(1).max(40), sourceCardId: IdSchemaV2.optional() }),
   z.object({ kind: z.literal("RETREAT_RANDOM_BASE_COVERED"), actor: PlayerIndexSchemaV2, sourceCardId: IdSchemaV2.optional() }),
   z.object({ kind: z.literal("COVER_RANDOM_HAND"), actor: PlayerIndexSchemaV2, sourceCardId: IdSchemaV2.optional() }),
-  z.object({ kind: z.literal("RETREAT"), cardIds: z.array(IdSchemaV2).min(1).max(40), sourceCardId: IdSchemaV2.optional() }),
+  z.object({ kind: z.literal("RETREAT"), cardIds: z.array(IdSchemaV2).min(1).max(40), sourceCardId: IdSchemaV2.optional(), fromZone: z.literal("void").optional() }),
   z.object({ kind: z.literal("BANISH"), cardIds: z.array(IdSchemaV2).min(1).max(40), sourceCardId: IdSchemaV2.optional() }),
   z.object({ kind: z.literal("MOVE_TO_BASE"), cardId: IdSchemaV2, face: z.enum(["up", "down"]), controller: PlayerIndexSchemaV2.optional(), sourceCardId: IdSchemaV2.optional() }),
   z.object({ kind: z.literal("PLACE_FIELD"), cardId: IdSchemaV2, destination: FieldZoneSchemaV2, controller: PlayerIndexSchemaV2.optional(), sourceCardId: IdSchemaV2.optional() }),
@@ -167,8 +181,25 @@ export const GameCommandEnvelopeV2Schema = z.object({
   command: GameCommandV2Schema,
 });
 
+const PracticeLevelSchema = z.enum(["easy", "standard"]);
+const SandboxHistorySchema = z.object({
+  opponent: z.object({ level: PracticeLevelSchema, acting: z.boolean() }).optional(),
+  undo: z.number().int().nonnegative(),
+  redo: z.number().int().nonnegative(),
+  checkpointTurn: z.number().int().nonnegative().optional(),
+  checkpointTurns: z.array(z.number().int().nonnegative().nullable()).length(3).optional(),
+});
+
+const ThinkingClockSchema = z.object({
+  elapsedMs: z.tuple([z.number().int().nonnegative(), z.number().int().nonnegative()]),
+  running: PlayerIndexSchemaV2.nullable(),
+  sinceRecovery: z.boolean().optional(),
+});
+export type ThinkingClockV2 = z.infer<typeof ThinkingClockSchema>;
+
 export const CommandAcceptedV2Schema = z.object({
   type: z.literal("COMMAND_ACCEPTED_V2"),
+  clock: ThinkingClockSchema.optional(),
   protocolVersion: z.literal(PROTOCOL_VERSION_V2),
   requestId: IdSchemaV2,
   matchId: IdSchemaV2,
@@ -181,10 +212,12 @@ export const CommandAcceptedV2Schema = z.object({
   state: ProjectedStateV2Schema,
   trace: z.array(z.unknown()).optional(),
   invariantIssues: z.array(z.string()).optional(),
+  sandboxHistory: SandboxHistorySchema.optional(),
 });
 
 export const CommandRejectedV2Schema = z.object({
   type: z.literal("COMMAND_REJECTED_V2"),
+  clock: ThinkingClockSchema.optional(),
   protocolVersion: z.literal(PROTOCOL_VERSION_V2),
   requestId: IdSchemaV2,
   matchId: IdSchemaV2,
@@ -196,7 +229,9 @@ export const CommandRejectedV2Schema = z.object({
 });
 
 export const MatchFoundV2Schema = z.object({
+  previousMatchId: IdSchemaV2.optional(),
   type: z.literal("MATCH_FOUND_V2"),
+  clock: ThinkingClockSchema.optional(),
   protocolVersion: z.literal(PROTOCOL_VERSION_V2),
   matchId: IdSchemaV2,
   seat: PlayerIndexSchemaV2,
@@ -209,6 +244,7 @@ export const MatchFoundV2Schema = z.object({
 
 export const StateUpdatedV2Schema = z.object({
   type: z.literal("STATE_UPDATED_V2"),
+  clock: ThinkingClockSchema.optional(),
   protocolVersion: z.literal(PROTOCOL_VERSION_V2),
   matchId: IdSchemaV2,
   revision: z.number().int().nonnegative(),
@@ -222,6 +258,7 @@ export const StateUpdatedV2Schema = z.object({
 
 export const ResumeOkV2Schema = z.object({
   type: z.literal("RESUME_OK_V2"),
+  clock: ThinkingClockSchema.optional(),
   protocolVersion: z.literal(PROTOCOL_VERSION_V2),
   requestId: IdSchemaV2,
   matchId: IdSchemaV2,
@@ -259,21 +296,51 @@ export const PrivateRoomCreatedV2Schema = z.object({
 
 export const OpponentConnectionV2Schema = z.object({
   type: z.literal("OPPONENT_CONNECTION_V2"),
+  clock: ThinkingClockSchema.optional(),
   protocolVersion: z.literal(PROTOCOL_VERSION_V2),
   matchId: IdSchemaV2,
   connected: z.boolean(),
   graceDeadline: z.number().int().positive().optional(),
+  graceRemainingMs: z.number().int().nonnegative().optional(),
 });
 
 export const MatchEndedV2Schema = z.object({
   type: z.literal("MATCH_ENDED_V2"),
+  clock: ThinkingClockSchema.optional(),
   protocolVersion: z.literal(PROTOCOL_VERSION_V2),
   matchId: IdSchemaV2,
   winner: PlayerIndexSchemaV2.nullable(),
   reason: z.enum(["game_rule", "surrender", "disconnect_timeout", "recovery_timeout"]),
 });
 
+export const ObserveOkV2Schema = z.object({
+  type: z.literal("OBSERVE_OK_V2"),
+  protocolVersion: z.literal(PROTOCOL_VERSION_V2),
+  requestId: IdSchemaV2,
+  matchId: IdSchemaV2,
+  viewpoint: z.enum(["public", "referee"]),
+  revision: z.number().int().nonnegative(),
+  stateHash: z.string().length(16),
+  stateSchemaVersion: z.literal(STATE_SCHEMA_VERSION_V2).optional(),
+  state: ObserverProjectedStateV2Schema,
+});
+
+export const ObservedStateUpdatedV2Schema = z.object({
+  type: z.literal("OBSERVED_STATE_UPDATED_V2"),
+  protocolVersion: z.literal(PROTOCOL_VERSION_V2),
+  matchId: IdSchemaV2,
+  viewpoint: z.enum(["public", "referee"]),
+  revision: z.number().int().nonnegative(),
+  stateHash: z.string().length(16),
+  stateSchemaVersion: z.literal(STATE_SCHEMA_VERSION_V2).optional(),
+  eventSchemaVersion: z.literal(EVENT_SCHEMA_VERSION_V2).optional(),
+  events: z.array(GameEventEnvelopeV2Schema),
+  state: ObserverProjectedStateV2Schema,
+});
+
 export const ErrorV2Schema = z.object({
+  clock: ThinkingClockSchema.optional(),
+  matchId: IdSchemaV2.optional(),
   type: z.literal("ERROR_V2"),
   protocolVersion: z.literal(PROTOCOL_VERSION_V2),
   code: z.string().min(1).max(80),
@@ -299,13 +366,20 @@ const SandboxPlayerV2Schema = z.object({
 });
 
 export const SandboxCommandPayloadV2Schema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("OPPONENT_STEP") }).strict(),
+  z.object({ kind: z.literal("TAKE_OVER") }).strict(),
   z.object({ kind: z.literal("GAME"), actor: PlayerIndexSchemaV2, command: GameCommandV2Schema }),
   z.object({ kind: z.literal("ATOMIC"), operations: z.array(AtomicOperationV2Schema).min(1).max(20) }),
   z.object({ kind: z.literal("FINISH_MULLIGAN") }),
+  z.object({
+    kind: z.literal("HISTORY"), direction: z.enum(["undo", "redo", "save", "restore"]),
+    slot: z.union([z.literal(0), z.literal(1), z.literal(2)]).optional(),
+  }),
 ]);
 
 export const SandboxCreatedV2Schema = z.object({
   type: z.literal("SANDBOX_CREATED_V2"),
+  practiceSeed: z.string().min(1).max(160).optional(),
   protocolVersion: z.literal(PROTOCOL_VERSION_V2),
   requestId: IdSchemaV2,
   matchId: IdSchemaV2,
@@ -316,6 +390,7 @@ export const SandboxCreatedV2Schema = z.object({
   state: ProjectedStateV2Schema,
   invariantIssues: z.array(z.string()),
   recovered: z.boolean().optional(),
+  sandboxHistory: SandboxHistorySchema.optional(),
   journal: z.array(z.object({
     revision: z.number().int().nonnegative(),
     commandId: IdSchemaV2,
@@ -332,6 +407,7 @@ export const SandboxCreatedV2Schema = z.object({
 export const ClientMessageV2Schema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("HELLO_V2"),
+    supportsRematch: z.boolean().optional(),
     protocolVersion: z.literal(PROTOCOL_VERSION_V2),
     accessToken: z.string().min(1).max(8192).optional(),
     resumeToken: z.string().min(16).max(256).optional(),
@@ -355,9 +431,18 @@ export const ClientMessageV2Schema = z.discriminatedUnion("type", [
     protocolVersion: z.literal(PROTOCOL_VERSION_V2),
     roomCode: z.string().trim().min(4).max(12),
   }),
+  z.object({
+    type: z.literal("REMATCH_V2"),
+    protocolVersion: z.literal(PROTOCOL_VERSION_V2),
+    matchId: IdSchemaV2,
+    requestId: IdSchemaV2,
+    action: z.enum(["ready", "leave"]),
+    deckSelection: DeckSelectionSchema.optional(),
+  }),
   GameCommandEnvelopeV2Schema.extend({ type: z.literal("GAME_COMMAND_V2") }),
   z.object({
     type: z.literal("SANDBOX_CREATE_V2"),
+    opponent: PracticeLevelSchema.optional(),
     protocolVersion: z.literal(PROTOCOL_VERSION_V2),
     requestId: IdSchemaV2,
     seed: z.string().min(1).max(160),
@@ -399,6 +484,18 @@ export const ClientMessageV2Schema = z.discriminatedUnion("type", [
     matchId: IdSchemaV2,
   }),
   z.object({
+    type: z.literal("OBSERVE_MATCH_V2"),
+    protocolVersion: z.literal(PROTOCOL_VERSION_V2),
+    requestId: IdSchemaV2,
+    matchId: IdSchemaV2,
+  }),
+  z.object({
+    type: z.literal("OBSERVE_LEAVE_V2"),
+    protocolVersion: z.literal(PROTOCOL_VERSION_V2),
+    requestId: IdSchemaV2,
+    matchId: IdSchemaV2,
+  }),
+  z.object({
     type: z.literal("PING_V2"),
     protocolVersion: z.literal(PROTOCOL_VERSION_V2),
     timestamp: z.number().optional(),
@@ -417,6 +514,14 @@ export const ServerMessageV2Schema = z.discriminatedUnion("type", [
   SandboxCreatedV2Schema,
   OpponentConnectionV2Schema,
   MatchEndedV2Schema,
+  z.object({
+    type: z.literal("REMATCH_STATUS_V2"),
+    protocolVersion: z.literal(PROTOCOL_VERSION_V2),
+    matchId: IdSchemaV2,
+    status: z.enum(["available", "invited", "waiting", "closed"]),
+  }),
+  ObserveOkV2Schema,
+  ObservedStateUpdatedV2Schema,
   ErrorV2Schema,
   PongV2Schema,
 ]);

@@ -1,6 +1,11 @@
-import { useState } from "react";
+import { LocalizedEffect } from "./CardDetailSidebar";
+import { useLocale } from "../i18n/locale";
+import { useCardText } from "../i18n/cardText";
+import { attributeLabel, traitLabel } from "../i18n/deck";
+import { useMemo, useState } from "react";
 import type { Card, CardDatabase } from "../types/card";
-import CardImage from "./CardImage";
+import { detailVariants } from "../utils/cardVariants";
+import LocalizedCardFace from "./LocalizedCardFace";
 
 interface Props {
   card: Card;
@@ -8,17 +13,17 @@ interface Props {
   onClose: () => void;
 }
 
-export default function CardDetailModal({ card, db, onClose }: Props) {
-  const variantIds = db.card_groups[card.card_no] || [card.id];
-  const variants = variantIds
-    .map((id) => db.cards.find((c) => c.id === id))
-    .filter((c): c is Card => c !== undefined);
+export default function CardDetailModal(props: Props) {
+  return <PrintModal key={props.card.id} {...props} />;
+}
 
-  const [selectedVariantIdx, setSelectedVariantIdx] = useState(
-    Math.max(0, variants.findIndex((v) => v.id === card.id))
-  );
-
-  const currentCard = variants[selectedVariantIdx] || card;
+function PrintModal({ card, db, onClose }: Props) {
+  const { locale, t } = useLocale();
+  const cardText = useCardText();
+  const variants = useMemo(() => detailVariants(db, card), [db, card]);
+  const [selectedId, setSelectedId] = useState(card.id);
+  const currentCard = variants.find(print => print.id === selectedId) ?? card;
+  const localized = cardText(currentCard);
 
   return (
     <div
@@ -33,28 +38,24 @@ export default function CardDetailModal({ card, db, onClose }: Props) {
           {/* Card image */}
           <div className="flex-shrink-0 mx-auto md:mx-0">
             <div className="relative w-48 md:w-56 aspect-[746/1041] rounded-xl overflow-hidden bg-stone-100 border border-stone-200 shadow-md">
-              <CardImage
-                cardId={currentCard.id}
-                legacyUrl={currentCard.image_url}
-                intent="detail"
-                alt={currentCard.name}
-                className="card-img w-full h-full object-cover"
-              />
+              <LocalizedCardFace card={currentCard} intent="detail" />
             </div>
             {/* Variant selector */}
             {variants.length > 1 && (
               <div className="flex gap-1.5 mt-2 justify-center flex-wrap">
-                {variants.map((v, i) => (
+                {variants.map(v => (
                   <button
                     key={v.id}
-                    onClick={() => setSelectedVariantIdx(i)}
+                    type="button"
+                    aria-pressed={v.id === currentCard.id}
+                    onClick={() => setSelectedId(v.id)}
                     className={`px-2 py-1 rounded text-xs font-medium transition ${
-                      i === selectedVariantIdx
+                      v.id === currentCard.id
                         ? "text-white shadow"
                         : "bg-stone-100 text-stone-600 hover:bg-stone-200"
                     }`}
-                    style={i === selectedVariantIdx ? { backgroundColor: v.rarity_color } : {}}
-                    title={v.rarity_cn}
+                    style={v.id === currentCard.id ? { backgroundColor: v.rarity_color } : {}}
+                    title={locale === "zh" ? v.rarity_cn : v.rarity_code}
                   >
                     {v.rarity_code}
                   </button>
@@ -67,11 +68,12 @@ export default function CardDetailModal({ card, db, onClose }: Props) {
           <div className="flex-1 min-w-0">
             <div className="flex items-start justify-between gap-2 mb-3">
               <div>
-                <h2 className="text-lg font-bold text-stone-900">{currentCard.name}</h2>
+                <h2 className="text-lg font-bold text-stone-900">{localized.name}</h2>
                 <p className="text-sm text-stone-500">{currentCard.card_no}</p>
               </div>
               <button
                 onClick={onClose}
+                aria-label={t("Close", "关闭", "ปิด")}
                 className="flex-shrink-0 w-8 h-8 rounded-full hover:bg-stone-100 flex items-center justify-center text-stone-400"
               >
                 <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -86,10 +88,10 @@ export default function CardDetailModal({ card, db, onClose }: Props) {
                 className="px-2.5 py-1 rounded-lg text-xs font-medium text-white"
                 style={{ backgroundColor: currentCard.attribute_color }}
               >
-                {currentCard.attribute_name}
+                {attributeLabel(currentCard.attribute_name, locale)}
               </span>
               <span className="px-2.5 py-1 rounded-lg text-xs font-medium bg-stone-100 text-stone-700">
-                {currentCard.card_type_name}
+                {currentCard.card_type === 1 ? t("Character", "角色卡", "การ์ดตัวละคร") : t("Rush Point", "冲击卡", "การ์ดรัชพอยต์")}
               </span>
               {currentCard.card_type === 1 && (
                 <>
@@ -103,7 +105,7 @@ export default function CardDetailModal({ card, db, onClose }: Props) {
                   )}
                   {currentCard.power && (
                     <span className="px-2.5 py-1 rounded-lg text-xs font-medium bg-red-50 text-red-700">
-                      战力 {currentCard.power}
+                      {t("Power", "战力", "พลัง")} {currentCard.power}
                     </span>
                   )}
                 </>
@@ -112,24 +114,24 @@ export default function CardDetailModal({ card, db, onClose }: Props) {
                 className="px-2.5 py-1 rounded-lg text-xs font-medium text-white"
                 style={{ backgroundColor: currentCard.rarity_color }}
               >
-                {currentCard.rarity_cn} ({currentCard.rarity_code})
+                {currentCard.rarity_code}{locale === "zh" && ` · ${currentCard.rarity_cn}`}
               </span>
               <span className="px-2.5 py-1 rounded-lg text-xs font-medium bg-stone-100 text-stone-600">
-                {currentCard.package}
+                {locale === "zh" ? currentCard.package : currentCard.package_short}
               </span>
             </div>
 
             {/* Feature (resolved text) */}
             {currentCard.feature_text && (
               <div className="mb-3">
-                <h3 className="text-xs font-medium text-stone-400 mb-1">特性</h3>
+                <h3 className="text-xs font-medium text-stone-400 mb-1">{t("Traits", "特性", "คุณลักษณะ")}</h3>
                 <div className="flex flex-wrap gap-1.5">
                   {currentCard.feature_text.split("/").map((f) => (
                     <span
                       key={f}
                       className="px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200"
                     >
-                      {f}
+                      {traitLabel(f, locale)}
                     </span>
                   ))}
                 </div>
@@ -137,11 +139,11 @@ export default function CardDetailModal({ card, db, onClose }: Props) {
             )}
 
             {/* Effect */}
-            {currentCard.effect && (
+            {localized.effect && (
               <div className="mb-4">
-                <h3 className="text-xs font-medium text-stone-400 mb-1">效果</h3>
+                <h3 className="text-xs font-medium text-stone-400 mb-1">{t("Effect", "效果", "เอฟเฟกต์")}</h3>
                 <div className="text-sm text-stone-700 bg-stone-50 rounded-lg p-3 leading-relaxed whitespace-pre-wrap">
-                  {currentCard.effect}
+                  <LocalizedEffect card={currentCard} />
                 </div>
               </div>
             )}

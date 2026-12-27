@@ -81,7 +81,7 @@ export type AtomicOperationV2 = (
   | { kind: "REVEAL_RANDOM_HAND"; actor: PlayerIndex; count: number; sourceCardId?: CardInstanceIdV2 }
   | { kind: "RETREAT_RANDOM_BASE_COVERED"; actor: PlayerIndex; sourceCardId?: CardInstanceIdV2 }
   | { kind: "COVER_RANDOM_HAND"; actor: PlayerIndex; sourceCardId?: CardInstanceIdV2 }
-  | { kind: "RETREAT"; cardIds: CardInstanceIdV2[]; sourceCardId?: CardInstanceIdV2 }
+  | { kind: "RETREAT"; cardIds: CardInstanceIdV2[]; sourceCardId?: CardInstanceIdV2; fromZone?: "void" }
   | { kind: "BANISH"; cardIds: CardInstanceIdV2[]; sourceCardId?: CardInstanceIdV2 }
   | { kind: "MOVE_TO_BASE"; cardId: CardInstanceIdV2; face: "up" | "down"; controller?: PlayerIndex; sourceCardId?: CardInstanceIdV2 }
   | { kind: "PLACE_FIELD"; cardId: CardInstanceIdV2; destination: FieldZoneV2; controller?: PlayerIndex; sourceCardId?: CardInstanceIdV2 }
@@ -228,6 +228,8 @@ export interface TriggerOrderDecisionV2 {
     orderedBefore: QueuedEffectV2[];
     currentEffects: QueuedEffectV2[];
     remainingEffects: QueuedEffectV2[];
+    /** Already ordered outer effects, resumed only after this timing completes. */
+    afterOrder?: QueuedEffectV2[];
   };
 }
 

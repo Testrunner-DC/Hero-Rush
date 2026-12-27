@@ -6,26 +6,16 @@
  * 消息存储在 localStorage，页面刷新后保留
  */
 
+import { useLocale } from "../i18n/locale";
 import { useState, useEffect, useRef, useCallback } from "react";
 
 interface ChatMessage {
   id: string;
   role: "user" | "system";
   content: string;
+  systemEvent?: "welcome" | "cleared";
   timestamp: number;
 }
-
-interface PresetTopic {
-  label: string;
-  prompt: string;
-}
-
-const PRESET_TOPICS: PresetTopic[] = [
-  { label: "新手求组卡思路", prompt: "刚入坑，求推荐一套低成本卡组思路！" },
-  { label: "红色属性讨论", prompt: "红色属性目前最强卡牌是哪些？" },
-  { label: "冲击卡选择", prompt: "9张冲击卡怎么选最优？大家分享下思路。" },
-  { label: "对战匹配", prompt: "有人在线吗？来一把对战！" },
-];
 
 const STORAGE_KEY = "marvel_tcg_chat_messages";
 const MAX_MESSAGES = 200;
@@ -44,7 +34,8 @@ function loadMessages(): ChatMessage[] {
     {
       id: "sys-welcome",
       role: "system",
-      content: "欢迎来到斗界竞技场社区聊天室！在这里可以交流组卡思路、讨论对战策略、寻找对战对手。请文明交流。",
+      content: "",
+      systemEvent: "welcome",
       timestamp: Date.now(),
     },
   ];
@@ -67,6 +58,25 @@ function formatTime(ts: number): string {
 }
 
 export default function ChatPage() {
+  const { t } = useLocale();
+  const topics = [
+    {
+      label: t("First deck", "新手求组卡思路", "เด็คสำหรับมือใหม่"),
+      prompt: t("Which budget deck would you recommend for a beginner?", "刚入坑，求推荐一套低成本卡组思路！", "เพิ่งเริ่มเล่น มีเด็คประหยัดแนะนำไหม?"),
+    },
+    {
+      label: t("Red cards", "红色属性讨论", "การ์ดสีแดง"),
+      prompt: t("Which red cards are strongest right now?", "红色属性目前最强卡牌是哪些？", "ตอนนี้การ์ดสีแดงใบไหนเก่งที่สุด?"),
+    },
+    {
+      label: t("Rush cards", "冲击卡选择", "การ์ดรัช"),
+      prompt: t("How do you choose your nine Rush cards?", "9 张冲击卡怎么选最优？大家分享下思路。", "เลือกการ์ดรัช 9 ใบกันอย่างไรบ้าง?"),
+    },
+    {
+      label: t("Find a match", "对战匹配", "หาคู่แข่ง"),
+      prompt: t("Anyone up for a game?", "有人在线吗？来一把对战！", "มีใครอยากเล่นด้วยกันไหม?"),
+    },
+  ];
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -120,34 +130,34 @@ export default function ChatPage() {
     setTimeout(() => inputRef.current?.focus(), 0);
   }, []);
 
-  const handleClear = useCallback(() => {
-    if (!confirm("确定要清空所有聊天记录吗？")) return;
+  const handleClear = () => {
+    if (!confirm(t("Clear all chat history on this device?", "确定要清空此设备上的聊天记录吗？", "ลบประวัติแชตทั้งหมดในอุปกรณ์นี้หรือไม่?"))) return;
     const fresh = [
       {
         id: "sys-welcome",
         role: "system" as const,
-        content: "聊天记录已清空。欢迎继续交流！",
+        content: "",
+        systemEvent: "cleared" as const,
         timestamp: Date.now(),
       },
     ];
     setMessages(fresh);
     saveMessages(fresh);
-  }, []);
+  };
 
   return (
     <div className="flex flex-col h-full bg-[#fcfaf7]">
       {/* ── Chat header ─────────────────────────────────────────── */}
       <div className="flex items-center justify-between px-4 py-2.5 bg-white border-b border-stone-200 flex-shrink-0">
-        <div className="flex items-center gap-2">
-          <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
-          <span className="text-sm font-medium text-stone-700">社区聊天室</span>
-          <span className="text-xs text-stone-400">· {messages.length} 条消息</span>
+        <div className="flex flex-wrap items-center gap-x-2">
+          <span className="text-sm font-medium text-stone-700">{t("Local chat", "本地聊天", "แชตในอุปกรณ์")}</span>
+          <span className="text-xs text-stone-400">· {messages.length} {t(messages.length === 1 ? "message" : "messages", "条消息", "ข้อความ")}</span>
         </div>
         <button
           onClick={handleClear}
-          className="text-xs text-stone-400 hover:text-red-600 transition"
+          className="shrink-0 text-xs text-stone-500 hover:text-red-600 transition"
         >
-          清空记录
+          {t("Clear history", "清空记录", "ล้างประวัติ")}
         </button>
       </div>
 
@@ -163,8 +173,8 @@ export default function ChatPage() {
 
       {/* ── Preset topics ───────────────────────────────────────── */}
       <div className="flex items-center gap-1.5 px-4 py-2 border-t border-stone-200 bg-white flex-shrink-0 overflow-x-auto scrollbar-thin">
-        <span className="text-xs text-stone-400 whitespace-nowrap flex-shrink-0">话题：</span>
-        {PRESET_TOPICS.map((topic) => (
+        <span className="text-xs text-stone-400 whitespace-nowrap flex-shrink-0">{t("Topics", "话题", "หัวข้อ")}</span>
+        {topics.map((topic) => (
           <button
             key={topic.label}
             onClick={() => handlePresetTopic(topic.prompt)}
@@ -183,20 +193,20 @@ export default function ChatPage() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               handleSend();
             }
           }}
-          placeholder="输入消息，按 Enter 发送..."
-          className="flex-1 px-3 py-2 text-sm rounded-lg bg-white border border-stone-200 text-stone-700 placeholder-stone-400 focus:outline-none focus:border-red-400 focus:ring-2 focus:ring-red-100 transition"
+          placeholder={t("Type a message and press Enter…", "输入消息，按 Enter 发送…", "พิมพ์ข้อความแล้วกด Enter…")}
+          className="flex-1 min-w-0 px-3 py-2 text-sm rounded-lg bg-white border border-stone-200 text-stone-700 placeholder-stone-400 focus:outline-none focus:border-red-400 focus:ring-2 focus:ring-red-100 transition"
         />
         <button
           onClick={handleSend}
           disabled={!input.trim()}
           className="px-4 py-2 rounded-lg text-sm font-medium bg-red-500 text-white hover:bg-red-600 disabled:opacity-40 disabled:cursor-not-allowed transition whitespace-nowrap shadow-sm"
         >
-          发送
+          {t("Send", "发送", "ส่ง")}
         </button>
       </div>
     </div>
@@ -208,13 +218,20 @@ export default function ChatPage() {
 // ─────────────────────────────────────────────────────────────────────────
 
 function MessageBubble({ message }: { message: ChatMessage }) {
-  const isSystem = message.role === "system";
+  const { t } = useLocale();
 
-  if (isSystem) {
+  if (message.role === "system") {
+    // Old local history used the same ID for the greeting and the clear-history notice.
+    const cleared = message.systemEvent === "cleared" || message.content === "聊天记录已清空。欢迎继续交流！";
+    const content = cleared
+      ? t("Chat history cleared.", "聊天记录已清空。", "ล้างประวัติแชตแล้ว")
+      : message.id === "sys-welcome"
+        ? t("Messages stay on this device. Other players cannot see them.", "消息仅保存在此设备，其他玩家无法看到。", "ข้อความบันทึกไว้ในอุปกรณ์นี้เท่านั้น ผู้เล่นคนอื่นจะมองไม่เห็น")
+        : message.content;
     return (
       <div className="flex justify-center">
         <div className="max-w-[80%] px-3 py-2 rounded-lg bg-white border border-stone-200 text-center shadow-sm">
-          <p className="text-xs text-stone-500 leading-relaxed">{message.content}</p>
+          <p className="text-xs text-stone-500 leading-relaxed">{content}</p>
           <p className="text-[10px] text-stone-400 mt-1">{formatTime(message.timestamp)}</p>
         </div>
       </div>
@@ -225,12 +242,12 @@ function MessageBubble({ message }: { message: ChatMessage }) {
     <div className="flex items-start gap-2.5">
       {/* Avatar */}
       <div className="flex-shrink-0 w-8 h-8 rounded-full bg-red-100 border border-red-200 flex items-center justify-center">
-        <span className="text-xs font-bold text-red-600">我</span>
+        <span className="text-xs font-bold text-red-600">{t("Me", "我", "ฉัน")}</span>
       </div>
       {/* Bubble */}
       <div className="flex-1 min-w-0">
         <div className="flex items-baseline gap-2 mb-0.5">
-          <span className="text-xs font-medium text-stone-700">玩家</span>
+          <span className="text-xs font-medium text-stone-700">{t("Player", "玩家", "ผู้เล่น")}</span>
           <span className="text-[10px] text-stone-400">{formatTime(message.timestamp)}</span>
         </div>
         <div className="inline-block max-w-full px-3 py-2 rounded-lg rounded-tl-none bg-stone-50 border border-stone-200">

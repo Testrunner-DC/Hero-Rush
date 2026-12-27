@@ -1,3 +1,5 @@
+import { useLocale } from "../../i18n/locale";
+import { battleLabel } from "../../i18n/battle";
 import { type BattleViewV2, type FieldZoneV2 } from "@hero-rush/game-core";
 
 interface BattlePanelV2Props {
@@ -5,21 +7,16 @@ interface BattlePanelV2Props {
 }
 
 const zones: FieldZoneV2[] = ["vanguard", "flankLeft", "flankRight", "rear"];
-const labels: Record<FieldZoneV2, string> = {
-  vanguard: "先锋",
-  flankLeft: "侧翼",
-  flankRight: "侧翼",
-  rear: "后卫",
-};
 
 export default function BattlePanelV2({ view }: BattlePanelV2Props) {
+  const { t } = useLocale();
   const self = view.viewer;
 
   if (view.flow.kind === "BATTLE_FLANK_CHOICE" && view.activePlayer === self) {
     return (
-      <aside className="pointer-events-none absolute right-[176px] top-1/2 z-[60] w-[112px] -translate-y-1/2 rounded-lg border border-rose-300/30 bg-stone-950/95 p-2 text-center text-white shadow-xl backdrop-blur" data-ui-contract="hero-rush-v2-battle-notice-lane">
-        <strong className="text-[9px] text-rose-100">选择先攻击的侧翼</strong>
-        <p className="mt-1 text-[7px] leading-3 text-white/50">点击红色高亮角色</p>
+      <aside className="px-4 py-3 text-[13px] leading-5 text-slate-800" data-ui-contract="hero-rush-v2-battle-notice-lane">
+        <strong className="text-red-700">{t("Choose the first flank to attack", "选择先攻击的侧翼", "เลือกปีกที่โจมตีก่อน")}</strong>
+        <p className="mt-1 text-xs text-slate-600">{t("Select a red character", "点击红色高亮角色", "เลือกตัวละครสีแดง")}</p>
       </aside>
     );
   }
@@ -34,11 +31,11 @@ export default function BattlePanelV2({ view }: BattlePanelV2Props) {
     if (!attacker) return null;
     const legalAttack = view.legalActions.find((action) => action.type === "DECLARE_ATTACK" && action.attackerId === attacker.instanceId) as Extract<BattleViewV2["legalActions"][number], { type: "DECLARE_ATTACK" }> | undefined;
     return (
-      <aside className="pointer-events-none absolute right-[176px] top-1/2 z-[60] w-[112px] -translate-y-1/2 rounded-lg border border-rose-300/30 bg-stone-950/95 p-2 text-center text-white shadow-xl backdrop-blur" data-ui-contract="hero-rush-v2-attack-hint">
+      <aside className="px-4 py-3 text-[13px] leading-5 text-slate-800" data-ui-contract="hero-rush-v2-attack-hint">
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">
-            <strong className="block text-[9px] text-rose-100">{labels[attackerZone]}{attackFlow.kind === "BATTLE_TARGET" ? "重选目标" : "攻击机会"}<br />R{attacker.effectiveRange}</strong>
-            <p className="mt-1 text-[7px] leading-3 text-white/50">点击红色目标或破绽<br />{legalAttack?.targets.length ?? 0} 个合法目标</p>
+            <strong className="block text-red-700">{battleLabel(attackerZone, t)} · {attackFlow.kind === "BATTLE_TARGET" ? t("Retarget", "重选目标", "เลือกเป้าหมายใหม่") : t("Attack", "攻击机会", "โจมตี")}<br />R{attacker.effectiveRange}</strong>
+            <p className="mt-1 text-xs text-slate-600">{t("Select a red target or breach", "点击红色目标或破绽", "เลือกเป้าหมายสีแดงหรือช่องว่าง")}<br />{legalAttack?.targets.length ?? 0} {t("valid targets", "个合法目标", "เป้าหมาย")}</p>
           </div>
         </div>
       </aside>

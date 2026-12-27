@@ -6,11 +6,13 @@
  *          下拉菜单项：个人资料（→/profile）、登出
  */
 
+import { useLocale } from '../i18n/locale';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 
 export default function UserMenu() {
+  const { t } = useLocale();
   const navigate = useNavigate();
   const { user, isAuthenticated, signOut } = useAuth();
 
@@ -54,7 +56,7 @@ export default function UserMenu() {
         onClick={handleLogin}
         className="px-3 py-1.5 text-xs font-medium rounded-lg bg-[#b71c1c] text-white hover:bg-[#8b0000] transition whitespace-nowrap"
       >
-        登录
+        {t('Sign in', '登录', 'เข้าสู่ระบบ')}
       </button>
     );
   }
@@ -63,6 +65,8 @@ export default function UserMenu() {
     <div ref={menuRef} className="relative">
       <button
         onClick={() => setMenuOpen(!menuOpen)}
+        aria-expanded={menuOpen}
+        aria-label={t('Account menu', '账号菜单', 'เมนูบัญชี')}
         className="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-stone-100 transition"
       >
         {/* Avatar */}
@@ -77,7 +81,7 @@ export default function UserMenu() {
             {avatarChar}
           </div>
         )}
-        <span className="text-xs font-medium text-stone-700 max-w-[80px] truncate">
+        <span className="hidden sm:block text-xs font-medium text-stone-700 max-w-[80px] truncate">
           {user.nickname}
         </span>
         {/* Chevron */}
@@ -109,7 +113,7 @@ export default function UserMenu() {
             <svg className="w-4 h-4 text-stone-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
             </svg>
-            个人资料
+            {t('Profile', '个人资料', 'โปรไฟล์')}
           </button>
 
           <button
@@ -119,7 +123,7 @@ export default function UserMenu() {
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
             </svg>
-            登出
+            {t('Sign out', '退出登录', 'ออกจากระบบ')}
           </button>
         </div>
       )}

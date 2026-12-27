@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Card } from "../../types/card";
 import {
   advanceAutomaticFlowV2,
+  applyStateBasedActionsV2,
   battleDistanceV2,
   clearEffectRegistryForTestsV2,
   createGameV2,
@@ -228,6 +229,21 @@ describe("V2 M3 战斗主流程", () => {
     if (!entered.ok) throw new Error(entered.message);
     const layout = command(entered.state, actor, { type: "SUBMIT_BATTLE_LAYOUT", layout: currentLayout(entered.state, actor) });
     if (!layout.ok) throw new Error(layout.message);
+    function checkTargets(position: GameStateV2) {
+      const actions = projectBattleViewV2(position, actor, hashStateV2(position)).legalActions;
+      const targets = actions.find(a => a.type === "DECLARE_ATTACK")?.targets ?? [];
+      for (const zone of ["vanguard", "flankLeft", "flankRight", "rear"] as const) {
+        const target = { kind: "breach" as const, zone };
+        expect(targets.some(t => t.kind === "breach" && t.zone === zone)).toBe(
+          command(position, actor, { type: "DECLARE_ATTACK", attackerId, target }, false).ok,
+        );
+      }
+      const target = { kind: "character" as const, cardId: responseSummonId };
+      expect(targets.some(t => t.kind === "character" && t.cardId === responseSummonId)).toBe(
+        command(position, actor, { type: "DECLARE_ATTACK", attackerId, target }, false).ok,
+      );
+    }
+    checkTargets(layout.state);
     const declared = command(layout.state, actor, { type: "DECLARE_ATTACK", attackerId, target: { kind: "breach", zone: "vanguard" } });
     if (!declared.ok) throw new Error(declared.message);
     const summoned = command(declared.state, defender, { type: "SUMMON_CHARACTER", cardId: responseSummonId, destination: "vanguard" });
@@ -243,6 +259,7 @@ describe("V2 M3 战斗主流程", () => {
     expect(closed.state.flow).toEqual({ kind: "BATTLE_TARGET", actor, attackerId });
     expect(closed.state.battle?.cursor).toBe(0);
     expect(closed.events).toContainEqual({ type: "ATTACK_TARGET_INVALIDATED", actor, attackerId, canReselect: true });
+    checkTargets(closed.state);
     expect(closed.events.some((event) => event.type === "BREACH_HIT")).toBe(false);
 
     const reselected = command(closed.state, actor, {
@@ -412,6 +429,16 @@ describe("V2 M3 战斗主流程", () => {
     expect(validateStateInvariantsV2(secondPass.state)).toEqual([]);
   });
 
+  it.each([0, 1] as const)("通用状态检查把时间线第 9 张的胜利判给持有者 %i，重复检查不再发事件", (winner) => {
+    const state = actionState();
+    const player = state.players[winner];
+    player.timeline.push(...player.rushDeck.splice(0));
+    const checked = applyStateBasedActionsV2(state);
+    expect(checked.state).toMatchObject({ status: "finished", flow: { kind: "FINISHED", actor: winner }, winner });
+    expect(checked.events).toEqual([{ type: "GAME_WON", reason: "timeline", winner }]);
+    expect(applyStateBasedActionsV2(checked.state).events).toEqual([]);
+  });
+
   it("攻击破绽把冲击卡放入时间线，第 9 张立即判胜", () => {
     const state = structuredClone(actionState());
     const actor = state.activePlayer;
@@ -479,11 +506,12 @@ describe("V2 M3 战斗主流程", () => {
       } else if (state.flow.kind === "BATTLE_ATTACK") {
         const actor = state.activePlayer;
         const view = projectBattleViewV2(state, actor, hashStateV2(state));
-        const attack = view.legalActions.find((action) => action.type === "DECLARE_ATTACK" && action.attackerId === state.flow.attackerId);
+        const { attackerId } = state.flow;
+        const attack = view.legalActions.find((action) => action.type === "DECLARE_ATTACK" && action.attackerId === attackerId);
         const breach = attack?.type === "DECLARE_ATTACK" ? attack.targets.find((target) => target.kind === "breach") : undefined;
         result = breach
-          ? command(state, actor, { type: "DECLARE_ATTACK", attackerId: state.flow.attackerId, target: breach })
-          : command(state, actor, { type: "PASS_ATTACK_OPPORTUNITY", attackerId: state.flow.attackerId });
+          ? command(state, actor, { type: "DECLARE_ATTACK", attackerId, target: breach })
+          : command(state, actor, { type: "PASS_ATTACK_OPPORTUNITY", attackerId });
       } else if (state.flow.kind === "BATTLE_RESPONSE" || state.flow.kind === "TURN_RESPONSE") {
         result = command(state, state.flow.priority, { type: "PASS_PRIORITY" });
       } else {

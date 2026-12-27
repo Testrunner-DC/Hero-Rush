@@ -235,6 +235,14 @@ def build_maps_from_files():
     return feature_map, signal_map
 
 def main():
+    # This importer reads legacy Chinese print records. Only refresh art/print metadata
+    # for reviewed identities, never overwrite approved English values or their labels.
+    reviewed = {}
+    if os.path.exists(DST):
+        with open(DST, "r", encoding="utf-8") as existing:
+            reviewed = {row["id"]: row for row in json.load(existing)["cards"]}
+    if not any("abilityKinds" in row for row in reviewed.values()):
+        raise ValueError("Restore the reviewed English public/cards.json before importing legacy metadata.")
     with open(SRC, "r", encoding="utf-8") as f:
         raw = json.load(f)
 
@@ -310,13 +318,20 @@ def main():
             "rarity_color": rarity_info["color"],
             "image_url": image_url,
         }
-        cards.append(card)
+        if card_id not in reviewed:
+            raise ValueError("Unreviewed print %s. Verify English data and art mapping before admission." % card_id)
+        current = reviewed[card_id].copy()
+        for field in ("image_url", "package", "package_short", "rarity_cn", "rarity_color"):
+            current[field] = card[field]
+        cards.append(current)
 
         if no not in card_groups:
             card_groups[no] = []
         card_groups[no].append(card_id)
 
     ids = [card["id"] for card in cards]
+    if set(ids) != set(reviewed):
+        raise ValueError("Legacy sync would remove reviewed prints. Catalog left unchanged.")
     if len(ids) != len(set(ids)):
         duplicates = sorted({card_id for card_id in ids if ids.count(card_id) > 1})
         raise ValueError("Duplicate generated card ids: %s" % ", ".join(duplicates))

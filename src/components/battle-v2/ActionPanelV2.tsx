@@ -1,10 +1,16 @@
+import { useLocale } from "../../i18n/locale";
+import { useCardText } from "../../i18n/cardText";
+import { battleLabel, battlePrompt } from "../../i18n/battle";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import type { BattleViewV2, Card, VisibleCardV2 } from "@hero-rush/game-core";
+import type { BattleViewV2, Card } from "@hero-rush/game-core";
 import type { GameCommandV2Message } from "@hero-rush/protocol";
-import CardImage from "../CardImage";
+import { effectDestinations, effectOptionLabels, effectPresentation, effectSelectionAnswer, hiddenBaseChoices, locateEffectChoiceCards, moveTrigger, triggerPanelKey, type EffectChoiceZoneV2 } from "../../features/battle/presentation/decisionPresentationV2";
+import LocalizedCardFace from "../LocalizedCardFace";
+import { HiddenBaseChoiceButton } from "./PlayerBoardV2";
 
 interface ActionPanelV2Props {
+  narrow?: boolean;
   view: BattleViewV2;
   cardByDefinitionId: ReadonlyMap<string, Card>;
   selectedCardIds: ReadonlySet<string>;
@@ -13,73 +19,63 @@ interface ActionPanelV2Props {
   onSubmit: (command: GameCommandV2Message) => void;
 }
 
-type EffectChoiceZoneV2 = "手牌" | "基地区" | "战区" | "时间线" | "撤退区" | "虚空区" | "结附区" | "卡组顶";
+const primaryButton = "min-h-9 rounded-lg bg-[#d73723] px-3 py-2 text-[13px] font-semibold leading-5 text-white transition-colors hover:bg-[#b72b1a] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500";
+const secondaryButton = "min-h-9 rounded-lg bg-slate-100 px-2.5 py-2 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-200 disabled:opacity-40";
+const quietButton = "min-h-9 rounded-lg px-2 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100";
+const countLabel = "shrink-0 text-[13px] font-bold tabular-nums text-[#be2c1b]";
+const inlinePanel = "border-t border-slate-100 bg-white px-3 py-2.5 text-[13px] leading-5 text-slate-900";
+const modalActions = "sticky bottom-0 mt-3 flex flex-wrap items-center justify-end gap-1.5 border-t border-slate-100 bg-white py-2 sm:gap-2 sm:py-3";
 
-interface EffectChoiceCardV2 {
-  card: VisibleCardV2;
-  zone: EffectChoiceZoneV2;
-  covered: boolean;
-}
-
-function locateEffectChoiceCards(view: BattleViewV2, choices: readonly string[]): EffectChoiceCardV2[] {
-  const wanted = new Set(choices);
-  const located = new Map<string, EffectChoiceCardV2>();
-  const add = (cards: readonly VisibleCardV2[], zone: EffectChoiceZoneV2, covered = false) => {
-    for (const card of cards) if (wanted.has(card.instanceId) && !located.has(card.instanceId)) located.set(card.instanceId, { card, zone, covered });
-  };
-  for (const player of view.players) {
-    add(player.hand, "手牌");
-    add(player.baseCards, "基地区");
-    add(player.baseCovered, "基地区", true);
-    add(Object.values(player.field).flat(), "战区");
-    add(player.timeline, "时间线");
-    add(player.retreat, "撤退区");
-    add(player.void, "虚空区");
-    add(player.attached, "结附区");
-  }
-  add(view.decisionCards, "卡组顶");
-  return choices.flatMap((id) => located.get(id) ?? []);
-}
-
-function effectPresentation(view: BattleViewV2, cardByDefinitionId: ReadonlyMap<string, Card>, sourceCardId: string) {
-  const source = view.players.flatMap((player) => [
-    ...player.hand,
-    ...player.baseCards,
-    ...player.baseCovered,
-    ...Object.values(player.field).flat(),
-    ...player.timeline,
-    ...player.retreat,
-    ...player.void,
-    ...player.attached,
-  ]).find((card) => card.instanceId === sourceCardId);
-  const definition = source ? cardByDefinitionId.get(source.definitionId) : undefined;
-  return {
-    name: definition?.name ?? "未知来源卡牌",
-    text: definition?.effect || "该卡效果文本尚未收录",
-  };
-}
-
-function DecisionModalV2({ label, tone = "border-white/15", boardInteractive = false, children }: {
+function DecisionModalV2({ label, boardInteractive = false, children }: {
   label: string;
-  tone?: string;
   boardInteractive?: boolean;
   children: React.ReactNode;
 }) {
+  const { t } = useLocale();
+  const title = battleLabel(label, t);
   const [minimized, setMinimized] = useState(false);
   useEffect(() => setMinimized(false), [label]);
   if (minimized) return createPortal(
-    <button type="button" onClick={() => setMinimized(false)} className="fixed bottom-5 right-5 z-[120] rounded-full border border-white/20 bg-stone-950 px-4 py-2 text-xs font-bold text-white shadow-2xl" data-ui-contract="hero-rush-v2-restore-decision">恢复：{label}</button>,
+    <button type="button" onClick={() => setMinimized(false)}
+      className="fixed bottom-4 right-4 z-[125] min-h-10 rounded-lg bg-[#d73723] px-4 text-[13px] font-semibold text-white shadow-md hover:bg-[#b72b1a]"
+      data-ui-contract="hero-rush-v2-restore-decision">
+      {t("Resume", "恢复", "กลับไป")} · {title}
+    </button>,
     document.body,
   );
   const placementClass = boardInteractive
-    ? "pointer-events-none items-center justify-end p-5"
-    : "items-end justify-center bg-stone-950/[.58] py-5 pr-5 backdrop-blur-sm";
-  const widthClass = boardInteractive ? "max-w-sm" : "max-w-2xl";
+    ? "pointer-events-none items-start justify-end p-2 lg:items-center lg:p-4"
+    : "items-center justify-center bg-slate-950/35 py-3 pr-3 max-lg:!pl-3";
+  const sizeClass = boardInteractive
+    ? "max-h-[clamp(46dvh,248px,70dvh)] max-w-sm lg:max-h-[84dvh]"
+    : "max-h-[calc(100dvh-24px)] max-w-xl";
   return createPortal(
-    <div className={`fixed inset-0 z-[104] flex ${placementClass}`} style={boardInteractive ? undefined : { paddingLeft: "calc(var(--hero-rush-v2-detail-inset, 232px) + 16px)" }} role="dialog" aria-modal={!boardInteractive} aria-label={label} data-ui-contract="hero-rush-v2-decision-modal" data-board-interactive={boardInteractive || undefined}>
-      <section className={`pointer-events-auto max-h-[min(680px,86vh)] w-full ${widthClass} overflow-y-auto rounded-2xl border bg-stone-950/[.97] p-4 text-white shadow-[0_24px_80px_rgba(0,0,0,.46)] scrollbar-thin ${tone}`}><div className="mb-3 flex items-center justify-between gap-3 border-b border-white/10 pb-2"><span className="text-[10px] font-bold tracking-[.12em] text-white/55">{label}</span><button type="button" onClick={() => setMinimized(true)} className="rounded border border-white/15 px-2.5 py-1 text-[10px] text-white/70 hover:bg-white/10">最小化</button></div>{children}</section>
+    <div className={`fixed inset-0 z-[104] flex max-lg:z-[125] ${placementClass}`}
+      style={boardInteractive ? undefined : { paddingLeft: "calc(var(--hero-rush-v2-detail-inset, 232px) + 16px)" }}
+      role="dialog" aria-modal={!boardInteractive} aria-label={title}
+      data-ui-contract="hero-rush-v2-decision-modal" data-board-interactive={boardInteractive || undefined}>
+      <section className={`pointer-events-auto w-full ${sizeClass} overflow-y-auto overscroll-contain rounded-xl bg-white px-3 text-[13px] leading-5 text-slate-900 shadow-[0_12px_44px_rgba(15,23,42,.2)] scrollbar-thin sm:px-4`}>
+        <header className="sticky top-0 z-10 mb-2 flex items-center justify-between gap-2 bg-white pt-2">
+          <h2 className="text-base font-bold tracking-tight">{title}</h2>
+          <button type="button" onClick={() => setMinimized(true)} className={quietButton}>
+            {t("Minimize", "最小化", "ย่อ")}
+          </button>
+        </header>
+        {children}
+      </section>
     </div>,
     document.body,
+  );
+}
+
+function CancelEffectButton({ view, onSubmit }: Pick<ActionPanelV2Props, "view" | "onSubmit">) {
+  const { t } = useLocale();
+  const decision = view.pendingDecision;
+  if (decision?.kind !== "EFFECT_TARGETS" || !view.availableActions.includes("CANCEL_EFFECT_TARGETS")) return null;
+  return (
+    <button type="button" onClick={() => onSubmit({ type: "CANCEL_EFFECT_TARGETS", decisionId: decision.id })} className={quietButton}>
+      {t("Cancel effect", "取消发动", "ยกเลิกเอฟเฟกต์")}
+    </button>
   );
 }
 
@@ -89,6 +85,8 @@ function DeckReorderPanelV2({ decision, view, cardByDefinitionId, onSubmit }: {
   cardByDefinitionId: ReadonlyMap<string, Card>;
   onSubmit: ActionPanelV2Props["onSubmit"];
 }) {
+  const { t } = useLocale();
+  const cardText = useCardText();
   const available = new Map(view.decisionCards.map((card) => [card.instanceId, card]));
   const initialOrder = decision.choices.filter((id) => available.has(id));
   const [order, setOrder] = useState<string[]>(initialOrder);
@@ -104,27 +102,31 @@ function DeckReorderPanelV2({ decision, view, cardByDefinitionId, onSubmit }: {
     });
   };
   return (
-    <DecisionModalV2 label="卡组顶排序" tone="border-violet-300/35">
-      <strong className="text-sm text-violet-100">决定展示卡放回卡组顶与卡组底的顺序</strong>
-      <p className="mt-1 text-xs text-white/55">先调整卡牌先后，再选择分界。左侧靠前的卡更接近卡组顶；卡组底区域同样按左至右顺序放置。</p>
-      <div className="mt-4 grid grid-cols-3 gap-3">
+    <DecisionModalV2 label="卡组顶排序">
+      <strong className="text-[13px] font-semibold">{t("Order the cards on top and bottom of your deck", "决定展示卡放回卡组顶与卡组底的顺序", "เรียงการ์ดที่จะนำกลับไปบนและใต้เด็ค")}</strong>
+      <p className="mt-1 text-[13px] leading-5 text-slate-600">{t("Arrange cards left to right, then choose how many go on top. The rest go on the bottom in the same order.", "从左到右排好顺序，再选择放回卡组顶的张数。其余卡牌按顺序放回卡组底。", "เรียงการ์ดจากซ้ายไปขวา แล้วเลือกจำนวนใบที่จะวางบนเด็ค ใบที่เหลือวางใต้เด็คตามลำดับเดิม")}</p>
+      <div className="mx-auto mt-3 grid max-w-[420px] grid-cols-3 gap-2 sm:gap-3">
         {order.map((cardId, index) => {
           const card = available.get(cardId)!;
           const definition = cardByDefinitionId.get(card.definitionId);
+          const name = definition ? cardText(definition).name : t("Unknown card", "未知卡牌", "ไม่ทราบการ์ด");
           return (
-            <div key={cardId} className={`rounded-xl border p-2 ${index < split ? "border-violet-300/55 bg-violet-300/10" : "border-amber-300/45 bg-amber-300/10"}`}>
-              <div className="mb-1 flex items-center justify-between text-[9px] font-bold"><span>{index < split ? `卡组顶 ${index + 1}` : `卡组底 ${index - split + 1}`}</span><span className="font-mono text-white/45">#{index + 1}</span></div>
-              <span className="relative mx-auto block aspect-[746/1041] w-[82px] overflow-hidden rounded-[6px] bg-stone-900">
-                {definition ? <CardImage cardId={definition.id} legacyUrl={definition.image_url} intent="board" alt={definition.name} className="h-full w-full object-contain" /> : null}
+            <div key={cardId} className={`min-w-0 ${index < split ? "text-[#be2c1b]" : "text-slate-600"}`}>
+              <div className="mb-1 text-center text-xs font-semibold">{index < split ? `${t("Top", "卡组顶", "บน")} ${index + 1}` : `${t("Bottom", "卡组底", "ล่าง")} ${index - split + 1}`}</div>
+              <span className="relative block aspect-[746/1041] w-full overflow-hidden rounded-[5%] bg-slate-100">
+                {definition ? <LocalizedCardFace card={definition} intent="board" className="h-full w-full object-contain" /> : null}
               </span>
-              <p className="mt-1 truncate text-center text-[9px] font-bold" title={definition?.name}>{definition?.name ?? card.definitionId}</p>
-              <div className="mt-2 flex justify-center gap-1"><button type="button" disabled={index === 0} onClick={() => move(index, -1)} className="rounded border border-white/15 px-2 py-1 text-[9px] disabled:opacity-25">←</button><button type="button" disabled={index === order.length - 1} onClick={() => move(index, 1)} className="rounded border border-white/15 px-2 py-1 text-[9px] disabled:opacity-25">→</button></div>
+              <p className="mt-1 truncate text-center text-xs font-semibold text-slate-900" title={name}>{name}</p>
+              <div className="mt-1 flex justify-center gap-1"><button type="button" disabled={index === 0} aria-label={t("Move earlier", "前移", "เลื่อนไปก่อนหน้า")} onClick={() => move(index, -1)} className="w-full min-h-9 rounded-md bg-slate-100 text-base text-slate-800 hover:bg-slate-200 disabled:opacity-30">←</button><button type="button" disabled={index === order.length - 1} aria-label={t("Move later", "后移", "เลื่อนไปถัดไป")} onClick={() => move(index, 1)} className="w-full min-h-9 rounded-md bg-slate-100 text-base text-slate-800 hover:bg-slate-200 disabled:opacity-30">→</button></div>
             </div>
           );
         })}
       </div>
-      <div className="mt-4 flex flex-wrap items-center gap-2"><span className="text-[10px] text-white/55">放回卡组顶：</span>{Array.from({ length: order.length + 1 }, (_, count) => <button key={count} type="button" onClick={() => setSplit(count)} className={`rounded-lg px-3 py-1.5 text-[10px] font-bold ${split === count ? "bg-violet-300 text-slate-950" : "border border-white/15 text-white/70"}`}>{count} 张</button>)}</div>
-      <div className="mt-4 flex justify-end gap-2"><button type="button" onClick={() => onSubmit({ type: "CANCEL_EFFECT_TARGETS", decisionId: decision.id })} className="rounded-lg border border-rose-300/45 px-3 py-2 text-xs text-rose-100">取消发动</button><button type="button" onClick={() => onSubmit({ type: "ANSWER_DECISION", decisionId: decision.id, cardIds: [...order, `split:${split}`] })} className="rounded-lg bg-violet-300 px-4 py-2 text-xs font-bold text-slate-950">确认排序</button></div>
+      <div className="mt-3 flex flex-wrap items-center justify-center gap-2"><span className="text-xs font-medium text-slate-600">{t("Cards on top", "放回卡组顶：", "จำนวนการ์ดบนเด็ค")}</span>{Array.from({ length: order.length + 1 }, (_, count) => <button key={count} type="button" onClick={() => setSplit(count)} aria-pressed={split === count} className={`size-9 rounded-lg text-[13px] font-semibold tabular-nums ${split === count ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}>{count}</button>)}</div>
+      <div className={modalActions}>
+        <CancelEffectButton view={view} onSubmit={onSubmit} />
+        <button type="button" onClick={() => onSubmit({ type: "ANSWER_DECISION", decisionId: decision.id, cardIds: [...order, `split:${split}`] })} className={primaryButton}>{t("Confirm order", "确认排序", "ยืนยันลำดับ")}</button>
+      </div>
     </DecisionModalV2>
   );
 }
@@ -140,40 +142,35 @@ function TriggerOrderPanel({
   cardByDefinitionId: ReadonlyMap<string, Card>;
   onSubmit: ActionPanelV2Props["onSubmit"];
 }) {
-  const [order, setOrder] = useState<string[]>(decision.choices);
-  useEffect(() => setOrder(decision.choices), [decision.id, decision.choices]);
-  const move = (index: number, delta: -1 | 1) => {
-    const destination = index + delta;
-    if (destination < 0 || destination >= order.length) return;
-    const next = [...order];
-    [next[index], next[destination]] = [next[destination], next[index]];
-    setOrder(next);
-  };
+  const { t } = useLocale();
+  const cardText = useCardText();
+  const [order, setOrder] = useState(() => [...decision.choices]);
+  const move = (index: number, delta: -1 | 1) => setOrder(current => moveTrigger(current, index, delta));
   return (
-    <DecisionModalV2 label="同时触发效果顺序" tone="border-violet-300/35">
-      <strong className="text-sm text-violet-100">同时触发：决定处理顺序</strong>
-      <p className="mt-1 text-xs text-white/55">从上到下处理。顺序会写入对局日志并可在重连后恢复。</p>
-      <ol className="mt-3 space-y-2">
+    <DecisionModalV2 label="同时触发效果顺序">
+      <p className="text-[13px] text-slate-600">{t("Move effects up or down. They resolve from top to bottom.", "上下移动效果来调整顺序，确认后从上到下依次结算。", "เลื่อนเอฟเฟกต์ขึ้นหรือลง เมื่อยืนยันแล้วจะทำงานจากบนลงล่าง")}</p>
+      <ol className="mt-1 divide-y divide-slate-100">
         {order.map((id, index) => {
           const queued = decision.continuation.currentEffects.find((effect) => effect.id === id);
-          const presentation = effectPresentation(view, cardByDefinitionId, queued?.sourceCardId ?? "");
+          const presentation = effectPresentation(view, cardByDefinitionId, queued?.sourceCardId ?? "", cardText, t);
           return (
-          <li key={id} className="flex items-start gap-2 rounded-lg border border-violet-200/15 px-3 py-2 text-xs">
-            <span className="w-6 font-mono text-violet-200">{index + 1}</span>
-            <span className="min-w-0 flex-1"><b className="block text-violet-100">{presentation.name}</b><span className="mt-1 block whitespace-pre-wrap text-[10px] leading-4 text-white/60">{presentation.text}</span></span>
-            <button type="button" disabled={index === 0} onClick={() => move(index, -1)} className="rounded border border-white/15 px-2 py-1 disabled:opacity-25">上移</button>
-            <button type="button" disabled={index === order.length - 1} onClick={() => move(index, 1)} className="rounded border border-white/15 px-2 py-1 disabled:opacity-25">下移</button>
+          <li key={id} className="flex items-start gap-2 py-2.5 text-[13px]">
+            <span className="w-4 shrink-0 font-semibold tabular-nums text-slate-500">{index + 1}</span>
+            <span className="min-w-0 flex-1"><b className="block text-slate-900">{presentation.name}</b><span className="mt-1 block whitespace-pre-wrap text-xs leading-5 text-slate-600">{presentation.text}</span></span>
+            <button type="button" disabled={index === 0} onClick={() => move(index, -1)} className={secondaryButton}>{t("Up", "上移", "ขึ้น")}</button>
+            <button type="button" disabled={index === order.length - 1} onClick={() => move(index, 1)} className={secondaryButton}>{t("Down", "下移", "ลง")}</button>
           </li>
         ); })}
       </ol>
-      <div className="mt-3 flex justify-end">
-        <button type="button" onClick={() => onSubmit({ type: "ANSWER_DECISION", decisionId: decision.id, cardIds: order })} className="rounded-lg bg-violet-300 px-4 py-2 text-xs font-bold text-slate-950">确认顺序</button>
+      <div className={modalActions}>
+        <button type="button" onClick={() => onSubmit({ type: "ANSWER_DECISION", decisionId: decision.id, cardIds: order })} className={primaryButton}>{t("Confirm order", "确认顺序", "ยืนยันลำดับ")}</button>
       </div>
     </DecisionModalV2>
   );
 }
 
 export default function ActionPanelV2({
+  narrow = false,
   view,
   cardByDefinitionId,
   selectedCardIds,
@@ -181,43 +178,35 @@ export default function ActionPanelV2({
   onClear,
   onSubmit,
 }: ActionPanelV2Props) {
+  const { t } = useLocale();
+  const cardText = useCardText();
   const player = view.players[view.viewer];
   const decision = view.pendingDecision;
   const selected = [...selectedCardIds];
   const selectedId = selected.length === 1 ? selected[0] : null;
 
   if (decision?.kind === "SUMMON_PAYMENT") {
-    const covered = new Set(player.baseCovered.map((card) => card.instanceId));
-    const visible = [
-      ...player.baseCards,
-      ...player.baseCovered,
-      ...Object.values(player.field).flat(),
-    ];
-    const byId = new Map(visible.map((card) => [card.instanceId, card]));
-    const selectedLevel = selected.reduce((sum, id) => {
-      if (covered.has(id)) return sum + 1;
-      const card = byId.get(id);
-      return sum + (card?.effectiveLevel ?? 0);
-    }, 0);
+    const selectedLevel = view.decisionCards.reduce((sum, card) =>
+      selectedCardIds.has(card.instanceId) ? sum + (card.paymentValue ?? 0) : sum, 0);
     return (
-      <DecisionModalV2 label="高等级号召支付" tone="border-amber-300/35" boardInteractive>
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <DecisionModalV2 label="高等级号召支付" boardInteractive>
+        <div className="flex items-start justify-between gap-3">
           <div>
-            <strong className="text-sm text-amber-100">高等级号召：选择撤退支付</strong>
-            <p className="mt-1 text-xs text-white/55">{decision.prompt}</p>
+            <strong className="text-[13px] font-semibold">{t("Select cards to retreat for this call", "高等级号召：选择撤退支付", "เลือกการ์ดที่ถอยทัพเพื่อจ่ายค่าร่าย")}</strong>
+            <p className="mt-1 text-[13px] leading-5 text-slate-600">{battlePrompt(decision, t)}</p>
           </div>
-          <div className="font-mono text-lg text-amber-200">{selectedLevel} / {decision.requiredLevel}</div>
+          <div className={countLabel}>{selectedLevel} / {decision.requiredLevel}</div>
         </div>
-        <div className="mt-3 flex justify-end gap-2">
-          <button type="button" onClick={() => onSubmit({ type: "CANCEL_SUMMON_PAYMENT", decisionId: decision.id })} className="rounded-lg border border-white/15 px-4 py-2 text-xs">取消号召</button>
-          <button type="button" onClick={onClear} className="rounded-lg border border-white/15 px-4 py-2 text-xs">清空</button>
+        <div className={modalActions}>
+          <button type="button" onClick={() => onSubmit({ type: "CANCEL_SUMMON_PAYMENT", decisionId: decision.id })} className={quietButton}>{t("Cancel call", "取消号召", "ยกเลิกการเรียก")}</button>
+          <button type="button" onClick={onClear} className={secondaryButton}>{t("Clear", "清空", "ล้าง")}</button>
           <button
             type="button"
             disabled={selectedLevel !== decision.requiredLevel}
             onClick={() => onSubmit({ type: "ANSWER_DECISION", decisionId: decision.id, cardIds: selected })}
-            className="rounded-lg bg-amber-300 px-4 py-2 text-xs font-bold text-slate-950 disabled:opacity-35"
+            className={primaryButton}
           >
-            确认撤退
+            {t("Confirm retreat", "确认撤退", "ยืนยันถอยทัพ")}
           </button>
         </div>
       </DecisionModalV2>
@@ -226,9 +215,9 @@ export default function ActionPanelV2({
 
   if (decision?.kind === "SUMMON_DESTINATION") {
     return (
-      <aside className="border-t border-amber-200 bg-amber-50 px-3 py-3 text-stone-900" data-ui-contract="hero-rush-v2-summon-destination-controls">
-        <strong className="text-[10px] text-amber-800">高阶号召：选择位置</strong>
-        <p className="mt-1 text-[9px] leading-4 text-stone-600">撤退支付已经完成。直接点击场上亮起的基地或空战区完成号召；素材腾出的战区也会亮起。</p>
+      <aside className={inlinePanel} data-ui-contract="hero-rush-v2-summon-destination-controls">
+        <strong className="text-[13px] text-slate-900">{t("Choose a position", "高阶号召：选择位置", "เลือกตำแหน่ง")}</strong>
+        <p className="mt-1 text-xs leading-5 text-slate-600">{t("Cost paid. Tap a highlighted base or open slot, including one just vacated.", "撤退支付已经完成。直接点击场上亮起的基地或空战区完成号召；素材腾出的战区也会亮起。", "จ่ายค่าร่ายแล้ว แตะฐานหรือช่องว่างที่ไฮไลต์ รวมถึงช่องที่เพิ่งว่าง")}</p>
       </aside>
     );
   }
@@ -236,22 +225,22 @@ export default function ActionPanelV2({
   if (decision?.kind === "DISCARD_TO_LIMIT") {
     const ready = selected.length === decision.min;
     return (
-      <DecisionModalV2 label="结束阶段弃牌" tone="border-rose-300/35" boardInteractive>
-        <div className="flex items-center justify-between gap-3">
+      <DecisionModalV2 label="结束阶段弃牌" boardInteractive>
+        <div className="flex items-start justify-between gap-3">
           <div>
-            <strong className="text-sm text-rose-100">结束阶段：弃至 9 张</strong>
-            <p className="mt-1 text-xs text-white/55">{decision.prompt}</p>
+            <strong className="text-[13px] font-semibold">{t("Discard down to 9", "结束阶段：弃至 9 张", "ทิ้งจนเหลือ 9 ใบ")}</strong>
+            <p className="mt-1 text-[13px] leading-5 text-slate-600">{battlePrompt(decision, t)}</p>
           </div>
-          <span className="font-mono text-rose-200">{selected.length} / {decision.min}</span>
+          <span className={countLabel}>{selected.length} / {decision.min}</span>
         </div>
-        <div className="mt-3 flex justify-end gap-2">
-          <button type="button" onClick={onClear} className="rounded-lg border border-white/15 px-4 py-2 text-xs">清空</button>
+        <div className={modalActions}>
+          <button type="button" onClick={onClear} className={secondaryButton}>{t("Clear", "清空", "ล้าง")}</button>
           <button
             type="button"
             disabled={!ready}
             onClick={() => onSubmit({ type: "ANSWER_DECISION", decisionId: decision.id, cardIds: selected })}
-            className="rounded-lg bg-rose-300 px-4 py-2 text-xs font-bold text-slate-950 disabled:opacity-35"
-          >确认舍弃</button>
+            className={primaryButton}
+          >{t("Discard", "确认舍弃", "ทิ้งการ์ด")}</button>
         </div>
       </DecisionModalV2>
     );
@@ -261,47 +250,82 @@ export default function ActionPanelV2({
     const sourceCardId = decision.continuation.kind === "RESUME_EFFECT_TARGETS"
       ? decision.continuation.sourceCardId
       : decision.continuation.effect.sourceCardId;
-    const presentation = effectPresentation(view, cardByDefinitionId, sourceCardId);
+    const presentation = effectPresentation(view, cardByDefinitionId, sourceCardId, cardText, t);
     if (decision.choiceKind === "deck_reorder") return <DeckReorderPanelV2 decision={decision} view={view} cardByDefinitionId={cardByDefinitionId} onSubmit={onSubmit} />;
     if (decision.choiceKind === "field_location") {
       return (
-        <div className="border-t border-cyan-200/45 bg-cyan-50/65 p-3" data-ui-contract="hero-rush-v2-direct-location-choice">
-          <div className="flex items-start justify-between gap-2">
-            <strong className="text-[10px] text-cyan-800">直接点击高亮的基地或战区</strong>
-            <button type="button" onClick={() => onSubmit({ type: "CANCEL_EFFECT_TARGETS", decisionId: decision.id })} className="shrink-0 rounded-md border border-stone-300 bg-white px-2 py-1 text-[9px] text-stone-600">取消发动</button>
+        <div className={inlinePanel} data-ui-contract="hero-rush-v2-direct-location-choice">
+          <div className="flex flex-wrap items-center justify-between gap-1">
+            <strong className="text-[13px] font-semibold">{t("Tap a highlighted base or battle zone", "直接点击高亮的基地或战区", "แตะฐานหรือเขตต่อสู้ที่ไฮไลต์")}</strong>
+            <CancelEffectButton view={view} onSubmit={onSubmit} />
           </div>
-          <p className="mt-1 text-[10px] font-bold text-cyan-900">{presentation.name}</p>
-          <p className="mt-1 whitespace-pre-wrap text-[8px] leading-4 text-stone-600">{presentation.text}</p>
-          <p className="mt-1 text-[8px] leading-4 text-stone-500">{decision.prompt}</p>
+          <p className="mt-1 text-xs font-bold text-slate-800">{presentation.name}</p>
+          <p className="mt-1 max-h-32 overflow-y-auto whitespace-pre-wrap text-xs leading-5 text-slate-600 scrollbar-thin">{presentation.text}</p>
+          <p className="mt-1 text-xs font-medium leading-5 text-slate-800">{battlePrompt(decision, t)}</p>
         </div>
       );
     }
     const effectChoiceCards = locateEffectChoiceCards(view, decision.choices);
+    const options = effectOptionLabels(decision, effectChoiceCards, t);
+    const hidden = hiddenBaseChoices(decision.choices);
+    const hasPanelChoices = options.length > 0 || hidden.length > 0;
+    const onlyOptions = options.length > 0 && options.length === decision.choices.length;
+    const optionButtons = <>
+      {hidden.length > 0 && (
+        <fieldset className="mt-2 min-w-0">
+          <legend className="text-xs font-semibold text-slate-700">{t("Opponent’s face-down Base cards", "对方基地盖卡", "การ์ดคว่ำในฐานฝ่ายตรงข้าม")}</legend>
+          <div className="flex flex-wrap gap-2 py-2">
+            {hidden.map(({ id, position }) => (
+              <HiddenBaseChoiceButton key={id} compact position={position} selected={selectedCardIds.has(id)} onSelect={() => onToggleCard(id)} />
+            ))}
+          </div>
+        </fieldset>
+      )}
+      {options.length > 0 && (
+        <div className="mt-2 grid gap-1.5" role="group" aria-label={t("Effect options", "效果选项", "ตัวเลือกเอฟเฟกต์")}>
+          {options.map(({ id, label }) => (
+            <button key={id} type="button" aria-pressed={selectedCardIds.has(id)} onClick={() => onToggleCard(id)}
+              className="flex min-h-10 items-center justify-between gap-2 rounded-md bg-slate-100 px-3 py-2 text-left text-[13px] font-semibold text-slate-800 hover:bg-slate-200 aria-pressed:bg-red-50 aria-pressed:text-red-800 aria-pressed:ring-2 aria-pressed:ring-inset aria-pressed:ring-red-600">
+              {label}
+              {selectedCardIds.has(id) && <span aria-hidden="true">✓</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </>;
     const pickerZones = new Set<EffectChoiceZoneV2>(["撤退区", "虚空区"]);
     const zonePickerCards = effectChoiceCards.filter((item) => pickerZones.has(item.zone));
     const zonePickerCardIds = new Set(zonePickerCards.map((item) => item.card.instanceId));
     const useZoneCardPicker = zonePickerCards.length > 0;
-    const needsBoardSelection = decision.choices.some((choice) => !zonePickerCardIds.has(choice));
-    const ready = selected.length >= decision.min && selected.length <= decision.max;
+    const needsBoardSelection = decision.choices.some((choice) => !zonePickerCardIds.has(choice)
+      && !options.some(option => option.id === choice) && !hidden.some(option => option.id === choice));
+    const answer = effectSelectionAnswer(view, selectedCardIds);
+    const ready = answer !== null;
+    const confirmTargets = () => { if (answer) onSubmit(answer); };
+    const requiredCount = decision.min === decision.max ? decision.min : `${decision.min}–${decision.max}`;
+    const destinations = effectDestinations(view, selectedCardIds);
+    const chooseDestination = !ready && destinations.length > 0;
     if (useZoneCardPicker) {
       const zones = [...new Set(zonePickerCards.map((item) => item.zone))];
       const zoneLabel = zones.length === 1 ? zones[0] : "指定区域";
       return (
-        <DecisionModalV2 label={`选择${zoneLabel}卡牌`} tone="border-cyan-300/35" boardInteractive={needsBoardSelection}>
+        <DecisionModalV2 label={zoneLabel} boardInteractive={needsBoardSelection}>
           <div data-ui-contract="hero-rush-v2-zone-effect-picker" data-choice-zone={zones.join(",")}>
             <div className="flex items-start justify-between gap-3">
               <div>
-                <strong className="text-xs text-cyan-100">从{zoneLabel}选择效果目标</strong>
-                <p className="mt-1 text-xs font-bold text-cyan-100">{presentation.name}</p>
-                <p className="mt-1 whitespace-pre-wrap text-[9px] leading-4 text-white/65">{presentation.text}</p>
-                <p className="mt-1 text-[9px] leading-4 text-white/55">{decision.prompt}</p>
-                {needsBoardSelection ? <p className="mt-1 text-[9px] leading-4 text-cyan-200/80">先在此选择区域卡牌，其余目标直接点击场上高亮卡牌或位置。</p> : null}
+                <strong className="text-[13px] font-semibold">{t("Choose targets", "选择效果目标", "เลือกเป้าหมาย")} · {battleLabel(zoneLabel, t)}</strong>
+                <p className="mt-1 text-[13px] font-semibold">{presentation.name}</p>
+                <p className="mt-1 whitespace-pre-wrap text-[13px] leading-5 text-slate-600">{presentation.text}</p>
+                <p className="mt-1 text-[13px] font-medium leading-5 text-slate-900">{battlePrompt(decision, t)}</p>
+                {needsBoardSelection && !(narrow && decision.choices.some(id => id.startsWith("zone:"))) ? <p className="mt-1 text-xs leading-5 text-slate-600">{t("Choose cards from this zone here. For other targets, tap highlighted cards or positions on the board.", "在此选择区域卡牌，其余目标直接点击场上高亮卡牌或位置。", "เลือกการ์ดในโซนนี้จากหน้าต่างนี้ สำหรับเป้าหมายอื่นให้แตะการ์ดหรือตำแหน่งที่ไฮไลต์บนสนาม")}</p> : null}
               </div>
-              <span className="shrink-0 font-mono text-xs text-cyan-200">{selected.length} / {decision.min}-{decision.max}</span>
+              <span className={countLabel}>{selected.length} / {requiredCount}</span>
             </div>
-            <div className="mt-4 grid max-h-[390px] grid-cols-[repeat(auto-fill,minmax(92px,1fr))] gap-3 overflow-y-auto p-1 scrollbar-thin">
-              {zonePickerCards.map(({ card, zone, covered }) => {
+            {optionButtons}
+            <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-x-2 gap-y-3">
+              {zonePickerCards.map(({ card, zone, covered }, index) => {
                 const definition = cardByDefinitionId.get(card.definitionId);
+                const name = definition ? cardText(definition).name : `${t("Unknown card", "未知卡牌", "ไม่ทราบการ์ด")} ${index + 1}`;
                 const chosen = selectedCardIds.has(card.instanceId);
                 return (
                   <button
@@ -309,22 +333,37 @@ export default function ActionPanelV2({
                     type="button"
                     aria-pressed={chosen}
                     onClick={() => onToggleCard(card.instanceId)}
-                    className={`group flex min-w-0 flex-col items-center gap-1.5 rounded-lg border p-2 text-left transition ${chosen ? "border-cyan-200 bg-cyan-300/20 ring-2 ring-cyan-300" : "border-white/10 bg-white/[.04] hover:border-cyan-300/55 hover:bg-white/[.08]"}`}
+                    className={`group flex min-w-0 flex-col items-center gap-1 text-left ${chosen ? "text-[#be2c1b]" : "text-slate-900"}`}
                     data-effect-choice-zone={zone}
                   >
-                    <span className={`relative block aspect-[746/1041] w-[72px] overflow-hidden rounded-[5px] bg-stone-900 ${covered ? "brightness-[.7]" : ""}`}>
-                      {definition ? <CardImage cardId={definition.id} legacyUrl={definition.image_url} intent="board" alt={definition.name} className="h-full w-full object-contain" /> : <span className="absolute inset-0 grid place-items-center px-1 text-center text-[7px] text-white/60">{card.definitionId}</span>}
+                    <span className={`relative block aspect-[746/1041] w-full overflow-hidden rounded-[5%] bg-slate-100 transition group-hover:brightness-105 ${covered ? "brightness-[.7]" : ""}`}>
+                      {definition && <LocalizedCardFace card={definition} intent="board" className="h-full w-full object-contain" />}
+                      {chosen && <span aria-hidden className="absolute inset-0 grid place-items-center bg-slate-950/35">
+                        <span className="grid size-7 place-items-center rounded-full bg-[#d73723] text-sm font-bold text-white">✓</span>
+                      </span>}
                     </span>
-                    <span className="w-full truncate text-center text-[9px] font-bold text-white/80" title={definition?.name}>{definition?.name ?? card.definitionId}</span>
-                    <span className="text-[8px] text-cyan-200/65">{zone}{covered ? " · 盖卡" : ""}</span>
+                    <span className="w-full truncate text-left text-xs font-semibold" title={name}>{name}</span>
+                    <span className="w-full text-left text-xs text-slate-500">{battleLabel(zone, t)}{covered ? t(" · Face down", " · 盖卡", " · คว่ำ") : ""}</span>
                   </button>
                 );
               })}
             </div>
-            <div className="mt-3 flex justify-end gap-2">
-              <button type="button" onClick={() => onSubmit({ type: "CANCEL_EFFECT_TARGETS", decisionId: decision.id })} className="rounded-lg border border-rose-300/45 px-3 py-1.5 text-[10px] text-rose-100">取消发动</button>
-              <button type="button" onClick={onClear} className="rounded-lg border border-white/15 px-3 py-1.5 text-[10px]">清空</button>
-              <button type="button" disabled={!ready} onClick={() => onSubmit({ type: "ANSWER_DECISION", decisionId: decision.id, cardIds: selected })} className="rounded-lg bg-cyan-300 px-3 py-1.5 text-[10px] font-bold text-slate-950 disabled:opacity-35">确认目标</button>
+            <div className={modalActions}>
+              {narrow && destinations.length > 0 && (
+                <div className="flex w-full flex-wrap gap-1" role="group" aria-label={t("Destination", "合法落点", "จุดวาง")}>
+                  {destinations.map(zone => (
+                    <button key={zone} type="button" data-placement={zone}
+                      aria-pressed={selectedCardIds.has(`zone:${zone}`)}
+                      onClick={() => onToggleCard(`zone:${zone}`)}
+                      className="min-h-10 grow rounded-md bg-slate-100 px-2 text-xs font-semibold aria-pressed:bg-emerald-700 aria-pressed:text-white">
+                      {battleLabel(zone, t)}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <CancelEffectButton view={view} onSubmit={onSubmit} />
+              <button type="button" onClick={onClear} className={secondaryButton}>{t("Clear", "清空", "ล้าง")}</button>
+              <button type="button" disabled={!ready} onClick={confirmTargets} className={primaryButton}>{t("Confirm targets", "确认目标", "ยืนยันเป้าหมาย")}</button>
             </div>
           </div>
         </DecisionModalV2>
@@ -333,39 +372,46 @@ export default function ActionPanelV2({
     const directZones = [...new Set(effectChoiceCards.map((item) => item.zone))];
     const directZoneLabel = directZones.length === 1 ? directZones[0] : "场面";
     return (
-        <div className="border-t border-cyan-200/45 bg-cyan-50/65 p-3" data-ui-contract="hero-rush-v2-effect-target-controls" data-choice-zone={directZones.join(",")}>
+      <div className={`${inlinePanel} ${hasPanelChoices ? "min-h-0 max-w-full overflow-y-auto overscroll-contain scrollbar-thin" : ""} ${hasPanelChoices && narrow ? "max-h-[48dvh]" : ""}`} data-ui-contract="hero-rush-v2-effect-target-controls" data-choice-zone={directZones.join(",")}>
         <div className="flex items-start justify-between gap-3">
           <div>
-            <strong className="text-[10px] text-cyan-800">直接在{directZoneLabel}点选目标</strong>
-            <p className="mt-1 text-[10px] font-bold text-cyan-900">{presentation.name}</p>
-            <p className="mt-1 whitespace-pre-wrap text-[8px] leading-4 text-stone-600">{presentation.text}</p>
-            <p className="mt-1 text-[8px] leading-4 text-stone-500">{decision.prompt}</p>
+            <strong className="text-[13px] font-semibold">{onlyOptions
+              ? t("Choose an option", "选择效果选项", "เลือกเอฟเฟกต์")
+              : hidden.length > 0
+              ? t("Choose targets", "选择效果目标", "เลือกเป้าหมาย")
+              : chooseDestination
+              ? t("Choose a highlighted destination", "选择高亮落点", "เลือกตำแหน่งที่ไฮไลต์")
+              : <>{t("Tap a target", "直接点选目标", "แตะเป้าหมาย")} · {battleLabel(directZoneLabel, t)}</>}</strong>
+            <p className="mt-1 text-xs font-bold text-slate-800">{presentation.name}</p>
+            <p className="mt-1 max-h-32 overflow-y-auto whitespace-pre-wrap text-xs leading-5 text-slate-600 scrollbar-thin">{presentation.text}</p>
+            {!onlyOptions && <p className="mt-1 text-xs font-medium leading-5 text-slate-800">{battlePrompt(decision, t)}</p>}
           </div>
-          <span className="shrink-0 font-mono text-[10px] text-cyan-700">{selected.length} / {decision.min}-{decision.max}</span>
+          <span className={countLabel}>{selected.length} / {requiredCount}</span>
         </div>
-        <div className="mt-2 flex justify-end gap-2">
-          <button type="button" onClick={() => onSubmit({ type: "CANCEL_EFFECT_TARGETS", decisionId: decision.id })} className="rounded-md border border-rose-300 bg-white px-2 py-1 text-[9px] text-rose-700">取消发动</button>
-          <button type="button" onClick={onClear} className="rounded-md border border-stone-300 bg-white px-2 py-1 text-[9px] text-stone-600">清空</button>
-          <button type="button" disabled={!ready} onClick={() => onSubmit({ type: "ANSWER_DECISION", decisionId: decision.id, cardIds: selected })} className="rounded-md bg-cyan-600 px-2 py-1 text-[9px] font-bold text-white disabled:opacity-35">确认目标</button>
+        {optionButtons}
+        <div className={`mt-2 flex flex-wrap justify-end gap-1.5 ${hasPanelChoices ? "sticky bottom-0 bg-white py-1" : ""}`}>
+          <CancelEffectButton view={view} onSubmit={onSubmit} />
+          <button type="button" onClick={onClear} className={secondaryButton}>{t("Clear", "清空", "ล้าง")}</button>
+          <button type="button" disabled={!ready} onClick={confirmTargets} className={primaryButton}>{onlyOptions ? t("Confirm", "确认选择", "ยืนยัน") : t("Confirm targets", "确认目标", "ยืนยันเป้าหมาย")}</button>
         </div>
-        </div>
+      </div>
     );
   }
 
   if (decision?.kind === "ORDER_TRIGGERS") {
-    return <TriggerOrderPanel decision={decision} view={view} cardByDefinitionId={cardByDefinitionId} onSubmit={onSubmit} />;
+    return <TriggerOrderPanel key={triggerPanelKey(view.matchId, decision)} decision={decision} view={view} cardByDefinitionId={cardByDefinitionId} onSubmit={onSubmit} />;
   }
 
   if (decision?.kind === "OPTIONAL_EFFECT") {
-    const presentation = effectPresentation(view, cardByDefinitionId, decision.continuation.effect.sourceCardId);
+    const presentation = effectPresentation(view, cardByDefinitionId, decision.continuation.effect.sourceCardId, cardText, t);
     return (
-      <DecisionModalV2 label="可选触发效果" tone="border-emerald-300/35">
-        <strong className="text-sm text-emerald-100">{presentation.name}</strong>
-        <p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-white/70">{presentation.text}</p>
-        <p className="mt-1 text-xs text-white/55">{decision.prompt}</p>
-        <div className="mt-3 flex justify-end gap-2">
-          <button type="button" onClick={() => onSubmit({ type: "ANSWER_DECISION", decisionId: decision.id, cardIds: ["skip"] })} className="rounded-lg border border-white/15 px-4 py-2 text-xs">否，跳过</button>
-          <button type="button" onClick={() => onSubmit({ type: "ANSWER_DECISION", decisionId: decision.id, cardIds: ["resolve"] })} className="rounded-lg bg-emerald-300 px-4 py-2 text-xs font-bold text-slate-950">是，发动效果</button>
+      <DecisionModalV2 key={triggerPanelKey(view.matchId, decision)} label="可选触发效果">
+        <strong className="text-sm font-semibold">{presentation.name}</strong>
+        <p className="mt-1 whitespace-pre-wrap text-[13px] leading-5 text-slate-600">{presentation.text}</p>
+        <p className="mt-1 text-[13px] leading-5 text-slate-600">{battlePrompt(decision, t)}</p>
+        <div className={modalActions}>
+          <button type="button" onClick={() => onSubmit({ type: "ANSWER_DECISION", decisionId: decision.id, cardIds: ["skip"] })} className={secondaryButton}>{t("Skip", "否，跳过", "ข้าม")}</button>
+          <button type="button" onClick={() => onSubmit({ type: "ANSWER_DECISION", decisionId: decision.id, cardIds: ["resolve"] })} className={primaryButton}>{t("Activate effect", "是，发动效果", "ใช้เอฟเฟกต์")}</button>
         </div>
       </DecisionModalV2>
     );
@@ -377,37 +423,28 @@ export default function ActionPanelV2({
   const isAttackOpportunity = view.flow.kind === "BATTLE_ATTACK" && view.activePlayer === view.viewer;
   if ((!isAction && !isResponse && !isAttackOpportunity) || decision) return null;
 
-  const selectedVisibleCard = selectedId
-    ? [
-        ...player.hand,
-        ...player.baseCards,
-        ...player.baseCovered,
-        ...Object.values(player.field).flat(),
-        ...player.timeline,
-        ...player.retreat,
-        ...player.attached,
-      ].find((card) => card.instanceId === selectedId)
-    : undefined;
+  const selectedVisibleCard = selectedId ? locateEffectChoiceCards(view, [selectedId])[0]?.card : undefined;
+  const selectedDefinition = selectedVisibleCard && cardByDefinitionId.get(selectedVisibleCard.definitionId);
   const keywordAction = (selectedId ? view.legalActions.find((action) => action.type === "ACTIVATE_KEYWORD" && action.sourceCardId === selectedId) : undefined) as Extract<BattleViewV2["legalActions"][number], { type: "ACTIVATE_KEYWORD" }> | undefined;
   const attackOpportunityId = isAttackOpportunity && view.flow.kind === "BATTLE_ATTACK" ? view.flow.attackerId : null;
   const actionSurface = (
-    <aside className="border-t border-stone-200" data-ui-contract={isResponse ? "hero-rush-v2-inline-response-controls" : "hero-rush-v2-action-controls"}>
-      <div className="grid gap-2 p-3 text-stone-900">
-        <span className="text-[10px] font-bold leading-4 text-red-800">
-          {isResponse ? "应对时机" : isAttackOpportunity ? "攻击机会" : selectedId ? "已选 1 张卡" : "选择手牌或己方场上角色"}
+    <aside className={narrow ? "min-w-0 py-1" : inlinePanel} data-ui-contract={isResponse ? "hero-rush-v2-inline-response-controls" : "hero-rush-v2-action-controls"}>
+      <div className={narrow ? "flex flex-wrap items-center justify-center gap-1" : "grid gap-2"}>
+        <span className={narrow ? "sr-only" : "text-[13px] font-semibold leading-5"}>
+          {isResponse ? t("Counter window", "应对时机", "ช่วงโต้กลับ") : isAttackOpportunity ? t("Attack", "攻击机会", "โจมตี") : selectedId ? t("1 card selected", "已选 1 张卡", "เลือก 1 ใบ") : t("Choose a card in hand or a character you control", "选择手牌或己方场上角色", "เลือกการ์ดในมือหรือตัวละครฝ่ายคุณ")}
         </span>
-        {isResponse && !selectedId && <p className="text-[9px] leading-4 text-stone-500">点击高亮的合法手牌或战区角色进行应对；选择否则跳过本次应对。</p>}
-        {isResponse && selectedVisibleCard && <p className="whitespace-pre-wrap rounded bg-stone-100 px-2 py-1.5 text-[9px] leading-4 text-stone-600">{cardByDefinitionId.get(selectedVisibleCard.definitionId)?.effect || "该卡效果文本尚未收录"}</p>}
+        {!narrow && isResponse && !selectedId && <p className="text-xs leading-5 text-slate-600">{t("Tap a highlighted card to counter, or pass.", "点击高亮的手牌或战区角色进行应对，也可以跳过。", "แตะการ์ดที่ไฮไลต์เพื่อโต้กลับ หรือกดผ่าน")}</p>}
+        {!narrow && isResponse && selectedVisibleCard && <p className="max-h-36 overflow-y-auto whitespace-pre-wrap text-xs leading-5 text-slate-600 scrollbar-thin">{(selectedDefinition && cardText(selectedDefinition).effect) || t("Effect text unavailable", "该卡效果文本尚未收录", "ยังไม่มีข้อความเอฟเฟกต์")}</p>}
         {selectedVisibleCard && keywordAction?.keyword === "intercept" && (
           <button
             type="button"
             onClick={() => onSubmit({ type: "ACTIVATE_KEYWORD", sourceCardId: selectedVisibleCard.instanceId, keyword: "intercept" })}
-            className="w-full rounded-lg bg-sky-600 px-3 py-2 text-[10px] font-bold text-white"
-          >发动【拦截】</button>
+            className={primaryButton}
+          >{t("BLOCK", "发动【拦截】", "สกัด")}</button>
         )}
-        {selectedId && <button type="button" onClick={onClear} className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-[10px] text-stone-600">取消选择</button>}
-        {isResponse && <button type="button" onClick={() => onSubmit({ type: "PASS_PRIORITY" })} className="w-full rounded-lg bg-amber-300 px-3 py-2 text-[10px] font-bold text-stone-950">否，跳过应对</button>}
-        {attackOpportunityId && <button type="button" onClick={() => onSubmit({ type: "PASS_ATTACK_OPPORTUNITY", attackerId: attackOpportunityId })} className="w-full rounded-lg bg-rose-600 px-3 py-2 text-[10px] font-bold text-white">放弃攻击机会</button>}
+        {selectedId && <button type="button" onClick={onClear} className={secondaryButton}>{t("Deselect", "取消选择", "ยกเลิกการเลือก")}</button>}
+        {isResponse && <button type="button" onClick={() => onSubmit({ type: "PASS_PRIORITY" })} className={primaryButton}>{t("Pass", "否，跳过应对", "ผ่าน")}</button>}
+        {attackOpportunityId && <button type="button" onClick={() => onSubmit({ type: "PASS_ATTACK_OPPORTUNITY", attackerId: attackOpportunityId })} className={primaryButton}>{t("Skip attack", "放弃攻击机会", "ข้ามการโจมตี")}</button>}
         {isAction && (
           <button
             type="button"
@@ -415,10 +452,9 @@ export default function ActionPanelV2({
               onClear();
               onSubmit({ type: "END_ACTION_PHASE" });
             }}
-            className="w-full rounded-lg bg-red-600 px-4 py-2 text-[10px] font-bold text-white"
-          >结束行动阶段</button>
+            className={primaryButton}
+          >{t("End action phase", "结束行动阶段", "จบช่วงแอ็กชัน")}</button>
         )}
-        {isAction && <p className="text-[9px] leading-4 text-stone-500">可随时结束，不要求用满号召或基地部署次数。</p>}
       </div>
     </aside>
   );

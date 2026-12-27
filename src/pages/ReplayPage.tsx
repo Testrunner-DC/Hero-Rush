@@ -1,0 +1,170 @@
+import { useLocation, useNavigate } from "react-router-dom";
+import { replayLocation, replayPath } from "../features/battle/presentation/replayLink";
+import { useLocale } from "../i18n/locale";
+import MatchHistoryFilters from "../components/battle-v2/MatchHistoryFilters";
+import { allHistory, matchHistory } from "../features/battle/presentation/matchHistory";
+import ReplayTimeline from "../components/battle-v2/ReplayTimeline";
+import { battleError } from "../i18n/battle";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useAuth } from "../hooks/useAuth";
+import {
+  loadMyReplays,
+  loadReplay,
+  type ReplayDocumentV2,
+  type ReplaySummaryV2,
+} from "../transport/http/replayApi";
+
+export default function ReplayPage() {
+  const { user, session } = useAuth();
+  const { t } = useLocale();
+  if (!user || !session) return <div className="grid h-full place-items-center text-stone-500">{t("Sign in to see your matches.", "请先登录后查看对局记录", "ลงชื่อเข้าใช้เพื่อดูประวัติการแข่งขัน")}</div>;
+  return <AccountHistory key={user.id} token={session.access_token} />;
+}
+
+function AccountHistory({ token }: { token: string }) {
+  const { locale, t } = useLocale();
+  const REASON_LABELS: Record<ReplaySummaryV2["finishReason"], string> = {
+    game_rule: t("Game complete", "规则终局", "จบตามกฎ"),
+    surrender: t("Concession", "投降", "ยอมแพ้"),
+    disconnect_timeout: t("Connection timed out", "断线超时", "หมดเวลาเชื่อมต่อ"),
+    recovery_timeout: t("Resume timed out", "恢复超时", "หมดเวลากลับเข้าเกม"),
+  };
+  const [filter, setFilter] = useState(allHistory);
+  const [items, setItems] = useState<ReplaySummaryV2[]>([]);
+  const history = useMemo(() => matchHistory(items, filter), [items, filter]);
+  const [nextBefore, setNextBefore] = useState<string | null>(null);
+  const [selected, setSelected] = useState<ReplayDocumentV2 | null>(null);
+  const request = useRef(0);
+  const navigate = useNavigate();
+  const { hash } = useLocation();
+  const target = useMemo(() => replayLocation(hash), [hash]);
+  const matchId = target?.match;
+  const [listRetry, setListRetry] = useState(0);
+  const [retry, setRetry] = useState(0);
+  const detail = useRef<HTMLElement>(null);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const [paging, setPaging] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const generation = ++request.current;
+    setItems([]);
+    setError(null);
+    setNextBefore(null);
+    setPaging(false);
+    setFilter(allHistory);
+    setLoading(true);
+    loadMyReplays(token)
+      .then(page => {
+        if (generation !== request.current) return;
+        setItems(page.items);
+        setNextBefore(page.nextBefore);
+      })
+      .catch(() => { if (generation === request.current) setError("REPLAY_UNAVAILABLE"); })
+      .finally(() => { if (generation === request.current) setLoading(false); });
+    return () => { request.current++; };
+  }, [token, listRetry]);
+
+  useEffect(() => {
+    let active = true;
+    setSelected(null);
+    setDetailError(null);
+    setPendingId(null);
+    if (!matchId) return;
+    setPendingId(matchId);
+    loadReplay(matchId, token)
+      .then(document => {
+        if (!active) return;
+        if (document.fact.matchId !== matchId) throw new Error("REPLAY_INTEGRITY_FAILED");
+        setSelected(document);
+      })
+      .catch(error => {
+        if (!active) return;
+        setDetailError(error instanceof Error && ["REPLAY_FORBIDDEN", "REPLAY_NOT_FOUND", "REPLAY_INTEGRITY_FAILED"].includes(error.message)
+          ? error.message : "REPLAY_UNAVAILABLE");
+      })
+      .finally(() => { if (active) setPendingId(null); });
+    return () => { active = false; };
+  }, [matchId, token, retry]);
+
+  useEffect(() => {
+    if ((selected || detailError) && window.innerWidth < 768) detail.current?.scrollIntoView({ block: "start" });
+  }, [selected, detailError, hash]);
+
+  function selectReplay(id: string) {
+    const path = replayPath({ match: id, step: 0, event: 0 });
+    if (matchId === id && detailError) setRetry(n => n + 1);
+    navigate(path);
+  }
+
+  async function loadMore() {
+    if (!nextBefore || paging) return;
+    const generation = request.current;
+    setPaging(true);
+    setError(null);
+    try {
+      const page = await loadMyReplays(token, nextBefore);
+      if (generation !== request.current) return;
+      setItems(current => [...current, ...page.items]);
+      setNextBefore(page.nextBefore);
+    } catch {
+      if (generation === request.current) setError("REPLAY_UNAVAILABLE");
+    } finally {
+      if (generation === request.current) setPaging(false);
+    }
+  }
+
+  return <div className="h-full overflow-y-auto bg-[#fcfaf7] p-4 md:p-6">
+    <div className="mx-auto grid max-w-6xl grid-cols-1 gap-4 md:grid-cols-[22rem_minmax(0,1fr)]">
+      <section className="min-w-0 rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
+        <h1 className="text-lg font-bold text-stone-800">{t("Match history", "我的对局", "ประวัติการแข่งขัน")}</h1>
+        <p className="mt-1 text-xs text-stone-500">{t("Review public actions one turn at a time.", "按回合回顾双方的公开操作。", "ดูการเล่นที่เปิดเผยของทั้งสองฝ่ายทีละเทิร์น")}</p>
+        {items.length > 0 && <MatchHistoryFilters history={history} filter={filter} change={setFilter} more={!!nextBefore} />}
+        {loading && <p className="py-8 text-center text-sm text-stone-400">{t("Loading…", "加载中…", "กำลังโหลด…")}</p>}
+        {!loading && !error && items.length === 0 && <p className="py-8 text-center text-sm text-stone-400">{t("No completed matches yet", "还没有已完成的对局", "ยังไม่มีการแข่งขันที่จบแล้ว")}</p>}
+        {error && <p role="alert" className="py-2 text-sm text-red-700">{battleError(error, t, error)}
+          {!nextBefore && <button className="ml-2 underline" onClick={() => setListRetry(value => value + 1)}>{t("Retry", "重试", "ลองอีกครั้ง")}</button>}
+        </p>}
+        <div className="mt-3 space-y-2">
+          {history.rows.map((item) => {
+            const ownSeat = item.viewerSeat;
+            const self = item.players.find(player => player.seat === ownSeat);
+            const deck = item.viewerDeckKey && history.decks.get(item.viewerDeckKey);
+            const result = ownSeat == null || item.winnerSeat === null ? t("Finished", "已结束", "จบเกม") : item.winnerSeat === ownSeat ? t("Victory", "胜利", "ชนะ") : t("Defeat", "失败", "แพ้");
+            return <button key={item.matchId} disabled={paging} aria-pressed={selected?.fact.matchId === item.matchId} onClick={() => void selectReplay(item.matchId)} className="w-full rounded-lg border border-stone-200 p-3 text-left transition aria-pressed:border-red-600 hover:border-msa-500 hover:bg-stone-50">
+              <div className="flex items-center justify-between gap-2"><span className="min-w-0 break-all text-sm font-semibold text-stone-800">{item.players.map((player) => player.displayName).join(" vs ")}</span><span className="text-xs font-medium text-msa-700">{result}</span></div>
+              <div className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-stone-400"><span>{new Date(item.finishedAt).toLocaleString(locale)}</span><span>{item.turnCount} {t("turns", "回合", "เทิร์น")}</span><span>{REASON_LABELS[item.finishReason]}</span>
+                {self && <span>{self.firstPlayer ? t("First", "先手", "เล่นก่อน") : t("Second", "后手", "เล่นทีหลัง")}</span>}
+                {deck && <span>{t("Deck", "卡组", "เด็ค")} {deck}</span>}
+              </div>
+            </button>;
+          })}
+        </div>
+        {nextBefore && <button disabled={paging || !!pendingId} onClick={() => void loadMore()} className="mt-3 w-full rounded-lg border border-stone-200 py-2 text-xs text-stone-500 hover:bg-stone-50">{t("Load more", "加载更多", "โหลดเพิ่ม")}</button>}
+      </section>
+
+      <section ref={detail} className="min-w-0 min-h-[28rem] rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
+        {pendingId && <p role="status">{t("Loading…", "加载中…", "กำลังโหลด…")}</p>}
+        {!selected && !pendingId && !detailError && <div className="grid min-h-[24rem] place-items-center text-sm text-stone-400">
+          {t("Select a match to review.", "选择一场对局开始回放。", "เลือกเกมเพื่อดูย้อนหลัง")}
+        </div>}
+        {selected && selected.fact.matchId === matchId && <>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
+            <h2 className="min-w-0 break-all font-bold text-stone-800">{selected.fact.players.map(player => player.displayName).join(" vs ")}</h2>
+            <span className="text-xs text-stone-500">{REASON_LABELS[selected.fact.finishReason]}</span>
+          </div>
+          {!selected.verifiedWithCurrentRuntime && <p className="mt-2 text-xs text-amber-700">
+            {t("Archived match", "历史版本对局", "การแข่งขันรุ่นเก่า")}
+          </p>}
+          <ReplayTimeline key={hash} target={target} replay={selected} />
+        </>}
+        {detailError && <p role="alert" className="mt-3 rounded bg-red-50 px-3 py-2 text-sm text-red-700">
+          {battleError(detailError, t, detailError)}
+          <button type="button" className="ml-3 underline" onClick={() => setRetry(n => n + 1)}>{t("Retry", "重试", "ลองอีกครั้ง")}</button>
+        </p>}
+      </section>
+    </div>
+  </div>;
+}

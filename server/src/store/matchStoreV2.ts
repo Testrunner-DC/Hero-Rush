@@ -11,11 +11,13 @@ import type {
   MatchCreationRecordV2,
   MatchEventRecordV2,
   MatchPersistencePortV2,
+  MatchFactPageQueryV2,
   MatchReplayArchiveV2,
   PendingMatchOutboxV2,
   MatchRecoveryRecordV2,
   PersistedCommandResultV2,
   RejectedCommandRecordV2,
+  PersistenceOperationalSnapshotV2,
 } from "../ports/matchPersistencePortV2.js";
 
 export type {
@@ -123,7 +125,11 @@ export class InMemoryMatchStoreV2 implements MatchPersistencePortV2 {
   }
 
   async finalizeMatch(record: FinalizeMatchRecordV2): Promise<"stored" | "duplicate"> {
-    if (this.finished.has(record.matchId)) return "duplicate";
+    const existing = this.facts.get(record.matchId);
+    if (existing) {
+      if (!isDeepStrictEqual(existing, record.fact)) throw new Error(`MATCH_TERMINAL_FACT_CONFLICT:${record.matchId}`);
+      return "duplicate";
+    }
     this.storeFinalization(record);
     return "stored";
   }
@@ -143,8 +149,15 @@ export class InMemoryMatchStoreV2 implements MatchPersistencePortV2 {
     });
   }
 
-  async loadMatchFacts(): Promise<MatchFactV2[]> {
-    return structuredClone([...this.facts.values()]);
+  async loadMatchFacts(page?: MatchFactPageQueryV2): Promise<MatchFactV2[]> {
+    if (!page) return structuredClone([...this.facts.values()]);
+    const { before, userId, limit } = page;
+    const rows = [...this.facts.values()]
+      .filter(f => userId === undefined || f.players.some(p => p.userId === userId))
+      .filter(f => !before || f.finishedAt < before.finishedAt
+        || (f.finishedAt === before.finishedAt && before.matchId && f.matchId < before.matchId))
+      .sort((a, b) => b.finishedAt.localeCompare(a.finishedAt) || (a.matchId < b.matchId ? 1 : a.matchId > b.matchId ? -1 : 0));
+    return structuredClone(rows.slice(0, limit));
   }
 
   async loadPendingOutbox(limit: number): Promise<PendingMatchOutboxV2[]> {
@@ -163,11 +176,25 @@ export class InMemoryMatchStoreV2 implements MatchPersistencePortV2 {
     if (item) item.processed = true;
   }
 
+  async inspectOperationalState(): Promise<PersistenceOperationalSnapshotV2> {
+    const pending = [...this.outbox.values()].filter((item) => !item.processed);
+    const oldestCreatedAt = pending.reduce<number | null>((oldest, item) => {
+      const createdAt = Date.parse(item.event.createdAt);
+      return oldest === null || createdAt < oldest ? createdAt : oldest;
+    }, null);
+    return {
+      pendingOutbox: pending.length,
+      quarantinedMatches: this.quarantined.size,
+      oldestPendingOutboxAgeMs: oldestCreatedAt === null ? null : Math.max(0, Date.now() - oldestCreatedAt),
+    };
+  }
+
   private findDuplicate(candidate: PersistedCommandResultV2): PersistedCommandResultV2 | null {
     const existing = (this.commandResults.get(candidate.matchId) ?? [])
       .find((item) => item.seat === candidate.seat && item.commandId === candidate.commandId);
     if (!existing) return null;
-    const sameRequest = existing.expectedRevision === candidate.expectedRevision
+    const sameRequest = existing.actorUserId === candidate.actorUserId
+      && existing.expectedRevision === candidate.expectedRevision
       && isDeepStrictEqual(existing.command, candidate.command);
     if (!sameRequest) {
       throw new Error(`PERSISTENCE_CONFLICT:${candidate.matchId}:${candidate.seat}:${candidate.commandId}`);

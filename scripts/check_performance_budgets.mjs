@@ -5,8 +5,12 @@ import {
   CARD_DATA_VERSION_V2,
   ENGINE_VERSION_V2,
   createGameV2,
+  collectTriggeredEffectsV2,
+  implementedEffectIdsForCardInstanceV2,
   executeAuthoritativeCommandV2,
   hashStateV2,
+  projectBattleViewV2,
+  projectObserverBattleViewV2,
 } from "../packages/game-core/dist/index.js";
 import { recoverMatchV2 } from "../server/dist/recovery/recoverMatchV2.js";
 import { GameCoreKernelPortV2 } from "../server/dist/ports/kernelPortV2.js";
@@ -96,6 +100,81 @@ for (let index = 0; index < budgets.samples; index += 1) {
   if (!result.ok) throw new Error(`性能夹具命令被拒绝：${result.code}`);
 }
 
+// The mulligan benchmark never exercises a board trigger or a copied ability.
+// Keep the fixture local so the recovery and snapshot budgets use the original input.
+const board = structuredClone(initialState);
+const side = board.players[board.activePlayer];
+const source = side.deck.shift();
+const activated = side.deck.shift();
+board.cards[source].cardNo = "SD03-018";
+board.cards[activated].cardNo = "SD03-008";
+side.field.rear.push(source);
+side.field.vanguard.push(activated);
+side.retreat.push(side.deck.shift());
+board.effectCopies = [{
+  id: "perf-copy", sourceCardId: activated, targetCardId: source,
+  copiedFromCardId: activated, copiedCardNo: "SD03-008", duration: "turn",
+}];
+const instances = Object.keys(board.cards);
+const sampleEvents = [
+  { type: "END_TRIGGERS_PROCESSED", actor: board.activePlayer },
+  { type: "TURN_CARDS_DRAWN", actor: board.activePlayer, count: 1 },
+  { type: "CHARACTER_PLACED", actor: board.activePlayer, cardId: source, destination: "rear", placementKind: "effect" },
+];
+const triggerDurations = [];
+const lookupDurations = [];
+for (let i = -10; i < budgets.samples; i++) {
+  const start = performance.now();
+  const triggered = collectTriggeredEffectsV2(board, sampleEvents);
+  const afterTriggers = performance.now();
+  let count = 0;
+  for (const id of instances) count += implementedEffectIdsForCardInstanceV2(board, id).length;
+  const afterLookups = performance.now();
+  if (triggered.length !== 1 || triggered[0].effectId !== "void-exile-banish" || count !== 2) {
+    throw Error("性能夹具失效，需保留原有效果和复制效果");
+  }
+  if (i >= 0) {
+    triggerDurations.push(afterTriggers - start);
+    lookupDurations.push(afterLookups - afterTriggers);
+  }
+}
+
+// One broadcast to both seats and a public observer. Hash once, as the room does.
+const position = structuredClone(board);
+position.status = "playing";
+position.decision = null;
+position.flow = { kind: "ACTION", actor: position.activePlayer };
+position.turnNumber = 3;
+if (actor !== position.activePlayer) throw new Error("Benchmark actor must be the active player");
+const row = position.players[actor];
+row.baseCovered.push(...row.deck.splice(0, 2));
+row.baseCards.push(row.deck.shift());
+position.cards[row.baseCards[0]].level = 2;
+row.hand.push(...row.deck.splice(0, 9 - row.hand.length));
+row.hand.forEach((id, i) => { position.cards[id].level = i % 2 ? 4 : 2; });
+const positionHash = hashStateV2(position);
+const projectionDurations = [];
+for (let i = -10; i < budgets.samples; i++) {
+  const start = performance.now();
+  const active = projectBattleViewV2(position, actor, positionHash);
+  const passive = projectBattleViewV2(position, 1 - actor, positionHash);
+  const spectator = projectObserverBattleViewV2(position, "public", positionHash);
+  const elapsed = performance.now() - start;
+  const actions = active.legalActions;
+  if (!actions.some(a => a.type === "DEPLOY_BASE") ||
+      !actions.some(a => a.type === "SUMMON_CHARACTER" && a.requiresPayment) ||
+      !actions.some(a => a.type === "SUMMON_CHARACTER" && !a.requiresPayment) ||
+      !actions.some(a => a.type === "MOVE_BATTLE_BASE") ||
+      !actions.some(a => a.type === "ACTIVATE_EFFECT" && a.sourceCardId === activated) ||
+      active.players[actor].hand.length !== 9 || active.players[actor].baseCovered.length !== 2 ||
+      passive.players[actor].hand.length || passive.players[actor].baseCovered.length ||
+      spectator.legalActions.length || spectator.players.some(player => player.hand.length || player.baseCovered.length)) {
+    throw new Error(`Unexpected projection fixture: ${actions.map(a => a.type).join(",")}`);
+  }
+  if (i >= 0) projectionDurations.push(elapsed);
+}
+if (hashStateV2(position) !== positionHash) throw new Error("Projection mutated the authoritative state");
+
 const recoveryRecord = {
   creation: {
     matchId: input.matchId,
@@ -164,7 +243,10 @@ const report = {
   schemaVersion: 1,
   budgets,
   metrics: {
+    projectionBatchP95Ms: Number(percentile(projectionDurations, 0.95).toFixed(3)),
     commandP95Ms: Number(percentile(commandDurations, 0.95).toFixed(3)),
+    triggerBatchP95Ms: Number(percentile(triggerDurations, 0.95).toFixed(3)),
+    activationLookupP95Ms: Number(percentile(lookupDurations, 0.95).toFixed(3)),
     snapshotBytes: Buffer.byteLength(JSON.stringify(initialState)),
     recoveryP95Ms: Number(percentile(recoveryDurations, 0.95).toFixed(3)),
     acceptedCommandDbTransactions,
@@ -173,6 +255,9 @@ const report = {
   },
 };
 const failures = [
+  [report.metrics.projectionBatchP95Ms <= budgets.projectionBatchP95Ms, `双方及观战视图 P95 ${report.metrics.projectionBatchP95Ms}ms > ${budgets.projectionBatchP95Ms}ms`],
+  [report.metrics.triggerBatchP95Ms <= budgets.triggerBatchP95Ms, `触发批次超出预算 ${report.metrics.triggerBatchP95Ms}ms`],
+  [report.metrics.activationLookupP95Ms <= budgets.activationLookupP95Ms, `起动能力查询超出预算 ${report.metrics.activationLookupP95Ms}ms`],
   [report.metrics.commandP95Ms <= budgets.commandP95Ms, `命令 P95 ${report.metrics.commandP95Ms}ms > ${budgets.commandP95Ms}ms`],
   [report.metrics.snapshotBytes <= budgets.snapshotMaxBytes, `快照 ${report.metrics.snapshotBytes}B > ${budgets.snapshotMaxBytes}B`],
   [report.metrics.recoveryP95Ms <= budgets.recoveryP95Ms, `恢复 P95 ${report.metrics.recoveryP95Ms}ms > ${budgets.recoveryP95Ms}ms`],
@@ -187,4 +272,4 @@ if (failures.length) {
   console.error(`P7 performance budget failed:\n- ${failures.join("\n- ")}`);
   process.exit(2);
 }
-console.log(`P7 performance budget passed: command P95=${report.metrics.commandP95Ms}ms, snapshot=${report.metrics.snapshotBytes}B, recovery P95=${report.metrics.recoveryP95Ms}ms, DB batches=${report.metrics.acceptedCommandDbTransactions}, initial requests=${report.metrics.initialDataRequests}.`);
+console.log(`P7 performance budget passed: command P95=${report.metrics.commandP95Ms}ms, triggers P95=${report.metrics.triggerBatchP95Ms}ms, activations P95=${report.metrics.activationLookupP95Ms}ms, projections P95=${report.metrics.projectionBatchP95Ms}ms, snapshot=${report.metrics.snapshotBytes}B, recovery P95=${report.metrics.recoveryP95Ms}ms, DB batches=${report.metrics.acceptedCommandDbTransactions}, initial requests=${report.metrics.initialDataRequests}.`);

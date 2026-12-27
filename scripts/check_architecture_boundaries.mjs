@@ -63,10 +63,13 @@ async function checkApplicationDirection() {
   for (const file of await sourceFiles(webRoot)) {
     const source = await readFile(file, "utf8");
     for (const specifier of importsOf(source)) {
+      if (specifier.startsWith(".") && inside(resolve(dirname(file), specifier), resolve(root, "packages/game-core"))) {
+        problems.push(`Web 禁止通过相对路径绕过 game-core 出口：${relative(root, file)} -> ${specifier}`);
+      }
       if (specifier.startsWith(".") && inside(resolve(dirname(file), specifier), serverRoot)) {
         problems.push(`Web 禁止导入 server 实现：${relative(root, file)} -> ${specifier}`);
       }
-      if (specifier.startsWith("@hero-rush/game-core/") && specifier !== "@hero-rush/game-core/card") {
+      if (specifier.startsWith("@hero-rush/game-core/") && !["@hero-rush/game-core/card", "@hero-rush/game-core/client"].includes(specifier)) {
         problems.push(`Web 只能使用 game-core 公共出口：${relative(root, file)} -> ${specifier}`);
       }
       if (specifier.startsWith("@hero-rush/protocol/")) {
@@ -107,6 +110,7 @@ async function checkMatchRoomPorts() {
     { pattern: /\bcreateGameV2\b/, label: "direct kernel create" },
     { pattern: /\bexecuteAuthoritativeCommandV2\b/, label: "direct kernel execute" },
     { pattern: /\bprojectBattleViewV2\b/, label: "direct projection" },
+    { pattern: /\bprojectSandboxBattleViewV2\b/, label: "sandbox-only projection" },
     { pattern: /\bhashStateV2\b/, label: "direct state hashing" },
   ];
   for (const entry of forbidden) {
@@ -121,6 +125,18 @@ async function checkMatchRoomPorts() {
   }
 }
 
+async function checkReadOnlyProjection() {
+  const base = resolve(root, "packages/game-core/src/v2");
+  for (const name of ["projection", "battleAdmission", "summonRules", "effects/activation"]) {
+    const source = await readFile(resolve(base, name + ".ts"), "utf8");
+    const forbidden = importsOf(source).filter(path => /\/(kernel|stateHash|runtime|replay|index)(?:\.js)?$/.test(path));
+    if (forbidden.length || /\b(?:execute(?:Authoritative)?CommandV2|hashStateV2|buildOperations|resolveEffectQueueV2)\s*\(/.test(source)) {
+      problems.push(`${name} 必须只读，不能在动作查询中执行命令、结算卡效或计算整局哈希`);
+    }
+  }
+}
+
+await checkReadOnlyProjection();
 await checkPackagePurity("game-core", resolve(root, "packages/game-core/src"), new Set());
 await checkPackagePurity("protocol", resolve(root, "packages/protocol/src"), new Set(["zod"]));
 await checkApplicationDirection();

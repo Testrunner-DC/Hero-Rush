@@ -1,6 +1,7 @@
 import type { Card, CardDatabase, Deck } from "@hero-rush/game-core";
-import { deckEntriesToCardIds, getRushCardIds } from "@hero-rush/game-core";
-import { STARTER_PRECON_PATHS, type PreconDeckData } from "../utils/deckCode";
+import { deckEntriesToCardIds, getRushCardIds } from "@hero-rush/game-core/client";
+import { inspectMainDeck, validRushSelection } from "../utils/deckBuilding";
+import { loadStarters } from "../features/decks/starters";
 
 export interface BattleDeckOptionV2 {
   id: string;
@@ -9,19 +10,36 @@ export interface BattleDeckOptionV2 {
   mainDeck: string[];
   rushDeck: string[];
   color: string;
+  problem?: "entry" | "size" | "colors" | "copies" | "rush";
 }
 
-function prefixForCards(cardIds: readonly string[]): string {
-  return cardIds[0]?.split("-").slice(0, 1).join("-") || "SD01";
+// Rush is independent of main-deck composition (101.2). Existing decks with
+// no explicit Rush selection keep a stable cosmetic choice across reorders.
+function automaticRush(db: CardDatabase, deck: Deck) {
+  const counts = new Map<string, number>();
+  for (const entry of deck.main_deck) {
+    const prefix = entry.card_no.split("-")[0];
+    counts.set(prefix, (counts.get(prefix) ?? 0) + entry.count);
+  }
+  const prefixes = [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)! || a.localeCompare(b, "en"));
+  for (const prefix of [...prefixes, "SD01"]) {
+    const ids = getRushCardIds(db, prefix);
+    if (ids.length === 9) return ids;
+  }
+  const fallback = db.cards.find(card => card.card_type === 2);
+  return fallback ? Array<string>(9).fill(fallback.id) : [];
+}
+
+function resolveRush(db: CardDatabase, deck: Deck, cardMap: Map<string, Card>) {
+  const entries = deck.rush_deck;
+  if (entries == null || (Array.isArray(entries) && !entries.length)) return automaticRush(db, deck);
+  if (!validRushSelection(entries, cardMap)) return [];
+  return deckEntriesToCardIds(entries, cardMap);
 }
 
 export async function loadOfficialBattleDecksV2(db: CardDatabase): Promise<BattleDeckOptionV2[]> {
   const knownIds = new Set(db.cards.map((card) => card.id));
-  const precons = await Promise.all(STARTER_PRECON_PATHS.map(async (path) => {
-    const response = await fetch(path);
-    if (!response.ok) throw new Error(`无法读取 ${path}`);
-    return response.json() as Promise<PreconDeckData>;
-  }));
+  const precons = await loadStarters();
   return precons.map((precon, index) => {
     const mainDeck = precon.cards.filter((id) => knownIds.has(id));
     const prefix = `SD0${index + 1}`;
@@ -37,17 +55,27 @@ export async function loadOfficialBattleDecksV2(db: CardDatabase): Promise<Battl
 }
 
 export function localBattleDecksV2(db: CardDatabase, cardMap: Map<string, Card>, decks: readonly Deck[]): BattleDeckOptionV2[] {
-  return decks.map((deck, index) => {
-    const mainDeck = deckEntriesToCardIds(deck.main_deck, cardMap);
-    const firstCard = db.cards.find((card) => card.id === mainDeck[0]);
-    const prefix = prefixForCards(mainDeck);
+  return decks.map((deck): BattleDeckOptionV2 => {
+    const info = inspectMainDeck(deck.main_deck, cardMap);
+    const mainDeck = info.allValid ? deckEntriesToCardIds(deck.main_deck, cardMap) : [];
+    const rushDeck = info.allValid ? resolveRush(db, deck, cardMap) : [];
+    const problem = info.invalidEntry ? "entry" : !info.mainValid ? "size" : !info.colorValid ? "colors"
+      : !info.nameValid ? "copies" : rushDeck.length !== 9 ? "rush" : undefined;
     return {
-      id: `mine:${deck.name}:${index}`,
+      id: "mine:" + deck.name,
       name: deck.name,
-      source: "mine" as const,
-      mainDeck,
-      rushDeck: getRushCardIds(db, prefix),
-      color: firstCard?.attribute_color ?? "#b91c1c",
+      source: "mine",
+      mainDeck, rushDeck, problem,
+      color: db.attributes[String(Math.min(...info.colors))]?.color ?? "#b91c1c",
     };
-  }).filter((deck) => deck.mainDeck.length === 50 && deck.rushDeck.length === 9);
+  });
+}
+
+// First-time users also have local copies of all starters. Collapse only
+// identical copies, preserving edited decks even if their title is unchanged.
+export function lobbyDeckOptions(starters: BattleDeckOptionV2[], mine: BattleDeckOptionV2[]) {
+  const key = (cards: string[]) => cards.slice().sort().join("|");
+  return [...starters, ...mine.filter(deck => !starters.some(starter =>
+    !deck.problem && deck.name === starter.name && key(deck.mainDeck) === key(starter.mainDeck)
+    && key(deck.rushDeck) === key(starter.rushDeck)))];
 }

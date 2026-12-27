@@ -1,3 +1,5 @@
+import { useLocale } from "../i18n/locale";
+import { attributeLabel } from "../i18n/deck";
 import type { CardDatabase } from "../types/card";
 
 interface Props {
@@ -20,6 +22,7 @@ interface Props {
 }
 
 export default function FilterBar(props: Props) {
+  const { locale, t } = useLocale();
   const {
     db,
     search,
@@ -56,12 +59,12 @@ export default function FilterBar(props: Props) {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="搜索卡名、编号、效果..."
+            placeholder={t("Name, number, effect…", "搜索卡名、编号、效果...", "ชื่อ หมายเลข เอฟเฟกต์…")}
             className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-stone-200 focus:outline-none focus:ring-2 focus:ring-red-400 focus:border-transparent"
           />
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-sm text-stone-500">{resultCount} 张</span>
+          <span className="text-sm text-stone-500">{resultCount} {t("cards", "张", "ใบ")}</span>
           <button
             onClick={() => {
               setSearch("");
@@ -74,7 +77,7 @@ export default function FilterBar(props: Props) {
             }}
             className="text-xs text-stone-400 hover:text-red-500 transition px-2 py-1"
           >
-            重置
+            {t("Reset", "重置", "รีเซ็ต")}
           </button>
         </div>
       </div>
@@ -82,44 +85,44 @@ export default function FilterBar(props: Props) {
       {/* Filters row */}
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
         <div>
-          <label className={labelClass}>类型</label>
+          <label className={labelClass}>{t("Type", "类型", "ประเภท")}</label>
           <select value={filterType} onChange={(e) => setFilterType(e.target.value === "all" ? "all" : Number(e.target.value))} className={selectClass + " w-full"}>
-            <option value="all">全部</option>
-            <option value={1}>角色卡</option>
-            <option value={2}>冲击卡</option>
+            <option value="all">{t("All", "全部", "ทั้งหมด")}</option>
+            <option value={1}>{t("Character", "角色卡", "การ์ดตัวละคร")}</option>
+            <option value={2}>{t("Rush Point", "冲击卡", "การ์ดรัชพอยต์")}</option>
           </select>
         </div>
 
         <div>
-          <label className={labelClass}>颜色</label>
+          <label className={labelClass}>{t("Color", "颜色", "สี")}</label>
           <select value={filterAttr} onChange={(e) => setFilterAttr(e.target.value === "all" ? "all" : Number(e.target.value))} className={selectClass + " w-full"}>
-            <option value="all">全部</option>
+            <option value="all">{t("All", "全部", "ทั้งหมด")}</option>
             {Object.entries(db.attributes).map(([k, v]) => (
               <option key={k} value={Number(k)}>
-                {v.name}
+                {attributeLabel(v.name, locale)}
               </option>
             ))}
           </select>
         </div>
 
         <div>
-          <label className={labelClass}>稀有度</label>
+          <label className={labelClass}>{t("Rarity", "稀有度", "ความหายาก")}</label>
           <select value={filterRarity} onChange={(e) => setFilterRarity(e.target.value === "all" ? "all" : Number(e.target.value))} className={selectClass + " w-full"}>
-            <option value="all">全部</option>
+            <option value="all">{t("All", "全部", "ทั้งหมด")}</option>
             {Object.entries(db.rarities)
               .sort(([, a], [, b]) => Number(a.code === "N" ? 0 : 1) - Number(b.code === "N" ? 0 : 1))
               .map(([k, v]) => (
                 <option key={k} value={Number(k)}>
-                  {v.cn} ({v.code})
+                  {v.code}{locale === "zh" && ` · ${v.cn}`}
                 </option>
               ))}
           </select>
         </div>
 
         <div>
-          <label className={labelClass}>等级</label>
+          <label className={labelClass}>{t("Level", "等级", "เลเวล")}</label>
           <select value={filterCost} onChange={(e) => setFilterCost(e.target.value === "all" ? "all" : Number(e.target.value))} className={selectClass + " w-full"}>
-            <option value="all">全部</option>
+            <option value="all">{t("All", "全部", "ทั้งหมด")}</option>
             {[0, 1, 2, 3, 4, 5, 6].map((c) => (
               <option key={c} value={c}>
                 Lv{c}
@@ -129,24 +132,24 @@ export default function FilterBar(props: Props) {
         </div>
 
         <div>
-          <label className={labelClass}>系列</label>
+          <label className={labelClass}>{t("Set", "系列", "ชุด")}</label>
           <select value={filterPackage} onChange={(e) => setFilterPackage(e.target.value)} className={selectClass + " w-full"}>
-            <option value="all">全部</option>
-            <option value="BP01">BP01 基础包</option>
-            <option value="SD01">SD01 英雄</option>
-            <option value="SD02">SD02 复仇</option>
-            <option value="SD03">SD03 集结</option>
-            <option value="SD04">SD04 时空</option>
+            <option value="all">{t("All", "全部", "ทั้งหมด")}</option>
+            <option value="BP01">{t("BP01 Base", "BP01 基础包", "BP01 ชุดหลัก")}</option>
+            <option value="SD01">{t("SD01 Reality", "SD01 现实", "SD01 เรียลลิตี้")}</option>
+            <option value="SD02">{t("SD02 Mind", "SD02 心灵", "SD02 มายด์")}</option>
+            <option value="SD03">{t("SD03 Space", "SD03 空间", "SD03 สเปซ")}</option>
+            <option value="SD04">{t("SD04 Time", "SD04 时间", "SD04 ไทม์")}</option>
           </select>
         </div>
 
         <div>
-          <label className={labelClass}>排序</label>
+          <label className={labelClass}>{t("Sort", "排序", "เรียงตาม")}</label>
           <select value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className={selectClass + " w-full"}>
-            <option value="card_no">按编号</option>
-            <option value="cost">按等级</option>
-            <option value="power">按战力</option>
-            <option value="name">按名称</option>
+            <option value="card_no">{t("By number", "按编号", "ตามหมายเลข")}</option>
+            <option value="cost">{t("By level", "按等级", "ตามเลเวล")}</option>
+            <option value="power">{t("By power", "按战力", "ตามพลัง")}</option>
+            <option value="name">{t("By name", "按名称", "ตามชื่อ")}</option>
           </select>
         </div>
       </div>

@@ -1,3 +1,4 @@
+import { ThinkingClockV2 } from "./ThinkingClockV2.js";
 import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -5,6 +6,7 @@ import {
   type CardDatabase,
   type CreateGameInputV2,
   type GameStateV2,
+  type GameEventV2,
   type PlayerIndex,
 } from "@hero-rush/game-core";
 import {
@@ -32,9 +34,22 @@ import {
   buildFinalizeMatchRecordV2,
   type FinalizeMatchRecordV2,
   type MatchFinishReasonV2,
+  playerEventsV2,
+  publicReplayEventsV2,
 } from "../facts/matchFactsV2.js";
+import type { OperationalContextV2, OperationalLevelV2 } from "../operations/telemetryV2.js";
 
 type MatchModeV2 = "casual" | "ranked" | "private";
+type DisconnectGrace = { timer: ReturnType<typeof setTimeout>; deadline: number };
+function sameReceipt(record: PersistedCommandResultV2, result: PersistedCommandResultV2): boolean {
+  return record.matchId === result.matchId && record.seat === result.seat
+    && record.actorUserId === result.actorUserId && record.commandId === result.commandId
+    && record.expectedRevision === result.expectedRevision && isDeepStrictEqual(record.command, result.command)
+    && record.accepted === result.accepted && record.revision === result.revision
+    && record.stateHash === result.stateHash && isDeepStrictEqual(record.events, result.events)
+    && record.code === result.code && record.message === result.message;
+}
+
 export type MatchTransactionPhaseV2 =
   | "serial"
   | "connection"
@@ -53,12 +68,14 @@ export class MatchRoomV2 {
   private readonly persistence: MatchPersistencePortV2;
   private readonly connections: ConnectionPortV2;
   private readonly kernel: KernelPortV2;
+  private readonly clock: ThinkingClockV2;
   private readonly input: CreateGameInputV2;
   private readonly disconnectGraceMs: number;
-  private readonly disconnectTimers: [ReturnType<typeof setTimeout> | null, ReturnType<typeof setTimeout> | null] = [null, null];
+  private readonly disconnectGrace: [DisconnectGrace | null, DisconnectGrace | null] = [null, null];
   private recoveryTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly onFinished?: (matchId: string) => void;
   private readonly onTransactionPhase?: (phase: MatchTransactionPhaseV2, commandId: string) => void;
+  private readonly onOperationalEvent?: (level: OperationalLevelV2, event: string, context?: OperationalContextV2) => void;
   private state: GameStateV2;
   private ended = false;
   private shuttingDown = false;
@@ -67,6 +84,7 @@ export class MatchRoomV2 {
   private frozenReason: string | null = null;
   private readonly processedCommands = new Map<string, PersistedCommandResultV2>();
   private readonly journal: AcceptedJournalEntryV2[] = [];
+  private readonly observers = new Map<string, { connection: ConnectionBindingV2; viewpoint: "public" | "referee" }>();
 
   constructor(options: {
     id: string;
@@ -82,18 +100,21 @@ export class MatchRoomV2 {
     disconnectGraceMs?: number;
     onFinished?: (matchId: string) => void;
     onTransactionPhase?: (phase: MatchTransactionPhaseV2, commandId: string) => void;
+    onOperationalEvent?: (level: OperationalLevelV2, event: string, context?: OperationalContextV2) => void;
     recovery?: RecoveredMatchV2;
     recoveryGraceMs?: number;
   }) {
     this.id = options.id;
     this.mode = options.mode;
     this.players = options.players;
+    this.clock = new ThinkingClockV2(Boolean(options.recovery));
     this.persistence = options.persistence;
     this.connections = options.connections;
     this.kernel = options.kernel ?? new GameCoreKernelPortV2();
     this.disconnectGraceMs = options.disconnectGraceMs ?? 90_000;
     this.onFinished = options.onFinished;
     this.onTransactionPhase = options.onTransactionPhase;
+    this.onOperationalEvent = options.onOperationalEvent;
     const seed = options.seed ?? randomBytes(16).toString("hex");
     this.input = options.recovery?.input ?? {
       matchId: this.id,
@@ -115,7 +136,9 @@ export class MatchRoomV2 {
       this.processing = Promise.resolve();
       const recoveryGraceMs = options.recoveryGraceMs ?? MATCH_RECOVERY_CONTRACT_V2.recoveryWindowMs;
       this.recoveryTimer = setTimeout(() => {
-        this.processing = this.processing.then(() => this.finish(null, "recovery_timeout"));
+        this.processing = this.processing.then(() => {
+          if (this.recoveryTimer) return this.finish(null, "recovery_timeout");
+        });
       }, Math.max(0, recoveryGraceMs));
       this.recoveryTimer.unref();
       return;
@@ -152,6 +175,7 @@ export class MatchRoomV2 {
       initialStateHash,
     }).catch((error: unknown) => {
       this.initializationError = error instanceof Error ? error : new Error("V2 对局初始化持久化失败");
+      this.operational("error", "match.initialization_persistence_failed", { error: this.initializationError.message });
     });
   }
 
@@ -165,6 +189,10 @@ export class MatchRoomV2 {
 
   get isFrozen(): boolean {
     return this.frozenReason !== null;
+  }
+
+  get observerCount(): number {
+    return this.observers.size;
   }
 
   get snapshot(): GameStateV2 {
@@ -184,7 +212,12 @@ export class MatchRoomV2 {
     return seat === 0 || seat === 1 ? seat : null;
   }
 
-  async sendInitial(): Promise<void> {
+  private syncClock() {
+    this.clock.sync(this.state, !this.shuttingDown && !this.ended && !this.frozenReason
+      && this.players.every(player => player.connection !== null));
+  }
+
+  async sendInitial(previousMatchId?: string): Promise<boolean> {
     await this.whenIdle();
     if (this.initializationError) {
       for (const seat of [0, 1] as const) {
@@ -195,12 +228,15 @@ export class MatchRoomV2 {
           message: "V2 对局初始化未能可靠保存，请重新匹配",
         });
       }
-      return;
+      return false;
     }
     const stateHash = this.kernel.hash(this.state);
+    this.syncClock();
     for (const seat of [0, 1] as const) {
       this.sendTo(seat, {
         type: "MATCH_FOUND_V2",
+        clock: this.clock.read(),
+        ...(previousMatchId ? { previousMatchId } : {}),
         protocolVersion: PROTOCOL_VERSION_V2,
         matchId: this.id,
         seat,
@@ -211,6 +247,7 @@ export class MatchRoomV2 {
         state: this.kernel.project(this.state, seat, stateHash),
       });
     }
+    return true;
   }
 
   enqueueCommand(
@@ -218,7 +255,20 @@ export class MatchRoomV2 {
     connection: ConnectionBindingV2,
     envelope: GameCommandEnvelopeV2Message,
   ): void {
-    this.processing = this.processing.then(() => this.processCommand(seat, connection, envelope));
+    this.processing = this.processing.then(async () => {
+      const startedAt = performance.now();
+      const revisionBefore = this.state.revision;
+      try {
+        await this.processCommand(seat, connection, envelope);
+      } finally {
+        this.operational("info", "match.command_completed", {
+          commandId: envelope.commandId,
+          accepted: this.state.revision > revisionBefore,
+          durationMs: Number((performance.now() - startedAt).toFixed(3)),
+          revision: this.state.revision,
+        });
+      }
+    });
   }
 
   async whenIdle(): Promise<void> {
@@ -236,6 +286,21 @@ export class MatchRoomV2 {
     requestId: string,
   ): Promise<void> {
     const previous = this.players[seat].connection;
+    // A socket can close while a previous command is still being persisted.
+    if (!this.connections.isOpen(connection)) {
+      if (previous?.connectionId === connection.connectionId) this.disconnect(seat, previous);
+      return;
+    }
+    if (this.ended || this.shuttingDown) {
+      this.sendToConnection(connection, {
+        type: "ERROR_V2",
+        protocolVersion: PROTOCOL_VERSION_V2,
+        code: "RESUME_DENIED",
+        message: "没有可恢复的 V2 对局",
+        requestId,
+      });
+      return;
+    }
     if (previous && connection.generation <= previous.generation) {
       this.connections.send(connection, {
         type: "ERROR_V2",
@@ -252,12 +317,12 @@ export class MatchRoomV2 {
     this.players[seat].connection = connection;
     if (this.recoveryTimer) clearTimeout(this.recoveryTimer);
     this.recoveryTimer = null;
-    const timer = this.disconnectTimers[seat];
-    if (timer) clearTimeout(timer);
-    this.disconnectTimers[seat] = null;
+    this.clearDisconnectTimer(seat);
+    this.syncClock();
     const stateHash = this.kernel.hash(this.state);
     this.sendTo(seat, {
       type: "RESUME_OK_V2",
+      clock: this.clock.read(),
       protocolVersion: PROTOCOL_VERSION_V2,
       requestId,
       matchId: this.id,
@@ -272,18 +337,21 @@ export class MatchRoomV2 {
     if (this.players[opponent].connection) {
       this.sendTo(opponent, {
         type: "OPPONENT_CONNECTION_V2",
+        clock: this.clock.read(),
         protocolVersion: PROTOCOL_VERSION_V2,
         matchId: this.id,
         connected: true,
       });
     } else {
-      const graceDeadline = this.startDisconnectTimer(opponent);
+      const graceDeadline = this.ensureDisconnectTimer(opponent);
       this.sendTo(seat, {
         type: "OPPONENT_CONNECTION_V2",
+        clock: this.clock.read(),
         protocolVersion: PROTOCOL_VERSION_V2,
         matchId: this.id,
         connected: false,
         graceDeadline,
+        graceRemainingMs: Math.max(0, graceDeadline - Date.now()),
       });
     }
   }
@@ -291,13 +359,16 @@ export class MatchRoomV2 {
   disconnect(seat: PlayerIndex, connection: ConnectionBindingV2): void {
     if (this.shuttingDown || !this.sameConnection(this.players[seat].connection, connection) || this.ended) return;
     this.players[seat].connection = null;
-    const graceDeadline = this.startDisconnectTimer(seat);
+    this.syncClock();
+    const graceDeadline = this.ensureDisconnectTimer(seat);
     this.sendTo(seat === 0 ? 1 : 0, {
       type: "OPPONENT_CONNECTION_V2",
+      clock: this.clock.read(),
       protocolVersion: PROTOCOL_VERSION_V2,
       matchId: this.id,
       connected: false,
       graceDeadline,
+      graceRemainingMs: Math.max(0, graceDeadline - Date.now()),
     });
   }
 
@@ -309,13 +380,30 @@ export class MatchRoomV2 {
     });
   }
 
+  observe(connection: ConnectionBindingV2, viewpoint: "public" | "referee", requestId: string): void {
+    this.observers.set(connection.connectionId, { connection, viewpoint });
+    const stateHash = this.kernel.hash(this.state);
+    this.sendToConnection(connection, {
+      type: "OBSERVE_OK_V2",
+      protocolVersion: PROTOCOL_VERSION_V2,
+      requestId,
+      matchId: this.id,
+      viewpoint,
+      revision: this.state.revision,
+      stateHash,
+      stateSchemaVersion: STATE_SCHEMA_VERSION_V2,
+      state: this.kernel.projectObserver(this.state, viewpoint, stateHash),
+    });
+  }
+
+  removeObserver(connectionId: string): void {
+    this.observers.delete(connectionId);
+  }
+
   async prepareForShutdown(): Promise<void> {
     this.shuttingDown = true;
-    for (const timer of this.disconnectTimers) if (timer) clearTimeout(timer);
-    if (this.recoveryTimer) clearTimeout(this.recoveryTimer);
-    this.recoveryTimer = null;
-    this.disconnectTimers[0] = null;
-    this.disconnectTimers[1] = null;
+    this.clock.sync(this.state, false);
+    this.clearRoomTimers();
     this.players[0].connection = null;
     this.players[1].connection = null;
     await this.whenIdle();
@@ -383,20 +471,28 @@ export class MatchRoomV2 {
       command: envelope.command,
       stateHash: result.stateHash,
     };
+    this.clock.sync(this.state, false);
     const nextJournal = [...this.journal, journalEntry];
     const terminal = result.state.status === "finished"
       ? this.buildFinalization(result.state, result.stateHash, nextJournal, result.state.winner, "game_rule")
       : undefined;
     try {
       this.trace("persistence", envelope.commandId);
-      const outcome = await this.persistence.appendEvent({
-        ...journalEntry,
+      const receipt: PersistedCommandResultV2 = {
+        commandId: envelope.commandId,
+        command: envelope.command,
+        expectedRevision: envelope.expectedRevision,
+        accepted: true,
         stateHash: result.stateHash,
         matchId: this.id,
         seat,
         actorUserId: this.players[seat].userId,
         revision: result.state.revision,
         events: result.events,
+      };
+      const outcome = await this.persistence.appendEvent({
+        ...receipt,
+        actor: seat,
         state: result.state,
         checkpoint: (this.journal.length + 1) % MATCH_RECOVERY_CONTRACT_V2.checkpointInterval === 0
           ? {
@@ -409,30 +505,33 @@ export class MatchRoomV2 {
           : undefined,
         terminal,
       });
-      if (!outcome.result.accepted || outcome.result.stateHash !== result.stateHash) {
-        this.freeze(`命令 ${envelope.commandId} 的持久化结果与内核结果冲突`);
+      if (!sameReceipt(receipt, outcome.result)) {
+        this.freeze(`命令 ${envelope.commandId} 的持久化结果与内核结果冲突`, seat);
         this.reject(seat, envelope, "PERSISTENCE_CONFLICT", this.frozenReason!);
         return;
       }
       this.processedCommands.set(commandKey, structuredClone(outcome.result));
     } catch (error) {
-      console.error(`[MatchV2 ${this.id}] journal 持久化失败`, error);
-      this.freeze("持久化结果不确定，对局已安全冻结，等待恢复核验");
+      this.operational("error", "match.command_persistence_failed", { commandId: envelope.commandId, error: error instanceof Error ? error.message : "unknown" });
+      this.freeze("持久化结果不确定，对局已安全冻结，等待恢复核验", seat);
       this.reject(seat, envelope, "PERSISTENCE_FAILED", this.frozenReason ?? "对局已安全冻结");
       return;
     }
 
     this.trace("commit", envelope.commandId);
     this.state = result.state;
+    this.syncClock();
     this.journal.push(journalEntry);
     this.trace("projection", envelope.commandId);
     for (const targetSeat of [0, 1] as const) {
       this.sendState(
         targetSeat,
         result.events,
+        result.stateHash,
         targetSeat === seat ? envelope.commandId : undefined,
       );
     }
+    this.sendObserverState(result.events, result.stateHash);
     this.trace("broadcast", envelope.commandId);
     if (terminal) this.completeFinalization(terminal);
   }
@@ -454,6 +553,7 @@ export class MatchRoomV2 {
     const stateHash = this.kernel.hash(this.state);
     this.sendTo(seat, {
       type: "COMMAND_ACCEPTED_V2",
+      clock: this.clock.read(),
       protocolVersion: PROTOCOL_VERSION_V2,
       requestId: envelope.requestId,
       matchId: this.id,
@@ -491,8 +591,8 @@ export class MatchRoomV2 {
     try {
       const outcome = await this.persistence.recordRejectedCommand(record);
       const persisted = outcome.result;
-      if (persisted.accepted) {
-        this.freeze(`命令 ${envelope.commandId} 的拒绝结果与已持久化接受结果冲突`);
+      if (!sameReceipt(record, persisted)) {
+        this.freeze(`命令 ${envelope.commandId} 的拒绝结果与持久化记录冲突`, seat);
         this.reject(seat, envelope, "PERSISTENCE_CONFLICT", this.frozenReason!);
         return;
       }
@@ -502,8 +602,8 @@ export class MatchRoomV2 {
       );
       this.reject(seat, envelope, persisted.code ?? code, persisted.message ?? message);
     } catch (error) {
-      console.error(`[MatchV2 ${this.id}] 拒绝结果持久化失败`, error);
-      this.freeze("命令结果持久化状态不确定，对局已安全冻结");
+      this.operational("error", "match.rejection_persistence_failed", { commandId: envelope.commandId, error: error instanceof Error ? error.message : "unknown" });
+      this.freeze("命令结果持久化状态不确定，对局已安全冻结", seat);
       this.reject(seat, envelope, "PERSISTENCE_FAILED", this.frozenReason ?? "对局已安全冻结");
     }
   }
@@ -517,6 +617,7 @@ export class MatchRoomV2 {
   ): void {
     this.sendToConnection(connection ?? this.players[seat].connection, {
       type: "COMMAND_REJECTED_V2",
+      clock: this.clock.read(),
       protocolVersion: PROTOCOL_VERSION_V2,
       requestId: envelope.requestId,
       matchId: this.id,
@@ -530,19 +631,22 @@ export class MatchRoomV2 {
 
   private sendState(
     seat: PlayerIndex,
-    events: unknown[],
+    events: GameEventV2[],
+    stateHash: string,
     acceptedCommandId?: string,
   ): void {
-    const stateHash = this.kernel.hash(this.state);
-    this.sendTo(seat, {
+    const connection = this.players[seat].connection;
+    if (!connection || !this.connections.isOpen(connection)) return;
+    this.connections.send(connection, {
       type: "STATE_UPDATED_V2",
+      clock: this.clock.read(),
       protocolVersion: PROTOCOL_VERSION_V2,
       matchId: this.id,
       revision: this.state.revision,
       stateHash,
       stateSchemaVersion: STATE_SCHEMA_VERSION_V2,
       eventSchemaVersion: EVENT_SCHEMA_VERSION_V2,
-      events,
+      events: playerEventsV2(events, seat, this.state),
       state: this.kernel.project(this.state, seat, stateHash),
       acceptedCommandId,
     });
@@ -550,6 +654,32 @@ export class MatchRoomV2 {
 
   private sendTo(seat: PlayerIndex, message: ServerMessageV2): void {
     this.sendToConnection(this.players[seat].connection, message);
+  }
+
+  private sendObserverState(events: GameEventV2[], stateHash: string): void {
+    if (!this.observers.size) return;
+    // One payload per permission level, scoped only to this committed revision.
+    const messages = new Map<"public" | "referee", ServerMessageV2>();
+    for (const observer of this.observers.values()) {
+      if (!this.connections.isOpen(observer.connection)) continue;
+      let message = messages.get(observer.viewpoint);
+      if (!message) {
+        message = {
+          type: "OBSERVED_STATE_UPDATED_V2",
+          protocolVersion: PROTOCOL_VERSION_V2,
+          matchId: this.id,
+          viewpoint: observer.viewpoint,
+          revision: this.state.revision,
+          stateHash,
+          stateSchemaVersion: STATE_SCHEMA_VERSION_V2,
+          eventSchemaVersion: EVENT_SCHEMA_VERSION_V2,
+          events: observer.viewpoint === "public" ? publicReplayEventsV2(events) : events,
+          state: this.kernel.projectObserver(this.state, observer.viewpoint, stateHash),
+        };
+        messages.set(observer.viewpoint, message);
+      }
+      this.connections.send(observer.connection, message);
+    }
   }
 
   private sendToConnection(connection: ConnectionBindingV2 | null, message: ServerMessageV2): void {
@@ -567,28 +697,59 @@ export class MatchRoomV2 {
     this.onTransactionPhase?.(phase, commandId);
   }
 
-  private freeze(reason: string): void {
+  private freeze(reason: string, rejectedSeat?: PlayerIndex): void {
     this.frozenReason = reason;
+    this.clock.sync(this.state, false);
+    for (const seat of [0, 1] as const) {
+      if (seat === rejectedSeat) continue;
+      this.sendTo(seat, {
+        type: "ERROR_V2", protocolVersion: PROTOCOL_VERSION_V2, matchId: this.id, clock: this.clock.read(),
+        code: "PERSISTENCE_FAILED", message: "对局保存尚未确认，已暂停",
+      });
+    }
+    this.operational("error", "match.frozen", { reason });
   }
 
-  private startDisconnectTimer(seat: PlayerIndex): number {
-    const existing = this.disconnectTimers[seat];
-    if (existing) clearTimeout(existing);
-    const graceDeadline = Date.now() + this.disconnectGraceMs;
-    this.disconnectTimers[seat] = setTimeout(() => {
-      if (!this.players[seat].connection && !this.ended && !this.shuttingDown) {
-        this.processing = this.processing.then(() => this.finish(seat === 0 ? 1 : 0, "disconnect_timeout"));
-      }
+  private operational(level: OperationalLevelV2, event: string, context: OperationalContextV2 = {}): void {
+    this.onOperationalEvent?.(level, event, { matchId: this.id, ...context });
+  }
+
+  private clearDisconnectTimer(seat: PlayerIndex): void {
+    const grace = this.disconnectGrace[seat];
+    if (grace) clearTimeout(grace.timer);
+    this.disconnectGrace[seat] = null;
+  }
+
+  private clearRoomTimers(): void {
+    this.clearDisconnectTimer(0);
+    this.clearDisconnectTimer(1);
+    if (this.recoveryTimer) clearTimeout(this.recoveryTimer);
+    this.recoveryTimer = null;
+  }
+
+  private ensureDisconnectTimer(seat: PlayerIndex): number {
+    const existing = this.disconnectGrace[seat];
+    if (existing) return existing.deadline;
+    const deadline = Date.now() + this.disconnectGraceMs;
+    const timer = setTimeout(() => {
+      // A resume already queued before expiry cancels this particular absence.
+      this.processing = this.processing.then(() => {
+        if (this.disconnectGrace[seat]?.timer !== timer || this.players[seat].connection) return;
+        this.disconnectGrace[seat] = null;
+        return this.finish(seat === 0 ? 1 : 0, "disconnect_timeout");
+      });
     }, this.disconnectGraceMs);
-    this.disconnectTimers[seat]?.unref();
-    return graceDeadline;
+    timer.unref();
+    this.disconnectGrace[seat] = { timer, deadline };
+    return deadline;
   }
 
   private async finish(
     winner: PlayerIndex | null,
     reason: Exclude<MatchFinishReasonV2, "game_rule">,
   ): Promise<void> {
-    if (this.ended) return;
+    if (this.ended || this.frozenReason || this.initializationError) return;
+    this.clock.sync(this.state, false);
     const stateHash = this.kernel.hash(this.state);
     const finalization = this.buildFinalization(
       this.state,
@@ -597,13 +758,23 @@ export class MatchRoomV2 {
       winner,
       reason,
     );
-    try {
-      await this.persistence.finalizeMatch(finalization);
-    } catch (error) {
-      console.error(`[MatchV2 ${this.id}] 结束状态持久化失败`, error);
+    // A lost receipt can follow a successful transaction. The same fact (including
+    // its original finishedAt) is idempotent in both persistence adapters.
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        await this.persistence.finalizeMatch(finalization);
+      } catch (error) {
+        this.operational(attempt === 1 ? "warn" : "error", "match.finalization_persistence_failed", {
+          error: error instanceof Error ? error.message : "unknown",
+        });
+        if (attempt === 1) continue;
+        const message = "对局结果未能确认，房间已冻结，等待恢复核验";
+        this.freeze(message);
+        return;
+      }
+      this.completeFinalization(finalization);
       return;
     }
-    this.completeFinalization(finalization);
   }
 
   private buildFinalization(
@@ -641,11 +812,19 @@ export class MatchRoomV2 {
   private completeFinalization(record: FinalizeMatchRecordV2): void {
     if (this.ended) return;
     this.ended = true;
-    for (const timer of this.disconnectTimers) if (timer) clearTimeout(timer);
-    if (this.recoveryTimer) clearTimeout(this.recoveryTimer);
-    this.recoveryTimer = null;
+    this.clearRoomTimers();
     for (const seat of [0, 1] as const) {
       this.sendTo(seat, {
+        type: "MATCH_ENDED_V2",
+        clock: this.clock.read(),
+        protocolVersion: PROTOCOL_VERSION_V2,
+        matchId: this.id,
+        winner: record.winnerSeat,
+        reason: record.reason,
+      });
+    }
+    for (const observer of this.observers.values()) {
+      this.sendToConnection(observer.connection, {
         type: "MATCH_ENDED_V2",
         protocolVersion: PROTOCOL_VERSION_V2,
         matchId: this.id,
@@ -653,6 +832,7 @@ export class MatchRoomV2 {
         reason: record.reason,
       });
     }
+    this.observers.clear();
     this.onFinished?.(this.id);
   }
 }

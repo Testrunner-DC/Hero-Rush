@@ -15,23 +15,25 @@ import type {
 } from "./model";
 import { createMulliganDecisionV2 } from "./setup";
 import { preventsTieRetreatV2 } from "./cards/starterContinuous";
-import { promoAttackTargetRestrictionV2, promoSummonPaymentForbiddenV2 } from "./cards/promoContinuous";
 import { allowedCommandTypesV2 } from "./commandPolicy";
+import { availableSummonDestinationsV2, baseDeploymentIssueV2, createSummonInspectorV2, paymentLevelV2 } from "./summonRules";
+import { attackIssueV2, attackTargetsV2, inspectInterceptV2 } from "./battleAdmission";
+import { inspectActivationV2 } from "./effects/activation";
+import { battleBaseMoveIssue, movedBattleBasePlayer } from "./battleBaseRules";
 import { hashStateV2 } from "./stateHash";
-import { cardControllerV2, effectSourceZoneV2 } from "./control";
+import { resolvePlayerChoices } from "./decisionVisibility";
 import {
-  attackTargetRuleIssueV2,
-  battleDistanceV2,
   battleFieldZonesV2,
-  legalAttackTargetsV2,
   locateBattleFieldCardV2 as locateFieldCardV2,
 } from "./battleTargetRules";
 import {
   collectTriggeredEffectsV2,
   attackOpportunityLimitV2,
   applyStateBasedActionsV2,
+  applyVictoryConditionsV2,
   consumedAttackOpportunitiesV2,
   detectValueChangeEventsV2,
+  expireTurnEffectsV2,
   effectiveValueV2,
   getEffectForCardInstanceV2,
   hasKeywordV2,
@@ -41,7 +43,6 @@ import {
   retreatCardsV2,
   retreatClosureCardIdsV2,
   resolveEffectQueueV2,
-  isCardEffectSuppressedV2,
 } from "./effects/index";
 
 export { battleDistanceV2 } from "./battleTargetRules";
@@ -58,6 +59,10 @@ function rejectV2(
     currentRevision: state.revision,
     stateHash: hashStateV2(state),
   };
+}
+
+function rejectTriggerLoopV2(state: GameStateV2): CommandResultV2 {
+  return rejectV2(state, "EFFECT_LOOP_LIMIT", "效果触发链超过安全上限，对局未接受该命令");
 }
 
 function replacePlayerV2(
@@ -177,58 +182,6 @@ function successV2(state: GameStateV2, events: GameEventV2[]): CommandResultV2 {
   return { ok: true, state, stateHash: hashStateV2(state), events };
 }
 
-function removeFromAllFieldV2(player: PlayerStateV2, cardIds: Set<string>): PlayerStateV2 {
-  return {
-    ...player,
-    baseCards: player.baseCards.filter((id) => !cardIds.has(id)),
-    baseCovered: player.baseCovered.filter((id) => !cardIds.has(id)),
-    field: {
-      vanguard: player.field.vanguard.filter((id) => !cardIds.has(id)),
-      flankLeft: player.field.flankLeft.filter((id) => !cardIds.has(id)),
-      flankRight: player.field.flankRight.filter((id) => !cardIds.has(id)),
-      rear: player.field.rear.filter((id) => !cardIds.has(id)),
-    },
-  };
-}
-
-function paymentCandidatesV2(state: GameStateV2, actor: PlayerIndex): string[] {
-  const player = state.players[actor];
-  return [
-    ...player.baseCards,
-    ...player.baseCovered,
-    ...player.field.vanguard,
-    ...player.field.flankLeft,
-    ...player.field.flankRight,
-    ...player.field.rear,
-  ].filter((id) => !(state.usage.summonPaymentBlockedCardIds ?? []).includes(id) && !promoSummonPaymentForbiddenV2(state, id, (cardId) => effectiveValueV2(state, cardId, "level")))
-    .filter((id) => state.usage.minimumSummonPaymentLevelBlockedThisTurn[actor] === null || effectiveValueV2(state, id, "level") < state.usage.minimumSummonPaymentLevelBlockedThisTurn[actor]!);
-}
-
-function paymentLevelV2(state: GameStateV2, actor: PlayerIndex, cardIds: readonly string[]): number {
-  const covered = new Set(state.players[actor].baseCovered);
-  return cardIds.reduce(
-    (sum, id) => sum + (covered.has(id) ? 1 : effectiveValueV2(state, id, "level")),
-    0,
-  );
-}
-
-function hasExactPaymentV2(
-  state: GameStateV2,
-  actor: PlayerIndex,
-  candidates: readonly string[],
-  requiredLevel: number,
-): boolean {
-  let reachable = new Set([0]);
-  for (const id of candidates) {
-    const level = paymentLevelV2(state, actor, [id]);
-    reachable = new Set([
-      ...reachable,
-      ...[...reachable].map((sum) => sum + level).filter((sum) => sum <= requiredLevel),
-    ]);
-  }
-  return reachable.has(requiredLevel);
-}
-
 function completeSummonV2(
   state: GameStateV2,
   actor: PlayerIndex,
@@ -332,49 +285,15 @@ function completeSummonV2(
   ]);
 }
 
-function availableSummonDestinationsV2(state: GameStateV2, actor: PlayerIndex): BattleBaseLocationV2[] {
-  const player = state.players[actor];
-  return [
-    ...(player.baseCards.length + player.baseCovered.length < 6 ? ["base" as const] : []),
-    ...fieldZonesV2.filter((zone) => player.field[zone].length === 0),
-  ];
-}
-
 function beginSummonV2(
   state: GameStateV2,
   actor: PlayerIndex,
   command: Extract<CommandEnvelopeV2["command"], { type: "SUMMON_CHARACTER" }>,
-  summonKind: "action" | "battle_response" | "turn_response",
 ): CommandResultV2 {
-  const player = state.players[actor];
-  if (!player.hand.includes(command.cardId)) return rejectV2(state, "INVALID_SOURCE", "号召卡牌不在手牌中");
-  const card = state.cards[command.cardId];
-  if (!card || card.deckKind !== "main") return rejectV2(state, "INVALID_SOURCE", "只能号召角色卡");
-  if (summonKind !== "action" && !hasKeywordV2(state, command.cardId, "counter")) {
-    return rejectV2(state, "EFFECT_NOT_AVAILABLE", "该手牌角色不具备【应对】，不能进行应对号召");
-  }
-  if (hasKeywordV2(state, command.cardId, "unique")) {
-    const controlledField = [
-      ...player.baseCards,
-      ...Object.values(player.field).flat(),
-      ...Object.values(state.attachments).flat().filter((id) => state.cards[id]?.owner === actor),
-    ];
-    if (controlledField.some((id) => id !== command.cardId && state.cards[id]?.cardNo === card.cardNo)) {
-      return rejectV2(state, "LIMIT_REACHED", "己方场上已经存在同名【唯一】卡牌");
-    }
-  }
-  if (summonKind === "action") {
-    const summonLimit = actor === state.firstPlayer && state.turnNumber === 1 ? 1 : 3;
-    if (state.usage.summonsThisTurn[actor] >= summonLimit) {
-      return rejectV2(state, "LIMIT_REACHED", "本回合行动号召次数已用完");
-    }
-  }
-  const summonLevel = effectiveValueV2(state, command.cardId, "level");
-  if (summonLevel >= 4) {
-    const candidates = paymentCandidatesV2(state, actor);
-    if (!hasExactPaymentV2(state, actor, candidates, summonLevel)) {
-      return rejectV2(state, "COST_MISMATCH", "己方场上没有可精确支付该 Lv 的撤退组合");
-    }
+  const admission = createSummonInspectorV2(state, actor)(command.cardId);
+  if (!admission.ok) return rejectV2(state, admission.code, admission.message);
+  const { summonKind, summonLevel, candidates } = admission;
+  if (candidates) {
     const nextState: GameStateV2 = {
       ...state,
       revision: state.revision + 1,
@@ -403,10 +322,8 @@ function beginSummonV2(
     }]);
   }
   if (!command.destination) return rejectV2(state, "INVALID_TARGET", "Lv3 或以下号召必须选择放置位置");
-  if (command.destination === "base") {
-    if (player.baseCards.length + player.baseCovered.length >= 6) return rejectV2(state, "INVALID_TARGET", "基地区已满");
-  } else if (player.field[command.destination].length > 0) {
-    return rejectV2(state, "INVALID_TARGET", "目标战区已有角色");
+  if (!availableSummonDestinationsV2(state, actor).includes(command.destination)) {
+    return rejectV2(state, "INVALID_TARGET", command.destination === "base" ? "基地区已满" : "目标战区已有角色");
   }
   return completeSummonV2(state, actor, command.cardId, command.destination, [], summonKind);
 }
@@ -429,15 +346,17 @@ function executeDecisionCommandV2(
   if (envelope.command.decisionId !== decision.id) {
     return rejectV2(state, "STALE_DECISION", "选择已过期，请按最新状态重新选择");
   }
-  const selected = envelope.command.cardIds;
-  if (selected.length < decision.min || selected.length > decision.max) {
+  const submitted = envelope.command.cardIds;
+  if (submitted.length < decision.min || submitted.length > decision.max) {
     return rejectV2(state, "INVALID_CHOICE_COUNT", "选择数量不符合当前决策要求");
   }
-  if (new Set(selected).size !== selected.length) {
+  if (new Set(submitted).size !== submitted.length) {
     return rejectV2(state, "DUPLICATE_CHOICE", "选择不能包含重复卡牌");
   }
+  const selected = decision.kind === "EFFECT_TARGETS"
+    ? resolvePlayerChoices(state, envelope.actor, submitted) : submitted;
   const available = new Set(decision.choices);
-  if (selected.some((id) => !available.has(id))) {
+  if (!selected || selected.some((id) => !available.has(id))) {
     return rejectV2(state, "CHOICE_NOT_AVAILABLE", "选择包含当前候选之外的卡牌");
   }
   if (decision.kind === "SUMMON_PAYMENT") {
@@ -521,17 +440,18 @@ function executeDecisionCommandV2(
       const { effect, remainingEffects } = decision.continuation;
       const definition = getEffectForCardInstanceV2(state, effect.sourceCardId, effect.effectId);
       if (!definition) return rejectV2(state, "EFFECT_NOT_IMPLEMENTED", "触发效果定义不存在");
-      const targetIssue = definition.validateTargets?.(state, envelope.actor, effect.sourceCardId, selected, { triggerEvent: effect.triggerEvent });
+      const targetIssue = definition.validateTargets?.(state, effect.controller, effect.sourceCardId, selected, { triggerEvent: effect.triggerEvent });
       if (targetIssue) return rejectV2(state, "INVALID_TARGET", targetIssue);
       const { targeting: _resolvedTargeting, ...effectWithoutTargeting } = effect;
       const targetedEffect = {
         ...effectWithoutTargeting,
-        operations: definition.buildOperations(state, envelope.actor, effect.sourceCardId, selected, { triggerEvent: effect.triggerEvent }),
+        operations: definition.buildOperations(state, effect.controller, effect.sourceCardId, selected, { triggerEvent: effect.triggerEvent }),
       };
       const prepared = prepareEffectResolutionV2(
         { ...state, revision: state.revision + 1, decision: null },
         [targetedEffect, ...remainingEffects],
       );
+      if (prepared.limitExceeded) return rejectTriggerLoopV2(state);
       return successV2(prepared.state, [{
         type: "EFFECT_TARGETS_SELECTED",
         actor: envelope.actor,
@@ -576,38 +496,14 @@ function executeDecisionCommandV2(
   if (decision.kind === "ORDER_TRIGGERS") {
     const byId = new Map(decision.continuation.currentEffects.map((effect) => [effect.id, effect]));
     const ordered = selected.map((id) => byId.get(id)!);
-    const orderedBefore = [...decision.continuation.orderedBefore, ...ordered];
-    const remaining = decision.continuation.remainingEffects;
-    const nextRevision = state.revision + 1;
     const orderEvent: GameEventV2 = { type: "TRIGGERS_ORDERED", actor: envelope.actor, effectInstanceIds: [...selected] };
-    if (remaining.length > 1 && remaining.every((effect) => effect.controller === remaining[0].controller)) {
-      const actor = remaining[0].controller;
-      const effectInstanceIds = remaining.map((effect) => effect.id);
-      const nextState: GameStateV2 = {
-        ...state,
-        revision: nextRevision,
-        decision: {
-          id: `trigger-order:${actor}:${nextRevision}`,
-          kind: "ORDER_TRIGGERS",
-          actor,
-          choices: effectInstanceIds,
-          min: effectInstanceIds.length,
-          max: effectInstanceIds.length,
-          prompt: "决定同时触发效果的处理顺序",
-          continuation: {
-            kind: "RESUME_TRIGGER_ORDER",
-            orderedBefore,
-            currentEffects: remaining,
-            remainingEffects: [],
-          },
-        },
-      };
-      return successV2(nextState, [orderEvent, { type: "TRIGGER_ORDER_REQUESTED", actor, effectInstanceIds }]);
-    }
-    const prepared = prepareEffectResolutionV2(
-      { ...state, revision: nextRevision, decision: null },
-      [...orderedBefore, ...remaining],
+    const prepared = prepareTriggerResolutionV2(
+      { ...state, revision: state.revision + 1, decision: null },
+      decision.continuation.remainingEffects,
+      decision.continuation.afterOrder,
+      [...decision.continuation.orderedBefore, ...ordered],
     );
+    if (prepared.limitExceeded) return rejectTriggerLoopV2(state);
     return successV2(prepared.state, [orderEvent, ...prepared.events]);
   }
   if (decision.kind === "OPTIONAL_EFFECT") {
@@ -620,6 +516,7 @@ function executeDecisionCommandV2(
       { ...state, revision: state.revision + 1, decision: null },
       effects,
     );
+    if (prepared.limitExceeded) return rejectTriggerLoopV2(state);
     return successV2(prepared.state, [{
       type: "OPTIONAL_EFFECT_CHOSEN",
       actor: envelope.actor,
@@ -638,10 +535,8 @@ function executeActionCommandV2(state: GameStateV2, envelope: CommandEnvelopeV2)
   const command = envelope.command;
 
   if (command.type === "DEPLOY_BASE") {
-    if (state.usage.baseDeployedThisTurn) return rejectV2(state, "LIMIT_REACHED", "本回合已经进行过基地部署");
-    if (!player.hand.includes(command.cardId)) return rejectV2(state, "INVALID_SOURCE", "基地部署卡牌不在手牌中");
-    if (player.baseCards.length + player.baseCovered.length >= 6) return rejectV2(state, "INVALID_TARGET", "基地区已满");
-    if (player.deck.length === 0) return rejectV2(state, "DECK_EMPTY", "主卡组为空，无法完成基地部署抽卡");
+    const issue = baseDeploymentIssueV2(state, actor, command.cardId);
+    if (issue) return rejectV2(state, issue.code, issue.message);
     const drawn = player.deck[0];
     const nextPlayer: PlayerStateV2 = {
       ...player,
@@ -658,39 +553,18 @@ function executeActionCommandV2(state: GameStateV2, envelope: CommandEnvelopeV2)
         baseDeployedThisTurn: true,
       },
     };
-    return successV2(nextState, [{ type: "BASE_DEPLOYED", actor, cardId: command.cardId, drawnCount: 1 }]);
+    const checked = applyVictoryConditionsV2(nextState, [{ type: "BASE_DEPLOYED", actor, cardId: command.cardId, drawnCount: 1 }]);
+    return successV2(checked.state, checked.events);
   }
 
   if (command.type === "SUMMON_CHARACTER") {
-    return beginSummonV2(state, actor, command, "action");
+    return beginSummonV2(state, actor, command);
   }
 
   if (command.type === "MOVE_BATTLE_BASE") {
-    const fromBase = command.from === "base";
-    const toBase = command.destination === "base";
-    if (fromBase === toBase) return rejectV2(state, "INVALID_TARGET", "战基移动必须发生在战区与基地之间");
-    if (state.usage.movementBlockedCardIds.includes(command.cardId)) return rejectV2(state, "CARD_MOVE_FORBIDDEN", "该角色本回合不能战基移动");
-    if (state.usage.movedCardIds.includes(command.cardId)) return rejectV2(state, "CARD_ALREADY_MOVED", "该角色本回合已经战基移动");
-    const fromCovered = fromBase && player.baseCovered.includes(command.cardId);
-    const sourceContains = fromBase
-      ? player.baseCards.includes(command.cardId) || fromCovered
-      : player.field[command.from as FieldZoneV2].includes(command.cardId);
-    if (!sourceContains) return rejectV2(state, "INVALID_SOURCE", "角色不在声明的来源区域");
-    if (state.usage.enteredThisTurn.includes(command.cardId) && !fromCovered) {
-      return rejectV2(state, "CARD_ENTERED_THIS_TURN", "本回合放置进场的角色不能战基移动");
-    }
-    if (toBase) {
-      if (player.baseCards.length + player.baseCovered.length >= 6) return rejectV2(state, "INVALID_TARGET", "基地区已满");
-    } else if (player.field[command.destination as FieldZoneV2].length > 0) {
-      return rejectV2(state, "INVALID_TARGET", "目标战区已有角色");
-    }
-    let nextPlayer = removeFromAllFieldV2(player, new Set([command.cardId]));
-    nextPlayer = toBase
-      ? { ...nextPlayer, baseCards: [...nextPlayer.baseCards, command.cardId] }
-      : {
-          ...nextPlayer,
-          field: { ...nextPlayer.field, [command.destination]: [command.cardId] },
-        };
+    const issue = battleBaseMoveIssue(state, actor, command, true);
+    if (issue) return rejectV2(state, issue.code, issue.message);
+    const nextPlayer = movedBattleBasePlayer(player, command);
     const nextState: GameStateV2 = {
       ...state,
       revision: state.revision + 1,
@@ -716,20 +590,6 @@ function executeActionCommandV2(state: GameStateV2, envelope: CommandEnvelopeV2)
 
 const fieldZonesV2: FieldZoneV2[] = [...battleFieldZonesV2];
 
-function validateAttackTargetV2(
-  state: GameStateV2,
-  actor: PlayerIndex,
-  attackerId: string,
-  target: AttackTargetV2,
-): CommandResultV2 | null {
-  const issue = attackTargetRuleIssueV2(state, actor, attackerId, target, (id) => effectiveValueV2(state, id, "range"), (id, keyword) => hasKeywordV2(state, id, keyword), (id, candidate) => promoAttackTargetRestrictionV2(state, id, candidate, (cardId) => effectiveValueV2(state, cardId, "level")));
-  return issue ? rejectV2(state, issue.code, issue.message) : null;
-}
-
-function hasLegalAttackTargetV2(state: GameStateV2, actor: PlayerIndex, attackerId: string): boolean {
-  return legalAttackTargetsV2(state, actor, attackerId, (id) => effectiveValueV2(state, id, "range"), (id, keyword) => hasKeywordV2(state, id, keyword), (id, candidate) => promoAttackTargetRestrictionV2(state, id, candidate, (cardId) => effectiveValueV2(state, cardId, "level"))).length > 0;
-}
-
 function cancelSummonPaymentV2(
   state: GameStateV2,
   envelope: CommandEnvelopeV2,
@@ -750,26 +610,15 @@ function cancelEffectTargetsV2(
   state: GameStateV2,
   envelope: CommandEnvelopeV2,
 ): CommandResultV2 {
-  if (state.status !== "playing" || state.decision?.kind !== "EFFECT_TARGETS" || envelope.command.type !== "CANCEL_EFFECT_TARGETS") {
+  if (state.status !== "playing" || state.decision?.kind !== "EFFECT_TARGETS"
+    || state.decision.continuation.kind !== "RESUME_EFFECT_TARGETS" || envelope.command.type !== "CANCEL_EFFECT_TARGETS") {
     return rejectV2(state, "INVALID_FLOW", "当前没有可取消的效果目标选择");
   }
   const decision = state.decision;
   if (decision.actor !== envelope.actor) return rejectV2(state, "NOT_DECISION_ACTOR", "当前不是该选择的回答玩家");
   if (envelope.command.decisionId !== decision.id) return rejectV2(state, "STALE_DECISION", "选择已过期，请按最新状态重新选择");
-  const sourceCardId = decision.continuation.kind === "RESUME_TRIGGER_EFFECT_TARGETS"
-    ? decision.continuation.effect.sourceCardId
-    : decision.continuation.sourceCardId;
-  const effectId = decision.continuation.kind === "RESUME_TRIGGER_EFFECT_TARGETS"
-    ? decision.continuation.effect.effectId
-    : decision.continuation.effectId;
+  const { sourceCardId, effectId } = state.decision.continuation;
   const cancelledEvent: GameEventV2 = { type: "EFFECT_TARGETS_CANCELLED", actor: envelope.actor, sourceCardId, effectId };
-  if (decision.continuation.kind === "RESUME_TRIGGER_EFFECT_TARGETS") {
-    const prepared = prepareEffectResolutionV2(
-      { ...state, revision: state.revision + 1, decision: null },
-      decision.continuation.remainingEffects,
-    );
-    return successV2(prepared.state, [cancelledEvent, ...prepared.events]);
-  }
   return successV2({ ...state, revision: state.revision + 1, decision: null }, [cancelledEvent]);
 }
 
@@ -779,7 +628,7 @@ function resolveBattleJudgmentV2(state: GameStateV2, actor: PlayerIndex): Comman
   const events: GameEventV2[] = [];
   let players = state.players;
   let attachments = state.attachments;
-  let winner: PlayerIndex | null = null;
+  let scoresBreach = battle.target.kind !== "character";
 
   if (battle.target.kind === "character") {
     const attackerPower = effectiveValueV2(state, battle.attackerId, "power");
@@ -812,23 +661,11 @@ function resolveBattleJudgmentV2(state: GameStateV2, actor: PlayerIndex): Comman
     });
     events.push({ type: "CHARACTERS_RETREATED_BY_BATTLE", cardIds: allRetreated });
     events.push({ type: "CHARACTER_BATTLE_RESOLVED", attackerId: battle.attackerId, targetId: battle.target.cardId, winnerCardId, defeatedCardIds, tied });
-    if (attackerWon && hasKeywordV2(state, battle.attackerId, "assault")) {
-      const defender = otherPlayerV2(actor);
-      const attackerState = players[actor];
-      const rushCardId = attackerState.rushDeck[0];
-      if (!rushCardId) return rejectV2(state, "INVALID_FLOW", "进攻方冲击卡组为空");
-      const nextAttacker: PlayerStateV2 = {
-        ...attackerState,
-        rushDeck: attackerState.rushDeck.slice(1),
-        timeline: [...attackerState.timeline, rushCardId],
-      };
-      players = replacePlayerV2(players, actor, nextAttacker);
-      events.push({ type: "BREACH_HIT", attacker: actor, attackerCardId: battle.attackerId, defender, rushCardId });
-      if (nextAttacker.timeline.length >= 9) winner = actor;
-    }
-  } else {
+    scoresBreach = attackerWon && hasKeywordV2(state, battle.attackerId, "assault");
+  }
+  if (scoresBreach) {
     const defender = otherPlayerV2(actor);
-    const attackerState = state.players[actor];
+    const attackerState = players[actor];
     const rushCardId = attackerState.rushDeck[0];
     if (!rushCardId) return rejectV2(state, "INVALID_FLOW", "进攻方冲击卡组为空");
     const nextAttacker: PlayerStateV2 = {
@@ -836,31 +673,21 @@ function resolveBattleJudgmentV2(state: GameStateV2, actor: PlayerIndex): Comman
       rushDeck: attackerState.rushDeck.slice(1),
       timeline: [...attackerState.timeline, rushCardId],
     };
-    players = replacePlayerV2(state.players, actor, nextAttacker);
+    players = replacePlayerV2(players, actor, nextAttacker);
     events.push({ type: "BREACH_HIT", attacker: actor, attackerCardId: battle.attackerId, defender, rushCardId });
-    if (nextAttacker.timeline.length >= 9) winner = actor;
-  }
-
-  if (winner !== null) {
-    const nextState: GameStateV2 = {
-      ...state,
-      revision: state.revision + 1,
-      status: "finished",
-      flow: { kind: "FINISHED", actor: winner },
-      players,
-      attachments,
-      battle: null,
-      turnResponse: null,
-      winner,
-    };
-    events.push({ type: "GAME_WON", winner, reason: "timeline" });
-    return successV2(nextState, events);
+    const scored = applyVictoryConditionsV2({ ...state, players, attachments }, events);
+    if (scored.state.status === "finished") {
+      return successV2({ ...scored.state, revision: state.revision + 1 }, scored.events);
+    }
   }
 
   const checked = applyStateBasedActionsV2({ ...state, players, attachments });
   players = checked.state.players;
   attachments = checked.state.attachments;
   events.push(...checked.events);
+  if (checked.state.status === "finished") {
+    return successV2({ ...checked.state, revision: state.revision + 1 }, events);
+  }
 
   const attackerStillPresent = locateFieldCardV2(players[actor], battle.attackerId) !== null;
   const hasNextOpportunity = attackerStillPresent
@@ -974,8 +801,8 @@ function executeBattleCommandV2(state: GameStateV2, envelope: CommandEnvelopeV2)
     }
     if (command.type === "DECLARE_ATTACK") {
       if (command.attackerId !== attackerId) return rejectV2(state, "INVALID_SOURCE", "声明的不是当前攻击角色");
-      const invalidTarget = validateAttackTargetV2(state, actor, attackerId, command.target);
-      if (invalidTarget) return invalidTarget;
+      const invalidTarget = attackIssueV2(state, actor, attackerId, command.target);
+      if (invalidTarget) return rejectV2(state, invalidTarget.code, invalidTarget.message);
       const priority = otherPlayerV2(actor);
       const nextBattle: BattleContextV2 = {
         ...state.battle,
@@ -1008,8 +835,8 @@ function executeBattleCommandV2(state: GameStateV2, envelope: CommandEnvelopeV2)
     if (!state.battle || command.attackerId !== state.flow.attackerId || state.battle.attackerId !== command.attackerId) {
       return rejectV2(state, "INVALID_SOURCE", "重选目标的攻击者不一致");
     }
-    const invalidTarget = validateAttackTargetV2(state, actor, command.attackerId, command.target);
-    if (invalidTarget) return invalidTarget;
+    const invalidTarget = attackIssueV2(state, actor, command.attackerId, command.target);
+    if (invalidTarget) return rejectV2(state, invalidTarget.code, invalidTarget.message);
     const priority = otherPlayerV2(actor);
     const nextState: GameStateV2 = {
       ...state,
@@ -1033,32 +860,14 @@ function executeBattleCommandV2(state: GameStateV2, envelope: CommandEnvelopeV2)
   }
 
   if (state.flow.kind === "BATTLE_RESPONSE" && command.type === "ACTIVATE_KEYWORD") {
-    if (!state.battle || state.battle.priorityPlayer !== actor || state.flow.priority !== actor) {
-      return rejectV2(state, "WRONG_ACTOR", "当前不由该玩家持有战斗应对优先权");
-    }
-    if (command.keyword !== "intercept" || !hasKeywordV2(state, command.sourceCardId, "intercept")) {
-      return rejectV2(state, "EFFECT_NOT_AVAILABLE", "该角色不具备【拦截】");
-    }
-    if (state.cards[command.sourceCardId]?.owner !== actor || !locateFieldCardV2(state.players[actor], command.sourceCardId)) {
-      return rejectV2(state, "INVALID_SOURCE", "【拦截】来源必须是己方战区角色");
-    }
-    if ((state.usage.interceptUsedCardIds ?? []).includes(command.sourceCardId)) {
-      return rejectV2(state, "LIMIT_REACHED", "该角色本回合已经使用过【拦截】");
-    }
-    if (state.battle.target?.kind === "character" && state.battle.target.cardId === command.sourceCardId) {
-      return rejectV2(state, "INVALID_TARGET", "当前攻击目标已经是该【拦截】角色");
-    }
-    const attackerId = state.battle.attackerId;
-    if (!attackerId) return rejectV2(state, "INVALID_FLOW", "【拦截】缺少当前攻击者");
-    const target: AttackTargetV2 = { kind: "character", cardId: command.sourceCardId };
-    const invalidTarget = validateAttackTargetV2(state, state.activePlayer, attackerId, target);
-    if (invalidTarget) return invalidTarget;
+    const admission = inspectInterceptV2(state, actor, command);
+    if (!admission.ok) return rejectV2(state, admission.code, admission.message);
     const priority = otherPlayerV2(actor);
     const nextState: GameStateV2 = {
       ...state,
       revision: state.revision + 1,
       flow: { kind: "BATTLE_RESPONSE", actor: state.activePlayer, priority },
-      battle: { ...state.battle, target, priorityPlayer: priority, consecutivePasses: 0 },
+      battle: { ...admission.battle, target: admission.target, priorityPlayer: priority, consecutivePasses: 0 },
       usage: { ...state.usage, interceptUsedCardIds: [...(state.usage.interceptUsedCardIds ?? []), command.sourceCardId] },
     };
     return successV2(nextState, [{ type: "KEYWORD_ACTIVATED", actor, sourceCardId: command.sourceCardId, keyword: "intercept" }]);
@@ -1073,9 +882,9 @@ function executeBattleCommandV2(state: GameStateV2, envelope: CommandEnvelopeV2)
       const attackerId = state.battle.attackerId;
       const target = state.battle.target;
       if (!attackerId || !target) return rejectV2(state, "INVALID_FLOW", "应对步骤缺少攻击者或目标");
-      const targetInvalid = validateAttackTargetV2(state, state.activePlayer, attackerId, target);
+      const targetInvalid = attackIssueV2(state, state.activePlayer, attackerId, target);
       if (targetInvalid) {
-        const canReselect = hasLegalAttackTargetV2(state, state.activePlayer, attackerId);
+        const canReselect = attackTargetsV2(state, state.activePlayer, attackerId).length > 0;
         const nextBattle: BattleContextV2 = {
           ...state.battle,
           cursor: canReselect ? state.battle.cursor : state.battle.cursor + 1,
@@ -1112,13 +921,7 @@ function executeBattleCommandV2(state: GameStateV2, envelope: CommandEnvelopeV2)
   }
 
   if (state.flow.kind === "BATTLE_RESPONSE" && command.type === "SUMMON_CHARACTER") {
-    if (!state.battle || state.battle.priorityPlayer !== actor || state.flow.priority !== actor) {
-      return rejectV2(state, "WRONG_ACTOR", "当前不由该玩家持有战斗应对优先权");
-    }
-    if (state.battle.responseSummoned[actor]) {
-      return rejectV2(state, "LIMIT_REACHED", "该玩家本次战斗应对已进行过应对号召");
-    }
-    return beginSummonV2(state, actor, command, "battle_response");
+    return beginSummonV2(state, actor, command);
   }
 
   if (state.flow.kind === "TURN_RESPONSE" && command.type === "PASS_PRIORITY") {
@@ -1147,13 +950,7 @@ function executeBattleCommandV2(state: GameStateV2, envelope: CommandEnvelopeV2)
   }
 
   if (state.flow.kind === "TURN_RESPONSE" && command.type === "SUMMON_CHARACTER") {
-    if (!state.turnResponse || state.turnResponse.priorityPlayer !== actor || state.flow.priority !== actor) {
-      return rejectV2(state, "WRONG_ACTOR", "当前不由该玩家持有回合应对优先权");
-    }
-    if (state.turnResponse.responseSummoned[actor]) {
-      return rejectV2(state, "LIMIT_REACHED", "该玩家本回合应对已进行过应对号召");
-    }
-    return beginSummonV2(state, actor, command, "turn_response");
+    return beginSummonV2(state, actor, command);
   }
 
   return rejectV2(state, "INVALID_FLOW", "当前战斗或应对流程不接受该命令");
@@ -1165,76 +962,39 @@ function executeEffectCommandV2(state: GameStateV2, envelope: CommandEnvelopeV2)
   }
   const actor = envelope.actor;
   const { sourceCardId, effectId } = envelope.command;
-  const card = state.cards[sourceCardId];
-  if (!card || cardControllerV2(state, sourceCardId) !== actor) return rejectV2(state, "INVALID_SOURCE", "效果来源不由该玩家控制");
-  if (isCardEffectSuppressedV2(state, sourceCardId)) return rejectV2(state, "EFFECT_NOT_AVAILABLE", "该卡当前已失去效果");
-  const definition = getEffectForCardInstanceV2(state, sourceCardId, effectId);
-  if (!definition) return rejectV2(state, "EFFECT_NOT_IMPLEMENTED", "该卡效果尚未进入 V2 可用卡池");
-  const sourceZone = effectSourceZoneV2(state, actor, sourceCardId);
-  if (!sourceZone) return rejectV2(state, "INVALID_SOURCE", "效果来源不在可起动区域");
-  if (definition.sourceZones && !definition.sourceZones.includes(sourceZone)) {
-    return rejectV2(state, "EFFECT_NOT_AVAILABLE", "效果来源不在允许的区域");
-  }
-  if (definition.canActivate && !definition.canActivate(state, actor, sourceCardId)) {
-    return rejectV2(state, "EFFECT_NOT_AVAILABLE", "该效果的起动条件尚未满足");
-  }
-  if (definition.condition && !definition.condition(state, actor, sourceCardId)) {
-    return rejectV2(state, "EFFECT_NOT_AVAILABLE", "该效果的规则条件尚未满足");
-  }
-
-  // 1.02：应对·起动除应对时机外，也能在控制者自己的行动阶段起动。
-  const inAction = state.flow.kind === "ACTION"
-    && actor === state.activePlayer
-    && (definition.activation === "action" || definition.activation === "response");
-  const inBattleResponse = state.flow.kind === "BATTLE_RESPONSE"
-    && state.flow.priority === actor
-    && state.battle?.priorityPlayer === actor
-    && definition.activation === "response";
-  const inTurnResponse = state.flow.kind === "TURN_RESPONSE"
-    && state.flow.priority === actor
-    && state.turnResponse?.priorityPlayer === actor
-    && definition.activation === "response";
-  if (!inAction && !inBattleResponse && !inTurnResponse) {
-    return rejectV2(state, "EFFECT_NOT_AVAILABLE", "该效果不能在当前时点起动");
-  }
-  if (definition.targeting) {
-    const targeting = definition.targeting(state, actor, sourceCardId);
-    const choices = [...new Set(targeting.choices)].filter((id) => targeting.choiceKind && targeting.choiceKind !== "card" ? true : Boolean(state.cards[id]));
-    if (targeting.min < 0 || targeting.max < targeting.min || targeting.max > choices.length) {
-      return rejectV2(state, "EFFECT_NOT_AVAILABLE", "效果目标配置无效或没有足够的合法目标");
-    }
-    if (targeting.max > 0) {
-      const activationFlow = inAction ? "action" : inBattleResponse ? "battle_response" : "turn_response";
-      const nextState: GameStateV2 = {
-        ...state,
-        revision: state.revision + 1,
-        decision: {
-          id: `effect-targets:${actor}:${state.revision + 1}:${sourceCardId}:${effectId}`,
-          kind: "EFFECT_TARGETS",
-          actor,
-          choices,
-          min: targeting.min,
-          max: targeting.max,
-          prompt: targeting.prompt,
-          choiceKind: targeting.choiceKind ?? "card",
-          continuation: { kind: "RESUME_EFFECT_TARGETS", sourceCardId, effectId, activationFlow },
-        },
-      };
-      return successV2(nextState, [{
-        type: "EFFECT_TARGETS_REQUESTED",
+  const admission = inspectActivationV2(state, actor, sourceCardId, effectId);
+  if (!admission.ok) return rejectV2(state, admission.code, admission.message);
+  const { activationFlow, targeting } = admission;
+  if (targeting) {
+    const nextState: GameStateV2 = {
+      ...state,
+      revision: state.revision + 1,
+      decision: {
+        id: `effect-targets:${actor}:${state.revision + 1}:${sourceCardId}:${effectId}`,
+        kind: "EFFECT_TARGETS",
         actor,
-        sourceCardId,
-        effectId,
+        choices: targeting.choices,
         min: targeting.min,
         max: targeting.max,
-      }]);
-    }
+        prompt: targeting.prompt,
+        choiceKind: targeting.choiceKind ?? "card",
+        continuation: { kind: "RESUME_EFFECT_TARGETS", sourceCardId, effectId, activationFlow },
+      },
+    };
+    return successV2(nextState, [{
+      type: "EFFECT_TARGETS_REQUESTED",
+      actor,
+      sourceCardId,
+      effectId,
+      min: targeting.min,
+      max: targeting.max,
+    }]);
   }
   const queued = queueActivatedEffectV2(state, actor, sourceCardId, effectId);
   if (!queued) return rejectV2(state, "EFFECT_NOT_IMPLEMENTED", "效果定义不存在");
   const resolved = resolveEffectQueueV2(queued.state);
   let nextState: GameStateV2 = { ...resolved.state, revision: state.revision + 1 };
-  if (inBattleResponse && nextState.battle) {
+  if (activationFlow === "battle_response" && nextState.battle) {
     const priority = otherPlayerV2(actor);
     nextState = {
       ...nextState,
@@ -1242,7 +1002,7 @@ function executeEffectCommandV2(state: GameStateV2, envelope: CommandEnvelopeV2)
       battle: { ...nextState.battle, priorityPlayer: priority, consecutivePasses: 0 },
     };
   }
-  if (inTurnResponse && nextState.turnResponse) {
+  if (activationFlow === "turn_response" && nextState.turnResponse) {
     const priority = otherPlayerV2(actor);
     nextState = {
       ...nextState,
@@ -1255,7 +1015,7 @@ function executeEffectCommandV2(state: GameStateV2, envelope: CommandEnvelopeV2)
 
 /** 服务端自动推进所有不需要外部选择的流程；客户端不能指定下一阶段。 */
 export function advanceAutomaticFlowV2(state: GameStateV2): CommandResultV2 {
-  if (state.status !== "playing") return rejectV2(state, "INVALID_FLOW", "当前对局不能自动推进");
+  if (state.status !== "playing" || state.decision) return rejectV2(state, "INVALID_FLOW", "当前对局不能自动推进");
   const actor = state.activePlayer;
 
   if (state.flow.kind === "TURN_START") {
@@ -1264,17 +1024,12 @@ export function advanceAutomaticFlowV2(state: GameStateV2): CommandResultV2 {
     const nextPlayer = { ...player, hand: [...player.hand, ...drawn], deck: player.deck.slice(drawn.length) };
     const events: GameEventV2[] = [{ type: "TURN_CARDS_DRAWN", actor, count: drawn.length }];
     if (nextPlayer.deck.length === 0) {
-      const winner = otherPlayerV2(actor);
-      const finished: GameStateV2 = {
+      const checked = applyVictoryConditionsV2({
         ...state,
         revision: state.revision + 1,
-        status: "finished",
-        flow: { kind: "FINISHED", actor: winner },
         players: replacePlayerV2(state.players, actor, nextPlayer),
-        winner,
-      };
-      events.push({ type: "GAME_WON", winner, reason: "deck_empty" });
-      return successV2(finished, events);
+      }, events);
+      return successV2(checked.state, checked.events);
     }
     const nextState: GameStateV2 = {
       ...state,
@@ -1387,21 +1142,21 @@ export function advanceAutomaticFlowV2(state: GameStateV2): CommandResultV2 {
   }
 
   if (state.flow.kind === "END_EXPIRE") {
+    const expired = expireTurnEffectsV2({
+      ...state, revision: state.revision + 1, flow: { kind: "END_DISCARD", actor },
+    });
+    return successV2(expired.state, [{ type: "TURN_EFFECTS_EXPIRED", actor }, ...expired.events]);
+  }
+
+  // The existing revision covers the end-of-turn check. Defer its prompt
+  // until all triggers from expiry and their choices have finished.
+  if (state.flow.kind === "END_DISCARD") {
     const excess = Math.max(0, state.players[actor].hand.length - 9);
-    const events: GameEventV2[] = [{ type: "TURN_EFFECTS_EXPIRED", actor }];
-    const modifiers = state.modifiers.filter((modifier) => modifier.duration !== "turn");
-    const keywordGrants = (state.keywordGrants ?? []).filter((grant) => grant.duration !== "turn");
-    const effectCopies = (state.effectCopies ?? []).filter((copy) => copy.duration !== "turn");
     if (excess > 0) {
       const nextState: GameStateV2 = {
         ...state,
-        revision: state.revision + 1,
-        modifiers,
-        keywordGrants,
-        effectCopies,
-        flow: { kind: "END_DISCARD", actor },
         decision: {
-          id: `discard-to-limit:${actor}:${state.revision + 1}`,
+          id: `discard-to-limit:${actor}:${state.revision}`,
           kind: "DISCARD_TO_LIMIT",
           actor,
           choices: [...state.players[actor].hand],
@@ -1411,11 +1166,9 @@ export function advanceAutomaticFlowV2(state: GameStateV2): CommandResultV2 {
           continuation: { kind: "RESUME_TURN_SWITCH" },
         },
       };
-      events.push({ type: "DISCARD_TO_LIMIT_REQUESTED", actor, count: excess });
-      return successV2(nextState, events);
+      return successV2(nextState, [{ type: "DISCARD_TO_LIMIT_REQUESTED", actor, count: excess }]);
     }
-    const nextState: GameStateV2 = { ...state, revision: state.revision + 1, modifiers, keywordGrants, effectCopies, flow: { kind: "TURN_SWITCH", actor } };
-    return successV2(nextState, events);
+    return successV2({ ...state, flow: { kind: "TURN_SWITCH", actor } }, []);
   }
 
   if (state.flow.kind === "TURN_SWITCH") {
@@ -1443,6 +1196,9 @@ export function executeCommandV2(state: GameStateV2, envelope: CommandEnvelopeV2
   if (!allowedCommandTypesV2(state, envelope.actor).includes(envelope.command.type)) {
     if (state.decision && state.decision.actor !== envelope.actor) {
       return rejectV2(state, "NOT_DECISION_ACTOR", "当前不是该选择的回答玩家");
+    }
+    if (state.decision && envelope.command.type === "CANCEL_EFFECT_TARGETS") {
+      return rejectV2(state, "INVALID_FLOW", "当前决策不接受取消效果");
     }
     const priority = state.flow.kind === "BATTLE_RESPONSE" || state.flow.kind === "TURN_RESPONSE"
       ? state.flow.priority
@@ -1477,7 +1233,13 @@ export function executeAuthoritativeCommandV2(
     ? []
     : detectValueChangeEventsV2(state, nextState);
   const events: GameEventV2[] = [...commandResult.events, ...initialValueEvents];
-  let newEvents: GameEventV2[] = [...commandResult.events, ...initialValueEvents];
+  // A resumed trigger chain has already dispatched each effect's events.
+  // Its first event records the player's answer, external to the chain.
+  const resume = state.decision?.continuation.kind;
+  const resumedTriggers = envelope.command.type === "ANSWER_DECISION" && (
+    resume === "RESUME_TRIGGER_ORDER" || resume === "RESUME_TRIGGER_EFFECT_TARGETS" || resume === "RESUME_OPTIONAL_EFFECT"
+  );
+  let newEvents = resumedTriggers ? [...commandResult.events.slice(0, 1), ...initialValueEvents] : [...events];
   const automaticFlows = new Set([
     "TURN_START",
     "BATTLE_START",
@@ -1485,6 +1247,7 @@ export function executeAuthoritativeCommandV2(
     "TURN_RESPONSE_START",
     "END_TRIGGER",
     "END_EXPIRE",
+    "END_DISCARD",
     "TURN_SWITCH",
   ]);
   for (let step = 0; step < 128; step += 1) {
@@ -1493,9 +1256,10 @@ export function executeAuthoritativeCommandV2(
     const candidates = collectTriggeredEffectsV2(nextState, newEvents);
     if (candidates.length > 0) {
       const prepared = prepareTriggerResolutionV2(nextState, candidates);
+      if (prepared.limitExceeded) return rejectTriggerLoopV2(state);
       nextState = prepared.state;
-      newEvents = prepared.events;
-      events.push(...newEvents);
+      newEvents = [];
+      events.push(...prepared.events);
       continue;
     }
 
@@ -1504,7 +1268,8 @@ export function executeAuthoritativeCommandV2(
       const automaticResult = advanceAutomaticFlowV2(nextState);
       if (!automaticResult.ok) return automaticResult;
       nextState = automaticResult.state;
-      const automaticValueEvents = automaticResult.events.some((event) => event.type === "CARD_VALUE_CHANGED")
+      const automaticValueEvents = beforeAutomatic.flow.kind === "END_EXPIRE" || beforeAutomatic.flow.kind === "END_DISCARD"
+        || automaticResult.events.some((event) => event.type === "CARD_VALUE_CHANGED")
         ? []
         : detectValueChangeEventsV2(beforeAutomatic, nextState);
       newEvents = [...automaticResult.events, ...automaticValueEvents];
@@ -1513,5 +1278,5 @@ export function executeAuthoritativeCommandV2(
     }
     return successV2(nextState, events);
   }
-  return rejectV2(state, "EFFECT_LOOP_LIMIT", "效果触发链超过安全上限，对局未接受该命令");
+  return rejectTriggerLoopV2(state);
 }

@@ -60,13 +60,17 @@ const filenames = { thumbWebp: 'thumb-240.webp', boardWebp: 'board-480.webp', de
 const rows = []
 const objects = new Map()
 const crypto = require('node:crypto')
-for (const [cardId, card] of entries) {
-  if (card.cardId !== cardId || !/^[0-9a-f]{64}$/.test(card.contentHash)) fail(`卡牌条目无效：${cardId}`)
-  rows.push(`${cardId}:${card.contentHash}`)
+const onlyEnglish = value => value && Object.keys(value).length === 1 && Object.hasOwn(value, 'en')
+function verifyFace(identity, variants, metadata) {
+  const { contentHash, width, height, bytes } = metadata || {}
+  if (typeof contentHash !== 'string' || !/^[0-9a-f]{64}$/.test(contentHash)) fail(`卡图哈希无效：${identity}`)
+  if (![width, height].every(value => Number.isSafeInteger(value) && value > 0)) fail(`卡图尺寸无效：${identity}`)
+  if (Object.keys(variants || {}).length !== 3 || Object.keys(bytes || {}).length !== 3) fail(`卡图版本不完整：${identity}`)
+  rows.push(`${identity}:${contentHash}`)
   const objectBytes = {}
   for (const [variant, filename] of Object.entries(filenames)) {
-    const relative = `objects/${card.contentHash.slice(0, 2)}/${card.contentHash}/${filename}`
-    if (card.variants?.[variant] !== relative) fail(`对象路径无效：${cardId}:${variant}`)
+    const relative = `objects/${contentHash.slice(0, 2)}/${contentHash}/${filename}`
+    if (variants[variant] !== relative) fail(`对象路径无效：${identity}:${variant}`)
     const staged = resolve(stage, relative)
     const existing = resolve(root, relative)
     const candidate = (() => {
@@ -76,17 +80,25 @@ for (const [cardId, card] of entries) {
     })()
     if (!candidate || !candidate.startsWith(resolve(candidate === staged ? stage : root) + sep)) fail(`对象缺失：${relative}`)
     const actualBytes = lstatSync(candidate).size
-    if (!Number.isSafeInteger(card.bytes?.[variant]) || actualBytes !== card.bytes[variant]) fail(`对象大小不匹配：${relative}`)
+    if (!Number.isSafeInteger(bytes[variant]) || actualBytes <= 0 || actualBytes !== bytes[variant]) fail(`对象大小不匹配：${relative}`)
     objectBytes[variant] = actualBytes
   }
-  const previous = objects.get(card.contentHash)
-  if (previous && JSON.stringify(previous) !== JSON.stringify(objectBytes)) fail(`重复对象大小不一致：${card.contentHash}`)
-  objects.set(card.contentHash, objectBytes)
+  const previous = objects.get(contentHash)
+  if (previous && (previous.width !== width || previous.height !== height)) fail(`重复对象尺寸不一致：${contentHash}`)
+  objects.set(contentHash, { width, height, bytes: objectBytes })
+}
+for (const [cardId, card] of entries) {
+  if (card.cardId !== cardId || /[:\r\n]/.test(cardId)) fail(`卡牌条目无效：${cardId}`)
+  verifyFace(cardId, card.variants, card)
+  if (Object.hasOwn(card, 'localized') || Object.hasOwn(card, 'localizedMetadata')) {
+    if (!onlyEnglish(card.localized) || !onlyEnglish(card.localizedMetadata)) fail(`英文卡图及元数据必须同时存在：${cardId}`)
+    verifyFace(`${cardId}:en`, card.localized.en, card.localizedMetadata.en)
+  }
 }
 const actualVersion = crypto.createHash('sha256').update(rows.sort().join('\n')).digest('hex')
 if (actualVersion !== version) fail('assetVersion 与卡牌哈希聚合不一致')
 const totalBytes = [...objects.values()].reduce(
-  (total, sizes) => total + Object.values(sizes).reduce((sum, value) => sum + value, 0),
+  (total, { bytes }) => total + Object.values(bytes).reduce((sum, value) => sum + value, 0),
   0,
 )
 if (manifest.objectCount !== objects.size) fail('manifest 对象数量无效')

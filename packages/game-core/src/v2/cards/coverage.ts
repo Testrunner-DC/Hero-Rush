@@ -1,4 +1,5 @@
 import type { Card } from "../../types/card";
+import { hasPrintedEffectV2 } from "./abilityMetadata";
 import {
   CARD_IMPLEMENTATIONS_V2,
   isCompleteCardImplementationV2,
@@ -22,7 +23,7 @@ export function cardCoverageReportV2(
 ): CardCoverageReportV2 {
   const characterNos = [...new Set(cards.filter((card) => card.card_type === 1).map((card) => card.card_no))].sort();
   const effectNos = [...new Set(cards
-    .filter((card) => card.card_type === 1 && card.effect.trim().length > 0)
+    .filter((card) => card.card_type === 1 && hasPrintedEffectV2(card))
     .map((card) => card.card_no))].sort();
   const complete = implementations.filter(isCompleteCardImplementationV2);
   const implementedByNo = new Map(complete.map((record) => [record.cardNo, record]));
@@ -51,7 +52,7 @@ export function validateDeckCardPoolV2(
   const allowed = new Set(implementations.filter(isCompleteCardImplementationV2).map((record) => record.cardNo));
   const missing = [...new Set(definitionIds.flatMap((id) => {
     const card = byId.get(id);
-    return card && card.effect.trim().length > 0 && !allowed.has(card.card_no) ? [card.card_no] : [];
+    return card && hasPrintedEffectV2(card) && !allowed.has(card.card_no) ? [card.card_no] : [];
   }))].sort();
   return missing.length === 0 ? { ok: true } : { ok: false, missingCardNos: missing };
 }

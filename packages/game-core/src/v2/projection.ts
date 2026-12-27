@@ -8,21 +8,25 @@ import type {
   PlayerIndex,
   BattleContextV2,
   TurnResponseContextV2,
-  GameCommandV2,
   FieldZoneV2,
   OfficialKeywordV2,
 } from "./model";
-import { implementedEffectIdsForCardInstanceV2 } from "./effects/registry";
+import { getEffectForCardInstanceV2, implementedEffectIdsForCardInstanceV2 } from "./effects/registry";
 import { effectiveValueV2 } from "./effects/atomicOps";
-import { attackOpportunityLimitV2, effectiveKeywordsV2, hasKeywordV2 } from "./effects/keywords";
+import { attackOpportunityLimitV2, effectiveKeywordsV2 } from "./effects/keywords";
 import { isCardEffectSuppressedV2 } from "./effects/suppression";
 import { allowedCommandTypesV2 } from "./commandPolicy";
-import { battleDistanceV2, executeCommandV2 } from "./kernel";
-import { cardControllerV2 } from "./control";
+import { battleDistanceV2, battleFieldZonesV2 as fieldZones } from "./battleTargetRules";
+import { battleBaseDestinations } from "./battleBaseRules";
+import { attackTargetsV2, inspectInterceptV2 } from "./battleAdmission";
+import { inspectActivationV2 } from "./effects/activation";
+import { actionSummonLimitV2, availableSummonDestinationsV2, baseDeploymentIssueV2, createSummonInspectorV2, summonPaymentValueV2 } from "./summonRules";
+import { controlledAttachmentsV2 } from "./control";
+import { opposingCovers, playerDecision, type PlayerDecisionV2 } from "./decisionVisibility";
 
 export type LegalActionV2 =
   | { type: "DEPLOY_BASE"; cardId: CardInstanceIdV2 }
-  | { type: "SUMMON_CHARACTER"; cardId: CardInstanceIdV2; destinations: BattleBaseLocationV2[] }
+  | { type: "SUMMON_CHARACTER"; cardId: CardInstanceIdV2; destinations: BattleBaseLocationV2[]; requiresPayment?: boolean }
   | { type: "MOVE_BATTLE_BASE"; cardId: CardInstanceIdV2; from: BattleBaseLocationV2; destinations: BattleBaseLocationV2[] }
   | { type: "ACTIVATE_EFFECT"; sourceCardId: CardInstanceIdV2; effectIds: string[] }
   | { type: "ACTIVATE_KEYWORD"; sourceCardId: CardInstanceIdV2; keyword: "intercept" }
@@ -105,9 +109,12 @@ export interface BattleViewV2 {
   };
   flow: FlowStateV2;
   players: [PlayerViewV2, PlayerViewV2];
-  pendingDecision: PendingDecisionV2 | null;
+  pendingDecision: PlayerDecisionV2 | null;
   /** Full card snapshots for hidden-zone choices, exposed only to the decision actor. */
-  decisionCards: VisibleCardV2[];
+  decisionCards: Array<VisibleCardV2 & {
+    paymentValue?: number;
+    destinationChoices?: string[];
+  }>;
   battle: BattleContextV2 | null;
   turnResponse: TurnResponseContextV2 | null;
   attachments: Record<CardInstanceIdV2, CardInstanceIdV2[]>;
@@ -117,35 +124,46 @@ export interface BattleViewV2 {
   combat: CombatPresentationV2 | null;
 }
 
-const fieldZones: Array<keyof PlayerViewV2["field"]> = ["vanguard", "flankLeft", "flankRight", "rear"];
-const summonDestinations: BattleBaseLocationV2[] = ["base", ...fieldZones];
+export type ObserverViewpointV2 = "public" | "referee" | "admin";
 
-function isLegalCommand(state: GameStateV2, actor: PlayerIndex, command: GameCommandV2): boolean {
-  return executeCommandV2(state, {
-    actor,
-    commandId: `projection:${state.revision}:${command.type}`,
-    expectedRevision: state.revision,
-    command,
-  }).ok;
+export interface ObserverBattleViewV2 extends Omit<BattleViewV2, "viewer" | "flow" | "pendingDecision"> {
+  viewer: ObserverViewpointV2;
+  flow: FlowStateV2 | { kind: string };
+  pendingDecision: PendingDecisionV2 | null;
 }
 
-function projectLegalActions(state: GameStateV2, actor: PlayerIndex): LegalActionV2[] {
-  const available = new Set(allowedCommandTypesV2(state, actor));
+const summonDestinations: BattleBaseLocationV2[] = ["base", ...fieldZones];
+
+function projectLegalActions(
+  state: GameStateV2,
+  actor: PlayerIndex,
+  own: PlayerViewV2,
+  availableActions: ReturnType<typeof allowedCommandTypesV2>,
+): LegalActionV2[] {
+  const available = new Set(availableActions);
   const player = state.players[actor];
   const actions: LegalActionV2[] = [];
+  if (state.flow.kind === "ACTION" && state.flow.actor !== actor) return actions;
 
   if (available.has("DEPLOY_BASE")) {
     for (const cardId of player.hand) {
-      if (isLegalCommand(state, actor, { type: "DEPLOY_BASE", cardId })) actions.push({ type: "DEPLOY_BASE", cardId });
+      if (!baseDeploymentIssueV2(state, actor, cardId)) actions.push({ type: "DEPLOY_BASE", cardId });
     }
   }
 
   if (available.has("SUMMON_CHARACTER")) {
-    for (const cardId of player.hand) {
-      const destinations = summonDestinations.filter((destination) => (
-        isLegalCommand(state, actor, { type: "SUMMON_CHARACTER", cardId, destination })
-      ));
-      if (destinations.length) actions.push({ type: "SUMMON_CHARACTER", cardId, destinations });
+    const inspect = createSummonInspectorV2(state, actor);
+    const open = availableSummonDestinationsV2(state, actor);
+    for (const { instanceId: cardId, effectiveLevel } of own.hand) {
+      const admission = inspect(cardId, effectiveLevel);
+      if (!admission.ok) continue;
+      // Admission is per card. Payment defers the choice of slot until after retreat,
+      // so the initial action must still advertise every potential destination.
+      if (admission.candidates) {
+        actions.push({ type: "SUMMON_CHARACTER", cardId, destinations: [...summonDestinations], requiresPayment: true });
+      } else if (open.length) {
+        actions.push({ type: "SUMMON_CHARACTER", cardId, destinations: [...open] });
+      }
     }
   }
 
@@ -156,33 +174,29 @@ function projectLegalActions(state: GameStateV2, actor: PlayerIndex): LegalActio
       ...fieldZones.flatMap((from) => player.field[from].map((cardId) => ({ cardId, from }))),
     ];
     for (const source of sources) {
-      const destinations = summonDestinations.filter((destination) => destination !== source.from && (
-        isLegalCommand(state, actor, { type: "MOVE_BATTLE_BASE", ...source, destination })
-      ));
+      const destinations = battleBaseDestinations(state, actor, source.cardId, true);
       if (destinations.length) actions.push({ type: "MOVE_BATTLE_BASE", ...source, destinations });
     }
   }
 
   if (available.has("ACTIVATE_EFFECT")) {
-    const sources = [
-      ...player.hand,
-      ...player.baseCards,
-      ...fieldZones.flatMap((zone) => player.field[zone]),
-      ...player.void,
-      ...Object.values(state.attachments).flat().filter((cardId) => cardControllerV2(state, cardId) === actor),
+    // Reuse visibleCard's registry lookup. Covered cards are never effect sources.
+    const zones = [
+      own.hand, own.baseCards, ...fieldZones.map(zone => own.field[zone]),
+      own.void, own.attached, own.retreat, own.timeline,
     ];
-    for (const sourceCardId of sources) {
-      const card = state.cards[sourceCardId];
-      const effectIds = card && !isCardEffectSuppressedV2(state, sourceCardId) ? implementedEffectIdsForCardInstanceV2(state, sourceCardId).filter((effectId) => (
-        isLegalCommand(state, actor, { type: "ACTIVATE_EFFECT", sourceCardId, effectId })
-      )) : [];
-      if (effectIds.length) actions.push({ type: "ACTIVATE_EFFECT", sourceCardId, effectIds });
+    for (const cards of zones) {
+      for (const { instanceId: sourceCardId, effectIds: candidates } of cards) {
+        if (!candidates.length) continue;
+        const effectIds = candidates.filter(effectId => inspectActivationV2(state, actor, sourceCardId, effectId).ok);
+        if (effectIds.length) actions.push({ type: "ACTIVATE_EFFECT", sourceCardId, effectIds });
+      }
     }
   }
 
   if (available.has("ACTIVATE_KEYWORD")) {
     for (const sourceCardId of fieldZones.flatMap((zone) => player.field[zone])) {
-      if (hasKeywordV2(state, sourceCardId, "intercept") && isLegalCommand(state, actor, { type: "ACTIVATE_KEYWORD", sourceCardId, keyword: "intercept" })) {
+      if (inspectInterceptV2(state, actor, { type: "ACTIVATE_KEYWORD", sourceCardId, keyword: "intercept" }).ok) {
         actions.push({ type: "ACTIVATE_KEYWORD", sourceCardId, keyword: "intercept" });
       }
     }
@@ -190,11 +204,7 @@ function projectLegalActions(state: GameStateV2, actor: PlayerIndex): LegalActio
 
   if (available.has("DECLARE_ATTACK") && (state.flow.kind === "BATTLE_ATTACK" || state.flow.kind === "BATTLE_TARGET")) {
     const attackerId = state.flow.attackerId;
-    const defender: PlayerIndex = actor === 0 ? 1 : 0;
-    const targets = fieldZones.flatMap((zone): AttackTargetV2[] => {
-      const cardId = state.players[defender].field[zone][0];
-      return [...(cardId ? [{ kind: "character" as const, cardId }] : []), { kind: "breach" as const, zone }];
-    }).filter((target) => isLegalCommand(state, actor, { type: "DECLARE_ATTACK", attackerId, target }));
+    const targets = state.battle?.attackerId === attackerId ? attackTargetsV2(state, actor, attackerId) : [];
     if (targets.length) actions.push({ type: "DECLARE_ATTACK", attackerId, targets });
   }
 
@@ -297,18 +307,51 @@ function projectPlayer(
     timeline: map(player.timeline),
     retreat: map(player.retreat),
     void: map(player.void),
-    attached: map(Object.values(state.attachments).flat().filter((id) => state.cards[id]?.owner === seat)),
+    attached: map(controlledAttachmentsV2(state, seat)),
     attackedCardIds: [...attackUses],
     exhaustedCardIds,
   };
 }
 
-export function projectBattleViewV2(
-  state: GameStateV2,
-  viewer: PlayerIndex,
-  stateHash: string,
-): BattleViewV2 {
-  const ownsDecision = state.decision?.actor === viewer;
+/** Only the decision owner receives these hints. They are never written to the game state. */
+function projectDecisionCards(state: GameStateV2, decision: PendingDecisionV2): BattleViewV2["decisionCards"] {
+  const hidden = opposingCovers(state, decision.actor);
+  const cards = decision.choices.filter(id => Boolean(state.cards[id]) && !hidden.includes(id)).map(id => visibleCard(state, id));
+  if (decision.kind === "SUMMON_PAYMENT") {
+    return cards.map(card => ({ ...card, paymentValue: summonPaymentValueV2(state, decision.actor, card.instanceId) }));
+  }
+  // Use the same pure predicate as ANSWER_DECISION. Variable mixed decisions
+  // require an explicit strategy, since the number of choices cannot tell us their roles.
+  if (decision.kind !== "EFFECT_TARGETS" || decision.choiceKind !== "mixed") return cards;
+  const optionalPlacement = decision.min === 1 && decision.max === 3;
+  if (!optionalPlacement && (decision.min !== 2 || decision.max !== 2)) return cards;
+  const resume = decision.continuation;
+  const effect = resume.kind === "RESUME_TRIGGER_EFFECT_TARGETS" ? resume.effect : resume;
+  const definition = getEffectForCardInstanceV2(state, effect.sourceCardId, effect.effectId);
+  if (optionalPlacement && definition?.destinationHint !== "cost-hand-zone") return cards;
+  const validate = definition?.validateTargets;
+  if (!validate) return cards;
+  const zones = decision.choices.filter(id => id.startsWith("zone:"));
+  if (!zones.length) return cards;
+  const context = resume.kind === "RESUME_TRIGGER_EFFECT_TARGETS" ? { triggerEvent: resume.effect.triggerEvent } : undefined;
+  const controller = resume.kind === "RESUME_TRIGGER_EFFECT_TARGETS" ? resume.effect.controller : decision.actor;
+  const accepts = (ids: string[]) => !validate(state, controller, effect.sourceCardId, ids, context);
+  if (!optionalPlacement) return cards.map(card => ({
+    ...card, destinationChoices: zones.filter(zone => accepts([card.instanceId, zone])),
+  }));
+
+  // By contract any offered non-payment hand card represents the whole group.
+  // Validate each cost/zone once, without enumerating all hand combinations.
+  const payable = new Set(cards.filter(card => accepts([card.instanceId])).map(card => card.instanceId));
+  const hand = cards.find(card => !payable.has(card.instanceId) && state.players[decision.actor].hand.includes(card.instanceId));
+  if (!payable.size || !hand) return cards;
+  return cards.map(card => payable.has(card.instanceId) ? {
+    ...card, destinationChoices: zones.filter(zone => accepts([card.instanceId, hand.instanceId, zone])),
+  } : card);
+}
+
+// Observers must never build a player's private decision or inspect their legal actions.
+function sharedViewV2(state: GameStateV2, stateHash: string) {
   return {
     matchId: state.match.matchId,
     rulesetVersion: state.match.rulesetVersion,
@@ -317,30 +360,75 @@ export function projectBattleViewV2(
     stateHash,
     status: state.status,
     winner: state.winner,
-    viewer,
     firstPlayer: state.firstPlayer,
     activePlayer: state.activePlayer,
     turnNumber: state.turnNumber,
     actionUsage: {
       summonsUsed: state.usage.summonsThisTurn[state.activePlayer],
-      summonLimit: state.activePlayer === state.firstPlayer && state.turnNumber === 1 ? 1 : 3,
+      summonLimit: actionSummonLimitV2(state, state.activePlayer),
       baseDeploymentsUsed: state.usage.baseDeployedThisTurn ? 1 : 0,
-      baseDeploymentLimit: 1,
+      baseDeploymentLimit: 1 as const,
     },
-    flow: state.flow,
-    players: [
-      projectPlayer(state, 0, viewer),
-      projectPlayer(state, 1, viewer),
-    ],
-    pendingDecision: ownsDecision ? structuredClone(state.decision) : null,
-    decisionCards: ownsDecision && state.decision
-      ? state.decision.choices.filter((id) => Boolean(state.cards[id])).map((id) => visibleCard(state, id))
-      : [],
     battle: structuredClone(state.battle),
     turnResponse: structuredClone(state.turnResponse),
     attachments: structuredClone(state.attachments),
-    availableActions: allowedCommandTypesV2(state, viewer),
-    legalActions: projectLegalActions(state, viewer),
     combat: projectCombat(state),
+  };
+}
+
+export function projectBattleViewV2(
+  state: GameStateV2,
+  viewer: PlayerIndex,
+  stateHash: string,
+): BattleViewV2 {
+  return projectPlayableView(state, viewer, stateHash, [projectPlayer(state, 0, viewer), projectPlayer(state, 1, viewer)]);
+}
+
+/** Only the one-owner practice room can see both hands and play for either seat. */
+export function projectSandboxBattleViewV2(state: GameStateV2, stateHash: string): BattleViewV2 {
+  const priority = state.flow.kind === "BATTLE_RESPONSE" || state.flow.kind === "TURN_RESPONSE"
+    ? state.flow.priority : undefined;
+  const actor = state.decision?.actor ?? priority ?? state.flow.actor ?? state.activePlayer;
+  return projectPlayableView(state, actor, stateHash, [projectPlayer(state, 0, 0), projectPlayer(state, 1, 1)]);
+}
+
+function projectPlayableView(
+  state: GameStateV2, viewer: PlayerIndex, stateHash: string, players: BattleViewV2["players"],
+): BattleViewV2 {
+  const ownsDecision = state.decision?.actor === viewer;
+  const availableActions = allowedCommandTypesV2(state, viewer);
+  return {
+    ...sharedViewV2(state, stateHash),
+    viewer,
+    flow: state.flow,
+    players,
+    pendingDecision: ownsDecision && state.decision ? playerDecision(state, state.decision) : null,
+    decisionCards: ownsDecision && state.decision ? projectDecisionCards(state, state.decision) : [],
+    availableActions,
+    legalActions: projectLegalActions(state, viewer, players[viewer], availableActions),
+  };
+}
+
+export function projectObserverBattleViewV2(
+  state: GameStateV2,
+  viewer: ObserverViewpointV2,
+  stateHash: string,
+): ObserverBattleViewV2 {
+  const privileged = viewer === "referee" || viewer === "admin";
+  const hiddenViewer = (seat: PlayerIndex): PlayerIndex => seat === 0 ? 1 : 0;
+  return {
+    ...sharedViewV2(state, stateHash),
+    viewer,
+    flow: privileged ? structuredClone(state.flow) : { kind: state.flow.kind },
+    players: [
+      projectPlayer(state, 0, privileged ? 0 : hiddenViewer(0)),
+      projectPlayer(state, 1, privileged ? 1 : hiddenViewer(1)),
+    ],
+    pendingDecision: privileged ? structuredClone(state.decision) : null,
+    decisionCards: privileged && state.decision
+      ? state.decision.choices.filter((id) => Boolean(state.cards[id])).map((id) => visibleCard(state, id))
+      : [],
+    availableActions: [],
+    legalActions: [],
   };
 }

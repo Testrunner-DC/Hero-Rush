@@ -1,6 +1,9 @@
+import { useLocale } from "../../i18n/locale";
+import { useCardText } from "../../i18n/cardText";
+import { battleLabel } from "../../i18n/battle";
 import { useEffect, useRef, useState } from "react";
 import { type CardDatabase, type GameEventV2 } from "@hero-rush/game-core";
-import CardImage from "../CardImage";
+import LocalizedCardFace from "../LocalizedCardFace";
 
 type EffectPresentedEventV2 = Extract<GameEventV2, { type: "EFFECT_PRESENTED" }>;
 
@@ -15,6 +18,8 @@ function isEffectPresentedEvent(event: unknown): event is EffectPresentedEventV2
 }
 
 export default function EffectPresentationV2({ events, db }: { events: readonly unknown[]; db: CardDatabase }) {
+  const { locale, t } = useLocale();
+  const cardText = useCardText();
   const cursorRef = useRef(events.length);
   const [queue, setQueue] = useState<EffectPresentedEventV2[]>([]);
   const [active, setActive] = useState<EffectPresentedEventV2 | null>(null);
@@ -45,7 +50,8 @@ export default function EffectPresentationV2({ events, db }: { events: readonly 
 
   if (!active) return null;
   const card = db.cards.find((item) => item.id === active.definitionId);
-  const effectText = card?.effect?.trim() || "卡牌效果正在处理。";
+  const display = card && cardText(card);
+  const effectText = display?.effect.trim() || t("Resolving effect…", "卡牌效果正在处理。", "กำลังใช้เอฟเฟกต์…");
 
   return (
     <div
@@ -56,14 +62,14 @@ export default function EffectPresentationV2({ events, db }: { events: readonly 
     >
       <div className="flex gap-2">
         <div className="relative h-[74px] w-[53px] shrink-0 overflow-hidden rounded-[5px] bg-stone-800 shadow-lg">
-          {card ? <CardImage cardId={card.id} legacyUrl={card.image_url} intent="board" alt={card.name} className="h-full w-full object-contain" /> : <span className="grid h-full place-items-center px-1 text-center text-[7px] text-white/55">效果卡牌</span>}
+          {card ? <LocalizedCardFace card={card} intent="board" className="h-full w-full object-contain" /> : <span className="grid h-full place-items-center px-1 text-center text-[11px] text-white/55">{t("Card", "效果卡牌", "การ์ด")}</span>}
           <span className="hero-effect-presentation-shine absolute inset-0" />
         </div>
         <div className="min-w-0 flex-1 py-0.5">
-          <span className="text-[7px] font-black tracking-[.12em] text-amber-300">{activationLabels[active.activation]}</span>
-          <strong className="mt-0.5 block truncate text-[10px] text-white">{card?.name ?? "卡牌效果"}</strong>
-          <p className="mt-0.5 text-[8px] font-bold leading-3 text-amber-100">{active.effectLabel}</p>
-          <p className="mt-1 text-[7px] leading-[11px] text-white/65" style={{ display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{effectText}</p>
+          <span className="text-[11px] font-black tracking-[.12em] text-amber-300">{battleLabel(activationLabels[active.activation], t)}</span>
+          <strong className="mt-0.5 block truncate text-[13px] text-white">{display?.name ?? t("Card effect", "卡牌效果", "เอฟเฟกต์การ์ด")}</strong>
+          {locale === "zh" && <p className="mt-0.5 text-xs font-bold leading-4 text-amber-100">{active.effectLabel}</p>}
+          <p className="mt-1 text-[11px] leading-4 text-white/65" style={{ display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{effectText}</p>
         </div>
       </div>
       <div className="hero-effect-presentation-progress absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-red-500 via-amber-300 to-blue-500" />

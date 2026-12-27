@@ -61,7 +61,7 @@ function card(id: string, type: 1 | 2): Card {
   };
 }
 
-function fixture() {
+function fixture(engineVersion?: string) {
   const main0 = Array.from({ length: 50 }, (_, index) => `P0-M-${index}`);
   const main1 = Array.from({ length: 50 }, (_, index) => `P1-M-${index}`);
   const rush0 = Array.from({ length: 9 }, (_, index) => `P0-R-${index}`);
@@ -95,6 +95,7 @@ function fixture() {
     persistence: store,
     connections,
     seed: "recovery-seed",
+    engineVersion,
   });
   return { catalog, connections, players, room, store };
 }
@@ -188,6 +189,27 @@ describe("P3 match recovery", () => {
     expect(store.commandResults.get(room.id)).toHaveLength(1);
   });
 
+  it.each(["rc2", "rc3"])("rc4 在重放命令前拒绝哈希有效的 %s 初态并隔离旧房间", async (version) => {
+    const { catalog, connections, room, store } = fixture("2.0.0-framework-" + version);
+    const actor = room.snapshot.firstPlayer;
+    room.enqueueCommand(actor, room.players[actor].connection!, mulligan(room, actor, version + "-command"));
+    await room.whenIdle();
+    const record = (await store.loadRecoverableMatches())[0];
+    const kernel = new GameCoreKernelPortV2();
+    const execute = vi.spyOn(kernel, "execute");
+    expect(MATCH_RECOVERY_CONTRACT_V2.engineVersion).toBe("2.0.0-framework-rc4");
+    expect(record.commandResults).toHaveLength(1);
+    expect(kernel.hash(record.checkpoints[0].state)).toBe(record.creation.initialStateHash);
+    expectRecoveryCode(() => recoverMatchV2(record, catalog, kernel), "UNSUPPORTED_ENGINE_VERSION");
+    expect(execute).not.toHaveBeenCalled();
+
+    const coordinator = new MatchCoordinatorV2({ catalog, connections, store });
+    expect(await coordinator.restoreRecoverableMatches()).toEqual({ restored: 0, quarantined: 1 });
+    expect(coordinator.getMatch(room.id)).toBeUndefined();
+    expect(store.quarantined.get(room.id)).toContain("UNSUPPORTED_ENGINE_VERSION");
+    expect(store.commandResults.get(room.id)).toEqual(record.commandResults);
+  });
+
   it("检查点损坏、Journal 截断和旧版本均失败关闭", async () => {
     const { catalog, room, store } = fixture();
     const actor = room.snapshot.firstPlayer;
@@ -195,6 +217,18 @@ describe("P3 match recovery", () => {
     await room.whenIdle();
     const source = (await store.loadRecoverableMatches())[0];
     const kernel = new GameCoreKernelPortV2();
+
+    const mismatchedSetup = structuredClone(source);
+    mismatchedSetup.creation.setup.cardDataVersion = "unrelated-catalog";
+    expectRecoveryCode(() => recoverMatchV2(mismatchedSetup, catalog, kernel), "UNSUPPORTED_CARD_DATA_VERSION");
+
+    const duplicateSeat = structuredClone(source);
+    duplicateSeat.creation.players[1].userId = duplicateSeat.creation.players[0].userId;
+    expectRecoveryCode(() => recoverMatchV2(duplicateSeat, catalog, kernel), "CHECKPOINT_MATCH_MISMATCH");
+
+    const swappedDecks = structuredClone(source);
+    swappedDecks.creation.players.reverse();
+    expectRecoveryCode(() => recoverMatchV2(swappedDecks, catalog, kernel), "CHECKPOINT_MATCH_MISMATCH");
 
     const corruptCheckpoint = structuredClone(source);
     corruptCheckpoint.checkpoints[0].state.turnNumber += 1;
@@ -261,6 +295,13 @@ describe("P3 match recovery", () => {
     expect(checkpointRevisions).toEqual([0, room.currentRevision]);
     const record = (await store.loadRecoverableMatches())[0];
     expect(recoverMatchV2(record, catalog, new GameCoreKernelPortV2()).state).toEqual(room.snapshot);
+
+    const oldCheckpoint = structuredClone(record);
+    const latest = oldCheckpoint.checkpoints.at(-1)!;
+    const kernel = new GameCoreKernelPortV2();
+    latest.state.match.engineVersion = "2.0.0-framework-rc2";
+    latest.stateHash = kernel.hash(latest.state);
+    expectRecoveryCode(() => recoverMatchV2(oldCheckpoint, catalog, kernel), "UNSUPPORTED_ENGINE_VERSION");
 
     const truncatedBeforeCheckpoint = structuredClone(record);
     truncatedBeforeCheckpoint.commandResults = truncatedBeforeCheckpoint.commandResults.filter(
@@ -371,7 +412,7 @@ describe("P3 match recovery", () => {
     errorLog.mockRestore();
   });
 
-  it("无人恢复的活动房间在恢复窗口结束后以无胜者状态关闭", async () => {
+  async function recoverDisconnectedRoom(recoveryGraceMs: number, disconnectGraceMs?: number) {
     const { catalog, connections, players, room, store } = fixture();
     await room.sendInitial();
     const recovered = recoverMatchV2(
@@ -383,7 +424,7 @@ describe("P3 match recovery", () => {
       MatchParticipant,
       MatchParticipant,
     ];
-    new MatchRoomV2({
+    const restarted = new MatchRoomV2({
       id: room.id,
       mode: "private",
       catalog,
@@ -391,12 +432,39 @@ describe("P3 match recovery", () => {
       persistence: store,
       connections,
       recovery: recovered,
-      recoveryGraceMs: 1,
+      recoveryGraceMs,
+      disconnectGraceMs,
     });
+    return { room: restarted, store, connections };
+  }
 
+  it("无人恢复的活动房间在恢复窗口结束后以无胜者状态关闭", async () => {
+    const { room, store } = await recoverDisconnectedRoom(1);
     await vi.waitFor(() => expect(store.finished.get(room.id)).toMatchObject({
       winnerSeat: null,
       reason: "recovery_timeout",
     }));
+  });
+
+  it("首席重连先于恢复超时入队时，房间保留并转入对手普通断线宽限", async () => {
+    vi.useFakeTimers();
+    try {
+      const { room, store, connections } = await recoverDisconnectedRoom(1000, 500);
+      vi.advanceTimersByTime(999);
+      const resume = room.resume(0, { connectionId: "recovered-seat", generation: 1 }, "first-return");
+      vi.advanceTimersByTime(1);
+      await resume;
+      await room.whenIdle();
+      expect(room.isEnded).toBe(false);
+      expect(connections.messages.get("recovered-seat")).toMatchObject([
+        { type: "RESUME_OK_V2", seat: 0, clock: { elapsedMs: [0, 0], running: null, sinceRecovery: true } },
+        { type: "OPPONENT_CONNECTION_V2", connected: false, graceDeadline: Date.now() + 500, graceRemainingMs: 500 },
+      ]);
+      vi.advanceTimersByTime(500);
+      await room.whenIdle();
+      expect(store.finished.get(room.id)).toMatchObject({ reason: "disconnect_timeout", winnerSeat: 0 });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

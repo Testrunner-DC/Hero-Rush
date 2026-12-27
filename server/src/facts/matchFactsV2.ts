@@ -182,6 +182,72 @@ const PUBLIC_REPLAY_EVENT_TYPES = new Set<GameEventV2["type"]>([
   "GAME_WON",
 ]);
 
-export function publicReplayEventsV2(events: readonly GameEventV2[]): GameEventV2[] {
-  return events.filter((event) => PUBLIC_REPLAY_EVENT_TYPES.has(event.type)).map((event) => structuredClone(event));
+type Deployment = Extract<GameEventV2, { type: "BASE_DEPLOYED" }>;
+type ValueChange = Extract<GameEventV2, { type: "CARD_VALUE_CHANGED" }>;
+export type ReceiverEventV2 = GameEventV2 | Omit<Deployment, "cardId"> | Omit<ValueChange, "sourceCardId">;
+
+function publicDeployment({ actor, drawnCount }: Deployment): Omit<Deployment, "cardId"> {
+  return { type: "BASE_DEPLOYED", actor, drawnCount };
+}
+
+export function publicReplayEventsV2(events: readonly GameEventV2[]): ReceiverEventV2[] {
+  return events.filter(event => PUBLIC_REPLAY_EVENT_TYPES.has(event.type))
+    .map(event => event.type === "BASE_DEPLOYED" ? publicDeployment(event) : structuredClone(event));
+}
+
+// Keep authority, persistence and referee records intact. A hidden instance ID
+// can link a face-down card to a previously revealed hand or deck position.
+export function playerEventsV2(events: readonly GameEventV2[], seat: PlayerIndex, state: GameStateV2): ReceiverEventV2[] {
+  const visible: ReceiverEventV2[] = [];
+  const other = state.players[seat === 0 ? 1 : 0];
+  const hidden = (id: string) => other.baseCovered.includes(id) || other.hand.includes(id)
+    || other.deck.includes(id) || other.rushDeck.includes(id);
+  for (const event of events) {
+    switch (event.type) {
+      case "CARD_VALUE_CHANGED": {
+        if (hidden(event.targetCardId)) break;
+        const { sourceCardId, ...change } = event;
+        visible.push(hidden(sourceCardId) ? change : event);
+        break;
+      }
+      case "BASE_DEPLOYED":
+        visible.push(event.actor === seat ? event : publicDeployment(event));
+        break;
+      case "SUMMON_PAYMENT_REQUESTED":
+      case "SUMMON_DESTINATION_REQUESTED":
+      case "SUMMON_PAYMENT_CANCELLED":
+      case "TRIGGER_ORDER_REQUESTED":
+      case "TRIGGERS_ORDERED":
+      case "OPTIONAL_EFFECT_REQUESTED":
+      case "OPTIONAL_EFFECT_CHOSEN":
+      case "EFFECT_TARGETS_REQUESTED":
+      case "EFFECT_TARGETS_CANCELLED":
+      case "DECK_CARDS_REORDERED":
+      case "CARD_MOVED_TO_DECK_TOP":
+      case "CARD_MOVED_TO_DECK_BOTTOM":
+        if (event.actor === seat) visible.push(event);
+        break;
+      case "EFFECT_TARGETS_SELECTED":
+        visible.push({ ...event, targetCardIds: [] });
+        break;
+      case "CARDS_PLACED_IN_BASE":
+        if (event.face === "up" || event.actor === seat) visible.push(event);
+        else visible.push({ type: event.type, actor: event.actor, face: "down", cardIds: event.cardIds.map(() => "") });
+        break;
+      case "CARDS_COVERED":
+      case "CARDS_RETURNED_TO_HAND":
+        visible.push({ ...event, cardIds: event.cardIds.map(id => state.cards[id]?.owner === seat ? id : "") });
+        break;
+      // The presentation event is sufficient for both clients. Keep internal
+      // queue IDs and usage bookkeeping in the authoritative record only.
+      case "EFFECT_QUEUED":
+      case "EFFECT_RESOLVED":
+      case "END_TRIGGERS_PROCESSED":
+      case "EFFECT_USE_MARKED":
+        break;
+      default:
+        visible.push(event);
+    }
+  }
+  return visible;
 }

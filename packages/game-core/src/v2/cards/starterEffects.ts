@@ -1,62 +1,25 @@
-import type { AtomicOperationV2, FieldZoneV2, GameEventV2, GameStateV2, PlayerIndex } from "../model";
+import { battleRoles, eventOf, faceUpRoles, fieldZones, hasFeature, opponentOf, useKey } from "../effects/selectors";
+import { turnModifier } from "../effects/combinations";
+import type { AtomicOperationV2, FieldZoneV2, GameStateV2, PlayerIndex } from "../model";
 import { effectiveValueV2 } from "../effects/atomicOps";
 import { registerEffectV2, type EffectContextV2, type EffectDefinitionV2 } from "../effects/registry";
-
-const fieldZones: readonly FieldZoneV2[] = ["vanguard", "flankLeft", "flankRight", "rear"];
-
-function opponentOf(actor: PlayerIndex): PlayerIndex {
-  return actor === 0 ? 1 : 0;
-}
-
-function battleRoles(state: GameStateV2, actor: PlayerIndex): string[] {
-  return fieldZones.flatMap((zone) => state.players[actor].field[zone]);
-}
-
-function faceUpRoles(state: GameStateV2, actor: PlayerIndex): string[] {
-  return [...battleRoles(state, actor), ...state.players[actor].baseCards];
-}
 
 function baseCards(state: GameStateV2, actor: PlayerIndex): string[] {
   return [...state.players[actor].baseCards, ...state.players[actor].baseCovered];
 }
 
-function hasFeature(state: GameStateV2, cardId: string, feature: string): boolean {
-  return state.cards[cardId]?.features.some((value) => value.includes(feature)) ?? false;
-}
-
-function usedKey(sourceCardId: string, effectId: string): string {
-  return `${sourceCardId}:${effectId}`;
-}
-
 function unusedThisTurn(state: GameStateV2, sourceCardId: string, effectId: string): boolean {
-  return !(state.usage.effectUseKeysThisTurn ?? []).includes(usedKey(sourceCardId, effectId));
+  return !(state.usage.effectUseKeysThisTurn ?? []).includes(useKey(sourceCardId, effectId));
 }
 
 function markUsed(sourceCardId: string, effectId: string, gated = true): AtomicOperationV2 {
-  return { kind: "MARK_EFFECT_USED", key: usedKey(sourceCardId, effectId), requiresPreviousSuccess: gated };
+  return { kind: "MARK_EFFECT_USED", key: useKey(sourceCardId, effectId), requiresPreviousSuccess: gated };
 }
 
-function modifier(sourceCardId: string, targetCardId: string, type: "power" | "range", value: number, suffix: string): AtomicOperationV2 {
-  return {
-    kind: "ADD_MODIFIER",
-    modifier: {
-      id: `starter:${sourceCardId}:${suffix}:${targetCardId}`,
-      sourceCardId,
-      targetCardId,
-      type,
-      value,
-      duration: "turn",
-    },
-  };
-}
-
-function triggerEvent<T extends GameEventV2["type"]>(context: EffectContextV2 | undefined, type: T): Extract<GameEventV2, { type: T }> | null {
-  const event = context?.triggerEvent;
-  return event?.type === type ? event as Extract<GameEventV2, { type: T }> : null;
-}
+const modifier = turnModifier("starter", undefined);
 
 function selfSummoned(context: EffectContextV2 | undefined, sourceCardId: string): boolean {
-  return triggerEvent(context, "CHARACTER_SUMMONED")?.cardId === sourceCardId;
+  return eventOf(context, "CHARACTER_SUMMONED")?.cardId === sourceCardId;
 }
 
 function exactlyOneFrom(selected: readonly string[], candidates: readonly string[]): boolean {
@@ -64,17 +27,69 @@ function exactlyOneFrom(selected: readonly string[], candidates: readonly string
   return selected.filter((id) => allowed.has(id)).length === 1;
 }
 
+function levelOneMachines(state: GameStateV2, actor: PlayerIndex): string[] {
+  return state.players[actor].retreat.filter((id) => effectiveValueV2(state, id, "level") === 1 && hasFeature(state, id, "机械"));
+}
+
+function recoverMachineToBase(cardNo: string, effectId: string, label: string, scope: "battle" | "field"): EffectDefinitionV2 {
+  return {
+    cardNo, effectId, label,
+    trigger: "CHARACTER_SUMMONED",
+    sourceZones: scope === "battle" ? ["field"] : ["field", "base"],
+    ruleRefs: ["301.12", "304.1"],
+    contract: { cost: "none", target: "one-own-lv1-machine-in-retreat", resolution: "place-face-up-in-own-base", duration: "instant" },
+    eventFilter: (_state, _actor, source, context) => {
+      const summon = eventOf(context, "CHARACTER_SUMMONED");
+      return summon?.cardId === source && (scope === "field" || summon.destination !== "base");
+    },
+    condition: (state, actor) => baseCards(state, actor).length < 6 && levelOneMachines(state, actor).length > 0,
+    targeting: (state, actor) => ({ choices: levelOneMachines(state, actor), min: 1, max: 1, prompt: "选择己方撤退区 1 张 Lv1【机械】角色放置进基地" }),
+    buildOperations: (_state, _actor, _source, targets) => [{ kind: "MOVE_TO_BASE", cardId: targets[0], face: "up" }],
+  };
+}
+
+function modifyThenCover({
+  cardNo, effectId, label, side, type, value, prompt,
+}: {
+  cardNo: string; effectId: string; label: string; side: "own" | "enemy";
+  type: "range" | "power"; value: number; prompt: string;
+}): EffectDefinitionV2 {
+  const choices = (state: GameStateV2, actor: PlayerIndex) => battleRoles(state, side === "own" ? actor : opponentOf(actor));
+  return {
+    cardNo, effectId, label,
+    activation: "action",
+    usage: "turn_once",
+    sourceZones: ["base"],
+    ruleRefs: ["301.20", "301.32", "301.40", "304.2"],
+    contract: {
+      cost: "none", target: `one-${side}-battle-zone-character`,
+      resolution: `${value > 0 ? "increase" : "reduce"}-${type}-by-${Math.abs(value)}-then-cover-source-on-success`, duration: "turn",
+    },
+    canActivate: (state, actor, source) => unusedThisTurn(state, source, effectId) && choices(state, actor).length > 0,
+    targeting: (state, actor) => ({ choices: choices(state, actor), min: 1, max: 1, prompt }),
+    buildOperations: (_state, _actor, source, targets) => [
+      modifier(source, targets[0], type, value, effectId),
+      { kind: "COVER", cardId: source, requiresPreviousSuccess: true },
+      markUsed(source, effectId),
+    ],
+  };
+}
+
 const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SD01-001",
     effectId: "attachment-self-destruct",
+    contract: {
+      cost: "resolution-first:retreat-all-source-attachments", target: "one-enemy-face-up-character-up-to-total-attachment-level-if-available",
+      resolution: "prune-after-attachments-retreat", duration: "instant",
+    },
     label: "被结附时自毁",
     trigger: "CARD_ATTACHED",
     sourceZones: ["field"],
     optional: true,
     usage: "turn_once",
     ruleRefs: ["301.25", "301.32", "304.1"],
-    eventFilter: (state, actor, source, context) => triggerEvent(context, "CARD_ATTACHED")?.hostCardId === source
+    eventFilter: (state, actor, source, context) => eventOf(context, "CARD_ATTACHED")?.hostCardId === source
       && state.attachments[source]?.length > 0
       && battleRoles(state, opponentOf(actor)).some((id) => effectiveValueV2(state, id, "level") >= 5),
     condition: (state, _actor, source) => unusedThisTurn(state, source, "attachment-self-destruct"),
@@ -92,6 +107,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SD01-002",
     effectId: "remote-specialization-attach",
+    contract: {
+      cost: "none", target: "one-other-own-face-up-character-and-one-existing-attachment-if-present",
+      resolution: "attach-source-then-retreat-selected-old-attachment", duration: "instant",
+    },
     label: "远程特化结附",
     activation: "response",
     usage: "turn_once",
@@ -124,13 +143,17 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SD01-003",
     effectId: "coordinated-fire",
+    contract: {
+      cost: "none", target: "one-enemy-battle-zone-character-if-available",
+      resolution: "reduce-power-by-1000-mark-use-even-without-target", duration: "turn",
+    },
     label: "协同作战",
     trigger: "CARD_VALUE_CHANGED",
     usage: "turn_once",
     sourceZones: ["field"],
     ruleRefs: ["301.40", "304.1"],
     eventFilter: (state, actor, _source, context) => {
-      const event = triggerEvent(context, "CARD_VALUE_CHANGED");
+      const event = eventOf(context, "CARD_VALUE_CHANGED");
       return Boolean(event && event.delta > 0 && (event.valueType === "power" || event.valueType === "range") && state.cards[event.targetCardId]?.owner === actor);
     },
     condition: (state, _actor, source) => unusedThisTurn(state, source, "coordinated-fire"),
@@ -143,6 +166,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SD01-005",
     effectId: "full-call",
+    contract: {
+      cost: "resolution-first:retreat-two-own-base-cards", target: "two-own-base-cards-face-up-or-down",
+      resolution: "draw-two-only-if-both-retreated-cards-are-red", duration: "instant",
+    },
     label: "充盈呼唤",
     trigger: "CHARACTER_SUMMONED",
     sourceZones: ["field", "base"],
@@ -159,6 +186,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SD01-006",
     effectId: "widows-bite",
+    contract: {
+      cost: "resolution-first:discard-self-from-hand", target: "own-battle-character-own-base-card-and-enemy-battle-character-lv5-or-less",
+      resolution: "retreat-all-three-together-after-discard", duration: "instant",
+    },
     label: "寡妇蜇",
     activation: "action",
     sourceZones: ["hand"],
@@ -179,6 +210,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SD01-007",
     effectId: "fire-support",
+    contract: {
+      cost: "resolution-first:discard-one-other-hand-card", target: "one-enemy-battle-character-lv5-or-less-if-available",
+      resolution: "reduce-power-by-2000-after-discard", duration: "turn",
+    },
     label: "火力投放",
     trigger: "CHARACTER_SUMMONED",
     sourceZones: ["field", "base"],
@@ -210,6 +245,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SD01-009",
     effectId: "pulse-specialization-attach",
+    contract: {
+      cost: "resolution-first:discard-one-other-hand-card", target: "one-own-face-up-character",
+      resolution: "attach-source-after-discard", duration: "instant",
+    },
     label: "脉冲特化结附",
     activation: "action",
     sourceZones: ["hand"],
@@ -226,11 +265,15 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SD01-009",
     effectId: "pulse-specialization-recovery",
+    contract: {
+      cost: "none", target: "one-own-covered-base-card-matching-two-retreated-characters",
+      resolution: "reveal-covered-card-without-flipping", duration: "instant",
+    },
     label: "脉冲特化·展示",
     trigger: "CARDS_RETREATED",
     sourceZones: ["retreat"],
     ruleRefs: ["301.13", "301.18", "301.20", "301.27", "301.32", "304.1"],
-    eventFilter: (_state, _actor, source, context) => triggerEvent(context, "CARDS_RETREATED")?.cardIds.includes(source) ?? false,
+    eventFilter: (_state, _actor, source, context) => eventOf(context, "CARDS_RETREATED")?.cardIds.includes(source) ?? false,
     condition: (state, actor) => {
       if (baseCards(state, actor).length > 4) return false;
       return state.players[actor].baseCovered.some((covered) => state.players[actor].retreat.filter((id) => state.cards[id]?.deckKind === "main" && effectiveValueV2(state, id, "level") === effectiveValueV2(state, covered, "level")).length >= 2);
@@ -241,17 +284,21 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SD01-009",
     effectId: "pulse-specialization-recover-pair",
+    contract: {
+      cost: "none", target: "two-own-retreated-characters-matching-revealed-level",
+      resolution: "place-both-face-down-in-base", duration: "instant",
+    },
     label: "脉冲特化·盖放",
     trigger: "CARDS_REVEALED",
     sourceZones: ["retreat"],
     ruleRefs: ["301.20", "301.27", "301.32", "304.1"],
-    eventFilter: (_state, _actor, source, context) => triggerEvent(context, "CARDS_REVEALED")?.sourceCardId === source,
+    eventFilter: (_state, _actor, source, context) => eventOf(context, "CARDS_REVEALED")?.sourceCardId === source,
     condition: (state, actor, _source, context) => {
-      const covered = triggerEvent(context, "CARDS_REVEALED")?.cards[0]?.instanceId;
+      const covered = eventOf(context, "CARDS_REVEALED")?.cards[0]?.instanceId;
       return Boolean(covered && state.players[actor].retreat.filter((id) => state.cards[id]?.deckKind === "main" && effectiveValueV2(state, id, "level") === effectiveValueV2(state, covered, "level")).length >= 2 && baseCards(state, actor).length <= 4);
     },
     targeting: (state, actor, _source, context) => {
-      const covered = triggerEvent(context, "CARDS_REVEALED")!.cards[0].instanceId;
+      const covered = eventOf(context, "CARDS_REVEALED")!.cards[0].instanceId;
       return { choices: state.players[actor].retreat.filter((id) => state.cards[id]?.deckKind === "main" && effectiveValueV2(state, id, "level") === effectiveValueV2(state, covered, "level")), min: 2, max: 2, prompt: "打开撤退区，选择 2 张与展示盖卡 Lv 相同的角色盖放进基地" };
     },
     buildOperations: (_state, _actor, _source, selected) => selected.map((cardId) => ({ kind: "MOVE_TO_BASE" as const, cardId, face: "down" as const })),
@@ -259,6 +306,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SD01-010",
     effectId: "red-room-attach",
+    contract: {
+      cost: "none", target: "one-own-face-up-human",
+      resolution: "attach-source-to-selected-host", duration: "instant",
+    },
     label: "红房魅影结附",
     activation: "action",
     sourceZones: ["hand"],
@@ -270,6 +321,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SD01-014",
     effectId: "equal-strike",
+    contract: {
+      cost: "none", target: "one-enemy-battle-character-lv3-or-less-if-available",
+      resolution: "reduce-power-by-2000", duration: "turn",
+    },
     label: "对等打击",
     trigger: "CHARACTER_SUMMONED",
     sourceZones: ["field", "base"],
@@ -285,6 +340,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SD01-015",
     effectId: "tear-everything",
+    contract: {
+      cost: "resolution-first:banish-one-red-from-own-retreat", target: "one-own-red-character-in-retreat",
+      resolution: "draw-one-after-prune", duration: "instant",
+    },
     label: "撕裂一切",
     trigger: "CHARACTER_SUMMONED",
     sourceZones: ["field", "base"],
@@ -297,6 +356,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SD01-016",
     effectId: "melee-specialization-attach",
+    contract: {
+      cost: "none", target: "one-other-own-face-up-character",
+      resolution: "attach-source-then-retreat-all-old-attachments", duration: "instant",
+    },
     label: "肉搏特化结附",
     activation: "response",
     usage: "turn_once",
@@ -312,13 +375,17 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SD01-018",
     effectId: "farewell-gift",
+    contract: {
+      cost: "none", target: "own-deck-top-and-self-in-retreat",
+      resolution: "cover-deck-top-in-base-then-return-source-to-deck-bottom", duration: "instant",
+    },
     label: "临别赠礼",
     trigger: "CARDS_RETREATED",
     sourceZones: ["retreat"],
     optional: true,
     ruleRefs: ["301.13", "301.20", "301.32", "304.1"],
     eventFilter: (_state, _actor, source, context) => {
-      const event = triggerEvent(context, "CARDS_RETREATED");
+      const event = eventOf(context, "CARDS_RETREATED");
       return Boolean(event?.reason === "summon_payment" && event.cardIds.includes(source));
     },
     condition: (state, actor) => state.players[actor].deck.length > 0 && baseCards(state, actor).length < 6,
@@ -327,17 +394,21 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SD02-002",
     effectId: "computing-recycle",
+    contract: {
+      cost: "none", target: "first-own-defeated-machine-in-battle-result",
+      resolution: "place-face-down-in-own-base", duration: "instant",
+    },
     label: "战败机械盖放",
     trigger: "CHARACTER_BATTLE_RESOLVED",
     sourceZones: ["field"],
     ruleRefs: ["301.20", "303.2.a.4", "304.1"],
     eventFilter: (state, actor, _source, context) => {
-      const event = triggerEvent(context, "CHARACTER_BATTLE_RESOLVED");
+      const event = eventOf(context, "CHARACTER_BATTLE_RESOLVED");
       return Boolean(event && event.defeatedCardIds.some((id) => state.cards[id]?.owner === actor && hasFeature(state, id, "机械")));
     },
     condition: (state, actor) => baseCards(state, actor).length < 6,
     buildOperations: (state, actor, _source, _targets, context) => {
-      const event = triggerEvent(context, "CHARACTER_BATTLE_RESOLVED");
+      const event = eventOf(context, "CHARACTER_BATTLE_RESOLVED");
       const defeated = event?.defeatedCardIds.find((id) => state.cards[id]?.owner === actor && hasFeature(state, id, "机械"));
       return defeated ? [{ kind: "MOVE_TO_BASE", cardId: defeated, face: "down" }] : [];
     },
@@ -345,6 +416,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SD02-005",
     effectId: "machine-tide",
+    contract: {
+      cost: "resolution-first:discard-top-three-of-own-deck", target: "own-deck-top-three-then-controller-and-source",
+      resolution: "draw-one-then-cover-source-after-success", duration: "instant",
+    },
     label: "机骸潮汐",
     activation: "action",
     usage: "turn_once",
@@ -361,19 +436,27 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SD02-006",
     effectId: "equivalent-exchange-attach",
+    contract: {
+      cost: "none", target: "two-own-lv1-machines-in-retreat",
+      resolution: "attach-both-to-source-in-selected-order", duration: "instant",
+    },
     label: "等价交换结附",
     trigger: "CHARACTER_SUMMONED",
     sourceZones: ["field"],
     optional: true,
     ruleRefs: ["301.25", "304.1"],
-    eventFilter: (_state, _actor, source, context) => selfSummoned(context, source) && triggerEvent(context, "CHARACTER_SUMMONED")?.destination !== "base",
-    condition: (state, actor) => state.players[actor].retreat.filter((id) => effectiveValueV2(state, id, "level") === 1 && hasFeature(state, id, "机械")).length >= 2,
-    targeting: (state, actor) => ({ choices: state.players[actor].retreat.filter((id) => effectiveValueV2(state, id, "level") === 1 && hasFeature(state, id, "机械")), min: 2, max: 2, prompt: "选择己方撤退区 2 张 Lv1【机械】角色结附" }),
+    eventFilter: (_state, _actor, source, context) => selfSummoned(context, source) && eventOf(context, "CHARACTER_SUMMONED")?.destination !== "base",
+    condition: (state, actor) => levelOneMachines(state, actor).length >= 2,
+    targeting: (state, actor) => ({ choices: levelOneMachines(state, actor), min: 2, max: 2, prompt: "选择己方撤退区 2 张 Lv1【机械】角色结附" }),
     buildOperations: (_state, _actor, source, targets) => targets.map((cardId) => ({ kind: "ATTACH" as const, cardId, hostCardId: source })),
   },
   {
     cardNo: "SD02-006",
     effectId: "equivalent-exchange-detach",
+    contract: {
+      cost: "none", target: "one-lv1-attachment-on-source",
+      resolution: "detach-to-own-base", duration: "instant",
+    },
     label: "等价交换解除",
     activation: "action",
     usage: "turn_once",
@@ -386,6 +469,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SD02-007",
     effectId: "rage-out-of-control",
+    contract: {
+      cost: "none", target: "open-own-battle-zone-or-available-base",
+      resolution: "place-source-from-hand-face-up", duration: "instant",
+    },
     label: "暴怒失控",
     activation: "action",
     sourceZones: ["hand"],
@@ -407,58 +494,35 @@ const definitions: EffectDefinitionV2[] = [
       return destination === "base" ? [{ kind: "MOVE_TO_BASE", cardId: source, face: "up" }] : [{ kind: "PLACE_FIELD", cardId: source, destination }];
     },
   },
-  {
-    cardNo: "SD02-008",
-    effectId: "machine-load",
-    label: "机骸加载",
-    activation: "action",
-    usage: "turn_once",
-    sourceZones: ["base"],
-    ruleRefs: ["301.20", "301.32", "301.40", "304.2"],
-    canActivate: (state, actor, source) => unusedThisTurn(state, source, "machine-load") && battleRoles(state, actor).length > 0,
-    targeting: (state, actor) => ({ choices: battleRoles(state, actor), min: 1, max: 1, prompt: "选择己方战区 1 张角色，本回合 R+1" }),
-    buildOperations: (_state, _actor, source, targets) => [{ ...modifier(source, targets[0], "range", 1, "machine-load") }, { kind: "COVER", cardId: source, requiresPreviousSuccess: true }, markUsed(source, "machine-load")],
-  },
-  {
-    cardNo: "SD02-009",
-    effectId: "machine-detonation",
-    label: "机骸引爆",
-    activation: "action",
-    usage: "turn_once",
-    sourceZones: ["base"],
-    ruleRefs: ["301.20", "301.32", "301.40", "304.2"],
-    canActivate: (state, actor, source) => unusedThisTurn(state, source, "machine-detonation") && battleRoles(state, opponentOf(actor)).length > 0,
-    targeting: (state, actor) => ({ choices: battleRoles(state, opponentOf(actor)), min: 1, max: 1, prompt: "选择敌方战区 1 张角色，本回合战力 -1000" }),
-    buildOperations: (_state, _actor, source, targets) => [{ ...modifier(source, targets[0], "power", -1000, "machine-detonation") }, { kind: "COVER", cardId: source, requiresPreviousSuccess: true }, markUsed(source, "machine-detonation")],
-  },
-  {
-    cardNo: "SD02-010",
-    effectId: "machine-recycle",
-    label: "机骸回收",
-    trigger: "CHARACTER_SUMMONED",
-    sourceZones: ["field", "base"],
-    ruleRefs: ["301.12", "304.1"],
-    eventFilter: (_state, _actor, source, context) => selfSummoned(context, source),
-    condition: (state, actor) => baseCards(state, actor).length < 6 && state.players[actor].retreat.some((id) => effectiveValueV2(state, id, "level") === 1 && hasFeature(state, id, "机械")),
-    targeting: (state, actor) => ({ choices: state.players[actor].retreat.filter((id) => effectiveValueV2(state, id, "level") === 1 && hasFeature(state, id, "机械")), min: 1, max: 1, prompt: "选择己方撤退区 1 张 Lv1【机械】角色放置进基地" }),
-    buildOperations: (_state, _actor, _source, targets) => [{ kind: "MOVE_TO_BASE", cardId: targets[0], face: "up" }],
-  },
+  modifyThenCover({
+    cardNo: "SD02-008", effectId: "machine-load", label: "机骸加载",
+    side: "own", type: "range", value: 1, prompt: "选择己方战区 1 张角色，本回合 R+1",
+  }),
+  modifyThenCover({
+    cardNo: "SD02-009", effectId: "machine-detonation", label: "机骸引爆",
+    side: "enemy", type: "power", value: -1000, prompt: "选择敌方战区 1 张角色，本回合战力 -1000",
+  }),
+  recoverMachineToBase("SD02-010", "machine-recycle", "机骸回收", "battle"),
   {
     cardNo: "SD02-011",
     effectId: "thunder-resonance",
+    contract: {
+      cost: "none", target: "one-own-covered-base-card",
+      resolution: "reveal-then-flip-if-level-matches-original-level-of-defeated-character", duration: "instant",
+    },
     label: "雷霆共鸣",
     trigger: "CHARACTER_BATTLE_RESOLVED",
     usage: "turn_once",
     sourceZones: ["field"],
     ruleRefs: ["301.20", "301.23", "301.27", "301.32", "303.2.a.4", "304.1"],
     eventFilter: (state, actor, _source, context) => {
-      const event = triggerEvent(context, "CHARACTER_BATTLE_RESOLVED");
+      const event = eventOf(context, "CHARACTER_BATTLE_RESOLVED");
       return Boolean(event && event.defeatedCardIds.some((id) => state.cards[id]?.owner === actor && state.cards[id]?.level <= 3));
     },
     condition: (state, actor, source) => unusedThisTurn(state, source, "thunder-resonance") && state.players[actor].field.rear.includes(source) && state.players[actor].baseCovered.length > 0,
     targeting: (state, actor) => ({ choices: state.players[actor].baseCovered, min: 1, max: 1, prompt: "选择己方基地 1 张盖卡展示；Lv 相同时翻开" }),
     buildOperations: (state, actor, source, targets, context) => {
-      const event = triggerEvent(context, "CHARACTER_BATTLE_RESOLVED");
+      const event = eventOf(context, "CHARACTER_BATTLE_RESOLVED");
       const defeated = event?.defeatedCardIds.find((id) => state.cards[id]?.owner === actor && state.cards[id]?.level <= 3);
       const sameLevel = Boolean(defeated && effectiveValueV2(state, targets[0], "level") === state.cards[defeated].level);
       return [{ kind: "REVEAL", cardIds: [targets[0]] }, ...(sameLevel ? [{ kind: "FLIP_BASE_FACE_UP" as const, cardId: targets[0], requiresPreviousSuccess: true }] : []), markUsed(source, "thunder-resonance")];
@@ -467,31 +531,28 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SD02-014",
     effectId: "underdog",
+    contract: {
+      cost: "none", target: "self",
+      resolution: "increase-power-by-1500", duration: "turn",
+    },
     label: "下克上",
     trigger: "ATTACK_DECLARED",
     sourceZones: ["field"],
     ruleRefs: ["301.40", "303.2.a.4", "304.1"],
     eventFilter: (state, _actor, source, context) => {
-      const event = triggerEvent(context, "ATTACK_DECLARED");
+      const event = eventOf(context, "ATTACK_DECLARED");
       return Boolean(event?.attackerId === source && event.target.kind === "character" && effectiveValueV2(state, event.target.cardId, "level") >= 4);
     },
     buildOperations: (_state, _actor, source) => [modifier(source, source, "power", 1500, "underdog")],
   },
-  {
-    cardNo: "SD02-015",
-    effectId: "machine-remains-assembly",
-    label: "残械组装",
-    trigger: "CHARACTER_SUMMONED",
-    sourceZones: ["field", "base"],
-    ruleRefs: ["301.12", "304.1"],
-    eventFilter: (_state, _actor, source, context) => selfSummoned(context, source),
-    condition: (state, actor) => baseCards(state, actor).length < 6 && state.players[actor].retreat.some((id) => effectiveValueV2(state, id, "level") === 1 && hasFeature(state, id, "机械")),
-    targeting: (state, actor) => ({ choices: state.players[actor].retreat.filter((id) => effectiveValueV2(state, id, "level") === 1 && hasFeature(state, id, "机械")), min: 1, max: 1, prompt: "选择己方撤退区 1 张 Lv1【机械】角色放置进基地" }),
-    buildOperations: (_state, _actor, _source, targets) => [{ kind: "MOVE_TO_BASE", cardId: targets[0], face: "up" }],
-  },
+  recoverMachineToBase("SD02-015", "machine-remains-assembly", "残械组装", "field"),
   {
     cardNo: "SD02-016",
     effectId: "hunting-instinct",
+    contract: {
+      cost: "none", target: "self",
+      resolution: "grant-assault", duration: "turn",
+    },
     label: "狩猎本能",
     trigger: "CHARACTER_SUMMONED",
     sourceZones: ["field", "base"],
@@ -502,6 +563,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SD02-017",
     effectId: "anti-tank",
+    contract: {
+      cost: "none", target: "opponent-vanguard",
+      resolution: "reduce-power-by-1000", duration: "turn",
+    },
     label: "反坦克",
     trigger: "CHARACTER_SUMMONED",
     sourceZones: ["field", "base"],

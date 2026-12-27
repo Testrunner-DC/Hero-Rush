@@ -1,3 +1,4 @@
+import { useLocale } from "../../i18n/locale";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
@@ -11,7 +12,8 @@ function lastWinEvent(events: readonly unknown[]): Extract<GameEventV2, { type: 
   return null;
 }
 
-export default function GameResultOverlayV2({ view, events, omniscient }: { view: BattleViewV2; events: readonly unknown[]; omniscient: boolean }) {
+export default function GameResultOverlayV2({ view, events, omniscient, onReturnToLobby, resultActions }: { view: BattleViewV2; events: readonly unknown[]; omniscient: boolean; onReturnToLobby?: () => void; resultActions?: React.ReactNode }) {
+  const { t } = useLocale();
   const navigate = useNavigate();
   const [minimized, setMinimized] = useState(false);
   if (view.status !== "finished" || view.winner === null) return null;
@@ -20,45 +22,45 @@ export default function GameResultOverlayV2({ view, events, omniscient }: { view
   const loser = winner === 0 ? 1 : 0;
   const winnerScore = view.players[winner].timeline.length;
   const loserScore = view.players[loser].timeline.length;
-  const outcome = omniscient ? "对局结束" : winner === view.viewer ? "胜利" : "战败";
+  const outcome = omniscient ? t("Game over", "对局结束", "จบเกม") : winner === view.viewer ? t("Victory", "胜利", "ชนะ") : t("Defeat", "战败", "แพ้");
   const resultEvent = lastWinEvent(events);
   const reason = resultEvent?.reason === "deck_empty"
-    ? `${view.players[loser].name}的主卡组耗尽`
+    ? `${view.players[loser].name} ${t("ran out of cards", "的主卡组耗尽", "ไม่มีการ์ดเหลือในเด็ค")}`
     : winnerScore >= 9 || resultEvent?.reason === "timeline"
-      ? `${view.players[winner].name}获得 9 张冲击卡`
-      : "权威规则已完成胜负结算";
+      ? `${view.players[winner].name} ${t("collected 9 Rush cards", "获得 9 张冲击卡", "ได้การ์ดรัชครบ 9 ใบ")}`
+      : null;
 
   if (minimized) {
     return createPortal(
-      <button type="button" onClick={() => setMinimized(false)} className="fixed right-5 top-5 z-[150] rounded-full border border-amber-300/65 bg-stone-950 px-4 py-2 text-xs font-black text-amber-100 shadow-2xl" data-ui-contract="hero-rush-v2-restore-result">查看胜负结果</button>,
+      <button type="button" onClick={() => setMinimized(false)} className="fixed bottom-4 right-4 z-[150] h-10 rounded-md bg-[#d83c30] px-4 text-sm font-semibold text-white hover:bg-[#bd3027]" data-ui-contract="hero-rush-v2-restore-result">{t("Show results", "查看结果", "ดูผลเกม")}</button>,
       document.body,
     );
   }
 
   return createPortal(
-    <div className="hero-game-result fixed inset-0 z-[150] grid place-items-center overflow-auto bg-[radial-gradient(circle_at_center,rgba(183,28,28,.34),rgba(12,10,9,.94)_58%)] p-6 backdrop-blur-md" role="dialog" aria-modal="true" aria-label="对局结果" data-ui-contract="hero-rush-v2-game-result">
-      <section className="relative w-full max-w-xl overflow-hidden rounded-3xl border border-amber-300/45 bg-stone-950/95 px-8 py-9 text-center text-white shadow-[0_28px_90px_rgba(0,0,0,.62)]">
-        <div className="hero-game-result-burst pointer-events-none absolute inset-0 opacity-45" />
-        <div className="relative">
-          <p className="text-[10px] font-black tracking-[.5em] text-amber-300">HERO RUSH · 对局结算</p>
-          <h1 className={`mt-3 text-6xl font-black tracking-[.12em] ${outcome === "战败" ? "text-blue-200" : "text-amber-100"}`}>{outcome}</h1>
-          <p className="mt-4 text-lg font-bold text-white">{view.players[winner].name} 获得胜利</p>
-          <p className="mt-1 text-sm text-white/60">{reason}</p>
-
-          <div className="mx-auto mt-7 flex max-w-sm items-center justify-center gap-5 rounded-2xl border border-white/10 bg-white/[.055] px-5 py-4">
-            <div className="min-w-0 flex-1 text-right"><strong className="block truncate text-sm text-red-200">{view.players[winner].name}</strong><span className="font-mono text-3xl font-black text-amber-300">{winnerScore}</span></div>
-            <span className="text-xs font-bold tracking-[.18em] text-white/35">冲击卡</span>
-            <div className="min-w-0 flex-1 text-left"><strong className="block truncate text-sm text-blue-200">{view.players[loser].name}</strong><span className="font-mono text-3xl font-black text-white/70">{loserScore}</span></div>
+    <div className="hero-game-result fixed inset-0 z-[150] grid place-items-center overflow-auto bg-slate-950/40 p-4"
+      role="dialog" aria-modal="true" aria-label={t("Results", "对局结果", "ผลเกม")} data-ui-contract="hero-rush-v2-game-result"
+      onKeyDown={(event) => { if (event.key === "Escape") setMinimized(true); }}>
+      <section className="w-full max-w-md rounded-xl bg-white px-6 py-7 text-center text-slate-900 shadow-lg sm:p-9">
+        <p className="text-xs font-bold tracking-wide text-[#c73327]">HRA · {t("Results", "对局结果", "สรุปผล")}</p>
+        <h1 className="mt-3 text-4xl font-extrabold tracking-tight">{outcome}</h1>
+        <p className="mt-3 break-words text-base font-semibold">{view.players[winner].name} {t("wins", "获得胜利", "เป็นผู้ชนะ")}</p>
+        {reason && <p className="mt-1 break-words text-sm text-slate-500">{reason}</p>}
+        <div className="my-7 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
+          <div>
+            <strong className="block truncate text-sm font-medium" title={view.players[winner].name}>{view.players[winner].name}</strong>
+            <span className="mt-1 block text-4xl font-extrabold tabular-nums text-[#d83c30]">{winnerScore}</span>
           </div>
-
-          <div className="mx-auto mt-5 grid max-w-sm grid-cols-9 gap-1.5" aria-label={`${winnerScore} 张冲击卡`}>
-            {Array.from({ length: 9 }, (_, index) => <span key={index} className={`h-2 rounded-full ${index < winnerScore ? "bg-gradient-to-r from-red-500 to-amber-300 shadow-[0_0_10px_rgba(252,211,77,.62)]" : "bg-white/10"}`} />)}
+          <span className="text-xs font-medium text-slate-500">{t("Rush cards", "冲击卡", "การ์ดรัช")}</span>
+          <div>
+            <strong className="block truncate text-sm font-medium" title={view.players[loser].name}>{view.players[loser].name}</strong>
+            <span className="mt-1 block text-4xl font-extrabold tabular-nums">{loserScore}</span>
           </div>
-
-          <div className="mt-8 grid grid-cols-2 gap-3">
-            <button type="button" onClick={() => setMinimized(true)} className="rounded-xl border border-white/15 bg-white/[.06] px-5 py-3 text-sm font-bold text-white/75 transition hover:bg-white/10">查看最终场面</button>
-            <button type="button" onClick={() => navigate("/battle")} className="rounded-xl bg-gradient-to-r from-red-700 to-red-600 px-5 py-3 text-sm font-black text-white shadow-lg transition hover:brightness-110">返回对战大厅</button>
-          </div>
+        </div>
+        {resultActions}
+        <div className="grid grid-cols-2 gap-3">
+          <button type="button" autoFocus onClick={() => setMinimized(true)} className="min-h-11 rounded-md px-2 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">{t("View final board", "查看最终场面", "ดูสนามเมื่อจบเกม")}</button>
+          <button type="button" onClick={onReturnToLobby ?? (() => navigate("/battle"))} className={"min-h-11 rounded-md px-2 py-2 text-sm font-semibold " + (resultActions ? "text-slate-700 hover:bg-slate-100" : "bg-[#d83c30] text-white hover:bg-[#bd3027]")}>{t("Back to lobby", "返回对战大厅", "กลับห้องต่อสู้")}</button>
         </div>
       </section>
     </div>,

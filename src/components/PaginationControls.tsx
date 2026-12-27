@@ -1,3 +1,4 @@
+import { useLocale } from "../i18n/locale";
 import { clampPage } from "../utils/pagination";
 
 interface Props {
@@ -21,6 +22,7 @@ export default function PaginationControls({
   pageSize,
   onPageChange,
 }: Props) {
+  const { t } = useLocale();
   if (total <= pageSize) return null;
 
   const currentPage = clampPage(page, pageCount);
@@ -34,7 +36,7 @@ export default function PaginationControls({
   return (
     <nav
       className="flex flex-wrap items-center justify-center gap-1.5 py-3"
-      aria-label="卡牌分页"
+      aria-label={t("Pages", "卡牌分页", "เลือกหน้า")}
     >
       <span className="mr-2 text-[11px] text-stone-400">
         {start}–{end} / {total}
@@ -45,7 +47,7 @@ export default function PaginationControls({
         disabled={currentPage === 1}
         className="rounded border border-stone-200 bg-white px-2.5 py-1 text-xs text-stone-600 transition hover:border-red-300 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-40"
       >
-        上一页
+        {t("Previous", "上一页", "ก่อนหน้า")}
       </button>
       {visiblePages(currentPage, pageCount).map((pageNumber) => (
         <button
@@ -68,7 +70,7 @@ export default function PaginationControls({
         disabled={currentPage === pageCount}
         className="rounded border border-stone-200 bg-white px-2.5 py-1 text-xs text-stone-600 transition hover:border-red-300 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-40"
       >
-        下一页
+        {t("Next", "下一页", "ถัดไป")}
       </button>
     </nav>
   );

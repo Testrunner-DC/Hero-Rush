@@ -1,3 +1,5 @@
+import { useLocale } from "../i18n/locale";
+import { attributeLabel } from "../i18n/deck";
 /**
  * FilterSidebar — MSA-style left filter sidebar
  *
@@ -68,13 +70,6 @@ interface Props {
   multiSelect?: boolean;
 }
 
-const SORT_LABELS: Record<SortBy, string> = {
-  deck_order: "构筑顺序",
-  card_no: "编号",
-  cost: "等级",
-  power: "战力",
-  name: "名称",
-};
 
 export interface PackageOption {
   value: string;
@@ -109,6 +104,14 @@ export default function FilterSidebar({
   hideSearch = false,
   multiSelect = false,
 }: Props) {
+  const { locale, t } = useLocale();
+  const SORT_LABELS: Record<SortBy, string> = {
+    deck_order: t("Deck order", "构筑顺序", "ลำดับในเด็ค"),
+    card_no: t("Number", "编号", "หมายเลข"),
+    cost: t("Level", "等级", "เลเวล"),
+    power: t("Power", "战力", "พลัง"),
+    name: t("Name", "名称", "ชื่อ"),
+  };
   const {
     search,
     filterType,
@@ -162,7 +165,7 @@ export default function FilterSidebar({
             type="text"
             value={search}
             onChange={(e) => onChange({ search: e.target.value })}
-            placeholder="搜索卡名/编号/效果..."
+            placeholder={t("Name, number, effect…", "搜索卡名/编号/效果...", "ชื่อ หมายเลข เอฟเฟกต์…")}
             className="w-full bg-white border border-stone-200 rounded text-sm text-stone-700 placeholder-stone-400 pl-8 pr-3 py-2 focus:outline-none focus:border-red-400 focus:ring-2 focus:ring-red-100 transition"
           />
         </div>
@@ -170,7 +173,7 @@ export default function FilterSidebar({
 
       {/* ── Sort ─────────────────────────────────────────────── */}
       <div>
-        <p className={sectionTitle}>排序</p>
+        <p className={sectionTitle}>{t("Sort", "排序", "เรียงตาม")}</p>
         <div className="flex flex-wrap gap-1">
           {(Object.keys(SORT_LABELS) as SortBy[]).map((s) => (
             <button
@@ -191,7 +194,7 @@ export default function FilterSidebar({
       {/* ── Color (attribute) — dot buttons ──────────────────── */}
       <div>
         <p className={sectionTitle}>
-          颜色{multiSelect && selectedAttrs.length > 0 ? ` (${selectedAttrs.length})` : ""}
+          {t("Color", "颜色", "สี")}{multiSelect && selectedAttrs.length > 0 ? ` (${selectedAttrs.length})` : ""}
         </p>
         <div className="flex flex-wrap gap-1.5">
           {multiSelect ? (
@@ -203,9 +206,9 @@ export default function FilterSidebar({
                     ? "border-stone-800 text-stone-800"
                     : "border-transparent text-stone-500 hover:text-stone-700"
                 } bg-stone-300`}
-                title="全选"
+                title={t("Any", "全选", "ทั้งหมด")}
               >
-                全
+                {t("All", "全", "ทุกสี")}
               </button>
               {Object.entries(db.attributes).map(([k, v]) => {
                 const isSelected = selectedAttrs.includes(Number(k));
@@ -217,7 +220,7 @@ export default function FilterSidebar({
                       isSelected ? "border-stone-800 scale-110" : "border-transparent hover:scale-105"
                     }`}
                     style={{ backgroundColor: v.color }}
-                    title={v.name}
+                    title={attributeLabel(v.name, locale)}
                   />
                 );
               })}
@@ -231,9 +234,9 @@ export default function FilterSidebar({
                     ? "border-stone-800 text-stone-800"
                     : "border-transparent text-stone-500 hover:text-stone-700"
                 } bg-stone-300`}
-                title="全部"
+                title={t("All", "全部", "ทั้งหมด")}
               >
-                全
+                {t("All", "全", "ทุกสี")}
               </button>
               {Object.entries(db.attributes).map(([k, v]) => (
                 <button
@@ -243,7 +246,7 @@ export default function FilterSidebar({
                     filterAttr === Number(k) ? "border-stone-800 scale-110" : "border-transparent hover:scale-105"
                   }`}
                   style={{ backgroundColor: v.color }}
-                  title={v.name}
+                  title={attributeLabel(v.name, locale)}
                 />
               ))}
             </>
@@ -255,12 +258,12 @@ export default function FilterSidebar({
       {/* Hidden when multiSelect is enabled (DeckBuilder mode) */}
       {!multiSelect && (
         <div>
-          <p className={sectionTitle}>类型</p>
+          <p className={sectionTitle}>{t("Type", "类型", "ประเภท")}</p>
           <div className="flex flex-wrap gap-1">
             {([
-              { v: "all", l: "全部" },
-              { v: "1", l: "角色" },
-              { v: "2", l: "冲击" },
+              { v: "all", l: t("All", "全部", "ทั้งหมด") },
+              { v: "1", l: t("Character", "角色", "ตัวละคร") },
+              { v: "2", l: t("Rush Point", "冲击", "รัชพอยต์") },
             ] as const).map((opt) => (
               <button
                 key={opt.v}
@@ -281,7 +284,7 @@ export default function FilterSidebar({
       {/* ── Level (cost) ─────────────────────────────────────── */}
       <div>
         <p className={sectionTitle}>
-          等级{multiSelect && selectedCosts.length > 0 ? ` (${selectedCosts.length})` : ""}
+          {t("Level", "等级", "เลเวล")}{multiSelect && selectedCosts.length > 0 ? ` (${selectedCosts.length})` : ""}
         </p>
         <div className="flex flex-wrap gap-1">
           {multiSelect ? (
@@ -294,7 +297,7 @@ export default function FilterSidebar({
                     : "bg-stone-100 text-stone-500 hover:text-stone-700 hover:bg-stone-200"
                 }`}
               >
-                全选
+                {t("Any", "全选", "ทั้งหมด")}
               </button>
               {costOptions.map((v) => {
                 const isSelected = selectedCosts.includes(v);
@@ -324,7 +327,7 @@ export default function FilterSidebar({
                     : "bg-stone-100 text-stone-500 hover:text-stone-700 hover:bg-stone-200"
                 }`}
               >
-                {v === "all" ? "全部" : `Lv${v}`}
+                {v === "all" ? t("All", "全部", "ทั้งหมด") : `Lv${v}`}
               </button>
             ))
           )}
@@ -334,7 +337,7 @@ export default function FilterSidebar({
       {/* ── Rarity ───────────────────────────────────────────── */}
       <div>
         <p className={sectionTitle}>
-          稀有度{multiSelect && selectedRarities.length > 0 ? ` (${selectedRarities.length})` : ""}
+          {t("Rarity", "稀有度", "ความหายาก")}{multiSelect && selectedRarities.length > 0 ? ` (${selectedRarities.length})` : ""}
         </p>
         <div className="flex flex-wrap gap-1">
           {multiSelect ? (
@@ -347,7 +350,7 @@ export default function FilterSidebar({
                     : "bg-stone-100 text-stone-500 hover:text-stone-700 hover:bg-stone-200"
                 }`}
               >
-                全选
+                {t("Any", "全选", "ทั้งหมด")}
               </button>
               {Object.entries(db.rarities)
                 .sort(([, a], [, b]) => {
@@ -371,7 +374,7 @@ export default function FilterSidebar({
                           ? { backgroundColor: v.color, borderColor: v.color }
                           : {}
                       }
-                      title={v.cn}
+                      title={locale === "zh" ? v.cn : v.code}
                     >
                       {v.code}
                     </button>
@@ -388,7 +391,7 @@ export default function FilterSidebar({
                     : "bg-stone-100 text-stone-500 hover:text-stone-700 hover:bg-stone-200"
                 }`}
               >
-                全部
+                {t("All", "全部", "ทั้งหมด")}
               </button>
               {Object.entries(db.rarities)
                 .sort(([, a], [, b]) => {
@@ -410,7 +413,7 @@ export default function FilterSidebar({
                         ? { backgroundColor: v.color, borderColor: v.color }
                         : {}
                     }
-                    title={v.cn}
+                    title={locale === "zh" ? v.cn : v.code}
                   >
                     {v.code}
                   </button>
@@ -422,7 +425,7 @@ export default function FilterSidebar({
 
       {/* ── Package ──────────────────────────────────────────── */}
       <div>
-        <p className={sectionTitle}>系列</p>
+        <p className={sectionTitle}>{t("Set", "系列", "ชุด")}</p>
         <div className="flex flex-wrap gap-1">
           <button
             onClick={() => onChange({ filterPackage: "all" })}
@@ -432,12 +435,12 @@ export default function FilterSidebar({
                 : "bg-stone-100 text-stone-500 hover:text-stone-700 hover:bg-stone-200"
             }`}
           >
-            全部
+            {t("All", "全部", "ทั้งหมด")}
           </button>
           {packageOptions.map((pkg) => (
             <button
               key={pkg.value}
-              title={pkg.title}
+              title={locale === "zh" ? pkg.title : pkg.label}
               onClick={() => onChange({ filterPackage: pkg.value })}
               className={`${btnBase} rounded transition ${
                 filterPackage === pkg.value
@@ -453,14 +456,14 @@ export default function FilterSidebar({
 
       {/* ── 战力 ────────────────────────────────────────── */}
       <div>
-        <p className={sectionTitle}>战力</p>
+        <p className={sectionTitle}>{t("Power", "战力", "พลัง")}</p>
         <div className="flex items-center gap-1.5">
           <input
             type="number"
             step={500}
             value={powerMin === "all" ? "" : powerMin}
             onChange={(e) => onChange({ powerMin: parseRangeValue(e.target.value) })}
-            placeholder="最小"
+            placeholder={t("Min", "最小", "ต่ำสุด")}
             className="w-[60px] bg-white border border-stone-200 rounded text-sm text-stone-700 placeholder-stone-400 px-2 py-1.5 focus:outline-none focus:border-red-400 focus:ring-1 focus:ring-red-100 transition"
           />
           <span className="text-stone-400 text-xs">—</span>
@@ -469,7 +472,7 @@ export default function FilterSidebar({
             step={500}
             value={powerMax === "all" ? "" : powerMax}
             onChange={(e) => onChange({ powerMax: parseRangeValue(e.target.value) })}
-            placeholder="最大"
+            placeholder={t("Max", "最大", "สูงสุด")}
             className="w-[60px] bg-white border border-stone-200 rounded text-sm text-stone-700 placeholder-stone-400 px-2 py-1.5 focus:outline-none focus:border-red-400 focus:ring-1 focus:ring-red-100 transition"
           />
         </div>
@@ -477,13 +480,13 @@ export default function FilterSidebar({
 
       {/* ── 距离 ────────────────────────────────────────── */}
       <div>
-        <p className={sectionTitle}>距离</p>
+        <p className={sectionTitle}>{t("Range", "距离", "ระยะ")}</p>
         <div className="flex items-center gap-1.5">
           <input
             type="number"
             value={distanceMin === "all" ? "" : distanceMin}
             onChange={(e) => onChange({ distanceMin: parseRangeValue(e.target.value) })}
-            placeholder="最小"
+            placeholder={t("Min", "最小", "ต่ำสุด")}
             className="w-[60px] bg-white border border-stone-200 rounded text-sm text-stone-700 placeholder-stone-400 px-2 py-1.5 focus:outline-none focus:border-red-400 focus:ring-1 focus:ring-red-100 transition"
           />
           <span className="text-stone-400 text-xs">—</span>
@@ -491,7 +494,7 @@ export default function FilterSidebar({
             type="number"
             value={distanceMax === "all" ? "" : distanceMax}
             onChange={(e) => onChange({ distanceMax: parseRangeValue(e.target.value) })}
-            placeholder="最大"
+            placeholder={t("Max", "最大", "สูงสุด")}
             className="w-[60px] bg-white border border-stone-200 rounded text-sm text-stone-700 placeholder-stone-400 px-2 py-1.5 focus:outline-none focus:border-red-400 focus:ring-1 focus:ring-red-100 transition"
           />
         </div>
@@ -502,7 +505,7 @@ export default function FilterSidebar({
         onClick={onReset}
         className={`w-full text-xs text-stone-500 hover:text-red-600 py-1.5 border border-stone-200 rounded transition ${compact ? "col-span-2" : ""}`}
       >
-        清除筛选
+        {t("Clear filters", "清除筛选", "ล้างตัวกรอง")}
       </button>
     </div>
   );

@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { Card } from "../../types/card";
+import type { Card, CardDatabase } from "../../types/card";
 import { cardCoverageReportV2, validateDeckCardPoolV2 } from "../index";
 
 function card(id: string, cardNo: string): Card {
@@ -13,6 +14,44 @@ function card(id: string, cardNo: string): Card {
 }
 
 describe("V2 M5 卡池准入", () => {
+  it("英文能力标记优先于显示文案，空标记与缺少标记含义不同", () => {
+    const cards: Card[] = [
+      { ...card("A-C", "A"), abilityKinds: "TRIG", effect: "" },
+      { ...card("A-UR", "A"), abilityKinds: "TRIG", effect: "   " },
+      { ...card("B-C", "B"), abilityKinds: "", effect: "无效果" },
+      { ...card("C-C", "C"), abilityKinds: "BLOCK", effect: "" },
+      card("LEGACY", "LEGACY"),
+      { ...card("OLD-BLANK", "OLD-BLANK"), effect: "   " },
+      { ...card("RUSH", "RUSH"), card_type: 2, effect: " - " },
+    ];
+    const report = cardCoverageReportV2(cards, []);
+    expect(report.totalCharacterCardNos).toBe(5);
+    expect(report.effectCardNos).toBe(3);
+    expect(report.missingCardNos).toEqual(["A", "C", "LEGACY"]);
+    expect(report.admittedCardNos).toEqual(["B", "OLD-BLANK"]);
+    expect(validateDeckCardPoolV2(cards.map(item => item.id), cards, [])).toEqual({
+      ok: false, missingCardNos: ["A", "C", "LEGACY"],
+    });
+    expect(validateDeckCardPoolV2(["B-C", "OLD-BLANK", "RUSH"], cards, [])).toEqual({ ok: true });
+  });
+
+  it("现有角色卡按英文能力计数，切换或清空显示文案不改变覆盖和准入", () => {
+    const { cards } = JSON.parse(readFileSync(new URL("../../../../../public/cards.json", import.meta.url), "utf8")) as CardDatabase;
+    const ids = cards.filter(item => item.card_type === 1).map(item => item.id);
+    const report = cardCoverageReportV2(cards);
+    expect(report.totalCharacterCardNos).toBe(290);
+    expect(report.effectCardNos).toBe(281);
+    expect(report.implementedCardNos).toBe(281);
+    expect(report.missingCardNos).toEqual([]);
+    expect(report.admittedCardNos).toHaveLength(290);
+    expect(validateDeckCardPoolV2(ids, cards)).toEqual({ ok: true });
+    const translated = cards.map(item => item.card_type === 1
+      ? { ...item, effect: item.abilityKinds === "" ? "No effect / ไม่มีเอฟเฟกต์" : "" }
+      : item);
+    expect(cardCoverageReportV2(translated)).toEqual(report);
+    expect(validateDeckCardPoolV2(ids, translated, [])).toEqual(validateDeckCardPoolV2(ids, cards, []));
+  });
+
   it("按 cardNo 合并不同稀有度变体统计覆盖，不把单个效果登记误判为整卡完成", () => {
     const cards = [card("A-C", "A"), card("A-UR", "A"), card("B-C", "B")];
     const report = cardCoverageReportV2(cards, [{

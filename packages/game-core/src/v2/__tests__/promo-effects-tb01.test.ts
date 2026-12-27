@@ -52,7 +52,14 @@ describe("TB01 斗界之主 1.02 卡效", () => {
     expect(records).toHaveLength(3);
     expect(records.every((item) => item.effectIds.includes("battleworld-lord-banish") && item.effectIds.includes("keyword-unique") && item.effectIds.includes("keyword-counter"))).toBe(true);
     expect(PROMO_EFFECT_DEFINITIONS_TB01_V2).toHaveLength(3);
-    expect(effectRegistrySnapshotV2().filter((item) => /^TB01-/.test(item.cardNo))).toHaveLength(3);
+    const rows = effectRegistrySnapshotV2().filter((item) => /^TB01-/.test(item.cardNo));
+    expect(rows).toHaveLength(3);
+    for (const row of rows) {
+      expect(row.semanticContract).toMatchObject({
+        cost: "none", target: "one-enemy-face-up-field-card-lv2-or-less-including-attachments",
+        duration: "instant", resolution: "prune-selected-card",
+      });
+    }
   });
 
   for (const cardNo of ["TB01-001", "TB01-001（金）", "TB01-001（银）"]) {
@@ -73,6 +80,7 @@ describe("TB01 斗界之主 1.02 卡效", () => {
       const resolved = applyAtomicOperationsV2(game, effect.buildOperations(game, actor, source, [enemyBase])).state;
       expect(resolved.players[enemy].baseCards).not.toContain(enemyBase);
       expect(resolved.players[enemy].void).toContain(enemyBase);
+      expect(collectTriggeredEffectsV2(resolved, [event])).toHaveLength(0);
       expect(collectTriggeredEffectsV2(game, [{ ...event, placementKind: "effect" }])).toHaveLength(0);
     });
   }

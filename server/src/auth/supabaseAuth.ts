@@ -5,7 +5,11 @@ export interface VerifiedIdentity {
   authenticated: boolean;
 }
 
-export class SupabaseAuthVerifier {
+export interface IdentityVerifierV2 {
+  verify(accessToken: string | undefined, connectionId: string): Promise<VerifiedIdentity>;
+}
+
+export class SupabaseAuthVerifier implements IdentityVerifierV2 {
   private readonly client: SupabaseClient | null;
   private readonly allowGuests: boolean;
 

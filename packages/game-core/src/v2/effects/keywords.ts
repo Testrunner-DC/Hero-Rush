@@ -33,6 +33,16 @@ export const OFFICIAL_KEYWORD_CATALOG_V2: readonly OfficialKeywordDescriptorV2[]
 
 const keywordOrder = OFFICIAL_KEYWORD_CATALOG_V2.map((item) => item.keyword);
 
+/** Structured EN headings only. COUNTER·ACTI is an activation, not a printed COUNTER. */
+export function printedAbilitiesV2(kinds: string): OfficialKeywordV2[] {
+  const headings = new Set(kinds.split(",").flatMap(line => line.startsWith("UNIQUE ") ? ["UNIQUE", line.slice(7)] : [line]));
+  const printed: Record<OfficialKeywordV2, string> = {
+    counter: "COUNTER", intercept: "BLOCK", combo: "DOUBLE ATTACK",
+    assault: "ASSAULT", airRaid: "AIR STRIKE", unique: "UNIQUE",
+  };
+  return keywordOrder.filter(keyword => headings.has(printed[keyword]));
+}
+
 /**
  * 只提取卡面直接印刷的能力行；“获得能力【强袭】”等动态效果必须通过
  * GRANT_KEYWORD 原子进入状态，不能被误判为永久印刷能力。

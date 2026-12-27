@@ -436,7 +436,7 @@ describe("Feature 4: Import/Export — deckCode utilities", () => {
     expect(decoded).not.toBeNull();
     expect(decoded!.name).toBe("测试卡组");
     expect(decoded!.main_deck).toEqual(sampleDeck.main_deck);
-    // rush_deck is intentionally NOT encoded (see deckCode.ts line 7)
+    // Incomplete legacy Rush selections use automatic resolution.
     expect(decoded!.rush_deck).toEqual([]);
   });
 
@@ -490,7 +490,7 @@ describe("Feature 4: Import/Export — deckCode utilities", () => {
     const code = encodeDeck(deck);
     const decoded = decodeDeck(code);
     expect(decoded!.main_deck[0].count).toBe(3);
-    // rush_deck is intentionally not encoded — always decoded as []
+    // No explicit Rush selection.
     expect(decoded!.rush_deck).toEqual([]);
   });
 

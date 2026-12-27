@@ -1,13 +1,9 @@
+import { fieldZoneOf, fieldZones } from "../effects/selectors";
 import type { GameStateV2, ModifierStateV2, OfficialKeywordV2, PlayerIndex } from "../model";
 import { isCardEffectSuppressedV2, isCardProtectedFromLevelOneEffectV2 } from "../effects/suppression";
 import { cardHasEffectIdentityV2 } from "../effects/copying";
 
 type ValueResolverV2 = (cardId: string, type: ModifierStateV2["type"]) => number;
-const fieldZones = ["vanguard", "flankLeft", "flankRight", "rear"] as const;
-
-function fieldZoneOf(state: GameStateV2, owner: PlayerIndex, cardId: string): typeof fieldZones[number] | null {
-  return fieldZones.find((zone) => state.players[owner].field[zone].includes(cardId)) ?? null;
-}
 
 function attachmentHost(state: GameStateV2, cardId: string): string | null {
   return Object.entries(state.attachments).find(([, cards]) => cards.includes(cardId))?.[0] ?? null;

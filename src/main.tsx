@@ -4,6 +4,7 @@ import { BrowserRouter } from "react-router-dom";
 import { AuthProvider } from "./contexts/AuthContext";
 import App from "./App";
 import ErrorBoundary from "./ErrorBoundary";
+import { LocaleProvider } from "./i18n/locale";
 import "./index.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
@@ -11,7 +12,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     <ErrorBoundary>
       <BrowserRouter>
         <AuthProvider>
-          <App />
+          <LocaleProvider><App /></LocaleProvider>
         </AuthProvider>
       </BrowserRouter>
     </ErrorBoundary>

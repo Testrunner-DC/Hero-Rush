@@ -1,0 +1,90 @@
+.hr-full-face {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 746 / 1041;
+  container-type: inline-size;
+  border-radius: 4.5%;
+  isolation: isolate;
+}
+
+.hr-full-face > img[data-face-pending] + .hr-full-face__panel,
+.hr-full-face > img[data-face-language] + .hr-full-face__panel {
+  display: none;
+}
+
+.hr-full-face__panel {
+  position: absolute;
+  inset: 63.5% 3% 5% 3%;
+  background: #232426;
+  color: #fff;
+  text-align: center;
+  pointer-events: none;
+  font-style: normal;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.hr-full-face:is([data-rarity="GR"], [data-rarity="UR"]) .hr-full-face__panel {
+  top: 61%;
+}
+
+.hr-full-face__panel strong {
+  display: grid;
+  place-items: center;
+  height: 15%;
+  white-space: nowrap;
+  font-weight: 900;
+  line-height: 1.1;
+}
+
+.hr-full-face__paper {
+  position: absolute;
+  inset: 15% 3% 9%;
+  padding: 1.25cqw 1.5cqw;
+  border-radius: 1.25cqw 1.25cqw 0 0;
+  color: #111315;
+  background: #fafafa;
+  text-align: left;
+}
+
+.hr-full-face__traits {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 1.6cqw;
+  margin-bottom: 1.1cqw;
+  background: #44464a;
+  color: white;
+  font-size: 2.65cqw;
+  font-weight: 800;
+  line-height: 1.65;
+}
+
+.hr-full-face__traits b {
+  width: 2.2cqw;
+  height: 2.2cqw;
+  transform: rotate(45deg);
+}
+
+.hr-full-face__effect {
+  display: block;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  line-height: 1.27;
+  font-weight: 600;
+}
+
+.hr-full-face__power {
+  position: absolute;
+  right: 3%;
+  bottom: 2%;
+  min-width: 41%;
+  background: #232426;
+  border: .5cqw solid white;
+  box-shadow: 0 0 0 .5cqw #232426;
+  border-radius: 4cqw;
+  color: white;
+  font: italic 900 4.8cqw/1.15 Arial, sans-serif;
+  white-space: nowrap;
+}

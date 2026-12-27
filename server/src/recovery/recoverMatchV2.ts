@@ -2,6 +2,7 @@ import type { CardDatabase, CreateGameInputV2, GameStateV2 } from "@hero-rush/ga
 import { isDeepStrictEqual } from "node:util";
 import type { KernelPortV2 } from "../ports/kernelPortV2.js";
 import type {
+  MatchCreationRecordV2,
   MatchRecoveryRecordV2,
   PersistedCommandResultV2,
 } from "../ports/matchPersistencePortV2.js";
@@ -27,12 +28,31 @@ export function persistedCommandKeyV2(seat: 0 | 1, commandId: string): string {
   return `${seat}:${commandId}`;
 }
 
+/** The stored creation inputs must still describe the same seats and runtime. */
+export function validateCreationV2(creation: MatchCreationRecordV2): void {
+  const { initialState, matchId, setup, players } = creation;
+  if (setup.engineVersion !== initialState.match.engineVersion) {
+    throw new MatchRecoveryErrorV2("UNSUPPORTED_ENGINE_VERSION", `${matchId} 创建参数与初态的引擎版本不一致`);
+  }
+  if (setup.cardDataVersion !== initialState.match.cardDataVersion) {
+    throw new MatchRecoveryErrorV2("UNSUPPORTED_CARD_DATA_VERSION", `${matchId} 创建参数与初态的卡牌版本不一致`);
+  }
+  if (setup.matchId !== matchId || initialState.match.matchId !== matchId || initialState.revision !== 0
+    || setup.seed !== creation.seed || players.length !== 2 || setup.players.length !== 2 || players[0].userId === players[1].userId
+    || players.some((player, seat) => !player.userId || player.name !== setup.players[seat].name
+      || !isDeepStrictEqual(player.mainDeck, setup.players[seat].mainDeck)
+      || !isDeepStrictEqual(player.rushDeck, setup.players[seat].rushDeck))) {
+    throw new MatchRecoveryErrorV2("CHECKPOINT_MATCH_MISMATCH", `${matchId} 创建参数与席位或初态不一致`);
+  }
+}
+
 export function recoverMatchV2(
   record: MatchRecoveryRecordV2,
   catalog: CardDatabase,
   kernel: KernelPortV2,
 ): RecoveredMatchV2 {
   validateVersions(record);
+  validateCreationV2(record.creation);
   const matchId = record.creation.matchId;
   const input: CreateGameInputV2 = {
     ...structuredClone(record.creation.setup),
@@ -84,12 +104,62 @@ export function recoverMatchV2(
     throw new MatchRecoveryErrorV2("CHECKPOINT_HASH_MISMATCH", `${matchId} 检查点哈希不一致`);
   }
 
+  const { accepted, stateHashesByRevision } = validateCommandHistoryV2(record.creation, record.commandResults, record.currentRevision);
+  if (stateHashesByRevision.get(checkpoint.revision) !== checkpoint.stateHash) {
+    throw new MatchRecoveryErrorV2(
+      "JOURNAL_HASH_MISMATCH",
+      `${matchId} 检查点与同 revision 的 Journal 哈希不一致`,
+    );
+  }
+  const replay = accepted.filter((result) => result.revision > checkpoint.revision);
+  if (replay.length > MATCH_RECOVERY_CONTRACT_V2.maxReplayCommands) {
+    throw new MatchRecoveryErrorV2(
+      "REPLAY_LIMIT_EXCEEDED",
+      `${matchId} 检查点后命令数 ${replay.length} 超过上限`,
+    );
+  }
+
+  const state = rebuildGameV2WithEvents(structuredClone(checkpoint.state), replay, kernel);
+  if (
+    state.revision !== record.currentRevision
+    || kernel.hash(state) !== record.currentStateHash
+    || state.status !== record.status
+  ) {
+    throw new MatchRecoveryErrorV2(
+      "CURRENT_STATE_MISMATCH",
+      `${matchId} 恢复终态与元数据不一致`,
+    );
+  }
+
+  return {
+    input,
+    state,
+    journal: accepted.map((entry) => ({
+      actor: entry.seat,
+      commandId: entry.commandId,
+      expectedRevision: entry.expectedRevision,
+      command: structuredClone(entry.command),
+      stateHash: entry.stateHash,
+    })),
+    processedCommands: structuredClone(record.commandResults),
+  };
+}
+
+/** Structural validation also applies to historical replays without executing old rules. */
+export function validateCommandHistoryV2(
+  creation: MatchCreationRecordV2,
+  results: readonly PersistedCommandResultV2[],
+  currentRevision: number,
+) {
+  const { matchId } = creation;
   const commandKeys = new Set<string>();
-  for (const result of record.commandResults) {
+  for (const result of results) {
     if (
       result.matchId !== matchId
       || (result.seat !== 0 && result.seat !== 1)
-      || result.actorUserId !== record.creation.players[result.seat]?.userId
+      || result.actorUserId !== creation.players[result.seat]?.userId
+      || typeof result.accepted !== "boolean" || !Array.isArray(result.events)
+      || result.events.some(event => !event || typeof event.type !== "string")
     ) {
       throw new MatchRecoveryErrorV2("JOURNAL_COMMAND_CONFLICT", `${matchId} 命令结果身份或对局标识不一致`);
     }
@@ -100,14 +170,14 @@ export function recoverMatchV2(
     commandKeys.add(key);
   }
 
-  const accepted = record.commandResults
+  const accepted = results
     .filter((result) => result.accepted)
     .sort((left, right) => left.revision - right.revision);
   const stateHashesByRevision = new Map<number, string>([[
-    record.creation.initialState.revision,
-    record.creation.initialStateHash,
+    creation.initialState.revision,
+    creation.initialStateHash,
   ]]);
-  let expectedRevision = record.creation.initialState.revision;
+  let expectedRevision = creation.initialState.revision;
   for (const entry of accepted) {
     if (entry.expectedRevision !== expectedRevision || entry.revision <= expectedRevision) {
       throw new MatchRecoveryErrorV2(
@@ -118,19 +188,13 @@ export function recoverMatchV2(
     stateHashesByRevision.set(entry.revision, entry.stateHash);
     expectedRevision = entry.revision;
   }
-  if (expectedRevision !== record.currentRevision) {
+  if (expectedRevision !== currentRevision) {
     throw new MatchRecoveryErrorV2(
       "JOURNAL_TRUNCATED",
-      `${matchId} Journal 终点 ${expectedRevision} 与当前 revision ${record.currentRevision} 不一致`,
+      `${matchId} Journal 终点 ${expectedRevision} 与当前 revision ${currentRevision} 不一致`,
     );
   }
-  if (stateHashesByRevision.get(checkpoint.revision) !== checkpoint.stateHash) {
-    throw new MatchRecoveryErrorV2(
-      "JOURNAL_HASH_MISMATCH",
-      `${matchId} 检查点与同 revision 的 Journal 哈希不一致`,
-    );
-  }
-  for (const result of record.commandResults) {
+  for (const result of results) {
     if (!result.accepted && stateHashesByRevision.get(result.revision) !== result.stateHash) {
       throw new MatchRecoveryErrorV2(
         "JOURNAL_HASH_MISMATCH",
@@ -138,15 +202,17 @@ export function recoverMatchV2(
       );
     }
   }
-  const replay = accepted.filter((result) => result.revision > checkpoint.revision);
-  if (replay.length > MATCH_RECOVERY_CONTRACT_V2.maxReplayCommands) {
-    throw new MatchRecoveryErrorV2(
-      "REPLAY_LIMIT_EXCEEDED",
-      `${matchId} 检查点后命令数 ${replay.length} 超过上限`,
-    );
-  }
+  return { accepted, stateHashesByRevision };
+}
 
-  let state = structuredClone(checkpoint.state);
+export function rebuildGameV2WithEvents(
+  initial: GameStateV2,
+  replay: readonly PersistedCommandResultV2[],
+  kernel: KernelPortV2,
+  onVerifiedStep?: (state: GameStateV2, hash: string) => void,
+): GameStateV2 {
+  const matchId = initial.match.matchId;
+  let state = initial;
   for (const entry of replay) {
     if (entry.expectedRevision !== state.revision) {
       throw new MatchRecoveryErrorV2(
@@ -179,37 +245,10 @@ export function recoverMatchV2(
       );
     }
     state = result.state;
+    onVerifiedStep?.(state, result.stateHash);
   }
 
-  if (state.revision < record.currentRevision) {
-    throw new MatchRecoveryErrorV2(
-      "JOURNAL_TRUNCATED",
-      `${matchId} Journal 在 revision ${state.revision} 后被截断`,
-    );
-  }
-  if (
-    state.revision !== record.currentRevision
-    || kernel.hash(state) !== record.currentStateHash
-    || state.status !== record.status
-  ) {
-    throw new MatchRecoveryErrorV2(
-      "CURRENT_STATE_MISMATCH",
-      `${matchId} 恢复终态与元数据不一致`,
-    );
-  }
-
-  return {
-    input,
-    state,
-    journal: accepted.map((entry) => ({
-      actor: entry.seat,
-      commandId: entry.commandId,
-      expectedRevision: entry.expectedRevision,
-      command: structuredClone(entry.command),
-      stateHash: entry.stateHash,
-    })),
-    processedCommands: structuredClone(record.commandResults),
-  };
+  return state;
 }
 
 function validateVersions(record: MatchRecoveryRecordV2): void {

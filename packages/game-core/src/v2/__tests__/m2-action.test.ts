@@ -4,9 +4,11 @@ import {
   advanceAutomaticFlowV2,
   allowedCommandTypesV2,
   createGameV2,
+  executeAuthoritativeCommandV2,
   executeCommandV2,
   hashStateV2,
   projectBattleViewV2,
+  projectSandboxBattleViewV2,
   validateStateInvariantsV2,
 } from "../index";
 import type {
@@ -106,6 +108,65 @@ function cloneState(state: GameStateV2): GameStateV2 {
 }
 
 describe("V2 M2 行动阶段", () => {
+  it("练习房只投影操作席的动作，双手牌可见性不会传到联机玩家", () => {
+    const game = createActionState();
+    const opponent = game.activePlayer === 0 ? 1 : 0;
+    const response = cloneState(game);
+    response.turnResponse = { priorityPlayer: opponent, consecutivePasses: 0, responseSummoned: [false, false] };
+    response.flow = { kind: "TURN_RESPONSE", actor: game.activePlayer, priority: opponent };
+    for (const state of [createGameV2(makeInput()), game, response]) {
+      const viewer = state === response ? opponent : state.activePlayer;
+      const hash = hashStateV2(state);
+      const practice = projectSandboxBattleViewV2(state, hash);
+      const current = projectBattleViewV2(state, viewer, hash);
+      expect(practice).toEqual({ ...current, players: [
+        projectBattleViewV2(state, 0, hash).players[0],
+        projectBattleViewV2(state, 1, hash).players[1],
+      ] });
+      expect(current.players[viewer === 0 ? 1 : 0].hand).toEqual([]);
+    }
+  });
+
+  it("逐张对照实际命令，支付组合不重复计数且不跨盘面复用", () => {
+    const state = createActionState();
+    const actor = state.activePlayer;
+    const player = state.players[actor];
+    const cover = player.deck.shift()!;
+    const material = player.deck.shift()!;
+    player.baseCovered.push(cover);
+    player.baseCards.push(material);
+    state.cards[cover].level = 7;
+    state.cards[material].level = 3;
+    player.hand.forEach((id, index) => { state.cards[id].level = [4, 5, 6, 3][index % 4]; });
+
+    function compare() {
+      const before = hashStateV2(state);
+      const view = projectBattleViewV2(state, actor, before);
+      const summons = view.legalActions.filter(a => a.type === "SUMMON_CHARACTER");
+      const deploys = view.legalActions.filter(a => a.type === "DEPLOY_BASE");
+      for (const cardId of player.hand) {
+        expect(deploys.some(a => a.cardId === cardId)).toBe(execute(state, actor, { type: "DEPLOY_BASE", cardId }).ok);
+        const action = summons.find(a => a.cardId === cardId);
+        for (const destination of ["base", "vanguard", "flankLeft", "flankRight", "rear"] as const) {
+          const result = execute(state, actor, { type: "SUMMON_CHARACTER", cardId, destination });
+          expect(action?.destinations.includes(destination) ?? false).toBe(result.ok);
+          if (result.ok) expect(Boolean(action?.requiresPayment)).toBe(result.state.decision?.kind === "SUMMON_PAYMENT");
+        }
+      }
+      expect(hashStateV2(state)).toBe(before);
+      return summons.filter(a => a.requiresPayment).map(a => state.cards[a.cardId].level);
+    }
+    expect(new Set(compare())).toEqual(new Set([4]));
+    state.usage.summonPaymentBlockedCardIds = [cover];
+    expect(compare()).toEqual([]);
+    state.usage.summonPaymentBlockedCardIds = [];
+    state.cards[material].level = 5;
+    expect(new Set(compare())).toEqual(new Set([5, 6]));
+    player.baseCovered.push(...player.deck.splice(0, 4));
+    state.usage.summonsThisTurn[actor] = 3;
+    expect(compare()).toEqual([]);
+  });
+
   it("投影精确发布可执行卡牌与落点，并与权威内核使用同一判定", () => {
     const state = createActionState();
     const actor = state.activePlayer;
@@ -123,6 +184,81 @@ describe("V2 M2 行动阶段", () => {
     blocked.usage.baseDeployedThisTurn = true;
     const blockedView = projectBattleViewV2(blocked, actor, hashStateV2(blocked));
     expect(blockedView.legalActions.some((action) => action.type === "DEPLOY_BASE")).toBe(false);
+  });
+
+  it("号召按当前等级提示支付，支付前保留全部候选位置，直接号召只提供当前空位", () => {
+    const state = createActionState();
+    const actor = state.activePlayer;
+    const player = state.players[actor];
+    const material = player.hand.pop()!;
+    player.field.vanguard = [material];
+    state.cards[material].level = 4;
+    const [raised, lowered, unaffordable] = player.hand;
+    state.cards[raised].level = 3;
+    state.cards[lowered].level = 4;
+    state.cards[unaffordable].level = 5;
+    state.modifiers = [
+      { id: "raise", sourceCardId: material, targetCardId: raised, type: "level", value: 1, duration: "turn" },
+      { id: "lower", sourceCardId: material, targetCardId: lowered, type: "level", value: -1, duration: "turn" },
+    ];
+    const before = hashStateV2(state);
+    const summons = projectBattleViewV2(state, actor, before).legalActions.filter((action) => action.type === "SUMMON_CHARACTER");
+    expect(summons.find((action) => action.cardId === raised)).toStrictEqual({
+      type: "SUMMON_CHARACTER", cardId: raised, requiresPayment: true,
+      destinations: ["base", "vanguard", "flankLeft", "flankRight", "rear"],
+    });
+    expect(summons.find((action) => action.cardId === lowered)).toStrictEqual({
+      type: "SUMMON_CHARACTER", cardId: lowered, destinations: ["base", "flankLeft", "flankRight", "rear"],
+    });
+    expect(summons.some((action) => action.cardId === unaffordable)).toBe(false);
+    for (const cardId of [raised, lowered, unaffordable]) {
+      const action = summons.find((item) => item.cardId === cardId);
+      const result = execute(state, actor, { type: "SUMMON_CHARACTER", cardId });
+      expect(result.ok).toBe(action?.requiresPayment === true);
+      for (const destination of ["base", "vanguard", "flankLeft", "flankRight", "rear"] as const) {
+        expect(execute(state, actor, { type: "SUMMON_CHARACTER", cardId, destination }).ok)
+          .toBe(action?.destinations.includes(destination) ?? false);
+      }
+    }
+    expect(hashStateV2(state)).toBe(before);
+  });
+
+  it("满场仍可先支付，应对号召仅向持有优先权且具备应对能力的玩家开放", () => {
+    const state = createActionState();
+    const actor = state.activePlayer === 0 ? 1 : 0;
+    state.flow = { kind: "TURN_RESPONSE", actor: state.activePlayer, priority: actor };
+    state.turnResponse = { priorityPlayer: actor, consecutivePasses: 0, responseSummoned: [false, false] };
+    const player = state.players[actor];
+    player.baseCovered = player.deck.splice(0, 6);
+    for (const zone of Object.values(player.field)) zone.push(player.deck.pop()!);
+    const [paid, direct, noCounter] = player.hand;
+    state.cards[paid].level = state.cards[noCounter].level = 4;
+    state.cards[paid].printedKeywords = ["counter"];
+    state.cards[direct].printedKeywords = ["counter"];
+    const view = projectBattleViewV2(state, actor, hashStateV2(state));
+    expect(view.legalActions.filter((item) => item.type === "SUMMON_CHARACTER")).toStrictEqual([{
+      type: "SUMMON_CHARACTER", cardId: paid, requiresPayment: true,
+      destinations: ["base", "vanguard", "flankLeft", "flankRight", "rear"],
+    }]);
+    expect(projectBattleViewV2(state, state.activePlayer, hashStateV2(state)).legalActions).toEqual([]);
+    const result = execute(state, actor, { type: "SUMMON_CHARACTER", cardId: paid });
+    expect(result.ok && result.state.decision?.kind).toBe("SUMMON_PAYMENT");
+    state.turnResponse.responseSummoned[actor] = true;
+    expect(projectBattleViewV2(state, actor, hashStateV2(state)).legalActions).toEqual([]);
+  });
+
+  it.each([[1, 1], [2, 3]] as const)("第 %i 回合投影的行动号召上限与内核一致", (turnNumber, limit) => {
+    const state = createActionState();
+    state.turnNumber = turnNumber;
+    const actor = state.activePlayer;
+    const cardId = state.players[actor].hand[0];
+    for (const used of [limit - 1, limit]) {
+      state.usage.summonsThisTurn[actor] = used;
+      const view = projectBattleViewV2(state, actor, hashStateV2(state));
+      expect(view.actionUsage.summonLimit).toBe(limit);
+      expect(view.legalActions.some((item) => item.type === "SUMMON_CHARACTER")).toBe(used < limit);
+      expect(execute(state, actor, { type: "SUMMON_CHARACTER", cardId, destination: "rear" }).ok).toBe(used < limit);
+    }
   });
 
   it("由服务端自动完成回合开始抽 2，并重置回合用量后进入行动阶段", () => {
@@ -158,6 +294,62 @@ describe("V2 M2 行动阶段", () => {
       attackBlockedCardIds: [],
     });
     expect(result.events).toEqual([{ type: "TURN_CARDS_DRAWN", actor, count: 2 }]);
+  });
+
+  it.each([1, 2])("回合开始只剩 %i 张，抽完已有卡后立刻结束", remaining => {
+    const state = createActionState();
+    const actor = state.activePlayer;
+    state.flow = { kind: "TURN_START", actor };
+    const player = state.players[actor];
+    player.retreat.push(...player.deck.splice(remaining));
+    const result = advanceAutomaticFlowV2(state);
+    if (!result.ok) throw new Error(result.message);
+    expect(result.state.players[actor].hand).toEqual([...player.hand, ...player.deck]);
+    expect(result.state.status).toBe("finished");
+    expect(result.events).toEqual([
+      { type: "TURN_CARDS_DRAWN", actor, count: remaining },
+      { type: "GAME_WON", winner: actor === 0 ? 1 : 0, reason: "deck_empty" },
+    ]);
+  });
+
+  it.each([1, 2])("基地部署前牌库剩 %i 张，补牌后立即按实际余量判定胜负", (remaining) => {
+    const state = createActionState();
+    const actor = state.activePlayer;
+    const winner = actor === 0 ? 1 : 0;
+    const player = state.players[actor];
+    player.retreat.push(...player.deck.splice(remaining));
+    const [cardId] = player.hand;
+    const [drawn] = player.deck;
+    const before = hashStateV2(state);
+    const envelope: CommandEnvelopeV2 = {
+      actor, commandId: "last-draw", expectedRevision: state.revision, command: { type: "DEPLOY_BASE", cardId },
+    };
+    const result = executeAuthoritativeCommandV2(state, envelope);
+    if (!result.ok) throw new Error(result.message);
+    expect(hashStateV2(state)).toBe(before);
+    expect(executeAuthoritativeCommandV2(JSON.parse(JSON.stringify(state)), envelope)).toEqual(result);
+    expect(result.state.revision).toBe(state.revision + 1);
+    expect(result.state.players[actor].baseCovered).toEqual([cardId]);
+    expect(result.state.players[actor].hand).toContain(drawn);
+    expect(result.state.players[actor].deck).toHaveLength(remaining - 1);
+    expect(validateStateInvariantsV2(result.state)).toEqual([]);
+    const deployed = { type: "BASE_DEPLOYED", actor, cardId, drawnCount: 1 };
+    if (remaining === 2) {
+      expect(result.events).toEqual([deployed]);
+      expect(result.state.status).toBe("playing");
+      expect(allowedCommandTypesV2(result.state, actor)).toContain("END_ACTION_PHASE");
+      return;
+    }
+    expect(result.events).toEqual([deployed, { type: "GAME_WON", winner, reason: "deck_empty" }]);
+    expect(result.state).toMatchObject({
+      status: "finished", winner, flow: { kind: "FINISHED", actor: winner }, decision: null, battle: null, turnResponse: null,
+    });
+    for (const seat of [0, 1] as const) {
+      const view = projectBattleViewV2(result.state, seat, result.stateHash);
+      expect(view.availableActions).toEqual([]);
+      expect(view.legalActions).toEqual([]);
+      expect(execute(result.state, seat, { type: "END_ACTION_PHASE" })).toMatchObject({ ok: false, code: "GAME_FINISHED" });
+    }
   });
 
   it("基地部署每回合最多一次：手牌盖放 1 张后抽 1 张", () => {
@@ -246,8 +438,12 @@ describe("V2 M2 行动阶段", () => {
     expect(JSON.parse(JSON.stringify(requested.state.decision))).toEqual(requested.state.decision);
     const hash = hashStateV2(requested.state);
     expect(projectBattleViewV2(requested.state, actor, hash).availableActions).toEqual(["ANSWER_DECISION", "CANCEL_SUMMON_PAYMENT"]);
+    const paymentCards = projectBattleViewV2(requested.state, actor, hash).decisionCards;
+    expect(paymentCards.find(card => card.instanceId === coveredId)?.paymentValue).toBe(1);
+    expect(paymentCards.find(card => card.instanceId === level3Id)?.paymentValue).toBe(3);
     const other: PlayerIndex = actor === 0 ? 1 : 0;
     expect(projectBattleViewV2(requested.state, other, hash).pendingDecision).toBeNull();
+    expect(projectBattleViewV2(requested.state, other, hash).decisionCards).toEqual([]);
     const cancelled = execute(requested.state, actor, { type: "CANCEL_SUMMON_PAYMENT", decisionId: requested.state.decision.id });
     expect(cancelled.ok).toBe(true);
     if (cancelled.ok) {

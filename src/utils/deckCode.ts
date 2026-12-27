@@ -1,4 +1,5 @@
 import type { Deck, DeckEntry, CardDatabase } from "../types/card";
+import { inspectMhrCompact } from "./mhrCompact";
 
 const LOCAL_DECKS_KEY = "marvel-tcg-decks";
 const STARTER_DECKS_MARKER_KEY = "hero-rush-starter-decks-v1";
@@ -13,34 +14,61 @@ export const STARTER_PRECON_PATHS = [
 /**
  * Encode a deck into a compact base64 string for URL sharing.
  * Format: name|card_no:count,card_no:count,...
- * NOTE: rush_deck is no longer encoded; it is always empty.
+ * Keep automatic Rush decks byte-compatible. Explicit lists use an optional suffix.
  */
 export function encodeDeck(deck: Deck): string {
   const main = deck.main_deck.map((e) => `${e.card_no}:${e.count}`).join(",");
-  const raw = `${deck.name || "未命名卡组"}|${main}`;
+  const rush = deck.rush_deck ?? [];
+  const explicit = rush.length > 0 && rush.every(e => Number.isInteger(e.count) && e.count > 0)
+    && rush.reduce((sum, e) => sum + e.count, 0) === 9;
+  const suffix = explicit ? "|rush=" + rush.map(e => e.card_no + ":" + e.count).join(",") : "";
+  const raw = `${deck.name || "未命名卡组"}|${main}${suffix}`;
   return btoa(unescape(encodeURIComponent(raw)));
 }
 
 export function decodeDeck(code: string): Deck | null {
+  return inspectDeckCode(code).deck;
+}
+
+export function inspectDeckCode(code: string): { deck: Deck | null; unsupported: string[] } {
+  const compact = inspectMhrCompact(code);
+  if (compact && "unsupported" in compact) return { deck: null, unsupported: compact.unsupported };
+  return { deck: compact ?? decodeLegacyDeck(code), unsupported: [] };
+}
+
+function decodeLegacyDeck(code: string): Deck | null {
   try {
     const raw = decodeURIComponent(escape(atob(code)));
+    // A compact token with a typo can still be valid base64. Never treat
+    // arbitrary decoded bytes as a named empty deck.
+    if (!raw.includes("|")) return null;
     const parts = raw.split("|");
-    const name = parts[0] || "未命名卡组";
-    const main = parts[1] || "";
+    const rush = parts.length >= 3 && parts[parts.length - 1].startsWith("rush=") ? parts.pop()!.slice(5) : "";
+    // Legacy links can end in |rush entries. Keep that layout when the
+    // preceding field is a deck, otherwise a literal | belongs to the title.
+    const previous = parts[parts.length - 2];
+    const last = parts[parts.length - 1];
+    if (parts.length > 2 && (/^[A-Z]+\d+-[^:|,]+:\d+/.test(previous)
+        || (!previous && /^[A-Z]+\d+-R\d+:/.test(last)))) parts.pop();
+    const main = parts.pop() ?? "";
+    const name = parts.join("|") || "未命名卡组";
     const parseEntries = (str: string): DeckEntry[] => {
       if (!str) return [];
       return str
         .split(",")
         .filter(Boolean)
         .map((pair) => {
-          const [card_no, count] = pair.split(":");
-          return { card_no, count: parseInt(count, 10) || 1 };
+          const [card_no, count, extra] = pair.split(":");
+          if (!card_no || extra !== undefined || !/^[1-9]\d*$/.test(count) || Number(count) > 50) {
+            throw new Error("Invalid deck entry");
+          }
+          return { card_no, count: Number(count) };
         });
     };
     return {
       name,
       main_deck: parseEntries(main),
-      rush_deck: [],
+      rush_deck: parseEntries(rush),
       created_at: new Date().toISOString(),
     };
   } catch {
@@ -153,13 +181,18 @@ export function ensureStarterDecks(precons: PreconDeckData[], db: CardDatabase):
 
 /**
  * Extract a deck code from user input.
- * Handles both raw base64 codes and share URLs containing "#deck=...".
+ * Keep literal + in legacy base64. For MHR links unwrap the URL parameter
+ * once, leaving the separately encoded title for the compact decoder.
  */
 export function extractDeckCode(input: string): string {
   const trimmed = input.trim();
-  const match = trimmed.match(/#deck=(.+)$/);
-  if (match) {
-    return match[1];
+  const match = trimmed.match(/#deck=([^&#]*)/) ?? trimmed.match(/[?&](?:deck|code)=([^&#]*)/);
+  if (!match) return trimmed;
+  const value = match[1];
+  if (value.startsWith("1|")) return value;
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return "";
   }
-  return trimmed;
 }

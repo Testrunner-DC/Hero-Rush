@@ -14,6 +14,7 @@ if (!Array.isArray(source.cards) || source.cards.length === 0) throw new Error("
 const printIds = new Set();
 const groups = new Map();
 for (const card of source.cards) {
+  if (card.card_type === 1 && typeof card.abilityKinds !== "string") throw new Error(`Missing English headings for ${card.id}`);
   for (const field of ["id", "card_no", "name", "card_type", "package"]) {
     if (card[field] === undefined || card[field] === null || card[field] === "") throw new Error(`卡牌 ${card.id ?? "?"} 缺少 ${field}`);
   }
@@ -32,11 +33,12 @@ const ruleFields = (card) => ({
   cost: card.cost,
   attribute: card.attribute,
   power: card.power,
+  range: card.r,
+  abilityKinds: card.abilityKinds,
   ppValue: card.pp_value,
   dpValue: card.dp_value,
   signalColor: card.signal_color,
   feature: card.feature,
-  effect: card.effect,
 });
 
 const ruleCards = [...groups].sort(([left], [right]) => left.localeCompare(right)).map(([cardNo, variants]) => {

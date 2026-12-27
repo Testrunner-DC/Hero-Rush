@@ -7,13 +7,29 @@ export type EffectSourceZoneV2 = "hand" | "field" | "base" | "retreat" | "void" 
  * 结附卡跟随宿主的控制者。拥有者始终保存在卡牌实例上，离场移动仍回拥有者区域。
  */
 export function cardControllerV2(state: GameStateV2, cardId: CardInstanceIdV2): PlayerIndex | null {
-  for (const seat of [0, 1] as const) {
-    const player = state.players[seat];
-    if (player.baseCards.includes(cardId) || player.baseCovered.includes(cardId) || Object.values(player.field).some((cards) => cards.includes(cardId))) return seat;
+  let attachments: [string, string[]][] | undefined;
+  for (let depth = 0; ; depth++) {
+    for (const seat of [0, 1] as const) {
+      const player = state.players[seat];
+      if (player.baseCards.includes(cardId) || player.baseCovered.includes(cardId) || Object.values(player.field).some((cards) => cards.includes(cardId))) return seat;
+    }
+    attachments ??= Object.entries(state.attachments);
+    const host = attachments.find(([, cards]) => cards.includes(cardId))?.[0];
+    if (!host) return state.cards[cardId]?.owner ?? null;
+    // A malformed cycle must reach invariant validation instead of overflowing here.
+    if (depth >= attachments.length) return null;
+    cardId = host;
   }
-  const host = Object.entries(state.attachments).find(([, cards]) => cards.includes(cardId))?.[0];
-  if (host) return cardControllerV2(state, host);
-  return state.cards[cardId]?.owner ?? null;
+}
+
+export function controlledAttachmentsV2(state: GameStateV2, seat: PlayerIndex): CardInstanceIdV2[] {
+  return Object.entries(state.attachments)
+    .flatMap(([host, cards]) => cardControllerV2(state, host) === seat ? cards : []);
+}
+
+export function controlledFaceUpCardsV2(state: GameStateV2, seat: PlayerIndex): CardInstanceIdV2[] {
+  const player = state.players[seat];
+  return [...player.baseCards, ...Object.values(player.field).flat(), ...controlledAttachmentsV2(state, seat)];
 }
 
 /** 盖卡不具有可起动/触发的效果，因此不会返回 source zone。 */

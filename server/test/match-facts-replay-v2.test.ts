@@ -1,11 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Card, CardDatabase } from "@hero-rush/game-core";
-import type { ServerMessageV2 } from "@hero-rush/protocol";
+import { PROTOCOL_VERSION_V2, type ServerMessageV2 } from "@hero-rush/protocol";
 import { MatchRoomV2 } from "../src/game/MatchRoomV2.js";
+import { GameCoreKernelPortV2 } from "../src/ports/kernelPortV2.js";
 import type { ConnectionBindingV2, ConnectionPortV2 } from "../src/ports/connectionPortV2.js";
 import type { MatchParticipant } from "../src/types.js";
 import { InMemoryMatchStoreV2 } from "../src/store/matchStoreV2.js";
-import { ReplayAccessErrorV2, ReplayServiceV2 } from "../src/replay/ReplayServiceV2.js";
+import { ReplayServiceV2 } from "../src/replay/ReplayServiceV2.js";
 import { processMatchOutboxV2 } from "../src/facts/processMatchOutboxV2.js";
 import { rebuildStatisticsProjectionV2 } from "../src/facts/statisticsProjectionV2.js";
 
@@ -28,7 +29,7 @@ function card(id: string, type: 1 | 2): Card {
   };
 }
 
-function fixture() {
+function fixture(engineVersion?: string) {
   const main0 = Array.from({ length: 50 }, (_, index) => `FACT-P0-M-${index}`);
   const main1 = Array.from({ length: 50 }, (_, index) => `FACT-P1-M-${index}`);
   const rush0 = Array.from({ length: 9 }, (_, index) => `FACT-P0-R-${index}`);
@@ -50,9 +51,33 @@ function fixture() {
   const store = new InMemoryMatchStoreV2();
   const room = new MatchRoomV2({
     id: "fact-match", mode: "ranked", catalog, players, persistence: store, connections,
-    seed: "fact-seed",
+    seed: "fact-seed", engineVersion,
   });
   return { catalog, connections, players, room, store };
+}
+
+async function recordedMatch(engineVersion?: string) {
+  const { room, players, store, catalog } = fixture(engineVersion);
+  await room.sendInitial();
+  const first = room.snapshot.firstPlayer;
+  for (const actor of [first, first === 0 ? 1 : 0] as const) {
+    // Command identifiers are scoped to seats.
+    room.enqueueCommand(actor, players[actor].connection!, {
+      protocolVersion: PROTOCOL_VERSION_V2, matchId: room.id, commandId: "mulligan",
+      expectedRevision: room.currentRevision, requestId: `submit-${actor}`,
+      command: { type: "SUBMIT_MULLIGAN", cardIds: [] },
+    });
+    await room.whenIdle();
+  }
+  room.surrender(first, players[first].connection!);
+  await room.whenIdle();
+  const results = store.commandResults.get(room.id)!;
+  expect(results.filter(entry => entry.accepted)).toHaveLength(2);
+  const kernel = new GameCoreKernelPortV2();
+  return {
+    room, results, kernel, fact: store.facts.get(room.id)!,
+    replay: new ReplayServiceV2(store, catalog, kernel),
+  };
 }
 
 describe("P4 match facts, outbox and replay", () => {
@@ -71,6 +96,10 @@ describe("P4 match facts, outbox and replay", () => {
     });
     expect(store.outbox.get(`match.finished.v2:${room.id}`)?.event.topic).toBe("match.finished.v2");
     expect(await store.finalizeMatch(store.finished.get(room.id)!)).toBe("duplicate");
+    const conflicting = structuredClone(store.finished.get(room.id)!);
+    conflicting.fact.winnerSeat = 0;
+    await expect(store.finalizeMatch(conflicting)).rejects.toThrow("MATCH_TERMINAL_FACT_CONFLICT");
+    expect(store.facts.get(room.id)?.winnerSeat).toBe(1);
     expect(store.facts).toHaveLength(1);
     expect(store.outbox).toHaveLength(1);
   });
@@ -93,7 +122,59 @@ describe("P4 match facts, outbox and replay", () => {
     const refereeView = await replay.load(room.id, { kind: "referee" });
     expect(refereeView.finalView).toMatchObject({ match: { matchId: room.id } });
     await expect(replay.load(room.id, { kind: "player", userId: "outsider" }))
-      .rejects.toMatchObject<Partial<ReplayAccessErrorV2>>({ code: "REPLAY_FORBIDDEN" });
+      .rejects.toMatchObject({ code: "REPLAY_FORBIDDEN" });
+  });
+
+  it("只用一次校验生成无手牌、盖卡和实例编号的公开棋盘，步骤对应命令而非修订号", async () => {
+    const { room, results, kernel, replay } = await recordedMatch();
+    const execute = vi.spyOn(kernel, "execute");
+    const doc = await replay.load(room.id, { kind: "player", userId: "fact-user-0" });
+    expect(execute).toHaveBeenCalledTimes(results.length);
+    expect(doc.frames?.map(frame => frame.step)).toEqual([0, 1, 2]);
+    expect(doc.frames).toHaveLength(doc.events.length + 1);
+    expect(doc.frames?.at(-1)?.sides.map(p => p.hand)).toEqual(room.snapshot.players.map(p => p.hand.length));
+    expect(JSON.stringify(doc.frames)).not.toMatch(/FACT-P|instanceId|decision|stateHash|cardId/);
+    expect((await replay.load(room.id, { kind: "public" })).frames).toBeUndefined();
+  });
+
+  it("相同命令号按席位区分，终态未变也拒绝事件不一致的回放", async () => {
+    const { room, results, replay } = await recordedMatch();
+    const intact = await replay.load(room.id, { kind: "public" });
+    expect(intact.verifiedWithCurrentRuntime).toBe(true);
+    expect(intact.events).toHaveLength(2);
+    results[0].events = [{ type: "MULLIGAN_SUBMITTED", actor: results[0].seat, replacedCount: 5 }];
+    await expect(replay.load(room.id, { kind: "public" })).rejects.toMatchObject({ code: "REPLAY_INTEGRITY_FAILED" });
+  });
+
+  it("终局事实席位错配时不给参与者返回对手手牌", async () => {
+    const { room, fact, replay } = await recordedMatch();
+    [fact.players[0].seat, fact.players[1].seat] = [1, 0];
+    await expect(replay.load(room.id, { kind: "player", userId: "fact-user-0" }))
+      .rejects.toMatchObject({ code: "REPLAY_INTEGRITY_FAILED" });
+  });
+
+  it("不把与初态不一致的版本标签当作旧版本跳过验证", async () => {
+    const { room, fact, replay } = await recordedMatch();
+    fact.cardDataVersion = "mismatched-catalog";
+    await expect(replay.load(room.id, { kind: "referee" })).rejects.toMatchObject({ code: "REPLAY_INTEGRITY_FAILED" });
+  });
+
+  it("历史回放只读存档，事件日志缺失仍须拒绝", async () => {
+    const { room, results, kernel, replay } = await recordedMatch("historical-runtime");
+    const execute = vi.spyOn(kernel, "execute");
+    expect((await replay.load(room.id, { kind: "player", userId: "fact-user-0" })).frames).toBeUndefined();
+    const doc = await replay.load(room.id, { kind: "public" });
+    expect(doc.verifiedWithCurrentRuntime).toBe(false);
+    expect(doc.events).toHaveLength(2);
+    results.pop();
+    await expect(replay.load(room.id, { kind: "public" })).rejects.toMatchObject({ code: "REPLAY_INTEGRITY_FAILED" });
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("中间版本的命令摘要冲突只返回统一回放错误", async () => {
+    const { room, results, replay } = await recordedMatch();
+    results[0].stateHash = "0000000000000000";
+    await expect(replay.load(room.id, { kind: "public" })).rejects.toMatchObject({ code: "REPLAY_INTEGRITY_FAILED" });
   });
 
   it("outbox 失败可重试，统计投影可仅由事实重建且不依赖录像", async () => {

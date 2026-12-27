@@ -10,7 +10,7 @@ import type {
 } from "./matchStoreV2.js";
 import { MATCH_RECOVERY_CONTRACT_V2 } from "../recovery/recoveryContractV2.js";
 import type { FinalizeMatchRecordV2, MatchFactV2 } from "../facts/matchFactsV2.js";
-import type { MatchReplayArchiveV2, PendingMatchOutboxV2 } from "../ports/matchPersistencePortV2.js";
+import type { MatchFactPageQueryV2, MatchReplayArchiveV2, PendingMatchOutboxV2, PersistenceOperationalSnapshotV2 } from "../ports/matchPersistencePortV2.js";
 
 export class SupabaseMatchStoreV2 implements MatchStoreV2 {
   private readonly client: SupabaseClient;
@@ -197,8 +197,18 @@ export class SupabaseMatchStoreV2 implements MatchStoreV2 {
     };
   }
 
-  async loadMatchFacts(): Promise<MatchFactV2[]> {
-    const { data, error } = await this.client.from("match_facts_v2").select("fact").order("finished_at");
+  async loadMatchFacts(page?: MatchFactPageQueryV2): Promise<MatchFactV2[]> {
+    let query = this.client.from("match_facts_v2").select("fact");
+    if (page) {
+      const { before, limit, userId } = page;
+      if (userId !== undefined) query = query.contains("fact", { players: [{ userId }] });
+      if (before?.matchId) {
+        const { finishedAt, matchId } = before;
+        query = query.or(`finished_at.lt.${finishedAt},and(finished_at.eq.${finishedAt},match_id.lt.${matchId})`);
+      } else if (before) query = query.lt("finished_at", before.finishedAt);
+      query = query.order("finished_at", { ascending: false }).order("match_id", { ascending: false }).limit(limit);
+    } else query = query.order("finished_at");
+    const { data, error } = await query;
     if (error) throw error;
     return (data ?? []).map((row) => row.fact as MatchFactV2);
   }
@@ -212,6 +222,21 @@ export class SupabaseMatchStoreV2 implements MatchStoreV2 {
   async markOutboxProcessed(eventId: string): Promise<void> {
     const { error } = await this.client.rpc("complete_match_outbox_v2", { p_event_id: eventId });
     if (error) throw error;
+  }
+
+  async inspectOperationalState(): Promise<PersistenceOperationalSnapshotV2> {
+    const [outbox, quarantined] = await Promise.all([
+      this.client.from("match_outbox_v2").select("created_at", { count: "exact" }).is("processed_at", null).order("created_at").limit(1),
+      this.client.from("matches").select("id", { count: "exact", head: true }).eq("recovery_status", "quarantined"),
+    ]);
+    const firstError = outbox.error ?? quarantined.error;
+    if (firstError) throw firstError;
+    const oldest = outbox.data?.[0]?.created_at ? Date.parse(outbox.data[0].created_at) : null;
+    return {
+      pendingOutbox: outbox.count ?? 0,
+      quarantinedMatches: quarantined.count ?? 0,
+      oldestPendingOutboxAgeMs: oldest === null ? null : Math.max(0, Date.now() - oldest),
+    };
   }
 }
 

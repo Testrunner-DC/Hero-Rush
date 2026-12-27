@@ -1,6 +1,6 @@
 import type { CardInstanceIdV2, GameStateV2, PlayerIndex } from "./model";
 import { hasKeywordV2 } from "./effects/keywords";
-import { cardControllerV2 } from "./control";
+import { cardControllerV2, controlledFaceUpCardsV2 } from "./control";
 
 function allZoneCards(state: GameStateV2): CardInstanceIdV2[] {
   return state.players.flatMap((player, seat) => [
@@ -93,7 +93,10 @@ export function validateStateInvariantsV2(state: GameStateV2): string[] {
       if (state.decision.min !== state.decision.max) errors.push("弃至上限必须选择固定数量");
     }
     if (state.decision?.kind === "ORDER_TRIGGERS") {
-      const current = state.decision.continuation.currentEffects;
+      const { currentEffects: current, orderedBefore, remainingEffects, afterOrder = [] } = state.decision.continuation;
+      const pending = [...orderedBefore, ...current, ...remainingEffects, ...afterOrder];
+      if (new Set(pending.map(effect => effect.id)).size !== pending.length) errors.push("待处理的触发效果实例不能重复");
+      if (pending.some(effect => !state.cards[effect.sourceCardId])) errors.push("待处理的触发效果来源不存在");
       if (new Set(state.decision.choices).size !== state.decision.choices.length) errors.push("同时触发排序候选不能重复");
       if (current.some((effect) => effect.controller !== state.decision?.actor)) errors.push("同时触发排序只能包含决策者控制的效果");
       if (current.map((effect) => effect.id).join("|") !== state.decision.choices.join("|")) errors.push("同时触发排序候选与效果实例不一致");
@@ -112,11 +115,14 @@ export function validateStateInvariantsV2(state: GameStateV2): string[] {
         const splits = state.decision.choices.filter((id) => /^split:\d+$/.test(id));
         if (cards.length === 0 || splits.length !== cards.length + 1 || splits.some((id, index) => id !== `split:${index}`)) errors.push("卡组重排必须提供完整卡牌和分界选项");
       }
-      const sourceCardId = state.decision.continuation.kind === "RESUME_EFFECT_TARGETS"
-        ? state.decision.continuation.sourceCardId
-        : state.decision.continuation.effect.sourceCardId;
-      const source = state.cards[sourceCardId];
-      if (!source || cardControllerV2(state, sourceCardId) !== state.decision.actor) errors.push("效果目标决策来源必须由决策者控制");
+      const continuation = state.decision.continuation;
+      if (continuation.kind === "RESUME_TRIGGER_EFFECT_TARGETS") {
+        const { sourceCardId, controller, targetingActor } = continuation.effect;
+        if (!state.cards[sourceCardId] || cardControllerV2(state, sourceCardId) !== controller) errors.push("触发效果来源必须由效果控制者控制");
+        if (state.decision.actor !== (targetingActor ?? controller)) errors.push("触发效果目标决策者与指定玩家不一致");
+      } else if (!state.cards[continuation.sourceCardId] || cardControllerV2(state, continuation.sourceCardId) !== state.decision.actor) {
+        errors.push("效果目标决策来源必须由决策者控制");
+      }
     }
 
     const battleFlows = new Set(["BATTLE_ADJUST", "BATTLE_NEXT", "BATTLE_FLANK_CHOICE", "BATTLE_ATTACK", "BATTLE_TARGET", "BATTLE_RESPONSE"]);
@@ -129,11 +135,7 @@ export function validateStateInvariantsV2(state: GameStateV2): string[] {
     for (const [zone, cards] of Object.entries(player.field)) {
       if (cards.length > 1) errors.push(`${zone} 超过 1 张角色`);
     }
-    const onField = [
-      ...player.baseCards,
-      ...Object.values(player.field).flat(),
-      ...Object.values(state.attachments).flat().filter((id) => cardControllerV2(state, id) === seat),
-    ];
+    const onField = controlledFaceUpCardsV2(state, seat as PlayerIndex);
     const uniqueNames = new Set(onField.filter((id) => hasKeywordV2(state, id, "unique")).map((id) => state.cards[id]?.cardNo));
     if ([...uniqueNames].some((cardNo) => onField.filter((id) => state.cards[id]?.cardNo === cardNo).length > 1)) {
       errors.push(`玩家 ${seat} 场上存在重复【唯一】同名卡`);
@@ -141,7 +143,8 @@ export function validateStateInvariantsV2(state: GameStateV2): string[] {
   }
   for (const [seat, attackedIds] of (state.usage.attackedCardIdsByPlayer ?? [[], []]).entries()) {
     if (new Set(attackedIds).size !== attackedIds.length) errors.push(`玩家 ${seat} 的已攻击角色记录重复`);
-    if (attackedIds.some((id) => !state.cards[id] || cardControllerV2(state, id) !== seat)) errors.push(`玩家 ${seat} 的已攻击角色记录包含无效卡牌`);
+    // This records the seat at declaration. A borrowed attacker may since have left play.
+    if (attackedIds.some((id) => state.cards[id]?.deckKind !== "main")) errors.push(`玩家 ${seat} 的已攻击角色记录包含无效卡牌`);
   }
   if ((state.usage.attackedTargetCardIdsThisTurn ?? []).some((id) => !state.cards[id])) errors.push("本回合被攻击目标记录包含无效卡牌");
   if ((state.usage.characterOnlyAdditionalAttackCardIds ?? []).some((id) => !state.cards[id])) errors.push("限制为角色目标的额外攻击记录包含无效卡牌");

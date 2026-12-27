@@ -65,6 +65,29 @@ class V2Client {
   }
 }
 
+it("单端口预览区分页面、API 和两条对战连接，重复启动不改端口", async () => {
+  const options = {
+    host: "127.0.0.1", enableBattleV2: true, storeV2: new InMemoryMatchStoreV2(),
+    webHandler: (_request, response) => { response.end("local preview"); },
+  } satisfies NonNullable<Parameters<typeof createGameServer>[0]>;
+  const server = await createGameServer({ ...options, port: 0 });
+  const origin = `127.0.0.1:${server.port}`;
+  try {
+    expect(await (await fetch(`http://${origin}/battle`)).text()).toBe("local preview");
+    const health = await fetch(`http://${origin}/api/health`);
+    expect(await health.json()).toMatchObject({ service: "hero-rush-authoritative-server", battleV2Enabled: true });
+    expect((await fetch(`http://${origin}/api/replays`)).status).toBe(401);
+    await expect(createGameServer({ ...options, port: server.port })).rejects.toMatchObject({ code: "EADDRINUSE" });
+    const clients = await Promise.all([0, 1].map(() => V2Client.connect(`ws://${origin}/ws/`)));
+    await Promise.all(clients.map(async (client, timestamp) => {
+      client.send({ type: "PING_V2", protocolVersion: PROTOCOL_VERSION_V2, timestamp });
+      expect(await client.waitFor("PONG_V2")).toMatchObject({ timestamp });
+    }));
+  } finally {
+    await server.close();
+  }
+});
+
 describe("V2 WebSocket M1 端到端", () => {
   let server: Awaited<ReturnType<typeof createGameServer>>;
   let storeV2: InMemoryMatchStoreV2;
@@ -220,6 +243,182 @@ describe("V2 WebSocket M1 端到端", () => {
     const continued = await recoveredPlayers[secondSeat].waitFor("STATE_UPDATED_V2");
     expect(continued.revision).toBe(3);
     expect(storeV2.events.get(found[0].matchId)).toHaveLength(2);
+  });
+
+  async function finishedRoom(mode: "private" | "casual" = "private", compatible = true) {
+    const protocolVersion = PROTOCOL_VERSION_V2;
+    const catalog = await loadCardCatalog();
+    async function selection(series: string) {
+      const starter = JSON.parse(await readFile(new URL("../../public/precon_" + series.toLowerCase() + ".json", import.meta.url), "utf8"));
+      const rush = catalog.cards.find(card => card.card_type === 2 && card.card_no.startsWith(series))!;
+      return { deck: starter.cards, rushDeck: Array(9).fill(rush.id) };
+    }
+    async function connect(supportsRematch: boolean) {
+      const client = await V2Client.connect("ws://127.0.0.1:" + server.port);
+      clients.push(client);
+      client.send({ type: "HELLO_V2", protocolVersion, supportsRematch });
+      await client.waitFor("READY_V2");
+      return client;
+    }
+    const a = await connect(true);
+    const b = await connect(compatible);
+    const payload = { protocolVersion, playerName: "A", deckSelection: await selection("SD01") };
+    if (mode === "private") {
+      a.send({ ...payload, type: "PRIVATE_ROOM_CREATE_V2", requestId: "create" });
+      const { roomCode } = await a.waitFor("PRIVATE_ROOM_CREATED_V2");
+      b.send({ ...payload, playerName: "B", type: "PRIVATE_ROOM_JOIN_V2", roomCode, requestId: "join" });
+    } else {
+      a.send({ ...payload, type: "QUEUE_JOIN_V2", mode, requestId: "queue-a" });
+      await a.waitFor("QUEUE_STATUS_V2");
+      b.send({ ...payload, playerName: "B", type: "QUEUE_JOIN_V2", mode, requestId: "queue-b" });
+    }
+    const { matchId } = await a.waitFor("MATCH_FOUND_V2");
+    await b.waitFor("MATCH_FOUND_V2");
+    a.send({ type: "SURRENDER_V2", protocolVersion, matchId, requestId: "end" });
+    await Promise.all([a, b].map(client => client.waitFor("MATCH_ENDED_V2")));
+    expect(server.coordinatorV2.getStats().activeMatches).toBe(0);
+    const ready = { type: "REMATCH_V2", protocolVersion, matchId, requestId: "again", action: "ready" };
+    return { a, b, ready, selection, connect, payload, matchId };
+  }
+
+  it("私人房只接受两名原玩家各一次确认，换牌后开独立新局，旧消息无法再开局", async () => {
+    const { a, b, ready, selection, connect, matchId } = await finishedRoom();
+    const status = "REMATCH_STATUS_V2";
+    for (const client of [a, b]) expect((await client.waitFor(status)).status).toBe("available");
+    const outsider = await connect(true);
+    outsider.send(ready);
+    expect((await outsider.waitFor(status)).status).toBe("closed");
+    const changed = await selection("SD02");
+    const invalid = { ...changed, deck: Array(50).fill("unknown") };
+    a.send({ ...ready, deckSelection: invalid });
+    expect((await a.waitFor("ERROR_V2")).code).toBe("INVALID_DECK");
+    a.send({ ...ready, deckSelection: changed });
+    expect((await a.waitFor(status)).status).toBe("waiting");
+    expect(await b.waitFor(status)).toEqual({ type: status, protocolVersion: 2, matchId, status: "invited" });
+    a.send(ready);
+    expect((await a.waitFor(status)).status).toBe("waiting");
+    expect(storeV2.matches.size).toBe(1);
+    b.send(ready);
+    const next = await Promise.all([a, b].map(client => client.waitFor("MATCH_FOUND_V2")));
+    expect(next[0].matchId).not.toBe(matchId);
+    expect(next[0].state.players[1].hand).toEqual([]);
+    expect(next[1].state.players[0].hand).toEqual([]);
+    expect(next[1]).toMatchObject({ matchId: next[0].matchId, previousMatchId: matchId, revision: 0 });
+    const record = storeV2.matches.get(next[0].matchId)!;
+    expect(record.seed).not.toBe(storeV2.matches.get(matchId)!.seed);
+    expect(record.players[0].mainDeck).toEqual(changed.deck);
+    expect(record.players[1]).toEqual(storeV2.matches.get(matchId)!.players[1]);
+    a.send(ready);
+    a.send({ type: "PING_V2", protocolVersion: PROTOCOL_VERSION_V2 });
+    await a.waitFor("PONG_V2");
+    expect(storeV2.matches.size).toBe(2);
+    expect(storeV2.finished.size).toBe(1);
+    expect(server.coordinatorV2.getStats().activeMatches).toBe(1);
+  });
+
+  it("再战创建失败时释放席位，保留上一局结果，允许双方重新开房", async () => {
+    const { a, b, ready, payload } = await finishedRoom();
+    const create = storeV2.createMatch.bind(storeV2);
+    storeV2.createMatch = async () => { throw new Error("simulated unavailable store"); };
+    a.send(ready);
+    b.send(ready);
+    for (const client of [a, b]) expect((await client.waitFor("ERROR_V2")).code).toBe("PERSISTENCE_FAILED");
+    expect(storeV2.finished.size).toBe(1);
+    expect(server.coordinatorV2.getStats().activeMatches).toBe(0);
+    storeV2.createMatch = create;
+    a.send({ ...payload, type: "PRIVATE_ROOM_CREATE_V2", requestId: "fresh-room" });
+    expect((await a.waitFor("PRIVATE_ROOM_CREATED_V2")).roomCode).toHaveLength(6);
+  });
+
+  it.each(["leave", "disconnect", "queue"])("私人房再战因 %s 关闭，迟到的确认不会开局", async reason => {
+    const { a, b, ready, payload } = await finishedRoom();
+    const status = "REMATCH_STATUS_V2";
+    await b.waitFor(status);
+    a.send(ready);
+    expect((await b.waitFor(status)).status).toBe("invited");
+    if (reason === "leave") a.send({ ...ready, action: "leave" });
+    if (reason === "disconnect") a.close();
+    if (reason === "queue") a.send({ ...payload, type: "QUEUE_JOIN_V2", mode: "casual", requestId: "requeue" });
+    expect((await b.waitFor(status)).status).toBe("closed");
+    b.send(ready);
+    expect((await b.waitFor(status)).status).toBe("closed");
+    expect(storeV2.matches.size).toBe(1);
+  });
+
+  it.each([["private", false], ["casual", true]] as const)("不向旧客户端或休闲匹配开放再战 %s", async (mode, compatible) => {
+    const { a, ready } = await finishedRoom(mode, compatible);
+    a.send(ready);
+    expect((await a.waitFor("REMATCH_STATUS_V2")).status).toBe("closed");
+  });
+
+  it("私人房入场和重连均清除旧排队，重发指令只返回本席最新视图", async () => {
+    const catalog = await loadCardCatalog();
+    const precon = JSON.parse(await readFile(new URL("../../public/precon_sd01.json", import.meta.url), "utf8"));
+    const rush = catalog.cards.find(card => card.card_type === 2 && card.card_no.startsWith("SD01"))!;
+    const payload = {
+      protocolVersion: PROTOCOL_VERSION_V2,
+      playerName: "私人房玩家",
+      deckSelection: { deck: precon.cards, rushDeck: Array(9).fill(rush.id) },
+    };
+    const connect = async (resumeToken?: string) => {
+      const client = await V2Client.connect(`ws://127.0.0.1:${server.port}`);
+      clients.push(client);
+      client.send({ type: "HELLO_V2", protocolVersion: PROTOCOL_VERSION_V2, resumeToken });
+      return { client, ready: await client.waitFor("READY_V2") };
+    };
+    const host = await connect();
+    const guest = await connect();
+    host.client.send({ ...payload, type: "PRIVATE_ROOM_CREATE_V2", requestId: "create" });
+    const { roomCode } = await host.client.waitFor("PRIVATE_ROOM_CREATED_V2");
+    guest.client.send({ ...payload, type: "QUEUE_JOIN_V2", mode: "casual", requestId: "queue-before-join" });
+    await guest.client.waitFor("QUEUE_STATUS_V2");
+    guest.client.send({ ...payload, type: "PRIVATE_ROOM_JOIN_V2", roomCode, requestId: "join" });
+    const seats = [host, guest] as const;
+    const found = await Promise.all(seats.map(({ client }) => client.waitFor("MATCH_FOUND_V2")));
+    const matchId = found[0].matchId;
+    const actor = found[0].state.firstPlayer as 0 | 1;
+    const opponent = actor === 0 ? 1 : 0;
+    expect(server.coordinatorV2.getStats()).toMatchObject({ activeMatches: 1, queuedPlayers: 0, privateRooms: 0 });
+
+    const accepted = {
+      type: "GAME_COMMAND_V2", protocolVersion: PROTOCOL_VERSION_V2, matchId,
+      commandId: "mulligan-once", requestId: "first", expectedRevision: 0,
+      command: { type: "SUBMIT_MULLIGAN", cardIds: [found[actor].state.players[actor].hand[0].instanceId] },
+    };
+    seats[actor].client.send(accepted);
+    await Promise.all(seats.map(({ client }) => client.waitFor("STATE_UPDATED_V2")));
+    seats[actor].client.close();
+    const peer = seats[opponent].client;
+    expect((await peer.waitFor("OPPONENT_CONNECTION_V2")).connected).toBe(false);
+    peer.send({ ...accepted, commandId: "second-mulligan", requestId: "second", expectedRevision: 1, command: { type: "SUBMIT_MULLIGAN", cardIds: [] } });
+    const latest = await peer.waitFor("STATE_UPDATED_V2");
+
+    const { client } = await connect(seats[actor].ready.resumeToken);
+    client.send({ ...payload, type: "QUEUE_JOIN_V2", mode: "casual", requestId: "queue-before-resume" });
+    await client.waitFor("QUEUE_STATUS_V2");
+    client.send({ type: "RESUME_MATCH_V2", protocolVersion: PROTOCOL_VERSION_V2, matchId, lastRevision: 0, requestId: "resume" });
+    const resumed = await client.waitFor("RESUME_OK_V2");
+    expect(resumed).toMatchObject({ seat: actor, stateHash: latest.stateHash, revision: latest.revision });
+    expect(resumed.state.players[opponent].hand).toEqual([]);
+    expect(server.coordinatorV2.getStats()).toMatchObject({ activeMatches: 1, queuedPlayers: 0, privateRooms: 0 });
+    client.send({ ...accepted, requestId: "retry" });
+    const duplicate = await client.waitFor("COMMAND_ACCEPTED_V2");
+    expect(duplicate).toMatchObject({ requestId: "retry", revision: latest.revision, stateHash: latest.stateHash, events: [] });
+    expect(duplicate.state).toEqual(resumed.state);
+    client.send({ ...accepted, requestId: "changed", command: { type: "SUBMIT_MULLIGAN", cardIds: [] } });
+    expect((await client.waitFor("COMMAND_REJECTED_V2")).code).toBe("COMMAND_ID_CONFLICT");
+    expect(storeV2.events.get(matchId)).toHaveLength(2);
+
+    const waiting = (await connect()).client;
+    waiting.send({ ...payload, type: "PRIVATE_ROOM_CREATE_V2", requestId: "other-room" });
+    const other = await waiting.waitFor("PRIVATE_ROOM_CREATED_V2");
+    client.send({ ...payload, type: "PRIVATE_ROOM_CREATE_V2", requestId: "busy-create" });
+    expect((await client.waitFor("ERROR_V2")).code).toBe("ALREADY_IN_MATCH");
+    client.send({ ...payload, type: "PRIVATE_ROOM_JOIN_V2", roomCode: other.roomCode, requestId: "busy-join" });
+    expect((await client.waitFor("ERROR_V2")).code).toBe("ALREADY_IN_MATCH");
+    expect(server.coordinatorV2.getStats()).toMatchObject({ activeMatches: 1, queuedPlayers: 0, privateRooms: 1 });
+    client.send({ type: "SURRENDER_V2", protocolVersion: PROTOCOL_VERSION_V2, matchId, requestId: "done" });
+    expect((await peer.waitFor("MATCH_ENDED_V2")).winner).toBe(opponent);
   });
 
   it("完成匹配、双方调度、私有视图、重连和自动进入 ACTION", async () => {

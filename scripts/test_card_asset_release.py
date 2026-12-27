@@ -1,0 +1,240 @@
+"""Offline release tests. All inputs and outputs live in one synthetic fixture."""
+
+import contextlib
+import hashlib
+import io
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from PIL import Image
+
+if __package__:
+    from . import card_asset_release as release
+else:
+    import card_asset_release as release
+
+
+class CardAssetReleaseTests(unittest.TestCase):
+    def setUp(self):
+        sandbox = tempfile.TemporaryDirectory()
+        self.addCleanup(sandbox.cleanup)
+        self.root = Path(sandbox.name)
+        self.assets = self.root / "assets"
+        self.original = self.assets / "original"
+        self.en = self.original / "en"
+        self.original.mkdir(parents=True)
+        self.current = self.assets / "current" / "card-assets.manifest.json"
+        self.database = self.root / "catalog.json"
+        self.print_id = "DEMO-001（金）-A"
+        self.cards = [
+            {"id": self.print_id, "card_no": "DEMO-001", "image_url": "/cards/legacy(G).png"},
+            {"id": "DEMO-001-B", "card_no": "DEMO-001", "image_url": "/cards/second.webp"},
+        ]
+        self.write_database()
+        self.image(self.original / "legacy(G).png", "grey")
+        self.image(self.original / "second.webp", "white")
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(patch.object(release, "CARDS_FILE", self.database))
+        stack.enter_context(patch.object(release, "LEGACY_IMAGE_DIR", self.root / "legacy"))
+        stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+
+    def write_database(self):
+        self.database.write_text(json.dumps({"cards": self.cards}), encoding="utf-8")
+
+    def image(self, path, color):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        Image.new("RGB", (248, 350), color).save(path)
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    def build(self, budget=release.MAX_TOTAL_BYTES):
+        return release.build_release(self.assets, budget, 2)
+
+    def test_legacy_version_partial_coverage_and_exact_unicode_id(self):
+        legacy = self.build()
+        self.assertTrue(all("localized" not in card for card in legacy["cards"].values()))
+        rows = [f"{key}:{card['contentHash']}" for key, card in legacy["cards"].items()]
+        self.assertEqual(legacy["assetVersion"], hashlib.sha256("\n".join(sorted(rows)).encode()).hexdigest())
+        old_manifest = self.assets / "releases" / legacy["assetVersion"] / self.current.name
+        self.assertEqual(release.audit_release(self.assets)["missingEnglish"], 2)
+        source = self.en / f"{self.print_id}.JpEg"
+        digest = self.image(source, "teal")
+        updated = self.build()
+        self.assertEqual(release.audit_release(self.assets)["english"], 1)
+        self.assertEqual(release.audit_release(self.assets)["missingEnglish"], 1)
+        entry = updated["cards"][self.print_id]
+        self.assertNotIn("localized", updated["cards"]["DEMO-001-B"])
+        self.assertEqual(entry["variants"], legacy["cards"][self.print_id]["variants"])
+        self.assertEqual(entry["localized"]["en"], {
+            key: f"objects/{digest[:2]}/{digest}/{name}" for key, name in (
+                ("thumbWebp", "thumb-240.webp"), ("boardWebp", "board-480.webp"),
+                ("detailWebp", "detail-960.webp"),
+            )
+        })
+        meta = entry["localizedMetadata"]["en"]
+        self.assertEqual((meta["contentHash"], meta["width"], meta["height"]), (digest, 248, 350))
+        self.assertEqual(updated["objectCount"], 3)
+        self.assertEqual(updated["totalBytes"], legacy["totalBytes"] + sum(meta["bytes"].values()))
+        rows.append(f"{self.print_id}:en:{digest}")
+        self.assertEqual(updated["assetVersion"], hashlib.sha256("\n".join(sorted(rows)).encode()).hexdigest())
+        self.assertEqual(release.audit_release(self.assets)["objects"], 3)
+        self.assertEqual(release.audit_release(self.assets, old_manifest)["objects"], 2)
+        self.assertEqual(sorted(self.en.iterdir()), [source])
+        self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), digest)
+        with patch.object(release, "encode_variant", side_effect=AssertionError("must reuse objects")):
+            self.assertEqual(self.build()["assetVersion"], updated["assetVersion"])
+
+    def test_duplicate_bytes_across_languages_and_prints_are_counted_once(self):
+        legacy = self.build()
+        for card in self.cards:
+            self.image(self.en / f"{card['id']}.png", "grey")
+        updated = self.build(budget=legacy["totalBytes"])
+        self.assertNotEqual(updated["assetVersion"], legacy["assetVersion"])
+        self.assertEqual(updated["objectCount"], 2)
+        self.assertEqual(release.audit_release(self.assets)["bytes"], legacy["totalBytes"])
+        for card in updated["cards"].values():
+            self.assertEqual(card["localized"]["en"], legacy["cards"][self.print_id]["variants"])
+        self.assertEqual(len(list((self.assets / "store").rglob("*.webp"))), 6)
+
+    def test_new_english_bytes_must_fit_budget_before_switch(self):
+        legacy = self.build()
+        self.image(self.en / f"{self.print_id}.jpg", "red")
+        with self.assertRaisesRegex(RuntimeError, "exceeds gate"):
+            self.build(budget=legacy["totalBytes"])
+        self.assertEqual(release.audit_release(self.assets)["assetVersion"], legacy["assetVersion"])
+
+    def test_compatibility_archive_leaves_english_originals_in_place(self):
+        source = self.en / f"{self.print_id}.png"
+        digest = self.image(source, "black")
+        self.image(release.LEGACY_IMAGE_DIR / "legacy(G).png", "purple")
+        self.image(release.LEGACY_IMAGE_DIR / "second.webp", "white")
+        result = release.archive_sources(self.assets)
+        self.assertEqual(result, {"copied": 1, "retained": 1, "unreferenced": 0, "referenced": 2})
+        self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), digest)
+        self.assertEqual(self.build()["cards"][self.print_id]["localizedMetadata"]["en"]["contentHash"], digest)
+
+    def test_ambiguous_unknown_or_case_mismatched_sources_are_rejected(self):
+        for wrong_name in ("DEMO-001.png", "legacy(G).png", "demo-001-b.png"):
+            with self.subTest(wrong_name):
+                path = self.en / wrong_name
+                self.image(path, "black")
+                with self.assertRaisesRegex(RuntimeError, "exact local card id"):
+                    self.build()
+                path.unlink()
+        self.image(self.en / f"{self.print_id}.png", "black")
+        self.image(self.en / f"{self.print_id}.webp", "white")
+        with self.assertRaisesRegex(RuntimeError, "duplicate English"):
+            self.build()
+        self.assertFalse(self.current.exists())
+
+    def test_rejects_path_components_and_case_ambiguous_database(self):
+        for name in ("../outside", r"sub\file", "C:outside", "..", "NUL", "one\nline", "demo-001-b"):
+            with self.subTest(name):
+                self.cards[0]["id"] = name
+                self.write_database()
+                with self.assertRaises(RuntimeError):
+                    self.build()
+        self.cards[0]["id"] = self.print_id
+        self.cards[0]["image_url"] = "/cards/../legacy(G).png"
+        self.write_database()
+        with self.assertRaisesRegex(RuntimeError, "unsafe"):
+            self.build()
+
+    def test_english_source_link_cannot_escape_archive(self):
+        self.en.mkdir()
+        source = self.en / f"{self.print_id}.png"
+        try:
+            source.symlink_to(self.original / "legacy(G).png")
+        except OSError:
+            # Unprivileged Windows cannot create symlinks, exercise the same guard.
+            self.image(source, "black")
+            is_link = Path.is_symlink
+            with patch.object(Path, "is_symlink", lambda p: p == source or is_link(p)):
+                with self.assertRaisesRegex(RuntimeError, "link"):
+                    self.build()
+        else:
+            with self.assertRaisesRegex(RuntimeError, "link"):
+                self.build()
+
+    def test_audit_checks_localized_paths_bytes_hash_dimensions_and_files(self):
+        self.image(self.en / f"{self.print_id}.webp", "red")
+        manifest = self.build()
+        sample = self.root / "audit.json"
+        for change in ("path", "bytes", "hash", "dimensions", "missing", "version", "extra"):
+            with self.subTest(change):
+                altered = json.loads(self.current.read_text(encoding="utf-8"))
+                entry = altered["cards"][self.print_id]
+                metadata = entry["localizedMetadata"]["en"]
+                if change == "path":
+                    entry["localized"]["en"]["thumbWebp"] = "../bad.webp"
+                elif change == "bytes":
+                    metadata["bytes"]["detailWebp"] += 1
+                elif change == "hash":
+                    metadata["contentHash"] = "0" * 64
+                elif change == "dimensions":
+                    metadata["height"] += 1
+                elif change == "missing":
+                    del entry["localizedMetadata"]
+                elif change == "version":
+                    altered["assetVersion"] = "f" * 64
+                else:
+                    entry["localized"]["extra"] = {}
+                sample.write_text(json.dumps(altered), encoding="utf-8")
+                with self.assertRaises(RuntimeError):
+                    release.audit_release(self.assets, sample)
+        detail = manifest["cards"][self.print_id]["localized"]["en"]["detailWebp"]
+        (self.assets / "store" / detail).unlink()
+        with self.assertRaises(RuntimeError):
+            release.audit_release(self.assets)
+
+    def test_prune_preserves_current_and_retained_english_assets_and_all_originals(self):
+        source = self.en / f"{self.print_id}.png"
+        objects = []
+        for index, color in enumerate(("red", "green", "blue")):
+            self.image(source, color)
+            manifest = self.build()
+            directory = self.assets / "releases" / manifest["assetVersion"]
+            stamp = 1_700_000_000 + index
+            os.utime(directory, (stamp, stamp))
+            relative = manifest["cards"][self.print_id]["localized"]["en"]["thumbWebp"]
+            objects.append(self.assets / "store" / relative)
+        self.assertEqual(release.prune_releases(self.assets, 2, False)["stale_objects"], 1)
+        self.assertTrue(all(path.is_file() for path in objects))
+        self.assertEqual(release.prune_releases(self.assets, 2, True)["stale_objects"], 1)
+        self.assertEqual([path.is_file() for path in objects], [False, True, True])
+        self.assertTrue(source.is_file())
+        self.assertTrue((self.original / "legacy(G).png").is_file())
+        self.assertEqual(release.audit_release(self.assets)["objects"], 3)
+
+    def test_prune_refuses_incomplete_localization_or_duplicate_keys(self):
+        self.image(self.en / f"{self.print_id}.png", "black")
+        manifest = self.build()
+        old = self.current.read_text(encoding="utf-8")
+        del manifest["cards"][self.print_id]["localizedMetadata"]
+        for corrupted in (json.dumps(manifest), old.replace('"schemaVersion": 1', '"schemaVersion": 1, "schemaVersion": 1')):
+            self.current.write_text(corrupted, encoding="utf-8")
+            with self.assertRaises(RuntimeError):
+                release.prune_releases(self.assets, 1, True)
+            self.assertEqual(len(list((self.assets / "store").rglob("*.webp"))), 9)
+
+    def test_current_manifest_keeps_english_objects_even_after_rollback(self):
+        source = self.en / f"{self.print_id}.png"
+        self.image(source, "black")
+        previous = self.build()
+        self.image(source, "yellow")
+        current = self.build()
+        for index, item in enumerate((previous, current)):
+            stamp = 1_700_000_000 + index
+            os.utime(self.assets / "releases" / item["assetVersion"], (stamp, stamp))
+        self.current.write_text(json.dumps(previous), encoding="utf-8")
+        self.assertEqual(release.prune_releases(self.assets, 1, True)["stale_objects"], 0)
+        self.assertEqual(release.audit_release(self.assets)["assetVersion"], previous["assetVersion"])
+        self.assertEqual(len(list((self.assets / "store").rglob("*.webp"))), 12)
+
+
+if __name__ == "__main__":
+    unittest.main()

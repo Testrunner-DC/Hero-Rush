@@ -1,8 +1,14 @@
-# 斗界竞技场（Hero Rush）
+# 斗界竞技场（HeroRushArena / HRA）
 
 超英击战非官方卡牌查询、构筑与服务端权威在线对战平台。
 
-当前主线使用 React 18 + TypeScript + Vite 客户端、独立协议包、确定性 V2 规则核心和 Node.js WebSocket 服务端。正式站点：`https://hero-v2.grand-umi.com/battle`。
+当前主线使用 React 18 + TypeScript + Vite 客户端、独立协议包、确定性 V2 规则核心和 Node.js WebSocket 服务端。当前改动只在本地验证，原生产地址不代表这版已部署。
+
+## 三语与卡图
+
+中文、英文、泰文使用同一份 `public/cards.json` 和同一个规则引擎。界面语言、卡面语言与战区显示偏好不进入对局命令、存档或哈希。中文显示中文图，英文和泰文共用英文卡面。缺少英文原图时，以本地素材叠加非官方英文摘要，泰文卡名和说明在图外显示。
+
+在「设置 → 卡牌显示 → 对战短卡」开启短卡，默认关闭。只有战区明牌角色及其结附卡使用短卡，所有详情、查卡、组牌和导出均保留完整卡面。详见[规则与卡图核对记录](docs/CARD_REFERENCE_AUDIT.md)。
 
 ## 当前能力
 
@@ -14,7 +20,8 @@
 - 休闲匹配、好友房、测试沙盒和断线宽限恢复；
 - 服务端权威阶段、行动、号召、战斗、应对、卡效和胜负结算；
 - 按席位裁剪的隐藏信息投影；
-- 管理概览、规则/卡池覆盖报告和正式发布门禁。
+- 玩家对局回放、受控公开/裁判观战；
+- 管理概览、结构化运行指标、规则/卡池覆盖报告和正式发布门禁。
 
 ## 架构
 
@@ -55,7 +62,7 @@ Hero-Rush/app/
 │  ├─ hooks/                    认证、平台和对战连接状态
 │  ├─ battle-v2/                V2 客户端领域适配
 │  ├─ services/                 Supabase 平台服务
-│  ├─ lib/                      WebSocket、资产和管理 API 适配
+│  ├─ transport/                WebSocket、HTTP 与 Supabase 适配
 │  └─ __tests__/                Web 与 UI 契约测试
 ├─ packages/
 │  ├─ game-core/                权威规则核心、卡效、投影、哈希、重放
@@ -66,6 +73,8 @@ Hero-Rush/app/
 │  ├─ src/store/                内存/Supabase 对局存储适配
 │  ├─ src/auth/                 Supabase 身份验证
 │  ├─ src/admin/                管理 API
+│  ├─ src/access/               接收者权限策略
+│  ├─ src/operations/           结构化运行事件和指标
 │  └─ test/                     服务端测试
 ├─ public/                      卡牌目录、预组和轻量静态资源
 ├─ scripts/                     数据、资产、验证、存储和发布工具
@@ -83,25 +92,36 @@ Hero-Rush/app/
 npm ci
 ```
 
-启动 Web：
+本地联调只需启动一次预览。
+
+```powershell
+npm run preview:local
+```
+
+打开 [本机对战](http://127.0.0.1:5177/battle)。页面、热更新、`/api/` 和 `/ws/` 共用 5177。端口被占用时退出，不另开端口。对局仅保存在内存中，结束进程后清空。修改规则包或服务端后，停止原进程再运行本命令。
+
+单独开发 Web 时可以使用以下命令。
 
 ```powershell
 npm run dev
 ```
 
-启动权威服务端：
+需要单独调试权威服务端时使用以下命令。
 
 ```powershell
 npm run dev -w hero-rush-server
 ```
 
-环境变量示例见 `.env.example`。开发环境可通过 `VITE_BATTLE_WS_URL` 指定 V2 WebSocket 地址。
+环境变量示例见 `.env.example`。开发环境可通过 `VITE_BATTLE_V2_WS_URL` 指定 V2 WebSocket 地址。
 
 ## 验证
 
 ```powershell
 npm test                         # 构建工作区并运行当前测试
 npm run build                    # Web 生产构建和资产契约
+npm run cards:catalog:check      # 离线检查英文数值、技能类型与生成目录
+npm run cards:english:audit      # 手动在线比对现有角色卡，遇到异常停止
+npm run cards:prints:audit       # 手动核对本地图和中英文公开目录的图片引用
 npm run rules:v2:coverage        # 严格规则覆盖
 npm run cards:v2:coverage        # 卡池覆盖报告
 npm run architecture:check       # 架构依赖方向门禁
@@ -121,6 +141,9 @@ npm run gate:v2                  # V2 框架发布门禁
 npm run gate:v2:release          # 含完整卡池要求的正式门禁
 npm run storage:audit -- -Strict # 存储预算
 npm run deploy:contract          # 发布契约
+npm run database:contract        # P8 数据库迁移与生产失败关闭契约
+npm run database:preflight       # 已配置目标环境后的远端只读 Schema 预检
+npm run rules:v2:semantic-debt:plan # P12 embedded 语义债务批次建议
 ```
 
 本地可再生产物可安全清理：
@@ -149,6 +172,11 @@ npm run clean:generated
 - [P6 完成验收报告](docs/P6_COMPLETION_REPORT.md)
 - [生产备份、恢复与回滚契约](docs/PRODUCTION_RECOVERY_AND_ROLLBACK_V2.md)
 - [P7 完成验收报告](docs/P7_COMPLETION_REPORT.md)
+- [P8 生产启用与数据库验收](docs/P8_PRODUCTION_ACTIVATION.md)
+- [P9 可运维性与可观测性](docs/P9_OPERABILITY_AND_OBSERVABILITY.md)
+- [P10 玩家回放产品入口](docs/P10_PLAYER_REPLAY_PRODUCT.md)
+- [P11 接收者权限与观战](docs/P11_RECEIVER_PERMISSION_MATRIX.md)
+- [P12 卡效语义债务棘轮](docs/P12_SEMANTIC_DEBT_RATCHET.md)
 - [状态哈希与快照升级协议](docs/STATE_HASH_AND_SNAPSHOT_PROTOCOL.md)
 - [架构债务台账](docs/ARCHITECTURE-DEBT-LEDGER.md)
 - [分阶段架构目标](docs/HERO_RUSH_PHASED_ARCHITECTURE_TARGET.md)

@@ -1,10 +1,15 @@
 {
   "schemaVersion": 1,
   "commandP95Ms": 50,
+  "triggerBatchP95Ms": 5,
+  "activationLookupP95Ms": 2,
+  "projectionBatchP95Ms": 8,
   "snapshotMaxBytes": 262144,
   "recoveryP95Ms": 250,
   "acceptedCommandDbTransactionsMax": 1,
   "checkpointIntervalMax": 10,
   "initialDataRequestsMax": 6,
+  "entryJsGzipMaxBytes": 140000,
+  "entryCssGzipMaxBytes": 16000,
   "samples": 120
 }

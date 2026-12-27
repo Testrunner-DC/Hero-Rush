@@ -15,7 +15,10 @@ import { recoverMatchV2 } from "../recovery/recoverMatchV2.js";
 import { MatchRecoveryErrorV2 } from "../recovery/recoveryContractV2.js";
 import type { MatchStoreV2 } from "../store/matchStoreV2.js";
 import type { ClientSession, MatchParticipant } from "../types.js";
+import { PrivateRematchesV2 } from "./PrivateRematchesV2.js";
 import { validateDeckSelectionV2 } from "./deckValidationV2.js";
+import type { OperationalContextV2, OperationalLevelV2 } from "../operations/telemetryV2.js";
+import { ReceiverAccessPolicyV2 } from "../access/receiverPolicyV2.js";
 
 interface WaitingEntryV2 {
   session: ClientSession;
@@ -36,8 +39,15 @@ export class MatchCoordinatorV2 {
   private readonly store: MatchStoreV2;
   private readonly connections: ConnectionPortV2;
   private readonly disconnectGraceMs: number;
+  private readonly onOperationalEvent?: (level: OperationalLevelV2, event: string, context?: OperationalContextV2) => void;
+  private readonly receiverPolicy: ReceiverAccessPolicyV2;
   private readonly queue: WaitingEntryV2[] = [];
   private readonly privateRooms = new Map<string, PrivateRoomEntryV2>();
+  private readonly rematches = new PrivateRematchesV2(
+    (ws, message) => this.send(ws, message),
+    selection => this.resolveDeck(selection),
+    (first, second, previous) => this.startMatch(first, second, "private", previous),
+  );
   private readonly matches = new Map<string, MatchRoomV2>();
   private readonly matchSessions = new Map<string, Set<ClientSession>>();
   private readonly matchGenerations = new Map<string, [number, number]>();
@@ -51,20 +61,38 @@ export class MatchCoordinatorV2 {
     store: MatchStoreV2;
     connections: ConnectionPortV2;
     disconnectGraceMs?: number;
+    onOperationalEvent?: (level: OperationalLevelV2, event: string, context?: OperationalContextV2) => void;
+    receiverPolicy?: ReceiverAccessPolicyV2;
   }) {
     this.catalog = options.catalog;
     this.store = options.store;
     this.connections = options.connections;
     this.disconnectGraceMs = options.disconnectGraceMs ?? 90_000;
+    this.onOperationalEvent = options.onOperationalEvent;
+    this.receiverPolicy = options.receiverPolicy ?? new ReceiverAccessPolicyV2();
   }
 
   handleMessage(session: ClientSession, message: RoutedMessageV2): void {
+    if (session.matchId && (
+      message.type === "QUEUE_JOIN_V2" || message.type === "PRIVATE_ROOM_CREATE_V2"
+      || message.type === "PRIVATE_ROOM_JOIN_V2"
+      || (message.type === "RESUME_MATCH_V2" && message.matchId !== session.matchId)
+    )) {
+      this.error(session.ws, "ALREADY_IN_MATCH", "你已经在一场对局中", message.requestId);
+      return;
+    }
     switch (message.type) {
       case "QUEUE_JOIN_V2":
         this.joinQueue(session, message);
         return;
       case "QUEUE_LEAVE_V2":
         this.removeWaiting(session);
+        return;
+      case "REMATCH_V2":
+        // Once both players have committed, the new room can still be saving.
+        // A crossed leave must not overtake its pending MATCH_FOUND response.
+        if (session.matchId) return;
+        this.rematches.handle(session, message);
         return;
       case "PRIVATE_ROOM_CREATE_V2":
         this.createPrivateRoom(session, message);
@@ -127,11 +155,18 @@ export class MatchCoordinatorV2 {
         room.surrender(session.seat, connection);
         return;
       }
+      case "OBSERVE_MATCH_V2":
+        this.observeMatch(session, message.matchId, message.requestId);
+        return;
+      case "OBSERVE_LEAVE_V2":
+        this.leaveObservedMatch(session, message.matchId);
+        return;
     }
   }
 
   disconnect(session: ClientSession): void {
     this.removeWaiting(session);
+    if (session.observedMatchId) this.leaveObservedMatch(session, session.observedMatchId);
     const sandboxId = this.sandboxBySession.get(session);
     if (sandboxId) {
       this.sandboxBySession.delete(session);
@@ -147,6 +182,7 @@ export class MatchCoordinatorV2 {
     if (session.matchId && session.seat !== undefined) {
       const connection = this.matchConnection(session);
       if (connection) this.matches.get(session.matchId)?.disconnect(session.seat, connection);
+      this.matchSessions.get(session.matchId)?.delete(session);
     }
   }
 
@@ -154,11 +190,12 @@ export class MatchCoordinatorV2 {
     return this.matches.get(matchId);
   }
 
-  getStats(): { queuedPlayers: number; privateRooms: number; activeMatches: number } {
+  getStats(): { queuedPlayers: number; privateRooms: number; activeMatches: number; observers: number } {
     return {
       queuedPlayers: this.queue.length,
       privateRooms: this.privateRooms.size,
       activeMatches: this.matches.size,
+      observers: [...this.matches.values()].reduce((total, room) => total + room.observerCount, 0),
     };
   }
 
@@ -190,6 +227,7 @@ export class MatchCoordinatorV2 {
           recoveryGraceMs: Math.max(0, record.recoveryDeadline - Date.now()),
           recovery,
           onFinished: (finishedMatchId) => this.handleMatchFinished(finishedMatchId),
+          onOperationalEvent: (level, event, context) => this.onOperationalEvent?.(level, event, context),
         });
         this.matches.set(matchId, room);
         this.matchGenerations.set(matchId, [0, 0]);
@@ -200,7 +238,7 @@ export class MatchCoordinatorV2 {
           ? `${error.code}: ${error.message}`
           : error instanceof Error ? `${error.name}: ${error.message}` : "未知恢复错误";
         await this.store.quarantineMatch(matchId, reason);
-        console.error(`[MatchV2 ${matchId}] 恢复失败，已隔离：${reason}`);
+        this.onOperationalEvent?.("error", "match.recovery_quarantined", { matchId, reason });
         quarantined += 1;
       }
     }
@@ -209,6 +247,7 @@ export class MatchCoordinatorV2 {
 
   async prepareForShutdown(): Promise<void> {
     await Promise.all([...this.matches.values()].map((room) => room.prepareForShutdown()));
+    this.rematches.dispose();
   }
 
   private joinQueue(
@@ -217,10 +256,6 @@ export class MatchCoordinatorV2 {
   ): void {
     if (message.mode === "ranked" && !session.authenticated) {
       this.error(session.ws, "AUTH_REQUIRED", "排位赛需要登录", message.requestId);
-      return;
-    }
-    if (session.matchId) {
-      this.error(session.ws, "ALREADY_IN_MATCH", "你已经在一场对局中", message.requestId);
       return;
     }
     const deck = this.resolveDeck(message.deckSelection);
@@ -302,6 +337,7 @@ export class MatchCoordinatorV2 {
       return;
     }
     this.privateRooms.delete(waiting.code);
+    this.removeWaiting(session);
     this.startMatch(waiting, {
       session,
       name: message.playerName,
@@ -315,6 +351,7 @@ export class MatchCoordinatorV2 {
     first: Omit<WaitingEntryV2, "mode"> | WaitingEntryV2,
     second: Omit<WaitingEntryV2, "mode"> | WaitingEntryV2,
     mode: "casual" | "ranked" | "private",
+    previousMatchId?: string,
   ): void {
     if (!first.session.userId || !second.session.userId) return;
     first.session.matchGeneration = 1;
@@ -344,15 +381,19 @@ export class MatchCoordinatorV2 {
       connections: this.connections,
       disconnectGraceMs: this.disconnectGraceMs,
       onFinished: (matchId) => this.handleMatchFinished(matchId),
+      onOperationalEvent: (level, event, context) => this.onOperationalEvent?.(level, event, context),
     });
     this.matches.set(room.id, room);
     this.matchGenerations.set(room.id, [1, 1]);
     this.matchSessions.set(room.id, new Set([first.session, second.session]));
+    this.onOperationalEvent?.("info", "match.started", { matchId: room.id, mode });
     first.session.matchId = room.id;
     first.session.seat = 0;
     second.session.matchId = room.id;
     second.session.seat = 1;
-    void room.sendInitial();
+    void room.sendInitial(previousMatchId).then(started => {
+      if (!started) this.releaseMatch(room.id);
+    });
   }
 
   private createSandbox(
@@ -375,8 +416,8 @@ export class MatchCoordinatorV2 {
       return;
     }
     const previousId = this.sandboxByOwner.get(session.userId);
-    if (previousId) this.removeSandbox(previousId);
     const room = new SandboxRoomV2({
+      opponent: message.opponent,
       ownerUserId: session.userId,
       ws: session.ws,
       catalog: this.catalog,
@@ -386,6 +427,7 @@ export class MatchCoordinatorV2 {
         { name: message.players[1].name, deck: second.deck, rushDeck: second.rushDeck },
       ],
     });
+    if (previousId) this.removeSandbox(previousId);
     this.sandboxes.set(room.id, room);
     this.sandboxBySession.set(session, room.id);
     this.sandboxByOwner.set(session.userId, room.id);
@@ -430,6 +472,7 @@ export class MatchCoordinatorV2 {
       this.error(session.ws, "RESUME_DENIED", "没有可恢复的 V2 对局", requestId);
       return;
     }
+    this.removeWaiting(session);
     session.matchId = matchId;
     session.seat = seat;
     const generations = this.matchGenerations.get(matchId) ?? [0, 0];
@@ -442,7 +485,47 @@ export class MatchCoordinatorV2 {
     void room.resume(seat, this.matchConnection(session)!, requestId);
   }
 
+  private observeMatch(session: ClientSession, matchId: string, requestId: string): void {
+    if (!session.userId) {
+      this.error(session.ws, "HELLO_REQUIRED", "需要先完成 V2 握手", requestId);
+      return;
+    }
+    const room = this.matches.get(matchId);
+    if (!room || room.isEnded) {
+      this.error(session.ws, "MATCH_NOT_FOUND", "未找到可观战的 V2 对局", requestId);
+      return;
+    }
+    const viewpoint = this.receiverPolicy.liveObserverViewpoint({
+      userId: session.userId,
+      authenticated: session.authenticated,
+      participantUserIds: room.players.map((player) => player.userId),
+      matchMode: room.mode,
+    });
+    if (!viewpoint) {
+      this.error(session.ws, "OBSERVE_DENIED", "当前身份没有该对局的观战权限", requestId);
+      return;
+    }
+    if (session.observedMatchId && session.observedMatchId !== matchId) this.leaveObservedMatch(session, session.observedMatchId);
+    session.observedMatchId = matchId;
+    room.observe({ connectionId: session.connectionId, generation: 1 }, viewpoint, requestId);
+    this.onOperationalEvent?.("info", "match.observer_joined", { matchId, viewpoint });
+  }
+
+  private leaveObservedMatch(session: ClientSession, matchId: string): void {
+    this.matches.get(matchId)?.removeObserver(session.connectionId);
+    if (session.observedMatchId === matchId) delete session.observedMatchId;
+    this.onOperationalEvent?.("info", "match.observer_left", { matchId });
+  }
+
   private handleMatchFinished(matchId: string): void {
+    this.onOperationalEvent?.("info", "match.finished", { matchId });
+    const room = this.matches.get(matchId);
+    const sessions = this.matchSessions.get(matchId);
+    if (room?.mode === "private" && sessions) this.rematches.offer(matchId, room.players, sessions);
+    this.releaseMatch(matchId);
+  }
+
+  private releaseMatch(matchId: string): void {
     for (const session of this.matchSessions.get(matchId) ?? []) {
       if (session.matchId === matchId) {
         delete session.matchId;
@@ -450,11 +533,9 @@ export class MatchCoordinatorV2 {
         delete session.matchGeneration;
       }
     }
-    setTimeout(() => {
-      this.matches.delete(matchId);
-      this.matchSessions.delete(matchId);
-      this.matchGenerations.delete(matchId);
-    }, 5 * 60_000).unref();
+    this.matches.delete(matchId);
+    this.matchSessions.delete(matchId);
+    this.matchGenerations.delete(matchId);
   }
 
   private resolveDeck(selection: DeckSelection): { deck: string[]; rushDeck: string[] } | { error: string } {
@@ -466,6 +547,7 @@ export class MatchCoordinatorV2 {
   }
 
   private removeWaiting(session: ClientSession): void {
+    this.rematches.leave(session);
     for (let index = this.queue.length - 1; index >= 0; index -= 1) {
       if (this.queue[index].session === session) this.queue.splice(index, 1);
     }

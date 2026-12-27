@@ -21,6 +21,7 @@ $targets = @(
   "dist",
   "coverage",
   "node_modules\.vite",
+  "scripts\__pycache__",
   "packages\game-core\dist",
   "packages\game-core\node_modules\.vite",
   "packages\protocol\dist",

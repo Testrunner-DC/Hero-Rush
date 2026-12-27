@@ -16,6 +16,7 @@ F:\Projects\Hero-Rush\
 ├── app\                         # Git 工作树
 └── assets\                      # 不属于 Git
     ├── original\                # 唯一原图归档，管线永不自动删除
+    │   └── en\                 # 可选英文原图，按精确印刷 ID 命名
     ├── store\objects\           # SHA-256 内容寻址派生对象
     ├── releases\<assetVersion>\ # 历史 manifest，默认保留 3 版
     ├── current\                  # 当前 manifest 与 preload
@@ -38,6 +39,14 @@ objects/<哈希前两位>/<64位SHA-256>/detail-960.webp
 | `thumb-240.webp` | 240px | 卡查、组卡器、卡组广场、起手小图 |
 | `board-480.webp` | 480px | 对战场、手牌、基地 |
 | `detail-960.webp` | 960px，不放大原图 | 悬停、侧栏、详情弹窗 |
+
+## 英泰共用一张英文卡图
+
+1. 用户提供的英文图片置于 `F:\Projects\Hero-Rush\assets\original\en\`，例如 `BP01-050-R.png`。文件名主体须与 `public/cards.json` 的 `id` 完全一致，包含罕贵度和全角标记。支持 PNG、JPG、JPEG、WebP。仅提供某一印次即可，无需改动目录或其他语言。未知 ID、同一印次多文件或链接路径会阻止离线构建。
+2. 本机 Vite 开发模式下刷新页面即可检查缺图补入结果。仅回环连接可读取清单登记的预览文件。已发布的英文分档优先，替换已发布版本时须重建清单。本机临时资源不会传给 CDN、写入 Git 或打包进前端。
+3. 运行 `npm run cards:assets:build` 和 `npm run cards:assets:audit` 生成并检查外置资源。测试可运行 `.venv\Scripts\python.exe -B -m unittest scripts.test_card_asset_release`。清单中的 `variants` 保留中文，`localized.en` 给出三档路径，`localizedMetadata.en` 记录来源哈希、尺寸和派生字节数。版本计算纳入英文来源，旧中文清单仍有效。
+4. 同一文件跨语言及印次按 SHA-256 只保留一组分档。生成、传输清单、服务端检查、审计和历史回收均须计入英文对象。英文和泰文共享资源，不生成泰文副本或短卡图。
+5. 查卡、构筑、导出及对战均按印刷 ID 选图。中文优先中文图，英文与泰文优先英文图。首选语言缺图或各档均加载失败，改用同一印次另一语言的原图。保留原图文字，仅在所有图片都不可用时显示角色摘要。卡外说明随语言切换。导出为保证画布可读，仅绘制同源图片。
 
 ## 本地流程
 
@@ -67,14 +76,20 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/publish_card_assets.ps1 -U
 
 ## 前端降级与缓存
 
-所有卡图必须使用 `src/components/CardImage.tsx`，候选顺序为：
+卡图由 `src/lib/cardAssets.ts` 统一解析，网页通过 `src/components/CardImage.tsx` 使用。每个语种先尝试目标尺寸及同语种的其他尺寸，每个尺寸内按以下顺序加载。旧图与占位只在所有分档之后使用。
 
 1. 配置的 CDN 内容寻址对象；
 2. 同源 `/card-assets/` 内容寻址对象；
 3. 当前 `image_url` 兼容图；
 4. 内置 SVG 占位。
 
-详情图还会依次回退到对战图和缩略图。manifest 在卡牌数据库显示前加载；加载失败时冷却 15 秒，旧路径继续可用。
+详情图还会依次回退到对战图和缩略图。清单请求 5 秒超时。页面仍有卡图等待清单时，共用一个重试计时器，首次等待 15 秒，后续逐步延长至 120 秒，全部离开后停止。失败的单图路径在内存中暂避 15 秒，最多保留 256 条。旧版英文预览路径还需核对规范化后的印刷 ID。
+
+查卡列表、侧栏和弹框以印刷 ID 定位同一张图。预加载完成后，首帧直接读取该印次的图片地址。以印刷 ID、用途、卡面语言及旧图路径为键，最多缓存 96 组候选地址。短卡上下两处共用一组地址，前端不另存一份短图。移动端隐藏侧栏延迟加载。
+
+2026-12-27 在 5177 本机预览中，BP01-002 从 UR 切换至 MR 后，依次选择中文、英语、泰语、中文均保留 MR。缩略图宽 240 像素，详情使用 960 档，原图宽度 746 像素，未被放大。现有本机清单的英语与泰语均使用缺图回退。
+
+[双客户端脚本](../scripts/smoke_preview_battle.mjs)还会启动两个独立的无痕会话，仅在浏览器内替换该印次的英文资源响应。测试图可用时检查英语、泰语使用相同图片，隐藏叠字层。测试图返回 404 时检查两种语言回退到同一印次的中文图，确认原图未被摘要覆盖。不写入资源目录，也不计入英文原图覆盖率。
 
 - 哈希对象：`Cache-Control: public, max-age=31536000, immutable`
 - manifest/preload：`Cache-Control: public, max-age=300, must-revalidate`

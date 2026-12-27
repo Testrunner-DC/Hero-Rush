@@ -1,9 +1,8 @@
+import { fieldZones } from "../effects/selectors";
 import type { AttackTargetV2, GameStateV2, ModifierStateV2, OfficialKeywordV2 } from "../model";
 import { cardControllerV2 } from "../control";
 import { isCardEffectSuppressedV2, isCardProtectedFromLevelOneEffectV2 } from "../effects/suppression";
 import { cardHasEffectIdentityV2 } from "../effects/copying";
-
-const fieldZones = ["vanguard", "flankLeft", "flankRight", "rear"] as const;
 
 export function promoAttackTargetRestrictionV2(
   state: GameStateV2,

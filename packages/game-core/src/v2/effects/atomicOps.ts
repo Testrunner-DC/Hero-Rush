@@ -5,10 +5,14 @@ import { effectiveKeywordsV2 } from "./keywords";
 import { isCardProtectedFromCharacterEffectV2 } from "./suppression";
 import { nextRandom } from "../random";
 import { legalAttackTargetsV2 } from "../battleTargetRules";
+import { cardControllerV2, controlledFaceUpCardsV2 } from "../control";
+import { battleBaseMoveIssue, movedBattleBasePlayer } from "../battleBaseRules";
+import { fieldZoneOf } from "./selectors";
 import type {
   AtomicOperationV2,
   AtomicOperationKindV2,
   CardInstanceIdV2,
+  FieldZoneV2,
   GameEventV2,
   GameStateV2,
   ModifierStateV2,
@@ -16,13 +20,7 @@ import type {
   PlayerStateV2,
 } from "../model";
 
-export interface AtomicOperationDescriptorV2 {
-  kind: AtomicOperationKindV2;
-  label: string;
-  category: "卡牌移动" | "数值" | "区域" | "附着" | "能力";
-  description: string;
-  stateCheckAfter: true;
-}
+export { ATOMIC_OPERATION_CATALOG_V2, type AtomicOperationDescriptorV2 } from "./operationCatalog";
 
 export interface AtomicExecutionTraceV2 {
   index: number;
@@ -32,46 +30,6 @@ export interface AtomicExecutionTraceV2 {
   gameFinished: boolean;
   succeeded: boolean;
 }
-
-export const ATOMIC_OPERATION_CATALOG_V2: readonly AtomicOperationDescriptorV2[] = [
-  { kind: "DRAW", label: "抽牌", category: "卡牌移动", description: "从主卡组顶移动指定数量卡牌到手牌。", stateCheckAfter: true },
-  { kind: "DISCARD", label: "舍弃卡牌", category: "卡牌移动", description: "把指定手牌或牌库卡牌移动到拥有者撤退区。", stateCheckAfter: true },
-  { kind: "DISCARD_DECK_TOP", label: "舍弃牌库顶", category: "卡牌移动", description: "按顺序把主卡组顶指定数量卡牌移动到撤退区。", stateCheckAfter: true },
-  { kind: "BANISH_DECK_TOP", label: "裁剪卡组顶", category: "卡牌移动", description: "按顺序把主卡组顶指定数量卡牌移动到虚空区。", stateCheckAfter: true },
-  { kind: "REVEAL_RANDOM_HAND", label: "随机展示手牌", category: "卡牌移动", description: "使用对局确定性随机状态，从指定玩家手牌中随机展示指定数量卡牌。", stateCheckAfter: true },
-  { kind: "RETREAT_RANDOM_BASE_COVERED", label: "随机撤退基地盖卡", category: "卡牌移动", description: "使用对局确定性随机状态，从指定玩家基地盖卡中随机撤退 1 张。", stateCheckAfter: true },
-  { kind: "COVER_RANDOM_HAND", label: "随机盖放手牌", category: "卡牌移动", description: "使用对局确定性随机状态，从指定玩家手牌中随机选择 1 张盖放进其基地。", stateCheckAfter: true },
-  { kind: "RETREAT", label: "撤退", category: "卡牌移动", description: "将角色及其结附链移动到拥有者撤退区。", stateCheckAfter: true },
-  { kind: "BANISH", label: "裁剪", category: "卡牌移动", description: "把指定卡牌移动到拥有者虚空区；宿主的结附卡按规则进入撤退区。", stateCheckAfter: true },
-  { kind: "MOVE_TO_BASE", label: "放置进基地", category: "区域", description: "把卡牌正面放置或背面盖放进拥有者基地。", stateCheckAfter: true },
-  { kind: "PLACE_FIELD", label: "放置进战区", category: "区域", description: "把卡牌正面放置进指定空战区；这不是号召。", stateCheckAfter: true },
-  { kind: "COVER", label: "盖伏", category: "区域", description: "刷新场上卡牌状态并把它作为盖卡放进基地。", stateCheckAfter: true },
-  { kind: "REVEAL", label: "展示", category: "卡牌移动", description: "向双方公开指定卡牌正面信息，但不改变所在区域。", stateCheckAfter: true },
-  { kind: "FLIP_BASE_FACE_UP", label: "翻开基地盖卡", category: "区域", description: "把基地盖卡翻为正面角色并恢复卡牌信息。", stateCheckAfter: true },
-  { kind: "MOVE_TO_DECK_BOTTOM", label: "移至卡组底", category: "卡牌移动", description: "把指定卡牌移动到拥有者主卡组底。", stateCheckAfter: true },
-  { kind: "MOVE_TO_DECK_TOP", label: "移至卡组顶", category: "卡牌移动", description: "把指定卡牌移动到拥有者主卡组顶。", stateCheckAfter: true },
-  { kind: "MOVE_FIELD", label: "场上移动", category: "区域", description: "在四个战区之间移动一名角色。", stateCheckAfter: true },
-  { kind: "MOVE_BATTLE_BASE", label: "效果战基移动", category: "区域", description: "由效果使角色在战区与基地之间进行一次合法战基移动。", stateCheckAfter: true },
-  { kind: "RETURN_TO_HAND", label: "移回手牌", category: "卡牌移动", description: "把指定卡牌及应跟随宿主的结附链移回各自拥有者手牌。", stateCheckAfter: true },
-  { kind: "MOVE_TO_HAND", label: "加入手牌", category: "卡牌移动", description: "把效果指定的卡牌从当前区域移动到拥有者手牌。", stateCheckAfter: true },
-  { kind: "SWAP_POSITIONS", label: "互相替换", category: "区域", description: "依来源区域同时交换两张卡的位置，并分别判定移动或放置。", stateCheckAfter: true },
-  { kind: "ADD_MODIFIER", label: "添加数值修正", category: "数值", description: "添加战力、距离或等级的替换/增减修正。", stateCheckAfter: true },
-  { kind: "REMOVE_MODIFIER", label: "移除数值修正", category: "数值", description: "按稳定标识移除一个数值修正。", stateCheckAfter: true },
-  { kind: "GRANT_KEYWORD", label: "获得关键词", category: "能力", description: "向角色授予有明确期限的 1.02 官方关键词能力。", stateCheckAfter: true },
-  { kind: "REMOVE_KEYWORD", label: "移除关键词", category: "能力", description: "按稳定标识移除动态关键词；印刷【唯一】永远不会因此失去。", stateCheckAfter: true },
-  { kind: "ATTACH", label: "结附", category: "附着", description: "将一张卡从原区域移出并结附到宿主。", stateCheckAfter: true },
-  { kind: "DETACH", label: "解除结附", category: "附着", description: "解除结附并移动到手牌、撤退区、基地或指定空战区。", stateCheckAfter: true },
-  { kind: "MARK_EFFECT_USED", label: "记录回合一次", category: "能力", description: "记录稳定效果键，直到当前玩家下个回合重置。", stateCheckAfter: true },
-  { kind: "FORBID_SUMMON_PAYMENT", label: "禁止作为号召素材", category: "能力", description: "本回合禁止指定角色因支付号召费用而撤退。", stateCheckAfter: true },
-  { kind: "FORBID_HIGH_LEVEL_SUMMON_PAYMENT", label: "禁止高等级号召素材", category: "能力", description: "本回合禁止指定玩家撤退达到等级阈值的角色进行号召。", stateCheckAfter: true },
-  { kind: "FORBID_MOVE", label: "禁止战基移动", category: "能力", description: "本回合禁止指定角色在战区与基地之间移动。", stateCheckAfter: true },
-  { kind: "REORDER_DECK_CARDS", label: "重排卡组顶底", category: "卡牌移动", description: "把已查看的卡牌按玩家指定顺序分别放回主卡组顶和卡组底。", stateCheckAfter: true },
-  { kind: "GRANT_COPIED_EFFECTS", label: "获得卡牌效果", category: "能力", description: "使目标卡在指定期间获得另一张卡的已登记效果与印刷关键词。", stateCheckAfter: true },
-  { kind: "GRANT_ADDITIONAL_CHARACTER_ATTACK", label: "获得限定额外攻击", category: "能力", description: "使角色本回合获得第 2 次攻击机会，且该次机会只能攻击敌方角色。", stateCheckAfter: true },
-  { kind: "REDIRECT_ATTACK_TARGET", label: "变更攻击目标", category: "能力", description: "在战斗应对中把当前攻击变更到另一个仍符合攻击规则的目标。", stateCheckAfter: true },
-  { kind: "SKIP_BATTLE_PHASE", label: "跳过战斗阶段", category: "能力", description: "记录指定回合玩家在本回合结束行动后直接进入回合应对。", stateCheckAfter: true },
-  { kind: "FORBID_ATTACK", label: "禁止本回合攻击", category: "能力", description: "使指定战区角色在本回合不再获得攻击机会。", stateCheckAfter: true },
-] as const;
 
 export function validateAtomicOperationV2(state: GameStateV2, operation: AtomicOperationV2): string[] {
   const issues: string[] = [];
@@ -90,6 +48,10 @@ export function validateAtomicOperationV2(state: GameStateV2, operation: AtomicO
   } else if (operation.kind === "RETREAT") {
     if (operation.cardIds.length === 0) issues.push("撤退原子至少需要一张卡");
     if (operation.cardIds.some((id) => !state.cards[id])) issues.push("撤退目标包含不存在的卡牌实例");
+    if (operation.fromZone === "void" && operation.cardIds.some(id => {
+      const owner = state.cards[id]?.owner;
+      return owner === undefined || !state.players[owner].void.includes(id);
+    })) issues.push("指定卡牌已不在虚空区");
   } else if (operation.kind === "MOVE_FIELD" || operation.kind === "MOVE_BATTLE_BASE" || operation.kind === "MOVE_TO_BASE" || operation.kind === "PLACE_FIELD" || operation.kind === "COVER" || operation.kind === "FLIP_BASE_FACE_UP" || operation.kind === "MOVE_TO_DECK_BOTTOM" || operation.kind === "MOVE_TO_DECK_TOP") {
     if (!state.cards[operation.cardId]) issues.push("移动目标不存在");
     if (operation.kind === "PLACE_FIELD" && operation.controller !== undefined && operation.controller !== 0 && operation.controller !== 1) issues.push("放置控制者非法");
@@ -116,13 +78,9 @@ export function validateAtomicOperationV2(state: GameStateV2, operation: AtomicO
     if (!operation.grant.id.trim()) issues.push("关键词授予标识不能为空");
     if (operation.grant.keyword === "unique") {
       const target = state.cards[operation.grant.targetCardId];
-      if (target) {
-        const player = state.players[target.owner];
-        const onField = [
-          ...player.baseCards,
-          ...Object.values(player.field).flat(),
-          ...Object.values(state.attachments).flat().filter((id) => state.cards[id]?.owner === target.owner),
-        ];
+      const controller = cardControllerV2(state, operation.grant.targetCardId);
+      if (target && controller !== null) {
+        const onField = controlledFaceUpCardsV2(state, controller);
         if (onField.some((id) => id !== operation.grant.targetCardId && state.cards[id]?.cardNo === target.cardNo)) {
           issues.push("不能向存在同名场上卡牌的角色授予【唯一】");
         }
@@ -406,12 +364,12 @@ function moveCardsToOwnerHandsV2(state: GameStateV2, cardIds: readonly string[])
   return { ...state, players, attachments };
 }
 
-function fieldLocationV2(state: GameStateV2, cardId: string): { owner: PlayerIndex; zone: keyof PlayerStateV2["field"] } | null {
-  const owner = state.cards[cardId]?.owner;
-  if (owner === undefined) return null;
-  const zone = (Object.keys(state.players[owner].field) as Array<keyof PlayerStateV2["field"]>)
-    .find((item) => state.players[owner].field[item].includes(cardId));
-  return zone ? { owner, zone } : null;
+function fieldLocationV2(state: GameStateV2, cardId: string) {
+  for (const controller of [0, 1] as const) {
+    const zone = fieldZoneOf(state, controller, cardId);
+    if (zone) return { controller, zone };
+  }
+  return null;
 }
 
 function coverCardV2(state: GameStateV2, cardId: string): GameStateV2 {
@@ -440,48 +398,68 @@ function coverCardV2(state: GameStateV2, cardId: string): GameStateV2 {
   };
 }
 
+/** 303.2.a.6.1.2.1 also applies to new turn effects created during expiry. */
+export function expireTurnEffectsV2(input: GameStateV2): { state: GameStateV2; events: GameEventV2[] } {
+  const modifiers = input.modifiers.filter(modifier => modifier.duration !== "turn");
+  const keywordGrants = (input.keywordGrants ?? []).filter(grant => grant.duration !== "turn");
+  const effectCopies = (input.effectCopies ?? []).filter(copy => copy.duration !== "turn");
+  if (modifiers.length === input.modifiers.length && keywordGrants.length === input.keywordGrants?.length
+    && effectCopies.length === input.effectCopies?.length) return applyStateBasedActionsV2(input);
+  const expired = { ...input, modifiers, keywordGrants, effectCopies };
+  const changes = detectValueChangeEventsV2(input, expired);
+  const checked = applyStateBasedActionsV2(expired);
+  return { state: checked.state, events: [...changes, ...checked.events] };
+}
+
+function dropAbsentSources(state: GameStateV2): GameStateV2 {
+  const grants = state.keywordGrants ?? [];
+  if (!state.modifiers.some(m => m.duration === "while_source_present")
+    && !grants.some(g => g.duration === "while_source_present")) return state;
+  const present = new Set(faceUpCharacterIdsV2(state));
+  const modifiers = state.modifiers.filter(m => m.duration !== "while_source_present" || present.has(m.sourceCardId));
+  const keywordGrants = grants.filter(g => g.duration !== "while_source_present" || present.has(g.sourceCardId));
+  return modifiers.length === state.modifiers.length && keywordGrants.length === grants.length
+    ? state : { ...state, modifiers, keywordGrants };
+}
+
 export function applyStateBasedActionsV2(
   input: GameStateV2,
   sourceCardId: string | null = null,
 ): { state: GameStateV2; events: GameEventV2[] } {
-  let state = input;
+  if (input.status === "finished") return { state: input, events: [] };
+  let state = dropAbsentSources(input);
   const events: GameEventV2[] = [];
-  const zeroPower = state.players.flatMap((player) => [...player.baseCards, ...Object.values(player.field).flat()])
-    .filter((id) => effectiveValueV2(state, id, "power") === 0);
-  if (zeroPower.length > 0) {
+  if (state !== input) events.push(...detectValueChangeEventsV2(input, state, sourceCardId));
+  // Each pass removes a nonempty group simultaneously. Losing its continuous
+  // support can cause another group to reach zero before anyone can act.
+  while (state.status === "playing") {
+    const zeroPower = state.players.flatMap(player => [...player.baseCards, ...Object.values(player.field).flat()])
+      .filter(id => effectiveValueV2(state, id, "power") === 0);
+    if (!zeroPower.length) break;
+    const before = state;
     const retreated = retreatClosureCardIdsV2(state, zeroPower);
     const followedAttachmentCardIds = followedAttachmentCardIdsV2(state, zeroPower);
-    state = retreatCardsV2(state, zeroPower);
+    state = dropAbsentSources(retreatCardsV2(state, zeroPower));
     events.push({ type: "CARDS_RETREATED", cardIds: retreated, reason: "state", ...(followedAttachmentCardIds.length ? { followedAttachmentCardIds } : {}), ...(sourceCardId ? { sourceCardId } : {}) });
     events.push({ type: "STATE_BASED_RETREAT", cardIds: retreated });
+    events.push(...detectValueChangeEventsV2(before, state, sourceCardId));
   }
-  const presentSources = new Set(state.players.flatMap((player) => [
-    ...player.baseCards,
-    ...Object.values(player.field).flat(),
-    ...Object.values(state.attachments).flat(),
-  ]));
-  state = {
-    ...state,
-    modifiers: state.modifiers.filter((modifier) => modifier.duration !== "while_source_present" || presentSources.has(modifier.sourceCardId)),
-    keywordGrants: (state.keywordGrants ?? []).filter((grant) => grant.duration !== "while_source_present" || presentSources.has(grant.sourceCardId)),
-  };
-  if (state.status === "playing") {
-    let winner: PlayerIndex | null = null;
-    let reason: "timeline" | "deck_empty" | null = null;
-    for (const defender of [0, 1] as const) {
-      if (state.players[defender].timeline.length >= 9) {
-        winner = otherPlayerV2(defender);
-        reason = "timeline";
-        break;
-      }
-      if (state.players[defender].deck.length === 0) {
-        winner = otherPlayerV2(defender);
-        reason = "deck_empty";
-        break;
-      }
-    }
-    if (winner !== null && reason) {
-      state = {
+  return applyVictoryConditionsV2(state, events);
+}
+
+/** Draws can finish a game without needing a full scan of battlefield modifiers. */
+export function applyVictoryConditionsV2(
+  state: GameStateV2,
+  events: GameEventV2[],
+): { state: GameStateV2; events: GameEventV2[] } {
+  if (state.status !== "playing") return { state, events };
+  for (const seat of [0, 1] as const) {
+    const player = state.players[seat];
+    const reason = player.timeline.length >= 9 ? "timeline" : player.deck.length === 0 ? "deck_empty" : null;
+    if (!reason) continue;
+    const winner = reason === "timeline" ? seat : otherPlayerV2(seat);
+    return {
+      state: {
         ...state,
         status: "finished",
         flow: { kind: "FINISHED", actor: winner },
@@ -489,9 +467,9 @@ export function applyStateBasedActionsV2(
         turnResponse: null,
         decision: null,
         winner,
-      };
-      events.push({ type: "GAME_WON", winner, reason });
-    }
+      },
+      events: [...events, { type: "GAME_WON", winner, reason }],
+    };
   }
   return { state, events };
 }
@@ -534,7 +512,9 @@ export function applyAtomicOperationsV2(
         ? [nextPlayer, state.players[1]]
         : [state.players[0], nextPlayer];
       state = { ...state, players };
-      events.push({ type: "TURN_CARDS_DRAWN", actor: operation.actor, count: drawn.length, ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}), ...(operation.contextValue !== undefined ? { contextValue: operation.contextValue } : {}) });
+      // Only the automatic turn draw has no source. Some effects provide it on the queue entry.
+      const sourceCardId = operation.sourceCardId ?? effectSourceCardId;
+      events.push({ type: "TURN_CARDS_DRAWN", actor: operation.actor, count: drawn.length, ...(sourceCardId ? { sourceCardId } : {}), ...(operation.contextValue !== undefined ? { contextValue: operation.contextValue } : {}) });
       operationSucceeded = drawn.length === operation.count;
     } else if (operation.kind === "DISCARD") {
       const legal = operation.cardIds.every((id) => {
@@ -591,19 +571,27 @@ export function applyAtomicOperationsV2(
         state = { ...coverCardV2(state, cardId), randomState: next.state };
         events.push({ type: "CARDS_PLACED_IN_BASE", actor: operation.actor, cardIds: [cardId], face: "down", ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) });
       }
+    } else if (operation.kind === "RETREAT" && operation.fromZone === "void") {
+      // Moving back from VOID never counts as leaving the field or discarding.
+      const sourceCardId = operation.sourceCardId ?? effectSourceCardId;
+      state = moveCardsToOwnerZoneV2(state, operation.cardIds, "retreat");
+      events.push({ type: "CARDS_RETREATED", cardIds: [...operation.cardIds], reason: "effect", fromFieldCardIds: [], ...(sourceCardId ? { sourceCardId } : {}) });
     } else if (operation.kind === "RETREAT") {
-      const fromFieldLocations = operation.cardIds
-        .map((id) => [id, fieldLocationV2(state, id)] as const)
-        .filter((entry): entry is readonly [string, NonNullable<ReturnType<typeof fieldLocationV2>>] => Boolean(entry[1]));
-      const fromFieldCardIds = fromFieldLocations.map(([id]) => id);
-      const fromFieldZones = Object.fromEntries(fromFieldLocations.map(([id, location]) => [id, location.zone]));
-      const retreated = retreatClosureCardIdsV2(state, operation.cardIds);
-      const followedAttachmentCardIds = followedAttachmentCardIdsV2(state, operation.cardIds);
-      operationSucceeded = operation.cardIds.every((id) => {
-        const owner = state.cards[id]?.owner;
-        return owner !== undefined && (state.players[owner].baseCards.includes(id) || state.players[owner].baseCovered.includes(id) || Object.values(state.players[owner].field).flat().includes(id) || Object.values(state.attachments).flat().includes(id));
+      const fromFieldCardIds: CardInstanceIdV2[] = [];
+      const fromFieldZones: Record<CardInstanceIdV2, FieldZoneV2> = {};
+      operationSucceeded = operation.cardIds.every(id => {
+        const location = fieldLocationV2(state, id);
+        if (location) {
+          fromFieldCardIds.push(id);
+          fromFieldZones[id] = location.zone;
+          return true;
+        }
+        return state.players.some(player => player.baseCards.includes(id) || player.baseCovered.includes(id))
+          || Object.values(state.attachments).some(cards => cards.includes(id));
       });
       if (operationSucceeded) {
+        const retreated = retreatClosureCardIdsV2(state, operation.cardIds);
+        const followedAttachmentCardIds = followedAttachmentCardIdsV2(state, operation.cardIds);
         state = retreatCardsV2(state, operation.cardIds);
         const sourceCardId = operation.sourceCardId ?? effectSourceCardId;
         events.push({ type: "CARDS_RETREATED", cardIds: retreated, reason: "effect", fromFieldCardIds, ...(fromFieldCardIds.length ? { fromFieldZones } : {}), ...(followedAttachmentCardIds.length ? { followedAttachmentCardIds } : {}), ...(sourceCardId ? { sourceCardId } : {}) });
@@ -641,6 +629,7 @@ export function applyAtomicOperationsV2(
         }
         events.push({ type: "CARDS_PLACED_IN_BASE", actor: controller, cardIds: [operation.cardId], face: operation.face, ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) });
         if (operation.face === "up" && isPlacement && state.cards[operation.cardId]?.deckKind === "main") {
+          state = { ...state, usage: { ...state.usage, enteredThisTurn: [...state.usage.enteredThisTurn, operation.cardId] } };
           events.push({ type: "CHARACTER_PLACED", actor: controller, cardId: operation.cardId, destination: "base", placementKind: "effect" });
         }
       } else operationSucceeded = false;
@@ -708,78 +697,41 @@ export function applyAtomicOperationsV2(
         events.push({ type: "CARD_MOVED_TO_DECK_TOP", actor: owner, cardId: operation.cardId, ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) });
       } else operationSucceeded = false;
     } else if (operation.kind === "MOVE_FIELD") {
-      const owner = state.cards[operation.cardId]?.owner;
-      if (owner !== undefined) {
-        const player = state.players[owner];
-        const from = (Object.keys(player.field) as Array<keyof typeof player.field>)
-          .find((zone) => player.field[zone].includes(operation.cardId));
-        if (from && from !== operation.destination && player.field[operation.destination].length === 0) {
-          const nextPlayer: PlayerStateV2 = {
-            ...player,
-            field: {
-              ...player.field,
-              [from]: player.field[from].filter((id) => id !== operation.cardId),
-              [operation.destination]: [operation.cardId],
-            },
-          };
-          const players: GameStateV2["players"] = owner === 0
-            ? [nextPlayer, state.players[1]]
-            : [state.players[0], nextPlayer];
-          state = { ...state, players };
-          events.push({ type: "CARD_MOVED_BY_EFFECT", actor: owner, cardId: operation.cardId, from, destination: operation.destination });
-        } else operationSucceeded = false;
-      } else operationSucceeded = false;
+      const { cardId, destination } = operation;
+      const location = fieldLocationV2(state, cardId);
+      if (!location || state.players[location.controller].field[destination].length > 0) operationSucceeded = false;
+      else {
+        const { controller: actor, zone: from } = location;
+        const player = state.players[actor];
+        const updated = { ...player, field: { ...player.field, [from]: [], [destination]: [cardId] } };
+        state = { ...state, players: actor === 0 ? [updated, state.players[1]] : [state.players[0], updated] };
+        events.push({ type: "CARD_MOVED_BY_EFFECT", actor, cardId, from, destination });
+      }
     } else if (operation.kind === "MOVE_BATTLE_BASE") {
-      const owner = state.cards[operation.cardId]?.owner;
-      const fromField = fieldLocationV2(state, operation.cardId);
-      const fromBase = owner !== undefined && state.players[owner].baseCards.includes(operation.cardId);
-      const destinationIsBase = operation.destination === "base";
-      const blockedByUsage = state.usage.enteredThisTurn.includes(operation.cardId) || state.usage.movedCardIds.includes(operation.cardId) || state.usage.movementBlockedCardIds.includes(operation.cardId);
-      if (owner === undefined || blockedByUsage || (destinationIsBase ? !fromField : !fromBase)) {
+      const { cardId, destination } = operation;
+      const actor = cardControllerV2(state, cardId);
+      const from = actor === null ? "base" : fieldZoneOf(state, actor, cardId) ?? "base";
+      const move = { from, destination, cardId } as const;
+      if (actor === null || battleBaseMoveIssue(state, actor, move, false)) {
         operationSucceeded = false;
-      } else if (destinationIsBase) {
-        const player = state.players[owner];
-        if (player.baseCards.length + player.baseCovered.length >= 6) operationSucceeded = false;
-        else {
-          const nextPlayer = removeFromFieldAndBase(player, new Set([operation.cardId]));
-          const updated = { ...nextPlayer, baseCards: [...nextPlayer.baseCards, operation.cardId] };
-          state = {
-            ...state,
-            players: owner === 0 ? [updated, state.players[1]] : [state.players[0], updated],
-            usage: { ...state.usage, movedCardIds: [...state.usage.movedCardIds, operation.cardId] },
-          };
-          events.push({ type: "BATTLE_BASE_MOVED", actor: owner, cardId: operation.cardId, from: fromField!.zone, destination: "base" });
-        }
       } else {
-        const player = state.players[owner];
-        const destination = operation.destination as keyof PlayerStateV2["field"];
-        if (player.field[destination].length > 0) operationSucceeded = false;
-        else {
-          const nextPlayer = removeFromFieldAndBase(player, new Set([operation.cardId]));
-          const updated = { ...nextPlayer, field: { ...nextPlayer.field, [destination]: [operation.cardId] } };
-          state = {
-            ...state,
-            players: owner === 0 ? [updated, state.players[1]] : [state.players[0], updated],
-            usage: { ...state.usage, movedCardIds: [...state.usage.movedCardIds, operation.cardId] },
-          };
-          events.push({ type: "BATTLE_BASE_MOVED", actor: owner, cardId: operation.cardId, from: "base", destination });
-        }
+        const updated = movedBattleBasePlayer(state.players[actor], move);
+        state = {
+          ...state,
+          players: actor === 0 ? [updated, state.players[1]] : [state.players[0], updated],
+          usage: { ...state.usage, movedCardIds: [...state.usage.movedCardIds, cardId] },
+        };
+        events.push({ type: "BATTLE_BASE_MOVED", actor, cardId, from, destination });
       }
-    } else if (operation.kind === "RETURN_TO_HAND") {
-      const movable = operation.cardIds.every((id) => {
+    } else if (operation.kind === "RETURN_TO_HAND" || operation.kind === "MOVE_TO_HAND") {
+      operationSucceeded = operation.cardIds.every((id) => {
         const owner = state.cards[id]?.owner;
-        return owner !== undefined && !state.players[owner].hand.includes(id) && !state.players[owner].deck.includes(id) && !state.players[owner].rushDeck.includes(id);
+        if (owner === undefined) return false;
+        const player = state.players[owner];
+        if (player.hand.includes(id)) return false;
+        return operation.kind === "MOVE_TO_HAND" || (!player.deck.includes(id) && !player.rushDeck.includes(id));
       });
-      operationSucceeded = movable;
-      if (movable) {
-        const moved = [...attachmentClosure(state, operation.cardIds)];
-        state = moveCardsToOwnerHandsV2(state, operation.cardIds);
-        events.push({ type: "CARDS_RETURNED_TO_HAND", cardIds: moved });
-      }
-    } else if (operation.kind === "MOVE_TO_HAND") {
-      const movable = operation.cardIds.every((id) => Boolean(state.cards[id]) && !state.players[state.cards[id].owner].hand.includes(id));
-      operationSucceeded = movable;
-      if (movable) {
+      if (operationSucceeded) {
         const moved = [...attachmentClosure(state, operation.cardIds)];
         state = moveCardsToOwnerHandsV2(state, operation.cardIds);
         events.push({ type: "CARDS_RETURNED_TO_HAND", cardIds: moved });
@@ -796,42 +748,43 @@ export function applyAtomicOperationsV2(
       const secondHand = secondOwner !== undefined && state.players[secondOwner].hand.includes(secondId);
       const firstHost = Object.entries(state.attachments).find(([, cards]) => cards.includes(firstId))?.[0];
       const secondHost = Object.entries(state.attachments).find(([, cards]) => cards.includes(secondId))?.[0];
-      if ((firstHost === secondId && secondField) || (secondHost === firstId && firstField)) {
+      if (firstHost === secondId || secondHost === firstId) {
         const attachedId = firstHost === secondId ? firstId : secondId;
         const hostId = attachedId === firstId ? secondId : firstId;
-        const hostField = fieldLocationV2(state, hostId)!;
-        const otherAttachments = (state.attachments[hostId] ?? []).filter((id) => id !== attachedId);
-        const selected = new Set([attachedId, hostId]);
-        const players = state.players.map((player, seat) => {
-          const without = removeFromAllPlayerZones(player, selected);
-          return seat === hostField.owner ? { ...without, field: { ...without.field, [hostField.zone]: [attachedId] } } : without;
-        }) as GameStateV2["players"];
-        const attachments = Object.fromEntries(Object.entries(state.attachments)
-          .filter(([host]) => host !== hostId && host !== attachedId)
-          .map(([host, cards]) => [host, cards.filter((id) => id !== attachedId && id !== hostId)]));
-        attachments[attachedId] = [hostId, ...otherAttachments];
-        state = { ...state, players, attachments, usage: { ...state.usage, enteredThisTurn: [...state.usage.enteredThisTurn, attachedId] } };
-        events.push(
-          { type: "CARD_PLACED_FIELD_BY_EFFECT", actor: hostField.owner, cardId: attachedId, destination: hostField.zone, fromZone: "attachment", ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) },
-          { type: "CHARACTER_PLACED", actor: hostField.owner, cardId: attachedId, destination: hostField.zone, placementKind: "effect" },
-          { type: "CARD_ATTACHED", cardId: hostId, hostCardId: attachedId, ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) },
-        );
-      } else if (firstField && secondField && firstField.owner === secondField.owner) {
-        const owner = firstField.owner;
-        const player = state.players[owner];
+        const hostField = hostId === firstId ? firstField : secondField;
+        const seat = hostField?.controller ?? ([0, 1] as const).find((index) => state.players[index].baseCards.includes(hostId));
+        if (seat === undefined) operationSucceeded = false;
+        else {
+          // 301.18/301.25: both cards are already on the field. Keep their move history and stack order.
+          const player = state.players[seat];
+          const updated = hostField
+            ? { ...player, field: { ...player.field, [hostField.zone]: [attachedId] } }
+            : { ...player, baseCards: player.baseCards.map((id) => id === hostId ? attachedId : id) };
+          const attachments = { ...state.attachments };
+          attachments[attachedId] = attachments[hostId].map((id) => id === attachedId ? hostId : id);
+          delete attachments[hostId];
+          state = { ...state, players: seat === 0 ? [updated, state.players[1]] : [state.players[0], updated], attachments };
+          events.push(
+            { type: "CARD_DETACHED", cardId: attachedId, destination: hostField?.zone ?? "base" },
+            { type: "CARD_ATTACHED", cardId: hostId, hostCardId: attachedId, ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) },
+          );
+        }
+      } else if (firstField && secondField && firstField.controller === secondField.controller) {
+        const actor = firstField.controller;
+        const player = state.players[actor];
         const updated = { ...player, field: { ...player.field, [firstField.zone]: [secondId], [secondField.zone]: [firstId] } };
-        state = { ...state, players: owner === 0 ? [updated, state.players[1]] : [state.players[0], updated] };
+        state = { ...state, players: actor === 0 ? [updated, state.players[1]] : [state.players[0], updated] };
         events.push(
-          { type: "CARD_MOVED_BY_EFFECT", actor: owner, cardId: firstId, from: firstField.zone, destination: secondField.zone },
-          { type: "CARD_MOVED_BY_EFFECT", actor: owner, cardId: secondId, from: secondField.zone, destination: firstField.zone },
+          { type: "CARD_MOVED_BY_EFFECT", actor, cardId: firstId, from: firstField.zone, destination: secondField.zone },
+          { type: "CARD_MOVED_BY_EFFECT", actor, cardId: secondId, from: secondField.zone, destination: firstField.zone },
         );
       } else {
         const incomingId = (firstRetreat || firstHand) && secondField ? firstId : (secondRetreat || secondHand) && firstField ? secondId : null;
         const outgoingId = incomingId === firstId ? secondId : incomingId === secondId ? firstId : null;
-        const outgoingField = outgoingId ? fieldLocationV2(state, outgoingId) : null;
+        const outgoingField = outgoingId === firstId ? firstField : secondField;
         const incomingOwner = incomingId ? state.cards[incomingId]?.owner : undefined;
         const incomingFromHand = incomingId === firstId ? firstHand : incomingId === secondId ? secondHand : false;
-        if (!incomingId || !outgoingId || !outgoingField || incomingOwner !== outgoingField.owner) operationSucceeded = false;
+        if (!incomingId || !outgoingId || !outgoingField || incomingOwner !== outgoingField.controller) operationSucceeded = false;
         else {
           const outgoingClosure = retreatClosureCardIdsV2(state, [outgoingId]);
           let swapped = incomingFromHand ? moveCardsToOwnerHandsV2(state, [outgoingId]) : retreatCardsV2(state, [outgoingId]);
@@ -954,7 +907,7 @@ export function applyAtomicOperationsV2(
     }
     if (operationSucceeded) events.push(...valueChangeEventsV2(valuesBefore, state, operationSourceCardIdV2(operation)));
     const checked = applyStateBasedActionsV2(state, operationSourceCardIdV2(operation));
-      state = checked.state;
+    state = checked.state;
     events.push(...checked.events);
     trace.push({
       index,

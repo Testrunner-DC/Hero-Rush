@@ -1,16 +1,8 @@
-import type { AtomicOperationV2, FieldZoneV2, GameEventV2, GameStateV2, PlayerIndex } from "../model";
+import { battleRoles, eventOf, fieldChoices, hasFeature, openFieldZones, opponentOf, parseFieldZone as parseZone, parseZone as parseFieldLocation, useKey, zoneChoice } from "../effects/selectors";
+import { placeOnField, turnModifier } from "../effects/combinations";
+import type { GameStateV2, PlayerIndex } from "../model";
 import { effectiveValueV2 } from "../effects/atomicOps";
-import { registerEffectV2, type EffectContextV2, type EffectDefinitionV2 } from "../effects/registry";
-
-const fieldZones: readonly FieldZoneV2[] = ["vanguard", "flankLeft", "flankRight", "rear"];
-const battleRoles = (state: GameStateV2, actor: PlayerIndex): string[] => fieldZones.flatMap((zone) => state.players[actor].field[zone]);
-const opponentOf = (actor: PlayerIndex): PlayerIndex => actor === 0 ? 1 : 0;
-const hasFeature = (state: GameStateV2, cardId: string, feature: string): boolean => state.cards[cardId]?.features.some((value) => value.includes(feature)) ?? false;
-const eventOf = <T extends GameEventV2["type"]>(context: EffectContextV2 | undefined, type: T): Extract<GameEventV2, { type: T }> | null => context?.triggerEvent?.type === type ? context.triggerEvent as Extract<GameEventV2, { type: T }> : null;
-const zoneChoice = (zone: FieldZoneV2): string => `zone:${zone}`;
-const parseZone = (choice: string): FieldZoneV2 => choice.replace(/^zone:/, "") as FieldZoneV2;
-const openFieldZones = (state: GameStateV2, actor: PlayerIndex): FieldZoneV2[] => fieldZones.filter((zone) => state.players[actor].field[zone].length === 0);
-const useKey = (source: string, effectId: string): string => `${source}:${effectId}`;
+import { registerEffectV2, type EffectDefinitionV2 } from "../effects/registry";
 
 function locationTargeting(state: GameStateV2, actor: PlayerIndex, prompt: string) {
   return { choices: openFieldZones(state, actor).map(zoneChoice), min: 1, max: 1, prompt, choiceKind: "field_location" as const };
@@ -21,18 +13,16 @@ function validateLocation(state: GameStateV2, actor: PlayerIndex, selected: read
   return openFieldZones(state, actor).includes(parseZone(selected[0])) ? null : "所选战区当前不能放置角色";
 }
 
-function powerModifier(source: string, target: string, value: number, suffix: string): AtomicOperationV2 {
-  return { kind: "ADD_MODIFIER", modifier: { id: `promo:${source}:${suffix}:${target}`, sourceCardId: source, targetCardId: target, type: "power", value, mode: "delta", duration: "turn" } };
-}
-
-function rangeModifier(source: string, target: string, value: number, suffix: string): AtomicOperationV2 {
-  return { kind: "ADD_MODIFIER", modifier: { id: `promo:${source}:${suffix}:${target}`, sourceCardId: source, targetCardId: target, type: "range", value, mode: "delta", duration: "turn" } };
-}
+const modifier = turnModifier("promo", "delta");
 
 const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "PB01-001",
     effectId: "destroyer-victory-range",
+    contract: {
+      cost: "none", target: "all-other-own-guardians-in-battle-zones",
+      resolution: "increase-range-by-one", duration: "turn",
+    },
     label: "毁灭者",
     trigger: "CHARACTER_BATTLE_RESOLVED",
     sourceZones: ["field"],
@@ -40,11 +30,15 @@ const definitions: EffectDefinitionV2[] = [
     eventFilter: (_state, _actor, source, context) => eventOf(context, "CHARACTER_BATTLE_RESOLVED")?.winnerCardId === source,
     buildOperations: (state, actor, source) => battleRoles(state, actor)
       .filter((id) => id !== source && hasFeature(state, id, "银河护卫队"))
-      .map((id) => rangeModifier(source, id, 1, "destroyer-victory-range")),
+      .map((id) => modifier(source, id, "range", 1, "destroyer-victory-range")),
   },
   {
     cardNo: "PB01-002",
     effectId: "warm-bunny-finish",
+    contract: {
+      cost: "none", target: "character-attacked-again-this-turn",
+      resolution: "retreat-declared-attack-target", duration: "instant",
+    },
     label: "暖心小兔子",
     trigger: "ATTACK_DECLARED",
     sourceZones: ["field"],
@@ -60,6 +54,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "PB01-003",
     effectId: "galactic-dancer-bottom-deck",
+    contract: {
+      cost: "resolution-first:banish-self-from-base", target: "enemy-character-placed-by-effect",
+      resolution: "return-placed-character-to-deck-bottom-after-prune", duration: "instant",
+    },
     label: "银河舞者",
     trigger: "CHARACTER_PLACED",
     sourceZones: ["base"],
@@ -77,18 +75,26 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "PB01-005",
     effectId: "dangerous-sisters-gamora-deploy",
+    contract: {
+      cost: "none", target: "open-own-battle-zone-or-available-base",
+      resolution: "place-source-from-hand", duration: "instant",
+    },
     label: "危险姐妹·卡魔拉",
     activation: "action",
     sourceZones: ["hand"],
     ruleRefs: ["301.12", "301.32", "304.2"],
-    canActivate: (state, actor) => battleRoles(state, actor).filter((id) => hasFeature(state, id, "银河护卫队")).length >= 2 && openFieldZones(state, actor).length > 0,
-    targeting: (state, actor) => locationTargeting(state, actor, "选择我方 1 个空战区放置此卡"),
-    validateTargets: (state, actor, _source, selected) => validateLocation(state, actor, selected),
-    buildOperations: (_state, _actor, source, selected) => [{ kind: "PLACE_FIELD", cardId: source, destination: parseZone(selected[0]) }],
+    canActivate: (state, actor) => battleRoles(state, actor).filter((id) => hasFeature(state, id, "银河护卫队")).length >= 2 && fieldChoices(state, actor).length > 0,
+    targeting: (state, actor) => ({ choices: fieldChoices(state, actor), min: 1, max: 1, prompt: "选择己方空战区或基地明置此卡", choiceKind: "field_location" }),
+    validateTargets: (state, actor, _source, selected) => selected.length === 1 && fieldChoices(state, actor).includes(selected[0]) ? null : "所选场上位置不可用",
+    buildOperations: (_state, _actor, source, selected) => [placeOnField(source, parseFieldLocation(selected[0]))],
   },
   {
     cardNo: "PB01-007",
     effectId: "preemptive-strike",
+    contract: {
+      cost: "none", target: "stronger-character-targeted-by-source-attack",
+      resolution: "reduce-power-by-2000", duration: "turn",
+    },
     label: "先决打击",
     trigger: "ATTACK_DECLARED",
     sourceZones: ["field"],
@@ -99,34 +105,42 @@ const definitions: EffectDefinitionV2[] = [
     },
     buildOperations: (_state, _actor, source, _targets, context) => {
       const target = (eventOf(context, "ATTACK_DECLARED")!.target as { kind: "character"; cardId: string }).cardId;
-      return [powerModifier(source, target, -2000, "preemptive-strike")];
+      return [modifier(source, target, "power", -2000, "preemptive-strike")];
     },
   },
   {
     cardNo: "PB01-009",
     effectId: "divine-descent-hulk",
+    contract: {
+      cost: "resolution-first:retreat-all-six-own-base-cards", target: "open-own-battle-zone-or-vacated-base",
+      resolution: "place-source-from-hand-after-retreat", duration: "instant",
+    },
     label: "神兵天降",
     activation: "action",
     sourceZones: ["hand"],
     ruleRefs: ["301.12", "301.14", "301.20", "301.32", "304.2"],
-    canActivate: (state, actor) => state.players[actor].baseCards.length + state.players[actor].baseCovered.length === 6 && openFieldZones(state, actor).length > 0,
-    targeting: (state, actor) => ({ choices: [...state.players[actor].baseCards, ...state.players[actor].baseCovered, ...openFieldZones(state, actor).map(zoneChoice)], min: 7, max: 7, prompt: "选择基地全部 6 张卡撤退，并选择此卡的放置战区", choiceKind: "mixed" as const }),
+    canActivate: (state, actor) => state.players[actor].baseCards.length + state.players[actor].baseCovered.length === 6,
+    targeting: (state, actor) => ({ choices: [...state.players[actor].baseCards, ...state.players[actor].baseCovered, ...fieldChoices(state, actor, true)], min: 7, max: 7, prompt: "选择基地全部 6 张卡撤退，再选择己方空战区或腾出的基地明置此卡", choiceKind: "mixed" }),
     validateTargets: (state, actor, _source, selected) => {
       const base = [...state.players[actor].baseCards, ...state.players[actor].baseCovered];
       const selectedBase = selected.filter((id) => base.includes(id));
       const zones = selected.filter((id) => id.startsWith("zone:"));
-      if (selectedBase.length !== 6 || !base.every((id) => selectedBase.includes(id))) return "必须撤退基地全部 6 张卡";
-      return zones.length === 1 ? validateLocation(state, actor, zones) : "必须选择 1 个放置战区";
+      if (base.length !== 6 || selectedBase.length !== 6 || !base.every((id) => selectedBase.includes(id))) return "必须撤退基地全部 6 张卡";
+      return selected.length === 7 && zones.length === 1 && fieldChoices(state, actor, true).includes(zones[0]) ? null : "所选场上位置不可用";
     },
     buildOperations: (state, actor, source, selected) => {
       const base = selected.filter((id) => state.players[actor].baseCards.includes(id) || state.players[actor].baseCovered.includes(id));
-      const destination = parseZone(selected.find((id) => id.startsWith("zone:"))!);
-      return [{ kind: "RETREAT", cardIds: base }, { kind: "PLACE_FIELD", cardId: source, destination, requiresPreviousSuccess: true }];
+      const destination = parseFieldLocation(selected.find((id) => id.startsWith("zone:"))!);
+      return [{ kind: "RETREAT", cardIds: base }, { ...placeOnField(source, destination), requiresPreviousSuccess: true }];
     },
   },
   {
     cardNo: "PB01-010",
     effectId: "behind-enemy-lines-deploy",
+    contract: {
+      cost: "none", target: "one-open-enemy-battle-zone",
+      resolution: "place-source-under-opponent-control", duration: "instant",
+    },
     label: "深入敌后·潜入",
     activation: "action",
     sourceZones: ["hand"],
@@ -139,6 +153,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "PB01-010",
     effectId: "behind-enemy-lines-retreat",
+    contract: {
+      cost: "none", target: "one-controller-battle-character-power-4500-or-less",
+      resolution: "retreat-selected-character", duration: "instant",
+    },
     label: "深入敌后·撤退",
     trigger: "CHARACTER_PLACED",
     sourceZones: ["field"],
@@ -151,25 +169,29 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "PB01-011",
     effectId: "astral-visitor",
+    contract: {
+      cost: "resolution-first:banish-one-level-4-or-higher-from-own-retreat", target: "open-own-battle-zone-or-available-base",
+      resolution: "place-source-from-void-after-prune", duration: "instant",
+    },
     label: "星体访客",
     activation: "action",
     usage: "turn_once",
     sourceZones: ["void"],
     ruleRefs: ["301.12", "301.15", "301.32", "304.2"],
-    canActivate: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "astral-visitor")) && state.players[actor].retreat.some((id) => effectiveValueV2(state, id, "level") >= 4) && openFieldZones(state, actor).length > 0,
-    targeting: (state, actor) => ({ choices: [...state.players[actor].retreat.filter((id) => effectiveValueV2(state, id, "level") >= 4), ...openFieldZones(state, actor).map(zoneChoice)], min: 2, max: 2, prompt: "选择撤退区 1 张 Lv4 或以上角色裁剪，并选择此卡的放置战区", choiceKind: "mixed" as const }),
+    canActivate: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "astral-visitor")) && state.players[actor].retreat.some((id) => effectiveValueV2(state, id, "level") >= 4) && fieldChoices(state, actor).length > 0,
+    targeting: (state, actor) => ({ choices: [...state.players[actor].retreat.filter((id) => effectiveValueV2(state, id, "level") >= 4), ...fieldChoices(state, actor)], min: 2, max: 2, prompt: "选择撤退区 1 张 Lv4 或以上角色裁剪，再选择己方空战区或基地明置此卡", choiceKind: "mixed" }),
     validateTargets: (state, actor, _source, selected) => {
       const costs = selected.filter((id) => state.players[actor].retreat.includes(id) && effectiveValueV2(state, id, "level") >= 4);
       const zones = selected.filter((id) => id.startsWith("zone:"));
-      if (costs.length !== 1 || zones.length !== 1) return "必须选择 1 张合法撤退区角色和 1 个战区";
-      return validateLocation(state, actor, zones);
+      if (selected.length !== 2 || costs.length !== 1 || zones.length !== 1) return "必须选择 1 张合法撤退区角色和 1 个场上位置";
+      return fieldChoices(state, actor).includes(zones[0]) ? null : "所选场上位置不可用";
     },
     buildOperations: (state, actor, source, selected) => {
       const cost = selected.find((id) => state.players[actor].retreat.includes(id))!;
-      const destination = parseZone(selected.find((id) => id.startsWith("zone:"))!);
+      const destination = parseFieldLocation(selected.find((id) => id.startsWith("zone:"))!);
       return [
         { kind: "BANISH", cardIds: [cost], sourceCardId: source },
-        { kind: "PLACE_FIELD", cardId: source, destination, requiresPreviousSuccess: true },
+        { ...placeOnField(source, destination), requiresPreviousSuccess: true },
         { kind: "MARK_EFFECT_USED", key: useKey(source, "astral-visitor"), requiresPreviousSuccess: true },
       ];
     },

@@ -1,9 +1,133 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { CardDatabase, PlayerViewV2, VisibleCardV2 } from "@hero-rush/game-core";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ActionCounter } from "../components/battle-v2/BattleScreenV2";
+import PlayerBoardV2 from "../components/battle-v2/PlayerBoardV2";
+import SettingsPage from "../pages/SettingsPage";
+import { setBattleCompactCards } from "../hooks/useBattleCompactCards";
+import { battleLabel } from "../i18n/battle";
+import { LocaleProvider } from "../i18n/locale";
 
 const readSource = (relativePath: string) => readFileSync(new URL(`../${relativePath}`, import.meta.url), "utf8");
 
+describe("remaining action icons", () => {
+  it.each([
+    ["summon", 1, 0, "1/1"], ["summon", 3, 1, "2/3"],
+    ["deploy", 1, 1, "0/1"], ["deploy", 1, 2, "0/1"],
+  ] as const)("shows %s limit %s used %s with an accessible remaining count", (kind, limit, used, count) => {
+    const html = renderToStaticMarkup(createElement(LocaleProvider, {
+      children: createElement(ActionCounter, { kind, limit, used }),
+    }));
+    expect(html).toContain(`data-counter="${kind}"`);
+    expect(html).toContain("<svg");
+    expect(html).toMatch(new RegExp(`aria-label="[^"]+ ${count}"`));
+    if (used >= limit) expect(html).toContain("text-slate-400");
+  });
+});
+
+describe("battle-only compact layout", () => {
+  const key = "hero-rush:battle-compact-cards";
+  const settings = () => renderToStaticMarkup(createElement(LocaleProvider, { children: createElement(SettingsPage) }));
+  const switchState = () => settings().match(/aria-checked="(true|false)" aria-label="(?:Compact battle cards|对战短卡|การ์ดแบบย่อในสนามรบ)"/)?.[1];
+
+  afterEach(() => {
+    // Clear any session-only override without writing to a real browser store.
+    vi.stubGlobal("localStorage", { setItem: vi.fn() });
+    setBattleCompactCards(false);
+    vi.unstubAllGlobals();
+  });
+
+  it("defaults to full cards, ignores the old gallery key and persists explicit choices", () => {
+    const storage = new Map([["hero-rush:card-layout", "compact"]]);
+    vi.stubGlobal("localStorage", {
+      getItem: (name: string) => storage.get(name) ?? null,
+      setItem: (name: string, value: string) => storage.set(name, value),
+    });
+    expect(switchState()).toBe("false");
+    storage.set(key, "corrupt");
+    expect(switchState()).toBe("false");
+    setBattleCompactCards(true);
+    expect(storage.get(key)).toBe("true");
+    expect(switchState()).toBe("true");
+    setBattleCompactCards(false);
+    expect(storage.get(key)).toBe("false");
+    expect(switchState()).toBe("false");
+    expect(storage.get("hero-rush:card-layout")).toBe("compact");
+  });
+
+  it("remembers a session choice when storage is unavailable", () => {
+    const denied = () => { throw new Error("Storage denied"); };
+    vi.stubGlobal("localStorage", { getItem: denied, setItem: denied });
+    expect(switchState()).toBe("false");
+    setBattleCompactCards(true);
+    expect(switchState()).toBe("true");
+    setBattleCompactCards(false);
+    expect(switchState()).toBe("false");
+  });
+
+  it.each([false, true])("shows each stat once and respects hidden cards with compact=%s", (compact) => {
+    vi.stubGlobal("localStorage", { getItem: (name: string) => name === key && compact ? "true" : null });
+    const db = JSON.parse(readSource("../public/cards.json")) as CardDatabase;
+    const unit = db.cards.find((card) => card.card_type === 1)!;
+    const secret = db.cards.find((card) => card.card_type === 1 && card.card_no !== unit.card_no)!;
+    const visible: VisibleCardV2 = {
+      instanceId: "unit", definitionId: unit.id, level: unit.cost, range: unit.r ?? 1, power: Number(unit.power),
+      effectiveLevel: 5, effectiveRange: 0, effectivePower: 4321, keywords: [], gainedKeywords: ["intercept"], effectIds: [],
+    };
+    const hidden = { ...visible, instanceId: "private-card", definitionId: secret.id };
+    const player: PlayerViewV2 = {
+      name: "Opponent", deckCount: 1, rushDeckCount: 1, handCount: 1, hand: [hidden],
+      field: { vanguard: [visible], flankLeft: [], flankRight: [], rear: [] },
+      baseCards: [{ ...visible, instanceId: "base", effectivePower: 2500 }], baseCoveredCount: 1, baseCovered: [hidden],
+      timeline: [{ ...visible, instanceId: "timeline", effectivePower: 3000 }], retreat: [], void: [],
+      attached: [
+        { ...visible, instanceId: "field-attachment", effectivePower: 2000 },
+        { ...visible, instanceId: "base-attachment", effectivePower: 1500 },
+      ],
+      attackedCardIds: [], exhaustedCardIds: [],
+    };
+    const board = createElement(PlayerBoardV2, {
+      db, player, playerSeat: 1, perspective: "opponent", activeTurn: true, viewerOwnsBoard: false,
+      attachments: { unit: ["field-attachment"], base: ["base-attachment"] },
+      cardByDefinitionId: new Map(db.cards.map((card) => [card.id, card])),
+    });
+    const html = renderToStaticMarkup(createElement(LocaleProvider, { children: board }));
+    if (compact) {
+      expect(html.match(/class="hr-compact-card__battle"/g)).toHaveLength(2);
+      expect(html).toContain("Lv5 · R-0 / 4321");
+      expect(html).toContain("Lv5 · R-0 / 2000");
+    } else {
+      expect(html).not.toContain("hr-compact-card");
+      expect(html).not.toContain("aspect-[746/759]");
+      expect(html).toContain(">4321</span>");
+      expect(html).toContain(">R0</span>");
+      expect(html).toContain(">5</span>");
+    }
+    expect(html.match(/>4321<\//g)).toHaveLength(1);
+    expect(html.match(/>2000<\//g)).toHaveLength(1);
+    expect(html).toContain(">2500</span>");
+    expect(html).toContain(">1500</span>");
+    expect(html).toContain(">3000</span>");
+    expect(html).toContain("hero-rush-v2-hidden-base-resource");
+    expect(html).not.toContain("private-card");
+    expect(html).not.toContain(`data-card-no="${secret.card_no}"`);
+    expect(html).not.toContain(secret.image_url);
+  });
+});
+
 describe("V2 battle workspace contracts", () => {
+  it("translates the same battle event without changing its identity or player data", () => {
+    const event = Object.freeze({ type: "GAME_WON", winner: 1 });
+    expect(battleLabel(event.type, en => en)).toBe("Winner");
+    expect(battleLabel(event.type, (_, zh) => zh)).toBe("获胜");
+    expect(battleLabel(event.type, (_, __, th) => th)).toBe("ผู้ชนะ");
+    expect(event).toEqual({ type: "GAME_WON", winner: 1 });
+    expect(battleLabel("UNKNOWN_EVENT", en => en)).toBe("UNKNOWN_EVENT");
+    expect(battleLabel("constructor", en => en)).toBe("constructor");
+  });
+
   it("routes the primary battle entry to the V2 lobby without a V1 route", () => {
     const source = readSource("app/AppRoutes.tsx");
     expect(source).toContain('path="/battle"');
@@ -13,13 +137,13 @@ describe("V2 battle workspace contracts", () => {
     expect(source).toContain('path="/admin"');
   });
 
-  it("keeps deck selection inside each mode panel and exposes the three required modes", () => {
+  it("shares deck selection across online modes and exposes the three required modes", () => {
     const source = readSource("pages/BattlePageV2.tsx");
     expect(source).toContain('useState<LobbyMode>("friend")');
-    expect(source.match(/本局卡组/g)).toHaveLength(2);
+    expect(source.match(/本局卡组/g)).toHaveLength(1);
     expect(source).toContain("休闲匹配");
     expect(source).toContain("好友房");
-    expect(source).toContain("测试沙盒");
+    expect(source).toContain("自由练习");
     expect(source).toContain("玩家 1 卡组");
     expect(source).toContain("玩家 2 卡组");
     expect(source).not.toContain("选择卡组与卡背");
@@ -62,10 +186,10 @@ describe("V2 battle workspace contracts", () => {
     expect(screen).toContain('data-ui-contract="hero-rush-v2-fit-viewport"');
     expect(screen).toContain('transformOrigin: "top left"');
     expect(screen).toContain('transform: compactViewport ? undefined : "translate(-50%, -50%)"');
-    expect(screen).toContain('grid-cols-[220px_62px_minmax(0,1fr)_200px]');
+    expect(screen).toContain('grid-cols-[252px_minmax(0,1fr)_244px]');
     expect(screen).toContain('data-ui-contract="hero-rush-v2-vertical-phase-rail"');
     expect(screen).toContain('data-active-side={activeSide}');
-    expect(screen).toContain('activeSide === "self" ? "bg-red-600 text-white shadow" : "bg-blue-600 text-white shadow"');
+    expect(screen).toContain('activeSide === "self" ? "bg-red-50 font-bold text-red-700" : "bg-blue-50 font-bold text-blue-700"');
     expect(screen).toContain('{ label: "行动" }');
     expect(screen).toContain('{ label: "调整", role: "reminder" }');
     expect(screen).toContain('{ label: "战斗" }');
@@ -75,7 +199,10 @@ describe("V2 battle workspace contracts", () => {
     expect(screen).toContain('data-ui-contract="hero-rush-v2-battle-divider"');
     expect(screen).toContain('data-ui-contract="hero-rush-v2-accurate-attack-line"');
     expect(screen).toContain('data-ui-contract="hero-rush-v2-battle-notice-lane"');
-    expect(screen).toContain("right-[176px]");
+    expect(screen).not.toContain("right-[176px]");
+    expect(screen).toContain("const active = current === step.label");
+    expect(screen.slice(screen.indexOf("<main "), screen.indexOf("</main>"))).not.toContain("{actions}");
+    expect(screen).toContain("hero-rush-v2-mobile-controls");
     expect(screen).toContain('data-ui-contract="hero-rush-v2-action-info-lane"');
     expect(screen).toContain("view.actionUsage.summonsUsed");
     expect(screen).toContain("view.actionUsage.baseDeploymentsUsed");
@@ -107,7 +234,7 @@ describe("V2 battle workspace contracts", () => {
     expect(mulligan).toContain('role="dialog"');
     expect(mulligan).toContain('aria-modal="true"');
     expect(mulligan).toContain('data-ui-contract="hero-rush-v2-mulligan-six-card-grid"');
-    expect(mulligan).toContain("lg:grid-cols-6");
+    expect(mulligan).toContain("sm:grid-cols-6");
     expect(mulligan).not.toContain("scrollBy");
     expect(mulligan).not.toContain("向左查看手牌");
     expect(mulligan).not.toContain("向右查看手牌");
@@ -120,8 +247,8 @@ describe("V2 battle workspace contracts", () => {
     expect(actions).toContain('data-ui-contract={isResponse ? "hero-rush-v2-inline-response-controls" : "hero-rush-v2-action-controls"}');
     expect(battle).not.toContain('data-ui-contract="hero-rush-v2-priority-controls"');
     expect(actions).toContain('data-ui-contract="hero-rush-v2-restore-decision"');
-    expect(actions).toContain('label="高等级号召支付" tone="border-amber-300/35" boardInteractive');
-    expect(actions).toContain('label="结束阶段弃牌" tone="border-rose-300/35" boardInteractive');
+    expect(actions).toContain('label="高等级号召支付" boardInteractive');
+    expect(actions).toContain('label="结束阶段弃牌" boardInteractive');
     expect(actions).toContain('data-board-interactive={boardInteractive || undefined}');
     expect(actions).not.toContain("bg-stone-950/97");
     expect(actions).not.toContain("bg-stone-950/58");
@@ -129,7 +256,7 @@ describe("V2 battle workspace contracts", () => {
     expect(actions).toContain('var(--hero-rush-v2-detail-inset, 232px)');
     expect(board).toContain('var(--hero-rush-v2-detail-inset, 232px)');
     expect(screen).toContain('DETAIL_INSET_CSS_VAR');
-    expect(screen).toContain('phaseRailLeft');
+    expect(screen).toContain('detailRight');
     expect(screen).not.toContain('pl-[280px]');
     expect(mulligan).not.toContain('pl-[252px]');
   });
@@ -157,8 +284,8 @@ describe("V2 battle workspace contracts", () => {
     expect(screen).toContain("cardIds: [effectChoice]");
     expect(actions).not.toContain(">号召至{fieldLabels[zone]}</button>");
     expect(board).toContain('data-ui-contract="hero-rush-v2-hand-fan"');
-    expect(board).toContain('className="relative z-50 h-[80px] shrink-0 overflow-visible"');
-    expect(board).toContain("fanTransform(index, cardCount, mirrored)");
+    expect(board).toContain('className="relative z-[80] h-[110px] shrink-0 overflow-visible"');
+    expect(board).toContain("fanTransform(index, cardCount, mirrored, common.narrow)");
     expect(board).toContain("w-[64px]");
     expect(board).toContain("attachments[card.instanceId]");
     expect(board).toContain("data-attached-to={card.instanceId}");
@@ -173,25 +300,26 @@ describe("V2 battle workspace contracts", () => {
     expect(board).toContain("bg-black/90");
     expect(board).toContain("bg-emerald-800 text-white");
     expect(board).toContain("bg-red-800 text-white");
-    expect(board).toContain('aria-label="点击基地区作为合法落点"');
+    expect(board).toContain('aria-label={t("Place in base", "点击基地区作为合法落点", "วางที่ฐาน")}');
     expect(board).toContain('data-ui-contract="hero-rush-v2-base-destination-hit-layer"');
+    expect(board).toContain('z-[80] h-[110px] shrink-0 overflow-visible" data-ui-contract="hero-rush-v2-hand-fan"');
     expect(board).toContain("z-[70]");
     expect(board).not.toContain(">放置</button>");
-    expect(board).toContain("count <= 6 ? 60 : count <= 10 ? 52");
+    expect(board).toContain("Math.min(80, (narrow ? 248 : 490) / Math.max(1, count - 1))");
   });
 
   it("mirrors the opponent layout across the horizontal phase boundary without flipping content", () => {
     const board = readSource("components/battle-v2/PlayerBoardV2.tsx");
     expect(board).toContain('data-board-layout={mirrored ? "mirrored-top" : "bottom"}');
-    expect(board).toContain('border-blue-400/70');
-    expect(board).toContain('border-red-400/70');
+    expect(board).toContain('border-blue-900/10');
+    expect(board).toContain('border-red-900/10');
     expect(board).toContain('data-hand-edge={edge}');
     expect(board).toContain('data-ui-contract="hero-rush-v2-mirrored-field"');
-    expect(board).toContain('activeTurn ? "brightness-100" : "brightness-[.85]"');
+    expect(board).toContain('activeTurn ? "brightness-100" : "brightness-[.96]"');
     expect(board).toContain('mirrored ? <>{hand}{baseZone}{fieldZones}</> : <>{fieldZones}{baseZone}{hand}</>');
     expect(board).toContain('zone={mirrored ? "rear" : "vanguard"}');
     expect(board).toContain('zone={mirrored ? "vanguard" : "rear"}');
-    expect(board).toContain("grid-cols-[repeat(3,minmax(0,137px))] grid-rows-4");
+    expect(board).toContain("grid-cols-[repeat(3,minmax(0,160px))] grid-rows-4");
     expect(board).toContain('label="侧翼区"');
     expect(board).not.toContain('label="左侧翼"');
     expect(board).not.toContain('label="右侧翼"');
@@ -206,7 +334,12 @@ describe("V2 battle workspace contracts", () => {
   it("keeps the phase seam clear and places regular actions in the lower-right process rail", () => {
     const screen = readSource("components/battle-v2/BattleScreenV2.tsx");
     const actions = readSource("components/battle-v2/ActionPanelV2.tsx");
-    expect(screen).toContain('title="对局进程与操作"');
+    expect(screen).toContain('data-ui-contract="hero-rush-v2-match-controls"');
+    expect(screen).not.toContain('view.rulesetVersion');
+    expect(screen).toContain("formatBattleLog(");
+    expect(readSource("features/battle/presentation/battleLogV2.ts")).toContain("!internalEvents.has(item.type)");
+    expect(screen).toContain("selectedSummon?.requiresPayment");
+    expect(screen).not.toMatch(/effectiveLevel[^\n]{0,12}[<>]=?\s*4/);
     expect(screen).toContain('<ActionPanelV2 view={view}');
     expect(actions).toContain('hero-rush-v2-inline-response-controls');
     expect(actions).toContain("PASS_ATTACK_OPPORTUNITY");
@@ -215,7 +348,7 @@ describe("V2 battle workspace contracts", () => {
     expect(actions).toContain('decision?.kind === "SUMMON_DESTINATION"');
     expect(actions).toContain("素材腾出的战区也会亮起");
     expect(actions).toContain('onClear();');
-    expect(actions).toContain("不要求用满号召或基地部署次数");
+    expect(actions).toContain('onSubmit({ type: "END_ACTION_PHASE" })');
     expect(screen).toContain('...(adjustingBattleLayout && selectedId ? fieldZones : [])');
     expect(screen).toContain('[sourceZone]: current[destination]');
     expect(actions).toContain("effectPresentation(view, cardByDefinitionId");
@@ -236,8 +369,8 @@ describe("V2 battle workspace contracts", () => {
     expect(actions).toContain("effectChoiceCards.filter((item) => pickerZones.has(item.zone))");
     expect(actions).toContain("boardInteractive={needsBoardSelection}");
     expect(actions).toContain("其余目标直接点击场上高亮卡牌或位置");
-    expect(actions).toContain("从{zoneLabel}选择效果目标");
-    expect(actions).toContain("直接在{directZoneLabel}点选目标");
+    expect(actions).toContain('"选择效果目标", "เลือกเป้าหมาย")} · {battleLabel(zoneLabel, t)}');
+    expect(actions).toContain('"直接点选目标", "แตะเป้าหมาย")} · {battleLabel(directZoneLabel, t)}');
     expect(actions).toContain('data-ui-contract="hero-rush-v2-effect-target-controls"');
     expect(actions).not.toContain("在战场选择效果目标");
   });
@@ -245,15 +378,15 @@ describe("V2 battle workspace contracts", () => {
   it("stacks timeline cards clockwise and opens public discard zones in dialogs", () => {
     const board = readSource("components/battle-v2/PlayerBoardV2.tsx");
     expect(board).toContain('data-ui-contract="hero-rush-v2-timeline-stack"');
-    expect(board).toContain('transform: "translateX(-50%) rotate(90deg)"');
+    expect(board).toContain('"translateX(-50%) rotate(90deg)"');
     expect(board).toContain("top: 30 + index * 18");
-    expect(board).toContain('className="relative z-50 h-[80px] shrink-0 overflow-visible"');
+    expect(board).toContain('className="relative z-[80] h-[110px] shrink-0 overflow-visible"');
     expect(board).toContain("grid min-h-0 grid-rows-3 gap-1.5");
-    expect(board).toContain("grid-rows-[80px_98px_minmax(0,1fr)]");
-    expect(board).toContain("grid-rows-[minmax(0,1fr)_98px_80px]");
+    expect(board).toContain("grid-rows-[110px_94px_minmax(0,1fr)]");
+    expect(board).toContain("grid-rows-[minmax(0,1fr)_94px_110px]");
     expect(board).toContain('className="row-span-2 min-h-0"');
-    expect(board).toContain('aria-label={`查看${label}`}');
-    expect(board).toContain('role="dialog" aria-modal="true" aria-label={`${label}卡牌明细`}');
+    expect(board).toContain('aria-label={`${t("View", "查看", "ดู")} ${battleLabel(label, t)}`}');
+    expect(board).toContain('role="dialog" aria-modal="true" aria-label={`${battleLabel(label, t)} · ${t("Card details", "卡牌明细", "รายละเอียดการ์ด")}`}');
     expect(board).toContain("const lastCard = cards[cards.length - 1]");
     expect(board).not.toContain("<CardDetailSidebar card={selectedDefinition ?? null}");
     expect(board).toContain("common.onCardFocus?.(card)");
@@ -294,7 +427,7 @@ describe("V2 battle workspace contracts", () => {
     expect(battle).not.toContain("侧翼顺序");
   });
 
-  it("shows color, traits, type, and series in selected-card details", () => {
+  it("keeps the battle detail focused on the current visible card and leaves series in the catalog", () => {
     const screen = readSource("components/battle-v2/BattleScreenV2.tsx");
     const detail = readSource("components/CardDetailSidebar.tsx");
     expect(screen).toContain("<CardDetailSidebar");
@@ -302,26 +435,37 @@ describe("V2 battle workspace contracts", () => {
     expect(screen).toContain('data-ui-contract="hero-rush-v2-floating-card-detail"');
     expect(screen).toContain('data-ui-contract="hero-rush-v2-card-detail-reserved-column"');
     expect(screen).not.toContain('title="选中卡牌"');
-    expect(screen).toContain("{focusedDefinition && createPortal(");
+    expect(screen).toContain("{focusedDefinition && (!compactViewport || detailOpen) && createPortal(");
     expect(screen).toContain("baseChoiceMinimized");
     expect(screen).toContain("恢复：选择基地操作");
     expect(detail).toContain('data-ui-contract="hero-rush-unified-card-detail"');
     expect(detail).toContain("currentCard.attribute_name");
     expect(detail).toContain("currentCard.attribute_color");
     expect(detail).toContain("currentCard.feature_text");
-    expect(detail).toContain("currentCard.card_type_name");
+    expect(detail).toContain('currentCard.card_type === 1 ? t("Character"');
+    expect(detail).toContain('t("Rush Point"');
     expect(detail).toContain("currentCard.package_short");
     expect(detail).toContain("if (compact) return [card]");
-    expect(detail).toContain('compact ? "176px" : "260px"');
-    expect(detail).toContain('compact ? "text-[11px]" : "text-[13px]"');
+    expect(detail).toContain('intent="detail"');
+    expect(detail).not.toContain("<CompactCard");
+    expect(screen).toContain("visible.find(card => card.instanceId === focusedId)");
+    expect(screen).not.toContain("setFocusedCard(allVisible[0]");
+    const battleDetail = detail.slice(detail.indexOf("if (compact) {"), detail.indexOf("const sectionClass"));
+    expect(battleDetail).toContain('intent="detail"');
+    expect(battleDetail).toContain("localized.effect");
+    expect(battleDetail).not.toContain("currentCard.rarity_code");
     expect(screen).not.toContain("eventLabels[type] ?? type");
-    expect(screen).toContain('default: return "对局状态已更新"');
+    expect(readSource("features/battle/presentation/battleLogV2.ts")).toContain('default: return ""');
   });
 
   it("routes effect battle/base movement destinations through the pending decision", () => {
     const screen = readSource("components/battle-v2/BattleScreenV2.tsx");
-    expect(screen).toContain("pendingEffectDestinationChoices");
+    const decisionDisplay = readSource("features/battle/presentation/decisionPresentationV2.ts");
+    expect(screen).toContain("effectDestinations(view, selected)");
     expect(screen).toContain("effectTargetableDestinations");
+    expect(decisionDisplay).toContain("?.destinationChoices");
+    expect(screen).not.toContain("selectedEffectTargetInField");
+    expect(readSource("components/battle-v2/ActionPanelV2.tsx")).toContain("card.paymentValue");
     expect(screen).toContain('const effectChoice = `zone:${destination}`');
     expect(screen).toContain("view.pendingDecision.choices.includes(effectChoice)");
     expect(screen).toContain("toggleSelection(effectChoice)");

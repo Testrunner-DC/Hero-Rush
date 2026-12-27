@@ -14,29 +14,11 @@ exports[`P1 交互恢复黄金夹具 > 可选效果检查点可分别恢复后�
       ],
       "continuation": {
         "effect": {
-          "controller": 0,
           "effectId": "recovery-optional-draw",
           "id": "trigger:4:0:0",
-          "operations": [
-            {
-              "actor": 0,
-              "count": 1,
-              "kind": "DRAW",
-            },
-          ],
-          "optional": true,
           "sourceCardId": "p0-main-014",
-          "targetingActor": 0,
-          "trigger": "BASE_DEPLOYED",
-          "triggerEvent": {
-            "actor": 0,
-            "cardId": "p0-main-017",
-            "drawnCount": 1,
-            "type": "BASE_DEPLOYED",
-          },
         },
         "kind": "RESUME_OPTIONAL_EFFECT",
-        "remainingEffects": [],
       },
       "id": "optional-effect:0:4:trigger:4:0:0",
       "kind": "OPTIONAL_EFFECT",
@@ -152,65 +134,17 @@ exports[`P1 交互恢复黄金夹具 > 同时触发排序检查点恢复后保�
       "continuation": {
         "currentEffects": [
           {
-            "controller": 0,
             "effectId": "recovery-first",
             "id": "trigger:4:0:0",
-            "operations": [
-              {
-                "kind": "ADD_MODIFIER",
-                "modifier": {
-                  "duration": "turn",
-                  "id": "recovery-first",
-                  "sourceCardId": "p0-main-014",
-                  "targetCardId": "p0-main-014",
-                  "type": "power",
-                  "value": 100,
-                },
-              },
-            ],
-            "optional": false,
             "sourceCardId": "p0-main-014",
-            "targetingActor": 0,
-            "trigger": "BASE_DEPLOYED",
-            "triggerEvent": {
-              "actor": 0,
-              "cardId": "p0-main-017",
-              "drawnCount": 1,
-              "type": "BASE_DEPLOYED",
-            },
           },
           {
-            "controller": 0,
             "effectId": "recovery-second",
             "id": "trigger:4:0:1",
-            "operations": [
-              {
-                "kind": "ADD_MODIFIER",
-                "modifier": {
-                  "duration": "turn",
-                  "id": "recovery-second",
-                  "sourceCardId": "p0-main-014",
-                  "targetCardId": "p0-main-014",
-                  "type": "power",
-                  "value": 200,
-                },
-              },
-            ],
-            "optional": false,
             "sourceCardId": "p0-main-014",
-            "targetingActor": 0,
-            "trigger": "BASE_DEPLOYED",
-            "triggerEvent": {
-              "actor": 0,
-              "cardId": "p0-main-017",
-              "drawnCount": 1,
-              "type": "BASE_DEPLOYED",
-            },
           },
         ],
         "kind": "RESUME_TRIGGER_ORDER",
-        "orderedBefore": [],
-        "remainingEffects": [],
       },
       "id": "trigger-order:0:4",
       "kind": "ORDER_TRIGGERS",

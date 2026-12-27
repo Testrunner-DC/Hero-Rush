@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { hasPrintedEffectV2 } from "../packages/game-core/src/v2/cards/abilityMetadata.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const database = JSON.parse(await readFile(resolve(root, "public/cards.json"), "utf8"));
@@ -16,7 +17,7 @@ const invalidImplementations = implementationRecords.filter((record) => !isCompl
 const implemented = implementationRecords.filter(isComplete).map((record) => record.cardNo);
 const allCardNos = [...new Set(database.cards.filter((card) => card.card_type === 1).map((card) => card.card_no))].sort();
 const effectCardNos = [...new Set(database.cards
-  .filter((card) => card.card_type === 1 && String(card.effect ?? "").trim().length > 0)
+  .filter((card) => card.card_type === 1 && hasPrintedEffectV2(card))
   .map((card) => card.card_no))].sort();
 const implementedSet = new Set(implemented);
 const report = {

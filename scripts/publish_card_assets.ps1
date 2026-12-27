@@ -28,6 +28,48 @@ function Invoke-External {
   }
 }
 
+function Get-CardAssetInventory {
+  param(
+    [Parameter(Mandatory = $true)]$Manifest,
+    [Parameter(Mandatory = $true)][string]$StoreRoot
+  )
+  $filenames = @{ thumbWebp = 'thumb-240.webp'; boardWebp = 'board-480.webp'; detailWebp = 'detail-960.webp' }
+  $objects = @{}
+  $englishCount = 0
+  $englishSample = $null
+  foreach ($card in $Manifest.cards.PSObject.Properties.Value) {
+    $faces = @(@{ Paths = $card.variants; Metadata = $card })
+    if ($card.PSObject.Properties['localized'] -or $card.PSObject.Properties['localizedMetadata']) {
+      if (($card.localized.PSObject.Properties.Name -join ',') -cne 'en' -or
+          ($card.localizedMetadata.PSObject.Properties.Name -join ',') -cne 'en') {
+        throw "英文卡图及元数据必须同时存在：$($card.cardId)"
+      }
+      $faces += @{ Paths = $card.localized.en; Metadata = $card.localizedMetadata.en }
+      $englishCount++
+      if (-not $englishSample) { $englishSample = $card.localized.en.thumbWebp }
+    }
+    foreach ($face in $faces) {
+      $hash = [string]$face.Metadata.contentHash
+      if ($hash -cnotmatch '^[0-9a-f]{64}$' -or @($face.Paths.PSObject.Properties).Count -ne $filenames.Count) {
+        throw "卡图哈希或尺寸清单无效：$($card.cardId)"
+      }
+      foreach ($variant in $filenames.Keys) {
+        $relative = "objects/$($hash.Substring(0, 2))/$hash/$($filenames[$variant])"
+        if ($face.Paths.$variant -cne $relative) { throw "manifest 对象路径无效：$($card.cardId) $variant" }
+        if (-not $objects.ContainsKey($relative)) {
+          $full = Join-Path $StoreRoot $relative
+          if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { throw "缺少对象：$full" }
+          $objects[$relative] = (Get-Item -LiteralPath $full).Length
+        }
+        if ($objects[$relative] -le 0 -or $objects[$relative] -ne $face.Metadata.bytes.$variant) {
+          throw "对象大小不匹配：$relative"
+        }
+      }
+    }
+  }
+  return @{ Objects = $objects; EnglishCount = $englishCount; EnglishSample = $englishSample }
+}
+
 $python = Join-Path $repoRoot ".venv\Scripts\python.exe"
 $manifestPath = Join-Path $assetRootPath "current\card-assets.manifest.json"
 $preloadPath = Join-Path $assetRootPath "current\card-assets.preload.json"
@@ -38,7 +80,7 @@ foreach ($required in @($python, $manifestPath, $preloadPath, $storeRoot)) {
 
 Push-Location $repoRoot
 try {
-  Invoke-External $python "scripts\card_asset_release.py" "audit"
+  Invoke-External $python "scripts\card_asset_release.py" "--asset-root" $assetRootPath "audit"
 }
 finally { Pop-Location }
 
@@ -46,18 +88,8 @@ $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding utf8 | Convert
 $assetVersion = [string]$manifest.assetVersion
 if ($assetVersion -notmatch '^[0-9a-f]{64}$') { throw "assetVersion 格式无效。" }
 
-$expected = @{}
-foreach ($card in $manifest.cards.PSObject.Properties.Value) {
-  foreach ($variant in $card.variants.PSObject.Properties) {
-    $relative = ([string]$variant.Value).Replace('/', [IO.Path]::DirectorySeparatorChar)
-    if ($relative -notmatch '^objects[\\/][0-9a-f]{2}[\\/][0-9a-f]{64}[\\/](thumb-240|board-480|detail-960)\.webp$') {
-      throw "manifest 包含异常对象路径：$relative"
-    }
-    $full = Join-Path $storeRoot $relative
-    if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { throw "缺少对象：$full" }
-    $expected[$relative.Replace('\', '/')] = (Get-Item -LiteralPath $full).Length
-  }
-}
+$inventory = Get-CardAssetInventory -Manifest $manifest -StoreRoot $storeRoot
+$expected = $inventory.Objects
 
 $pending = @($expected.Keys | Sort-Object)
 if ($Upload) {
@@ -74,8 +106,9 @@ if ($Upload) {
   } | Sort-Object)
 }
 
-$pendingBytes = [long](($pending | ForEach-Object { $expected[$_] } | Measure-Object -Sum).Sum)
+$pendingBytes = if ($pending.Count) { [long](($pending | ForEach-Object { $expected[$_] } | Measure-Object -Sum).Sum) } else { 0 }
 Write-Host "卡图发布版本：$assetVersion"
+Write-Host "英文图覆盖 $($inventory.EnglishCount) / $($manifest.cardCount) 个印次，英文和泰文界面共用。"
 Write-Host "完整对象文件：$($expected.Count)；待传：$($pending.Count)；待传字节：$pendingBytes"
 if (-not $Upload) {
   Write-Host "发布预演完成；未指定 -Upload，不连接或修改服务器。"
@@ -107,13 +140,16 @@ $publicManifest = & curl.exe --fail --silent --show-error --noproxy '*' "https:/
 if ($LASTEXITCODE -ne 0) { throw "公网卡图 manifest 请求失败。" }
 $publicVersion = [string](($publicManifest | ConvertFrom-Json).assetVersion)
 if ($publicVersion -ne $assetVersion) { throw "公网卡图版本不匹配：$publicVersion" }
-$sampleRelative = [string]($manifest.cards.PSObject.Properties.Value | Select-Object -First 1).variants.thumbWebp
+$samples = @([string]($manifest.cards.PSObject.Properties.Value | Select-Object -First 1).variants.thumbWebp)
+if ($inventory.EnglishSample -and $inventory.EnglishSample -notin $samples) { $samples += $inventory.EnglishSample }
 $manifestHeaders = & curl.exe --fail --silent --show-error --noproxy '*' -I "https://hero.grand-umi.com/card-assets/card-assets.manifest.json"
-$objectHeaders = & curl.exe --fail --silent --show-error --noproxy '*' -I "https://hero.grand-umi.com/card-assets/$sampleRelative"
 if (($manifestHeaders -join "`n") -notmatch '(?im)^cache-control:.*max-age=300.*must-revalidate') {
   throw "公网卡图 manifest 缓存头不符合五分钟重校验策略。"
 }
-if (($objectHeaders -join "`n") -notmatch '(?im)^cache-control:.*max-age=31536000.*immutable') {
-  throw "公网内容寻址卡图未启用一年 immutable 缓存。"
+foreach ($sampleRelative in $samples) {
+  $objectHeaders = & curl.exe --fail --silent --show-error --noproxy '*' -I "https://hero.grand-umi.com/card-assets/$sampleRelative"
+  if ($LASTEXITCODE -ne 0 -or ($objectHeaders -join "`n") -notmatch '(?im)^cache-control:.*max-age=31536000.*immutable') {
+    throw "公网内容寻址卡图缺失或未启用一年 immutable 缓存：$sampleRelative"
+  }
 }
 Write-Host "卡图独立发布完成并通过公网版本验证：$assetVersion"

@@ -3,7 +3,10 @@ import {
   executeAuthoritativeCommandV2,
   hashStateV2,
   projectBattleViewV2,
+  projectObserverBattleViewV2,
   type BattleViewV2,
+  type ObserverBattleViewV2,
+  type ObserverViewpointV2,
   type CommandEnvelopeV2,
   type CommandResultV2,
   type CreateGameInputV2,
@@ -16,6 +19,7 @@ export interface KernelPortV2 {
   execute(state: GameStateV2, envelope: CommandEnvelopeV2): CommandResultV2;
   hash(state: GameStateV2): string;
   project(state: GameStateV2, viewer: PlayerIndex, stateHash: string): BattleViewV2;
+  projectObserver(state: GameStateV2, viewer: ObserverViewpointV2, stateHash: string): ObserverBattleViewV2;
   checkpoint(state: GameStateV2): GameStateV2;
 }
 
@@ -34,6 +38,10 @@ export class GameCoreKernelPortV2 implements KernelPortV2 {
 
   project(state: GameStateV2, viewer: PlayerIndex, stateHash: string): BattleViewV2 {
     return projectBattleViewV2(state, viewer, stateHash);
+  }
+
+  projectObserver(state: GameStateV2, viewer: ObserverViewpointV2, stateHash: string): ObserverBattleViewV2 {
+    return projectObserverBattleViewV2(state, viewer, stateHash);
   }
 
   checkpoint(state: GameStateV2): GameStateV2 {

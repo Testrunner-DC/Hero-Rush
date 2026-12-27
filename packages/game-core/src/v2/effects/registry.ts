@@ -1,4 +1,5 @@
 import type { AtomicOperationV2, GameEventV2, GameStateV2, PlayerIndex } from "../model";
+import { effectCardNosForInstanceV2 } from "./copying";
 
 export interface EffectContextV2 {
   triggerEvent?: GameEventV2;
@@ -24,6 +25,8 @@ export interface EffectDefinitionV2 {
   optional?: boolean;
   /** Who answers this effect's targeting prompt; effect operations still resolve for the source controller. */
   targetingActor?: "controller" | "opponent";
+  /** A cost can stand alone or accompany one hand card and one zone. All offered hand cards share the same zones for each cost. */
+  destinationHint?: "cost-hand-zone";
   usage?: "turn_once";
   /** 可逐项替换默认描述；未声明的维度会在能力报告中标记为 derived/embedded。 */
   contract?: EffectSemanticContractV2;
@@ -72,12 +75,58 @@ export interface EffectRegistryRecordV2 {
 
 const definitions = new Map<string, EffectDefinitionV2>();
 
+// Rebuild lazily after registration so replacing an identity keeps its original
+// position in the Map. Registry order is observable in trigger IDs and replays.
+function buildIndex() {
+  const triggers = new Map<GameEventV2["type"], Map<string, EffectDefinitionV2[]>>();
+  const activations = new Map<string, string[]>();
+  const positions = new Map<EffectDefinitionV2, number>();
+  for (const definition of definitions.values()) {
+    const { trigger, cardNo, effectId } = definition;
+    if (trigger) {
+      positions.set(definition, positions.size);
+      const byCard = triggers.get(trigger) ?? new Map<string, EffectDefinitionV2[]>();
+      if (!triggers.has(trigger)) triggers.set(trigger, byCard);
+      const matching = byCard.get(cardNo);
+      if (matching) matching.push(definition);
+      else byCard.set(cardNo, [definition]);
+    }
+    if (definition.activation) {
+      const ids = activations.get(cardNo);
+      if (ids) ids.push(effectId);
+      else activations.set(cardNo, [effectId]);
+    }
+  }
+  for (const ids of activations.values()) ids.sort();
+  return { triggers, activations, positions };
+}
+
+let index: ReturnType<typeof buildIndex> | undefined;
+function effectIndex() {
+  return index ??= buildIndex();
+}
+
+/** Copied triggers share the source instance and preserve global registration order. */
+export function triggerLookupV2(state: GameStateV2, trigger: GameEventV2["type"]) {
+  const { triggers, positions } = effectIndex();
+  const byCard = triggers.get(trigger);
+  if (!byCard) return null;
+  if (!state.effectCopies?.length) return (id: string) => byCard.get(state.cards[id].cardNo);
+  const copied = new Set(state.effectCopies.map(copy => copy.targetCardId));
+  return (id: string) => {
+    if (!copied.has(id)) return byCard.get(state.cards[id].cardNo);
+    const identities = effectCardNosForInstanceV2(state, id);
+    return identities.flatMap(no => byCard.get(no) ?? []).sort((a, b) => positions.get(a)! - positions.get(b)!);
+  };
+}
+
 function key(cardNo: string, effectId: string): string {
   return `${cardNo}:${effectId}`;
 }
 
 export function registerEffectV2(definition: EffectDefinitionV2): void {
   definitions.set(key(definition.cardNo, definition.effectId), definition);
+  index = undefined;
 }
 
 export function getEffectV2(cardNo: string, effectId: string): EffectDefinitionV2 | null {
@@ -85,8 +134,7 @@ export function getEffectV2(cardNo: string, effectId: string): EffectDefinitionV
 }
 
 export function getEffectForCardInstanceV2(state: GameStateV2, cardId: string, effectId: string): EffectDefinitionV2 | null {
-  const cardNos = [state.cards[cardId]?.cardNo, ...(state.effectCopies ?? []).filter((copy) => copy.targetCardId === cardId).map((copy) => copy.copiedCardNo)].filter(Boolean) as string[];
-  for (const cardNo of cardNos) {
+  for (const cardNo of effectCardNosForInstanceV2(state, cardId)) {
     const definition = getEffectV2(cardNo, effectId);
     if (definition) return definition;
   }
@@ -94,8 +142,9 @@ export function getEffectForCardInstanceV2(state: GameStateV2, cardId: string, e
 }
 
 export function implementedEffectIdsForCardInstanceV2(state: GameStateV2, cardId: string): string[] {
-  const cardNos = [state.cards[cardId]?.cardNo, ...(state.effectCopies ?? []).filter((copy) => copy.targetCardId === cardId).map((copy) => copy.copiedCardNo)].filter(Boolean) as string[];
-  return [...new Set([...definitions.values()].filter((definition) => cardNos.includes(definition.cardNo) && definition.activation).map((definition) => definition.effectId))].sort();
+  if (!state.effectCopies?.length) return implementedEffectIdsForCardV2(state.cards[cardId]?.cardNo);
+  const ids = effectCardNosForInstanceV2(state, cardId).flatMap(implementedEffectIdsForCardV2);
+  return [...new Set(ids)].sort();
 }
 
 export function implementedCardNosV2(): string[] {
@@ -149,12 +198,10 @@ export function effectRegistrySnapshotV2(): EffectRegistryRecordV2[] {
 }
 
 export function implementedEffectIdsForCardV2(cardNo: string): string[] {
-  return [...definitions.values()]
-    .filter((definition) => definition.cardNo === cardNo && definition.activation)
-    .map((definition) => definition.effectId)
-    .sort();
+  return effectIndex().activations.get(cardNo)?.slice() ?? [];
 }
 
 export function clearEffectRegistryForTestsV2(): void {
   definitions.clear();
+  index = undefined;
 }

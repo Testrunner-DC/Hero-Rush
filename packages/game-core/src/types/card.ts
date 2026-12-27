@@ -25,6 +25,8 @@ export interface Card {
   feature: string | null;
   feature_text: string | null;
   effect: string;
+  /** English print markers shared by every locale. Empty means no printed effect. */
+  abilityKinds?: string;
   package: string;
   package_short: string;
   rarity: number;

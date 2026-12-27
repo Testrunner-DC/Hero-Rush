@@ -1,4 +1,9 @@
-import type { GameCommandV2, GameStateV2, PlayerIndex } from "./model";
+import type { CommandErrorCodeV2, GameCommandV2, GameStateV2, PlayerIndex } from "./model";
+
+/** A read-only admission failure. Only the command executor needs a state hash. */
+export function commandRejectionV2(code: CommandErrorCodeV2, message: string) {
+  return { ok: false, code, message } as const;
+}
 
 export type GameCommandTypeV2 = GameCommandV2["type"];
 
@@ -19,7 +24,7 @@ export function allowedCommandTypesV2(state: GameStateV2, actor: PlayerIndex): G
     if (state.decision.actor !== actor) return [];
     return state.decision.kind === "SUMMON_PAYMENT"
       ? ["ANSWER_DECISION", "CANCEL_SUMMON_PAYMENT"]
-      : state.decision.kind === "EFFECT_TARGETS"
+      : state.decision.kind === "EFFECT_TARGETS" && state.decision.continuation.kind === "RESUME_EFFECT_TARGETS"
         ? ["ANSWER_DECISION", "CANCEL_EFFECT_TARGETS"]
       : ["ANSWER_DECISION"];
   }

@@ -179,6 +179,38 @@ describe("V2 1.02 官方关键词原子", () => {
     if (!duplicateSummon.ok) expect(duplicateSummon.code).toBe("LIMIT_REACHED");
   });
 
+  it.each([true, false])("结附按宿主控制者展示，唯一在结附卡或号召卡上均阻止同名号召 %s", (onAttachment) => {
+    const state = structuredClone(actionState());
+    const actor = state.activePlayer;
+    const opponent = actor === 0 ? 1 : 0;
+    const host = placeFromHand(state, actor, "vanguard");
+    const attached = state.players[opponent].hand.shift()!;
+    const duplicate = state.players[actor].hand[0];
+    state.attachments[host] = [attached];
+    state.cards[attached].cardNo = state.cards[duplicate].cardNo;
+    state.cards[attached].printedKeywords = onAttachment ? ["unique"] : [];
+    state.cards[duplicate].printedKeywords = onAttachment ? [] : ["unique"];
+    expect(validateStateInvariantsV2(state)).toEqual([]);
+    for (const seat of [actor, opponent] as const) {
+      const view = projectBattleViewV2(state, seat, hashStateV2(state));
+      expect(view.players[actor].attached.map(card => card.instanceId)).toEqual([attached]);
+      expect(view.players[opponent].attached).toEqual([]);
+      expect(view.legalActions).not.toContainEqual(expect.objectContaining({ type: "SUMMON_CHARACTER", cardId: duplicate }));
+    }
+    expect(command(state, actor, { type: "SUMMON_CHARACTER", cardId: duplicate, destination: "rear" }))
+      .toMatchObject({ ok: false, code: "LIMIT_REACHED" });
+  });
+
+  it("无效结附循环和无效攻击者不会通过校验", () => {
+    const state = structuredClone(actionState());
+    const [a, b] = state.players[0].hand.splice(0, 2);
+    state.attachments = { [a]: [b], [b]: [a] };
+    state.usage.attackedCardIdsByPlayer[0] = [state.players[0].rushDeck[0], "unknown"];
+    expect(validateStateInvariantsV2(state)).toEqual(expect.arrayContaining([
+      "结附关系不能形成循环", "玩家 0 的已攻击角色记录包含无效卡牌",
+    ]));
+  });
+
   it("【空袭】允许攻击有角色战区的破绽，【强袭】在战胜后追加破绽", () => {
     const airRaidState = structuredClone(actionState());
     const actor = airRaidState.activePlayer;
@@ -249,13 +281,14 @@ describe("V2 1.02 官方关键词原子", () => {
     expect(projectBattleViewV2(secondPass2.state, actor, hashStateV2(secondPass2.state)).players[actor].exhaustedCardIds).toContain(attacker);
   });
 
-  it("【拦截】作为回合一次的应对原子重定向合法攻击目标", () => {
+  it.each([false, true])("【拦截】由战区控制者应对且每回合限一次，控制敌方卡 %s", (borrowed) => {
     const state = structuredClone(actionState());
     const actor = state.activePlayer;
     const defender: PlayerIndex = actor === 0 ? 1 : 0;
     const attacker = placeFromHand(state, actor, "vanguard");
     const originalTarget = placeFromHand(state, defender, "vanguard");
-    const interceptor = placeFromHand(state, defender, "rear");
+    const interceptor = borrowed ? state.players[actor].hand.pop()! : state.players[defender].hand.pop()!;
+    state.players[defender].field.rear.push(interceptor);
     state.cards[attacker].range = 3;
     state.cards[interceptor].printedKeywords = ["intercept"];
     const ready = enterBattle(state, actor);
@@ -263,10 +296,13 @@ describe("V2 1.02 官方关键词原子", () => {
     if (!declared.ok) throw new Error(declared.message);
     const defenderView = projectBattleViewV2(declared.state, defender, hashStateV2(declared.state));
     expect(defenderView.legalActions).toContainEqual({ type: "ACTIVATE_KEYWORD", sourceCardId: interceptor, keyword: "intercept" });
+    expect(projectBattleViewV2(declared.state, actor, hashStateV2(declared.state)).legalActions).toEqual([]);
+    expect(command(declared.state, actor, { type: "ACTIVATE_KEYWORD", sourceCardId: interceptor, keyword: "intercept" }).ok).toBe(false);
     const intercepted = command(declared.state, defender, { type: "ACTIVATE_KEYWORD", sourceCardId: interceptor, keyword: "intercept" });
     expect(intercepted.ok).toBe(true);
     if (!intercepted.ok) return;
     expect(intercepted.state.battle?.target).toEqual({ kind: "character", cardId: interceptor });
+    expect(intercepted.state.cards[interceptor].owner).toBe(borrowed ? actor : defender);
     expect(intercepted.events).toContainEqual({ type: "KEYWORD_ACTIVATED", actor: defender, sourceCardId: interceptor, keyword: "intercept" });
     const passed = command(intercepted.state, actor, { type: "PASS_PRIORITY" });
     if (!passed.ok) throw new Error(passed.message);

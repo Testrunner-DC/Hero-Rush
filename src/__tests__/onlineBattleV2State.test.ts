@@ -117,11 +117,29 @@ describe("V2 浏览器契约状态", () => {
       revision: 1,
       stateHash: "abcdef1234567890",
       events: [{ type: "TURN_CARDS_DRAWN", actor: 0, count: 2 }],
-      state: view(1),
+      state: { ...view(1), stateHash: "abcdef1234567890" },
     };
-    expect(reduceOnlineBattleMessageV2(current, updated).events).toEqual([
+    const next = reduceOnlineBattleMessageV2(current, updated);
+    expect(next.events).toEqual([
       { type: "TURN_CARDS_DRAWN", actor: 0, count: 2 },
     ]);
+    expect(reduceOnlineBattleMessageV2(next, updated).events).toBe(next.events);
+  });
+
+  it.each([{ viewer: 1 }, { matchId: "other" }, { revision: 3 }, { stateHash: "abcdef1234567890" }])("拒绝与信封或座位不一致的视图 %j", invalid => {
+    const message = matchFound();
+    if (message.type !== "MATCH_FOUND_V2") throw new Error();
+    const next = reduceOnlineBattleMessageV2(initialOnlineBattleStateV2, { ...message, state: { ...view(), ...invalid } });
+    expect(next.view).toBeNull();
+    expect(next.lastError?.code).toBe("INVALID_VIEW");
+  });
+
+  it("过期的效果取消指令不会用于下一次选择", () => {
+    const current = reduceOnlineBattleMessageV2(initialOnlineBattleStateV2, matchFound());
+    const state = { ...current, view: { ...view(), availableActions: ["CANCEL_EFFECT_TARGETS"] } };
+    expect(() => buildGameCommandV2(state, { type: "CANCEL_EFFECT_TARGETS", decisionId: "earlier" }, {
+      requestId: "r", commandId: "c",
+    })).toThrow("过期");
   });
 
   it("从当前 revision 生成一次性 SUBMIT_MULLIGAN 命令", () => {
@@ -191,5 +209,7 @@ describe("V2 浏览器契约状态", () => {
     const next = reduceOnlineBattleMessageV2(current, rejected);
     expect(next.revision).toBe(3);
     expect(next.lastError).toEqual({ code: "STALE_REVISION", message: "命令基于过期状态" });
+    expect(() => buildMulliganCommandV2(next, [], { requestId: "r", commandId: "c" })).toThrow("过期");
+    expect(reduceOnlineBattleMessageV2(next, { ...rejected, currentRevision: 2 })).toBe(next);
   });
 });

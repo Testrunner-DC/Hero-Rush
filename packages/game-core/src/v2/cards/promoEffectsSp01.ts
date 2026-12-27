@@ -1,18 +1,9 @@
-import type { AtomicOperationV2, FieldZoneV2, GameEventV2, GameStateV2, PlayerIndex } from "../model";
+import { battleRoles, eventOf, faceUpRoles, fieldChoices, fieldZoneOf, fieldZones, hasFeature, openFieldZones, opponentOf, parseFieldZone as parseZone, parseZone as parseLocation, useKey, zoneChoice } from "../effects/selectors";
+import { ifSuccessful, pairedTargets, placeOnField, turnModifier } from "../effects/combinations";
+import type { AtomicOperationV2, GameStateV2, PlayerIndex } from "../model";
 import { effectiveValueV2 } from "../effects/atomicOps";
 import { cardControllerV2 } from "../control";
 import { registerEffectV2, type EffectContextV2, type EffectDefinitionV2 } from "../effects/registry";
-
-const fieldZones: readonly FieldZoneV2[] = ["vanguard", "flankLeft", "flankRight", "rear"];
-const battleRoles = (state: GameStateV2, actor: PlayerIndex): string[] => fieldZones.flatMap((zone) => state.players[actor].field[zone]);
-const faceUpRoles = (state: GameStateV2, actor: PlayerIndex): string[] => [...battleRoles(state, actor), ...state.players[actor].baseCards];
-const opponentOf = (actor: PlayerIndex): PlayerIndex => actor === 0 ? 1 : 0;
-const hasFeature = (state: GameStateV2, cardId: string, feature: string): boolean => state.cards[cardId]?.features.some((value) => value.includes(feature)) ?? false;
-const eventOf = <T extends GameEventV2["type"]>(context: EffectContextV2 | undefined, type: T): Extract<GameEventV2, { type: T }> | null => context?.triggerEvent?.type === type ? context.triggerEvent as Extract<GameEventV2, { type: T }> : null;
-const useKey = (source: string, effectId: string): string => `${source}:${effectId}`;
-const zoneChoice = (zone: FieldZoneV2): string => `zone:${zone}`;
-const parseZone = (choice: string): FieldZoneV2 => choice.replace(/^zone:/, "") as FieldZoneV2;
-const openFieldZones = (state: GameStateV2, actor: PlayerIndex): FieldZoneV2[] => fieldZones.filter((zone) => state.players[actor].field[zone].length === 0);
 
 function attachmentCards(state: GameStateV2, actor: PlayerIndex): string[] {
   return faceUpRoles(state, actor).flatMap((host) => state.attachments[host] ?? []);
@@ -27,14 +18,238 @@ function retreatedFromField(context: EffectContextV2 | undefined, source: string
   return Boolean(event?.cardIds.includes(source) && (event.fromFieldCardIds?.includes(source) ?? ["battle", "state"].includes(event.reason)));
 }
 
-function modifier(source: string, target: string, type: "power" | "range" | "level", value: number, suffix: string): AtomicOperationV2 {
-  return { kind: "ADD_MODIFIER", modifier: { id: `promo:${source}:${suffix}:${target}`, sourceCardId: source, targetCardId: target, type, value, mode: "delta", duration: "turn" } };
+const modifier = turnModifier("promo", "delta");
+
+type TriggerFilter = NonNullable<EffectDefinitionV2["eventFilter"]>;
+
+const sourceAttached: TriggerFilter = (_state, _actor, source, context) =>
+  eventOf(context, "CARD_ATTACHED")?.cardId === source;
+const followedHostToRetreat: TriggerFilter = (_state, _actor, source, context) =>
+  eventOf(context, "CARDS_RETREATED")?.followedAttachmentCardIds?.includes(source) ?? false;
+const hostAttacked: TriggerFilter = (state, _actor, source, context) => {
+  const host = Object.entries(state.attachments).find(([, cards]) => cards.includes(source))?.[0];
+  return Boolean(host && eventOf(context, "ATTACK_DECLARED")?.attackerId === host);
+};
+const sourceMoved: TriggerFilter = (_state, _actor, source, context) =>
+  eventOf(context, "BATTLE_BASE_MOVED")?.cardId === source;
+const sourceSummoned: TriggerFilter = (_state, _actor, source, context) =>
+  eventOf(context, "CHARACTER_SUMMONED")?.cardId === source;
+const sourcePlaced: TriggerFilter = (_state, _actor, source, context) =>
+  eventOf(context, "CHARACTER_PLACED")?.cardId === source;
+const ownWebPlaced: TriggerFilter = (state, actor, _source, context) => {
+  const event = eventOf(context, "CHARACTER_PLACED");
+  return Boolean(event?.actor === actor && hasFeature(state, event.cardId, "蛛网"));
+};
+const stateRetreatBySource: TriggerFilter = (_state, _actor, source, context) => {
+  const event = eventOf(context, "CARDS_RETREATED");
+  return event?.reason === "state" && event.sourceCardId === source;
+};
+
+// Read each deck on resolution. The engine stops on a deck-out between operations.
+function banishBothDeckTops(count: 1 | 3): EffectDefinitionV2["buildOperations"] {
+  return (_state, actor, sourceCardId) => [
+    { kind: "BANISH_DECK_TOP", actor, count, sourceCardId },
+    { kind: "BANISH_DECK_TOP", actor: opponentOf(actor), count, sourceCardId },
+  ];
+}
+
+function discardOnAttachment(count: 2 | 3): Required<Pick<EffectDefinitionV2, "eventFilter" | "condition" | "buildOperations">> {
+  return {
+    eventFilter: sourceAttached,
+    condition: (state, actor) => state.players[actor].deck.length > 0,
+    buildOperations: (_state, actor) => [{ kind: "DISCARD_DECK_TOP", actor, count }],
+  };
+}
+
+function retreatThenDrawOne(effectId: string): EffectDefinitionV2["buildOperations"] {
+  return (_state, actor, source, selected) => [
+    { kind: "RETREAT", cardIds: [selected[0]] },
+    { kind: "DRAW", actor, count: 1, sourceCardId: source, requiresPreviousSuccess: true },
+    { kind: "MARK_EFFECT_USED", key: useKey(source, effectId), requiresPreviousSuccess: true },
+  ];
+}
+
+function placeSelfInBattle(prompt: string): Required<Pick<EffectDefinitionV2, "condition" | "targeting" | "buildOperations">> {
+  return {
+    condition: (state, actor) => openFieldZones(state, actor).length > 0,
+    targeting: (state, actor) => ({
+      choices: openFieldZones(state, actor).map(zoneChoice), min: 1, max: 1, prompt, choiceKind: "field_location",
+    }),
+    buildOperations: (_state, _actor, source, selected) => [
+      { kind: "PLACE_FIELD", cardId: source, destination: parseZone(selected[0]), sourceCardId: source },
+    ],
+  };
+}
+
+function boostSelfAfterSuccess(source: string, amount: number, prefix: "electro" | "chaos-entropy"): AtomicOperationV2[] {
+  return [
+    { ...modifier(source, source, "range", amount, `${prefix}-range`), requiresPreviousSuccess: true },
+    { ...modifier(source, source, "power", amount * 1000, `${prefix}-power`), requiresPreviousSuccess: true },
+  ];
+}
+
+const attachSelfToChosenHost: EffectDefinitionV2["buildOperations"] = (_state, _actor, source, selected) => [
+  { kind: "ATTACH", cardId: source, hostCardId: selected[0], sourceCardId: source },
+];
+
+// Both effects select the extra discard up front, but pay it only after placement.
+function multiversePlacement(mode: "repair" | "sense"): Pick<EffectDefinitionV2,
+  "canActivate" | "condition" | "targeting" | "validateTargets" | "buildOperations"> {
+  const repair = mode === "repair";
+  const effectId = "multiverse-repair-strange";
+  const initialDiscards = repair ? 1 : 0;
+  const prompt = repair
+    ? "选择 1 张手牌舍弃、1 张虚空区【多元】角色及其放置战区；若角色 Lv4 以上，再选择另 1 张手牌"
+    : "裁剪场上的此卡，选择本次进入虚空的【蛛网】角色及空战区；Lv4 以上再选择 1 张手牌舍弃";
+
+  function options(state: GameStateV2, actor: PlayerIndex, source: string, context?: EffectContextV2) {
+    const player = state.players[actor];
+    const zones = openFieldZones(state, actor).map(zoneChoice);
+    const liveSource = repair ? battleRoles(state, actor).includes(source) : allFaceUpCards(state, actor).includes(source);
+    const candidates = repair ? player.void : (eventOf(context, "CARDS_BANISHED")?.cardIds ?? []);
+    const required = new Map<string, number>();
+    if (liveSource && zones.length) {
+      for (const id of candidates) {
+        if (!repair && (state.cards[id]?.owner !== actor || !player.void.includes(id))) continue;
+        if (!hasFeature(state, id, repair ? "多元" : "蛛网")) continue;
+        const count = initialDiscards + (effectiveValueV2(state, id, "level") >= 4 ? 1 : 0);
+        if (count <= player.hand.length) required.set(id, count);
+      }
+    }
+    return { required, zones, hand: player.hand };
+  }
+
+  function resolve(state: GameStateV2, actor: PlayerIndex, source: string, selected: readonly string[], context?: EffectContextV2) {
+    const { required, zones, hand } = options(state, actor, source, context);
+    const role = selected.find((id) => required.has(id));
+    const zone = selected.find((id) => zones.includes(id));
+    const discards = selected.filter((id) => hand.includes(id));
+    if (!role || !zone || required.get(role) !== discards.length || selected.length !== discards.length + 2
+      || new Set(selected).size !== selected.length) return null;
+    return { role, destination: parseZone(zone), discards };
+  }
+
+  return {
+    ...(repair ? {
+      canActivate: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, effectId))
+        && options(state, actor, source).required.size > 0,
+    } : {
+      condition: (state, actor, source, context) => options(state, actor, source, context).required.size > 0,
+    }),
+    targeting: (state, actor, source, context) => {
+      const { required, zones, hand } = options(state, actor, source, context);
+      // A refreshed trigger with no valid group must be skipped, not auto-resolved.
+      if (!required.size) return { choices: [], min: 2, max: 2, prompt, choiceKind: "mixed" };
+      const min = 2 + Math.min(...required.values());
+      const max = 2 + Math.max(...required.values());
+      const roles = [...required.keys()];
+      const choices = repair ? [...hand, ...roles, ...zones] : [...roles, ...zones, ...(max > 2 ? hand : [])];
+      return { choices, min, max, prompt, choiceKind: "mixed" };
+    },
+    validateTargets: (state, actor, source, selected, context) => resolve(state, actor, source, selected, context) ? null : prompt,
+    buildOperations: (state, actor, source, selected, context) => {
+      const match = resolve(state, actor, source, selected, context);
+      if (!match) return [];
+      const { role, destination, discards } = match;
+      const operations: AtomicOperationV2[] = [
+        repair ? { kind: "DISCARD", cardIds: [discards[0]] } : { kind: "BANISH", cardIds: [source], sourceCardId: source },
+        { kind: "PLACE_FIELD", cardId: role, destination, sourceCardId: source, requiresPreviousSuccess: true },
+      ];
+      const extra = discards[initialDiscards];
+      if (extra) operations.push({ kind: "DISCARD", cardIds: [extra], requiresPreviousSuccess: true });
+      if (repair) operations.push({ kind: "MARK_EFFECT_USED", key: useKey(source, effectId), requiresPreviousSuccess: true });
+      return operations;
+    },
+  };
+}
+
+function multiverseReversalTargets(state: GameStateV2, actor: PlayerIndex, source: string) {
+  const player = state.players[actor];
+  const web = (id: string) => hasFeature(state, id, "蛛网");
+  // SP01-077 discards itself before either branch. A Web source joins RETREAT.
+  const retreat = player.retreat.filter(web);
+  if (player.hand.includes(source) && web(source)) retreat.push(source);
+  const fromVoid = player.void.filter(web);
+  const choices = [
+    ...(retreat.length ? ["mode:banish-retreat"] : []),
+    ...(fromVoid.length ? ["mode:return-void"] : []),
+  ];
+  return { retreat, fromVoid, choices };
+}
+
+// The two English printings share the same Web swaps, but usage is per card and ability.
+function destinySwaps(cardNo: "SP01-064" | "SP01-065", prefix: string, name: string): EffectDefinitionV2[] {
+  const actionId = `${prefix}-action-swap`;
+  const turnId = `${prefix}-turn-swap`;
+  const webHost = (state: GameStateV2, source: string) =>
+    Object.entries(state.attachments).find(([host, cards]) => cards.includes(source) && hasFeature(state, host, "蛛网"))?.[0];
+  const webAttachments = (state: GameStateV2, source: string) =>
+    (state.attachments[source] ?? []).filter((id) => hasFeature(state, id, "蛛网"));
+  const unused = (state: GameStateV2, source: string, id: string) =>
+    !state.usage.effectUseKeysThisTurn.includes(useKey(source, id));
+
+  function swap(source: string, attached: string, host: string): AtomicOperationV2[] {
+    const action = source === attached;
+    return [
+      { kind: "SWAP_POSITIONS", cardIds: [attached, host], sourceCardId: source },
+      {
+        kind: "GRANT_KEYWORD",
+        grant: {
+          id: `promo:${source}:${prefix}-${action ? "air-raid" : "intercept"}`,
+          sourceCardId: source, targetCardId: attached,
+          keyword: action ? "airRaid" : "intercept", duration: "turn",
+        },
+        requiresPreviousSuccess: true,
+      },
+      { kind: "MARK_EFFECT_USED", key: useKey(source, action ? actionId : turnId), requiresPreviousSuccess: true },
+    ];
+  }
+
+  return [
+    {
+      cardNo, effectId: actionId, label: `${name}·主动替换`,
+      activation: "action", usage: "turn_once", sourceZones: ["attachment"],
+      ruleRefs: ["301.18", "301.23", "301.25", "301.32", "304.2", "305.5"],
+      contract: {
+        condition: "attached-to-web-character", cost: "none", target: "self-and-host",
+        resolution: "swap-then-grant-self-air-strike", duration: "turn", visibility: "public-event",
+      },
+      canActivate: (state, _actor, source) => unused(state, source, actionId) && Boolean(webHost(state, source)),
+      buildOperations: (state, _actor, source) => {
+        const host = webHost(state, source);
+        return host && unused(state, source, actionId) ? swap(source, source, host) : [];
+      },
+    },
+    {
+      cardNo, effectId: turnId, label: `${name}·敌方回合替换`,
+      trigger: "TURN_CARDS_DRAWN", usage: "turn_once", sourceZones: ["field", "base"],
+      ruleRefs: ["301.18", "301.23", "301.25", "301.32", "304.1", "305.2"],
+      contract: {
+        condition: "opponent-turn-start-with-web-attachment", cost: "none", target: "one-web-attachment",
+        resolution: "swap-then-grant-new-host-block", duration: "turn", visibility: "public-event",
+      },
+      eventFilter: (_state, actor, _source, context) => {
+        const event = eventOf(context, "TURN_CARDS_DRAWN");
+        return event?.actor === opponentOf(actor) && !event.sourceCardId;
+      },
+      condition: (state, _actor, source) => unused(state, source, turnId) && webAttachments(state, source).length > 0,
+      targeting: (state, _actor, source) => ({
+        choices: webAttachments(state, source), min: 1, max: 1, prompt: "选择此卡 1 张【蛛网】结附卡与此卡互相替换",
+      }),
+      buildOperations: (state, _actor, source, [selected]) =>
+        unused(state, source, turnId) && webAttachments(state, source).includes(selected) ? swap(source, selected, source) : [],
+    },
+  ];
 }
 
 const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-001",
     effectId: "spider-nemesis-carnage-return",
+    contract: {
+      cost: "discard-one-hand", target: "own-original-lv5-or-lower-human-in-field",
+      resolution: "attach-self-from-retreat", duration: "instant",
+    },
     label: "蜘蛛宿敌·卡耐基回归",
     trigger: "CARDS_RETREATED",
     sourceZones: ["retreat"],
@@ -53,6 +268,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-001",
     effectId: "spider-nemesis-carnage-pressure",
+    contract: {
+      cost: "none", target: "one-lowest-power-enemy-in-battle",
+      resolution: "power-minus-2000", duration: "turn",
+    },
     label: "蜘蛛宿敌·卡耐基压制",
     trigger: "CARD_ATTACHED",
     sourceZones: ["attachment"],
@@ -72,6 +291,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-002",
     effectId: "spider-nemesis-mysterio-illusion",
+    contract: {
+      cost: "resolution-first:reveal-red-hand", target: "one-red-hand-and-open-battle-zone-if-levels-match",
+      resolution: "place-revealed-card-if-same-level", duration: "instant",
+    },
     label: "蜘蛛宿敌·神秘客",
     trigger: "CARD_ATTACHED",
     sourceZones: ["field"],
@@ -81,8 +304,13 @@ const definitions: EffectDefinitionV2[] = [
     condition: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-nemesis-mysterio-illusion")) && state.players[actor].hand.some((id) => state.cards[id]?.attribute === 1),
     targeting: (state, actor, source) => {
       const red = state.players[actor].hand.filter((id) => state.cards[id]?.attribute === 1);
-      const canPlace = red.some((id) => effectiveValueV2(state, id, "level") === effectiveValueV2(state, source, "level")) && openFieldZones(state, actor).length > 0;
-      return { choices: [...red, ...(canPlace ? openFieldZones(state, actor).map(zoneChoice) : [])], min: 1, max: canPlace ? 2 : 1, prompt: "展示 1 张红色手牌；若与此卡 Lv 相同，同时选择其放置战区", choiceKind: "mixed" as const };
+      const zones = openFieldZones(state, actor);
+      const canPlace = zones.length > 0 && red.some((id) => effectiveValueV2(state, id, "level") === effectiveValueV2(state, source, "level"));
+      return {
+        choices: canPlace ? [...red, ...zones.map(zoneChoice)] : red, min: 1, max: canPlace ? 2 : 1,
+        prompt: canPlace ? "展示 1 张红色手牌，若与此卡 Lv 相同，同时选择其放置战区" : "展示 1 张红色手牌",
+        choiceKind: "mixed" as const,
+      };
     },
     validateTargets: (state, actor, source, selected) => {
       const red = selected.filter((id) => state.players[actor].hand.includes(id) && state.cards[id]?.attribute === 1);
@@ -90,7 +318,9 @@ const definitions: EffectDefinitionV2[] = [
       if (red.length !== 1) return "必须选择 1 张红色手牌展示";
       const sameLevel = effectiveValueV2(state, red[0], "level") === effectiveValueV2(state, source, "level");
       if (!sameLevel) return selected.length === 1 ? null : "Lv 不同时不能选择放置战区";
-      return zones.length === 1 && openFieldZones(state, actor).includes(parseZone(zones[0])) ? null : "Lv 相同时必须选择 1 个空战区放置该角色";
+      const open = openFieldZones(state, actor);
+      if (!open.length) return selected.length === 1 ? null : "战区已满，仅展示 1 张红色手牌";
+      return selected.length === 2 && zones.length === 1 && open.includes(parseZone(zones[0])) ? null : "Lv 相同时必须选择 1 个空战区放置该角色";
     },
     buildOperations: (state, actor, source, selected) => {
       const shown = selected.find((id) => state.players[actor].hand.includes(id))!;
@@ -105,6 +335,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-003",
     effectId: "phoenix-host-return",
+    contract: {
+      cost: "retreat-one-own-lv6-battle-character", target: "self-in-retreat-and-open-battle-zone",
+      resolution: "place-self-in-battle", duration: "instant",
+    },
     label: "凤凰宿主·回归",
     activation: "action",
     sourceZones: ["retreat"],
@@ -125,6 +359,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-003",
     effectId: "phoenix-host-arrival",
+    contract: {
+      cost: "resolution-first:retreat-enemy-lv6", target: "one-enemy-lv6-in-battle-and-one-own-hand",
+      resolution: "bottom-own-hand-card-then-forbid-self-as-summon-payment", duration: "turn",
+    },
     label: "凤凰宿主·降临",
     trigger: "CARD_PLACED_FIELD_BY_EFFECT",
     sourceZones: ["field"],
@@ -149,6 +387,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-004",
     effectId: "top-assassin-elektra-arrival",
+    contract: {
+      cost: "resolution-first:place-self-from-hand", target: "open-battle-zone-and-triggering-enemy-human",
+      resolution: "banish-entrant-if-own-daredevil-present", duration: "instant",
+    },
     label: "顶级刺客·入场",
     trigger: "CHARACTER_PLACED",
     sourceZones: ["hand"],
@@ -170,6 +412,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-004",
     effectId: "top-assassin-elektra-legacy",
+    contract: {
+      cost: "none", target: "one-own-face-up-field-character",
+      resolution: "range-plus-one", duration: "turn",
+    },
     label: "顶级刺客·余势",
     trigger: "CARDS_RETREATED",
     sourceZones: ["retreat"],
@@ -182,6 +428,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-005",
     effectId: "endgame-iron-man-arrival",
+    contract: {
+      cost: "resolution-first:retreat-all-own-armor-if-any", target: "own-armor-cards-and-open-battle-zone",
+      resolution: "place-self-from-hand", duration: "instant",
+    },
     label: "终局之战",
     activation: "response",
     sourceZones: ["hand"],
@@ -197,6 +447,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-006",
     effectId: "spider-nemesis-red-goblin",
+    contract: {
+      cost: "banish-self-and-one-other-own-face-up-card", target: "enemy-in-battle-at-combined-level",
+      resolution: "banish-matching-enemy", duration: "instant",
+    },
     label: "蜘蛛宿敌·红魔",
     activation: "action",
     usage: "turn_once",
@@ -230,6 +484,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-007",
     effectId: "spider-companion-flower-web-boost",
+    contract: {
+      cost: "resolution-first:boost-own-character", target: "one-own-face-up-field-character",
+      resolution: "power-plus-2000-then-retreat-self", duration: "turn",
+    },
     label: "蜘蛛伴侣·花网",
     activation: "response",
     usage: "turn_once",
@@ -242,6 +500,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-008",
     effectId: "spider-companion-silver-sable-draw",
+    contract: {
+      cost: "retreat-one-own-base-card-including-covered", target: "controller",
+      resolution: "draw-one-after-retreat", duration: "instant",
+    },
     label: "蜘蛛伴侣·西尔弗",
     trigger: "CARDS_RETREATED",
     sourceZones: ["field", "base"],
@@ -254,11 +516,15 @@ const definitions: EffectDefinitionV2[] = [
     },
     condition: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-companion-silver-sable-draw")) && state.players[actor].baseCards.length + state.players[actor].baseCovered.length > 0 && state.players[actor].deck.length > 0,
     targeting: (state, actor) => ({ choices: [...state.players[actor].baseCards, ...state.players[actor].baseCovered], min: 1, max: 1, prompt: "选择我方基地 1 张卡撤退；如此做后抽 1 张" }),
-    buildOperations: (_state, actor, source, targets) => [{ kind: "RETREAT", cardIds: [targets[0]] }, { kind: "DRAW", actor, count: 1, sourceCardId: source, requiresPreviousSuccess: true }, { kind: "MARK_EFFECT_USED", key: useKey(source, "spider-companion-silver-sable-draw"), requiresPreviousSuccess: true }],
+    buildOperations: retreatThenDrawOne("spider-companion-silver-sable-draw"),
   },
   {
     cardNo: "SP01-009",
     effectId: "spider-ally-black-panther-rebind",
+    contract: {
+      cost: "none", target: "own-attachment-and-new-host",
+      resolution: "reattach-to-self-or-from-self-to-own-battle-character", duration: "instant",
+    },
     label: "蜘蛛战友·黑豹",
     activation: "action",
     usage: "turn_once",
@@ -290,6 +556,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-009",
     effectId: "spider-ally-black-panther-mill",
+    contract: {
+      cost: "none", target: "opponent-deck-top-two",
+      resolution: "discard-top-two", duration: "instant",
+    },
     label: "蜘蛛战友·黑豹舍弃",
     trigger: "CARD_ATTACHED",
     sourceZones: ["field"],
@@ -298,12 +568,17 @@ const definitions: EffectDefinitionV2[] = [
       const event = eventOf(context, "CARD_ATTACHED");
       return Boolean(event && event.hostCardId === source && event.sourceCardId === source);
     },
-    condition: (state, actor) => state.players[opponentOf(actor)].deck.length >= 2,
+    // 304.1: resolve as far as possible. The discard atom handles a last card and deck-out.
+    condition: (state, actor) => state.players[opponentOf(actor)].deck.length > 0,
     buildOperations: (_state, actor) => [{ kind: "DISCARD_DECK_TOP", actor: opponentOf(actor), count: 2 }],
   },
   {
     cardNo: "SP01-010",
     effectId: "spider-ally-jessica-random-reveal",
+    contract: {
+      cost: "none", target: "one-random-enemy-hand-card",
+      resolution: "reveal-random-card-with-source", duration: "instant",
+    },
     label: "蜘蛛战友·杰西卡随机展示",
     activation: "action",
     usage: "turn_once",
@@ -318,6 +593,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-010",
     effectId: "spider-ally-jessica-cover",
+    contract: {
+      cost: "none", target: "own-retreat-character-at-revealed-level",
+      resolution: "place-face-down-in-own-base", duration: "instant",
+    },
     label: "蜘蛛战友·杰西卡盖放",
     trigger: "CARDS_REVEALED",
     sourceZones: ["field"],
@@ -337,6 +616,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-011",
     effectId: "killing-intent-hulk",
+    contract: {
+      cost: "discard-hand-equal-to-enemy-battle-count", target: "self",
+      resolution: "gain-level-and-range-per-enemy-and-1000-power-each", duration: "turn",
+    },
     label: "杀意解放",
     activation: "action",
     usage: "turn_once",
@@ -365,6 +648,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-012",
     effectId: "spider-ally-magik",
+    contract: {
+      cost: "retreat-one-own-human-in-battle", target: "enemy-lv3-or-lower-in-battle-if-outnumbered-after-retreat",
+      resolution: "banish-enemy-if-outnumbered", duration: "instant",
+    },
     label: "蜘蛛战友·秘客",
     activation: "action",
     usage: "turn_once",
@@ -395,11 +682,15 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-014",
     effectId: "shadow-rescue-follow-retreat",
+    contract: {
+      cost: "none", target: "one-own-lv3-or-lower-web-in-retreat-or-void",
+      resolution: "place-face-up-in-own-base", duration: "instant",
+    },
     label: "暗影救援·跟随撤退",
     trigger: "CARDS_RETREATED",
     sourceZones: ["retreat"],
     ruleRefs: ["301.14", "301.25", "301.32", "304.1"],
-    eventFilter: (_state, _actor, source, context) => eventOf(context, "CARDS_RETREATED")?.followedAttachmentCardIds?.includes(source) ?? false,
+    eventFilter: followedHostToRetreat,
     condition: (state, actor) => state.players[actor].baseCards.length + state.players[actor].baseCovered.length < 6
       && [...state.players[actor].retreat, ...state.players[actor].void].some((id) => effectiveValueV2(state, id, "level") <= 3 && hasFeature(state, id, "蛛网")),
     targeting: (state, actor) => ({ choices: [...state.players[actor].retreat, ...state.players[actor].void].filter((id) => effectiveValueV2(state, id, "level") <= 3 && hasFeature(state, id, "蛛网")), min: 1, max: 1, prompt: "选择我方撤退区或虚空区 1 张 Lv3 或以下【蛛网】角色，放置进我方基地" }),
@@ -408,6 +699,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-014",
     effectId: "shadow-rescue-covered-return",
+    contract: {
+      cost: "discard-self-from-hand", target: "one-own-covered-base-card",
+      resolution: "return-to-hand", duration: "instant",
+    },
     label: "暗影救援·回收盖卡",
     activation: "action",
     sourceZones: ["hand"],
@@ -422,40 +717,43 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-015",
     effectId: "destiny-pull-attack-mill",
+    contract: {
+      cost: "none", target: "both-decks-top-one",
+      resolution: "banish-own-top-then-opponent-top", duration: "instant",
+    },
     label: "命运牵引·攻击裁剪",
     trigger: "ATTACK_DECLARED",
     sourceZones: ["attachment"],
     optional: true,
-    ruleRefs: ["301.13", "301.25", "301.32", "304.1", "305.6"],
-    eventFilter: (state, _actor, source, context) => {
-      const host = Object.entries(state.attachments).find(([, cards]) => cards.includes(source))?.[0];
-      return Boolean(host && eventOf(context, "ATTACK_DECLARED")?.attackerId === host);
-    },
-    buildOperations: (_state, actor) => [
-      { kind: "DISCARD_DECK_TOP", actor, count: 1 },
-      { kind: "DISCARD_DECK_TOP", actor: opponentOf(actor), count: 1 },
-    ],
+    ruleRefs: ["301.15", "301.25", "301.32", "304.1", "305.6"],
+    eventFilter: hostAttacked,
+    buildOperations: banishBothDeckTops(1),
   },
   {
     cardNo: "SP01-015",
     effectId: "destiny-pull-web-placement-mill",
+    contract: {
+      cost: "none", target: "both-decks-top-three",
+      resolution: "banish-own-top-three-then-opponent-top-three", duration: "instant",
+    },
     label: "命运牵引·蛛网放置裁剪",
     trigger: "CARD_PLACED_FIELD_BY_EFFECT",
     sourceZones: ["field"],
     optional: true,
-    ruleRefs: ["301.13", "301.23", "301.32", "304.1", "305.6"],
+    ruleRefs: ["301.15", "301.23", "301.32", "304.1", "305.6"],
     eventFilter: (state, _actor, source, context) => {
       const event = eventOf(context, "CARD_PLACED_FIELD_BY_EFFECT");
       return Boolean(event?.cardId === source && event.sourceCardId && hasFeature(state, event.sourceCardId, "蛛网"));
     },
-    buildOperations: (_state, actor) => [
-      { kind: "DISCARD_DECK_TOP", actor, count: 3 },
-      { kind: "DISCARD_DECK_TOP", actor: opponentOf(actor), count: 3 },
-    ],
+    buildOperations: banishBothDeckTops(3),
   },
   {
     cardNo: "SP01-016",
     effectId: "spider-ally-luke-cage",
+    contract: {
+      cost: "none", target: "self-and-one-enemy-face-up-field-character",
+      resolution: "self-range-plus-one-and-enemy-power-minus-500", duration: "turn",
+    },
     label: "蜘蛛战友·卢克·凯奇",
     trigger: "CARDS_PLACED_IN_BASE",
     sourceZones: ["field"],
@@ -469,6 +767,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-019",
     effectId: "spider-companion-silver-sable-flank",
+    contract: {
+      cost: "retreat-self-and-other-own-flank-with-range-at-least-two", target: "one-enemy-flank-or-rear-lv5-or-lower",
+      resolution: "retreat-enemy", duration: "instant",
+    },
     label: "蜘蛛伴侣·银貂侧翼协攻",
     activation: "action",
     usage: "turn_once",
@@ -504,6 +806,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-020",
     effectId: "spider-nemesis-tarantula-cover",
+    contract: {
+      cost: "resolution-first:cover-enemy-base-human", target: "one-enemy-base-human-at-most-self-level",
+      resolution: "cover-target-then-self", duration: "instant",
+    },
     label: "蜘蛛宿敌·狼蛛盖伏",
     activation: "action",
     usage: "turn_once",
@@ -517,16 +823,17 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-021",
     effectId: "web-of-destiny-attach",
+    contract: {
+      cost: "none", target: "one-own-web-in-hand-and-own-field-host",
+      resolution: "attach-hand-card-to-host", duration: "instant",
+    },
     label: "命运之网·结附",
     trigger: "CHARACTER_PLACED",
     sourceZones: ["base"],
     optional: true,
     usage: "turn_once",
     ruleRefs: ["301.12", "301.25", "301.32", "304.1", "305.6"],
-    eventFilter: (state, actor, _source, context) => {
-      const event = eventOf(context, "CHARACTER_PLACED");
-      return Boolean(event?.actor === actor && hasFeature(state, event.cardId, "蛛网"));
-    },
+    eventFilter: ownWebPlaced,
     condition: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "web-of-destiny-attach"))
       && state.players[actor].hand.some((id) => hasFeature(state, id, "蛛网")) && faceUpRoles(state, actor).length > 0,
     targeting: (state, actor) => ({ choices: [...state.players[actor].hand.filter((id) => hasFeature(state, id, "蛛网")), ...faceUpRoles(state, actor)], min: 2, max: 2, prompt: "选择 1 张【蛛网】手牌及场上 1 张角色作为结附宿主", choiceKind: "mixed" as const }),
@@ -540,6 +847,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-021",
     effectId: "web-of-destiny-return",
+    contract: {
+      cost: "none", target: "self-in-void",
+      resolution: "place-face-up-in-own-base", duration: "instant",
+    },
     label: "命运之网·虚空归来",
     trigger: "CARDS_BANISHED",
     sourceZones: ["void"],
@@ -555,11 +866,15 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-022",
     effectId: "phantom-strike-attach-combo",
+    contract: {
+      cost: "none", target: "host-of-this-attachment",
+      resolution: "grant-host-combo", duration: "turn",
+    },
     label: "瞬击魅影·结附连击",
     trigger: "CARD_ATTACHED",
     sourceZones: ["attachment"],
     ruleRefs: ["301.25", "301.32", "304.1", "305.3"],
-    eventFilter: (_state, _actor, source, context) => eventOf(context, "CARD_ATTACHED")?.cardId === source,
+    eventFilter: sourceAttached,
     buildOperations: (_state, _actor, source, _selected, context) => {
       const host = eventOf(context, "CARD_ATTACHED")!.hostCardId;
       return [{ kind: "GRANT_KEYWORD", grant: { id: `promo:${source}:phantom-combo:${host}`, sourceCardId: source, targetCardId: host, keyword: "combo", duration: "turn" } }];
@@ -568,6 +883,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-022",
     effectId: "phantom-strike-victory-swap",
+    contract: {
+      cost: "resolution-first:swap-hand-self-with-winning-web", target: "own-winning-web-attacker-and-self",
+      resolution: "grant-self-combo-after-swap", duration: "turn",
+    },
     label: "瞬击魅影·胜利替换",
     trigger: "CHARACTER_BATTLE_RESOLVED",
     sourceZones: ["hand"],
@@ -588,6 +907,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-023",
     effectId: "spider-nemesis-venom-knull",
+    contract: {
+      cost: "none", target: "knull-host-of-this-attachment",
+      resolution: "retreat-host", duration: "instant",
+    },
     label: "蜘蛛宿敌·毒液吞噬纳尔",
     trigger: "CARD_ATTACHED",
     sourceZones: ["attachment"],
@@ -601,6 +924,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-023",
     effectId: "spider-nemesis-venom-boost",
+    contract: {
+      cost: "banish-own-lv3-or-lower-human-in-battle", target: "self",
+      resolution: "gain-banished-human-power", duration: "turn",
+    },
     label: "蜘蛛宿敌·毒液吞噬增幅",
     activation: "response",
     usage: "turn_once",
@@ -616,12 +943,16 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-024",
     effectId: "mecha-pilot-penny-return",
+    contract: {
+      cost: "resolution-first:place-self-from-retreat", target: "open-battle-zone-and-another-own-machine-in-retreat",
+      resolution: "attach-machine-to-self-after-placement", duration: "instant",
+    },
     label: "驾驶机甲·潘妮回归",
     trigger: "CARDS_RETREATED",
     sourceZones: ["retreat"],
     optional: true,
     ruleRefs: ["301.12", "301.25", "301.32", "304.1", "305.6"],
-    eventFilter: (_state, _actor, source, context) => eventOf(context, "CARDS_RETREATED")?.followedAttachmentCardIds?.includes(source) ?? false,
+    eventFilter: followedHostToRetreat,
     condition: (state, actor, source) => openFieldZones(state, actor).length > 0 && state.players[actor].retreat.some((id) => id !== source && hasFeature(state, id, "机械")),
     targeting: (state, actor, source) => ({ choices: [...openFieldZones(state, actor).map(zoneChoice), ...state.players[actor].retreat.filter((id) => id !== source && hasFeature(state, id, "机械"))], min: 2, max: 2, prompt: "选择此卡的放置战区，并选择我方撤退区 1 张【机械】角色结附于此卡", choiceKind: "mixed" as const }),
     validateTargets: (state, actor, source, selected) => selected.filter((id) => id.startsWith("zone:") && openFieldZones(state, actor).includes(parseZone(id))).length === 1 && selected.filter((id) => id !== source && state.players[actor].retreat.includes(id) && hasFeature(state, id, "机械")).length === 1 ? null : "必须选择 1 个空战区和 1 张撤退区【机械】角色",
@@ -634,25 +965,30 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-025",
     effectId: "gunfire-negotiation-attack-banish",
+    contract: {
+      cost: "none", target: "own-deck-top-one",
+      resolution: "banish-top-one", duration: "instant",
+    },
     label: "枪火谈判·攻击裁剪",
     trigger: "ATTACK_DECLARED",
     sourceZones: ["attachment"],
     ruleRefs: ["301.15", "301.25", "301.32", "304.1"],
-    eventFilter: (state, _actor, source, context) => {
-      const host = Object.entries(state.attachments).find(([, cards]) => cards.includes(source))?.[0];
-      return Boolean(host && eventOf(context, "ATTACK_DECLARED")?.attackerId === host);
-    },
+    eventFilter: hostAttacked,
     condition: (state, actor) => state.players[actor].deck.length > 0,
     buildOperations: (_state, actor, source) => [{ kind: "BANISH_DECK_TOP", actor, count: 1, sourceCardId: source }],
   },
   {
     cardNo: "SP01-025",
     effectId: "gunfire-negotiation-summon-search",
+    contract: {
+      cost: "resolution-first:reveal-up-to-three-from-deck", target: "one-web-among-revealed-if-present-and-remaining-cards",
+      resolution: "add-web-to-hand-then-banish-rest", duration: "instant",
+    },
     label: "枪火谈判·号召检索",
     trigger: "CHARACTER_SUMMONED",
     sourceZones: ["field", "base"],
     ruleRefs: ["301.12", "301.15", "301.28", "301.32", "304.1"],
-    eventFilter: (_state, _actor, source, context) => eventOf(context, "CHARACTER_SUMMONED")?.cardId === source,
+    eventFilter: sourceSummoned,
     condition: (state, actor) => state.players[actor].deck.length > 0,
     targeting: (state, actor) => {
       const top = state.players[actor].deck.slice(0, 3);
@@ -673,6 +1009,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-026",
     effectId: "watch-beloved-attachment-swap",
+    contract: {
+      cost: "none", target: "self-and-human-host",
+      resolution: "swap-attachment-and-host", duration: "instant",
+    },
     label: "守望挚爱·结附替换",
     activation: "action",
     usage: "turn_once",
@@ -690,6 +1030,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-026",
     effectId: "watch-beloved-hand-swap",
+    contract: {
+      cost: "resolution-first:swap-self-from-hand", target: "own-ghost-spider-or-gwen-and-one-enemy-in-battle",
+      resolution: "swap-then-enemy-power-minus-1000", duration: "turn",
+    },
     label: "守望挚爱·手牌应对替换",
     activation: "response",
     sourceZones: ["hand"],
@@ -706,6 +1050,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-027",
     effectId: "symbiote-suit-detach",
+    contract: {
+      cost: "none", target: "self-as-attachment-and-open-battle-zone",
+      resolution: "detach-self-into-battle", duration: "instant",
+    },
     label: "共生战衣·解除至战区",
     trigger: "CARD_ATTACHED",
     sourceZones: ["attachment"],
@@ -715,26 +1063,30 @@ const definitions: EffectDefinitionV2[] = [
       const event = eventOf(context, "CARD_ATTACHED");
       return Boolean(event?.cardId === source && hasFeature(state, event.hostCardId, "蛛网"));
     },
-    condition: (state, actor) => openFieldZones(state, actor).length > 0,
-    targeting: (state, actor) => ({ choices: openFieldZones(state, actor).map(zoneChoice), min: 1, max: 1, prompt: "选择此卡解除后的空战区", choiceKind: "field_location" as const }),
-    buildOperations: (_state, _actor, source, selected) => [{ kind: "PLACE_FIELD", cardId: source, destination: parseZone(selected[0]), sourceCardId: source }],
+    ...placeSelfInBattle("选择此卡解除后的空战区"),
   },
   {
     cardNo: "SP01-028",
     effectId: "web-warrior-ultimate-return",
+    contract: {
+      cost: "none", target: "self-in-retreat-and-open-battle-zone",
+      resolution: "return-self-to-battle", duration: "instant",
+    },
     label: "纵横二代·跟随回场",
     trigger: "CARDS_RETREATED",
     sourceZones: ["retreat"],
     optional: true,
     ruleRefs: ["301.12", "301.25", "301.32", "304.1", "305.6"],
-    eventFilter: (_state, _actor, source, context) => eventOf(context, "CARDS_RETREATED")?.followedAttachmentCardIds?.includes(source) ?? false,
-    condition: (state, actor) => openFieldZones(state, actor).length > 0,
-    targeting: (state, actor) => ({ choices: openFieldZones(state, actor).map(zoneChoice), min: 1, max: 1, prompt: "选择此卡返回的空战区", choiceKind: "field_location" as const }),
-    buildOperations: (_state, _actor, source, selected) => [{ kind: "PLACE_FIELD", cardId: source, destination: parseZone(selected[0]), sourceCardId: source }],
+    eventFilter: followedHostToRetreat,
+    ...placeSelfInBattle("选择此卡返回的空战区"),
   },
   {
     cardNo: "SP01-029",
     effectId: "spider-mecha-attach",
+    contract: {
+      cost: "resolution-first:attach-self-from-base", target: "one-other-own-field-character",
+      resolution: "host-range-plus-one", duration: "turn",
+    },
     label: "蜘蛛机甲·基地结附",
     activation: "action",
     usage: "turn_once",
@@ -747,12 +1099,16 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-030",
     effectId: "multiverse-invitation-attach-draw",
+    contract: {
+      cost: "banish-self-and-one-web-from-own-retreat", target: "controller",
+      resolution: "draw-two-after-banishment", duration: "instant",
+    },
     label: "多元邀请·结附裁剪抽牌",
     trigger: "CARD_ATTACHED",
     sourceZones: ["attachment"],
     optional: true,
     ruleRefs: ["301.12", "301.15", "301.25", "301.32", "304.1", "305.6"],
-    eventFilter: (_state, _actor, source, context) => eventOf(context, "CARD_ATTACHED")?.cardId === source,
+    eventFilter: sourceAttached,
     condition: (state, actor, source) => state.players[actor].retreat.some((id) => id !== source && hasFeature(state, id, "蛛网")) && state.players[actor].deck.length >= 2,
     targeting: (state, actor, source) => ({ choices: state.players[actor].retreat.filter((id) => id !== source && hasFeature(state, id, "蛛网")), min: 1, max: 1, prompt: "选择我方撤退区 1 张【蛛网】角色，与此卡一同裁剪；如此做后抽 2 张" }),
     buildOperations: (_state, actor, source, selected) => [{ kind: "BANISH", cardIds: [source, selected[0]], sourceCardId: source }, { kind: "DRAW", actor, count: 2, sourceCardId: source, requiresPreviousSuccess: true }],
@@ -760,6 +1116,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-030",
     effectId: "multiverse-invitation-action-draw",
+    contract: {
+      cost: "banish-one-web-from-hand", target: "controller",
+      resolution: "draw-one-after-banishment", duration: "instant",
+    },
     label: "多元邀请·手牌裁剪抽牌",
     activation: "action",
     usage: "turn_once",
@@ -772,6 +1132,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-031",
     effectId: "stand-righteous-defeat-banish",
+    contract: {
+      cost: "resolution-first:banish-top-three", target: "own-deck-top-three",
+      resolution: "banish-with-source-for-void-return", duration: "instant",
+    },
     label: "坚守正道·战败裁剪",
     trigger: "CHARACTER_BATTLE_RESOLVED",
     sourceZones: ["retreat"],
@@ -783,6 +1147,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-031",
     effectId: "stand-righteous-void-return",
+    contract: {
+      cost: "none", target: "lowest-level-own-web-in-void-and-open-battle-zone",
+      resolution: "place-web-in-battle", duration: "instant",
+    },
     label: "坚守正道·虚空援军",
     trigger: "CARDS_BANISHED",
     sourceZones: ["retreat"],
@@ -804,6 +1172,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-032",
     effectId: "alliance-leader-void-draw",
+    contract: {
+      cost: "banish-own-deck-top-three", target: "controller",
+      resolution: "draw-one-after-banishment", duration: "instant",
+    },
     label: "联盟领袖·蛛网虚空抽牌",
     trigger: "CARDS_BANISHED",
     sourceZones: ["void"],
@@ -819,17 +1191,25 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-034",
     effectId: "ultimate-mode-clear-attachments",
+    contract: {
+      cost: "none", target: "all-other-attachments-on-same-host",
+      resolution: "retreat-other-attachments", duration: "instant",
+    },
     label: "终极模式·清除结附",
     trigger: "CARD_ATTACHED",
     sourceZones: ["attachment"],
     ruleRefs: ["301.14", "301.25", "301.32", "304.1"],
-    eventFilter: (_state, _actor, source, context) => eventOf(context, "CARD_ATTACHED")?.cardId === source,
+    eventFilter: sourceAttached,
     condition: (state, _actor, source, context) => (state.attachments[eventOf(context, "CARD_ATTACHED")!.hostCardId] ?? []).some((id) => id !== source),
     buildOperations: (state, _actor, source, _selected, context) => [{ kind: "RETREAT", cardIds: (state.attachments[eventOf(context, "CARD_ATTACHED")!.hostCardId] ?? []).filter((id) => id !== source) }],
   },
   {
     cardNo: "SP01-034",
     effectId: "ultimate-mode-response-boost",
+    contract: {
+      cost: "banish-one-web-from-own-retreat", target: "host-of-this-attachment",
+      resolution: "host-power-plus-1000", duration: "turn",
+    },
     label: "终极模式·应对增幅",
     activation: "response",
     usage: "turn_once",
@@ -845,6 +1225,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-035",
     effectId: "destiny-mirror-prowler",
+    contract: {
+      cost: "banish-self", target: "own-lv3-spider-man-in-void-and-field-position-after-banish",
+      resolution: "place-spider-man-on-field-after-banish", duration: "instant",
+    },
     label: "命运镜像·蜘蛛侠替身",
     trigger: "CHARACTER_BATTLE_RESOLVED",
     sourceZones: ["field"],
@@ -854,17 +1238,26 @@ const definitions: EffectDefinitionV2[] = [
       const event = eventOf(context, "CHARACTER_BATTLE_RESOLVED");
       return Boolean(event?.defeatedCardIds.some((id) => state.cards[id]?.owner === actor && hasFeature(state, id, "人类")));
     },
-    condition: (state, actor) => openFieldZones(state, actor).length > 0 && state.players[actor].void.some((id) => effectiveValueV2(state, id, "level") === 3 && state.cards[id]?.name.includes("蜘蛛侠")),
-    targeting: (state, actor) => ({ choices: [...state.players[actor].void.filter((id) => effectiveValueV2(state, id, "level") === 3 && state.cards[id]?.name.includes("蜘蛛侠")), ...openFieldZones(state, actor).map(zoneChoice)], min: 2, max: 2, prompt: "裁剪此卡，并选择虚空区 1 张 Lv3【蜘蛛侠】及其放置战区", choiceKind: "mixed" as const }),
-    buildOperations: (_state, _actor, source, selected) => {
-      const card = selected.find((id) => !id.startsWith("zone:"))!;
-      const zone = parseZone(selected.find((id) => id.startsWith("zone:"))!);
-      return [{ kind: "BANISH", cardIds: [source], sourceCardId: source }, { kind: "PLACE_FIELD", cardId: card, destination: zone, sourceCardId: source, requiresPreviousSuccess: true }];
-    },
+    ...pairedTargets(
+      (state, actor, source) => {
+        const freed = fieldZoneOf(state, actor, source);
+        const candidates = state.players[actor].void.filter(id => effectiveValueV2(state, id, "level") === 3 && state.cards[id]?.name.includes("蜘蛛侠"));
+        return [candidates, freed ? [...fieldChoices(state, actor), zoneChoice(freed)] : []];
+      },
+      "裁剪此卡，选择虚空区 1 张 Lv3【蜘蛛侠】及放置位置（战区或基地）",
+      (_state, _actor, source, card, zone) => ifSuccessful(
+        { kind: "BANISH", cardIds: [source], sourceCardId: source },
+        placeOnField(card, parseLocation(zone), source),
+      ),
+    ),
   },
   {
     cardNo: "SP01-036",
     effectId: "spider-sense-return-yellow",
+    contract: {
+      cost: "banish-self", target: "one-own-yellow-human-in-field",
+      resolution: "return-human-to-hand", duration: "instant",
+    },
     label: "蜘蛛感应·黄色人类回手",
     activation: "response",
     usage: "turn_once",
@@ -877,18 +1270,26 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-037",
     effectId: "spider-mentor-woman-return",
+    contract: {
+      cost: "none", target: "self-in-retreat",
+      resolution: "place-face-up-in-own-base", duration: "instant",
+    },
     label: "蜘蛛导师·蜘蛛女侠回基地",
     trigger: "CARDS_RETREATED",
     sourceZones: ["retreat"],
     optional: true,
     ruleRefs: ["301.12", "301.25", "301.32", "304.1", "305.6"],
-    eventFilter: (_state, _actor, source, context) => eventOf(context, "CARDS_RETREATED")?.followedAttachmentCardIds?.includes(source) ?? false,
+    eventFilter: followedHostToRetreat,
     condition: (state, actor) => state.players[actor].baseCards.length + state.players[actor].baseCovered.length < 6,
     buildOperations: (_state, _actor, source) => [{ kind: "MOVE_TO_BASE", cardId: source, face: "up", sourceCardId: source }],
   },
   {
     cardNo: "SP01-038",
     effectId: "spider-nemesis-boomerang",
+    contract: {
+      cost: "retreat-self", target: "one-enemy-face-up-field-character",
+      resolution: "enemy-power-minus-1000", duration: "turn",
+    },
     label: "蜘蛛宿敌·回旋镖",
     activation: "action",
     usage: "turn_once",
@@ -901,20 +1302,25 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-038",
     effectId: "spider-nemesis-boomerang-draw",
+    contract: {
+      cost: "none", target: "controller",
+      resolution: "draw-one-on-retreat-caused-by-source", duration: "instant",
+    },
     label: "蜘蛛宿敌·回旋镖额外抽牌",
     trigger: "CARDS_RETREATED",
     sourceZones: ["retreat"],
     ruleRefs: ["301.12", "301.32", "304.1"],
-    eventFilter: (_state, _actor, source, context) => {
-      const event = eventOf(context, "CARDS_RETREATED");
-      return event?.reason === "state" && event.sourceCardId === source;
-    },
+    eventFilter: stateRetreatBySource,
     condition: (state, actor) => state.players[actor].deck.length > 0,
     buildOperations: (_state, actor, source) => [{ kind: "DRAW", actor, count: 1, sourceCardId: source }],
   },
   {
     cardNo: "SP01-039",
     effectId: "consciousness-spore-ultron",
+    contract: {
+      cost: "resolution-first:place-ultron-from-retreat", target: "another-own-ultron-in-retreat-and-open-battle-zone-and-own-hand",
+      resolution: "place-ultron-then-move-entire-hand-face-down-to-base", duration: "instant",
+    },
     label: "意识孢子·奥创扩散",
     trigger: "CARD_PLACED_FIELD_BY_EFFECT",
     sourceZones: ["field"],
@@ -923,17 +1329,27 @@ const definitions: EffectDefinitionV2[] = [
       const event = eventOf(context, "CARD_PLACED_FIELD_BY_EFFECT");
       return event?.cardId === source && event.fromZone === "retreat";
     },
-    condition: (state, actor, source) => state.players[actor].baseCards.length + state.players[actor].baseCovered.length <= 3 && openFieldZones(state, actor).length > 0 && state.players[actor].retreat.some((id) => id !== source && state.cards[id]?.name.includes("奥创")),
-    targeting: (state, actor, source) => ({ choices: [...state.players[actor].retreat.filter((id) => id !== source && state.cards[id]?.name.includes("奥创")), ...openFieldZones(state, actor).map(zoneChoice)], min: 2, max: 2, prompt: "选择撤退区另一张【奥创】及其放置战区；如此做后盖放全部手牌", choiceKind: "mixed" as const }),
-    buildOperations: (state, actor, source, selected) => {
-      const ultron = selected.find((id) => !id.startsWith("zone:"))!;
-      const zone = parseZone(selected.find((id) => id.startsWith("zone:"))!);
-      return [{ kind: "PLACE_FIELD", cardId: ultron, destination: zone, sourceCardId: source }, ...state.players[actor].hand.map((cardId) => ({ kind: "MOVE_TO_BASE" as const, cardId, face: "down" as const, sourceCardId: source }))];
-    },
+    ...pairedTargets(
+      (state, actor, source) => {
+        const player = state.players[actor];
+        const candidates = player.baseCards.length + player.baseCovered.length > 3
+          ? [] : player.retreat.filter(id => id !== source && state.cards[id]?.name.includes("奥创"));
+        return [candidates, openFieldZones(state, actor).map(zoneChoice)];
+      },
+      "选择撤退区另一张【奥创】及其放置战区，如此做后盖放全部手牌",
+      (state, actor, source, card, zone) => ifSuccessful(
+        placeOnField(card, parseLocation(zone), source),
+        ...state.players[actor].hand.map((cardId) => ({ kind: "MOVE_TO_BASE" as const, cardId, face: "down" as const, sourceCardId: source })),
+      ),
+    ),
   },
   {
     cardNo: "SP01-040",
     effectId: "suppression-device-hulk",
+    contract: {
+      cost: "banish-one-own-hulk-in-battle", target: "open-battle-zone-and-enemy-at-banished-hulk-level",
+      resolution: "place-self-and-reduce-enemy-power-by-1000-per-level", duration: "turn",
+    },
     label: "抑制装置·班纳",
     activation: "action",
     sourceZones: ["hand"],
@@ -957,6 +1373,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-041",
     effectId: "spider-nemesis-octopus-victory",
+    contract: {
+      cost: "resolution-first:move-enemy-to-base", target: "movable-enemy-in-battle-with-power-at-most-4000",
+      resolution: "banish-moved-enemy-if-machine-present", duration: "instant",
+    },
     label: "蜘蛛宿敌·章鱼博士战胜",
     trigger: "CHARACTER_BATTLE_RESOLVED",
     sourceZones: ["field"],
@@ -972,6 +1392,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-042",
     effectId: "spider-nemesis-green-goblin-infiltrate",
+    contract: {
+      cost: "banish-own-deck-top-one", target: "controller-and-self",
+      resolution: "draw-two-then-move-self-to-enemy-base", duration: "instant",
+    },
     label: "蜘蛛宿敌·绿魔潜入",
     activation: "action",
     usage: "turn_once",
@@ -983,18 +1407,26 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-042",
     effectId: "spider-nemesis-green-goblin-bottom-banish",
+    contract: {
+      cost: "none", target: "controller-deck-bottom-three",
+      resolution: "banish-bottom-three", duration: "instant",
+    },
     label: "蜘蛛宿敌·绿魔卡组底裁剪",
     trigger: "TURN_CARDS_DRAWN",
     sourceZones: ["base"],
     usage: "turn_once",
     ruleRefs: ["301.15", "301.32", "304.1"],
     eventFilter: (state, actor, source, context) => eventOf(context, "TURN_CARDS_DRAWN")?.actor === actor && state.cards[source]?.owner !== actor,
-    condition: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-nemesis-green-goblin-bottom-banish")) && state.players[actor].deck.length >= 3,
+    condition: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-nemesis-green-goblin-bottom-banish")) && state.players[actor].deck.length > 0,
     buildOperations: (state, actor, source) => [{ kind: "BANISH", cardIds: state.players[actor].deck.slice(-3), sourceCardId: source }, { kind: "MARK_EFFECT_USED", key: useKey(source, "spider-nemesis-green-goblin-bottom-banish"), requiresPreviousSuccess: true }],
   },
   {
     cardNo: "SP01-043",
     effectId: "spider-nemesis-kingpin",
+    contract: {
+      cost: "discard-one-hand", target: "optional-other-nemesis-in-hand-and-open-battle-zone",
+      resolution: "place-nemesis-if-chosen", duration: "instant",
+    },
     label: "蜘蛛宿敌·金并援军",
     activation: "response",
     usage: "turn_once",
@@ -1020,24 +1452,35 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-044",
     effectId: "spider-nemesis-electro-arrival",
+    contract: {
+      cost: "resolution-first:cover-base-character", target: "one-original-lv3-or-lower-in-either-base-and-self",
+      resolution: "self-range-plus-three-and-power-plus-3000", duration: "turn",
+    },
     label: "蜘蛛宿敌·电王入场",
     trigger: "CHARACTER_PLACED",
     sourceZones: ["field"],
     optional: true,
     ruleRefs: ["301.12", "301.32", "301.41", "304.1", "305.6"],
-    eventFilter: (_state, _actor, source, context) => eventOf(context, "CHARACTER_PLACED")?.cardId === source,
+    eventFilter: sourcePlaced,
     condition: (state) => state.players.flatMap((player) => player.baseCards).some((id) => state.cards[id]?.level <= 3),
     targeting: (state) => ({ choices: state.players.flatMap((player) => player.baseCards).filter((id) => state.cards[id]?.level <= 3), min: 1, max: 1, prompt: "选择任一基地 1 张原本 Lv3 或以下角色盖伏" }),
-    buildOperations: (_state, _actor, source, selected) => [{ kind: "COVER", cardId: selected[0] }, { ...modifier(source, source, "range", 3, "electro-range"), requiresPreviousSuccess: true }, { ...modifier(source, source, "power", 3000, "electro-power"), requiresPreviousSuccess: true }],
+    buildOperations: (_state, _actor, source, selected) => [
+      { kind: "COVER", cardId: selected[0] },
+      ...boostSelfAfterSuccess(source, 3, "electro"),
+    ],
   },
   {
     cardNo: "SP01-046",
     effectId: "chaos-entropy-arrival",
+    contract: {
+      cost: "resolution-first:banish-enemy-base-character", target: "enemy-base-level-at-most-own-covered-count-and-self",
+      resolution: "gain-one-range-and-1000-power-per-own-covered-card", duration: "turn",
+    },
     label: "混沌熵增·入场",
     trigger: "CHARACTER_PLACED",
     sourceZones: ["field"],
     ruleRefs: ["301.15", "301.32", "301.41", "304.1"],
-    eventFilter: (_state, _actor, source, context) => eventOf(context, "CHARACTER_PLACED")?.cardId === source,
+    eventFilter: sourcePlaced,
     condition: (state, actor) => {
       const x = state.players[actor].baseCovered.length;
       return state.players[opponentOf(actor)].baseCards.some((id) => effectiveValueV2(state, id, "level") <= x);
@@ -1046,14 +1489,18 @@ const definitions: EffectDefinitionV2[] = [
       const x = state.players[actor].baseCovered.length;
       return { choices: state.players[opponentOf(actor)].baseCards.filter((id) => effectiveValueV2(state, id, "level") <= x), min: 1, max: 1, prompt: `选择敌方基地 1 张 Lv${x} 或以下角色裁剪` };
     },
-    buildOperations: (state, actor, source, selected) => {
-      const x = state.players[actor].baseCovered.length;
-      return [{ kind: "BANISH", cardIds: [selected[0]], sourceCardId: source }, { ...modifier(source, source, "range", x, "chaos-entropy-range"), requiresPreviousSuccess: true }, { ...modifier(source, source, "power", x * 1000, "chaos-entropy-power"), requiresPreviousSuccess: true }];
-    },
+    buildOperations: (state, actor, source, selected) => [
+      { kind: "BANISH", cardIds: [selected[0]], sourceCardId: source },
+      ...boostSelfAfterSuccess(source, state.players[actor].baseCovered.length, "chaos-entropy"),
+    ],
   },
   {
     cardNo: "SP01-047",
     effectId: "symbiote-god-knull-arrival",
+    contract: {
+      cost: "resolution-first:place-self-from-hand", target: "open-battle-zone-and-any-distinct-name-symbiotes-in-own-retreat",
+      resolution: "attach-selected-symbiotes-to-self", duration: "instant",
+    },
     label: "共生体之神·纳尔降临",
     activation: "action",
     sourceZones: ["hand"],
@@ -1078,6 +1525,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-047",
     effectId: "symbiote-god-knull-copy",
+    contract: {
+      cost: "none", target: "one-attachment-on-self",
+      resolution: "copy-attachment-effects-to-self", duration: "turn",
+    },
     label: "共生体之神·效果同化",
     activation: "response",
     usage: "turn_once",
@@ -1090,6 +1541,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-048",
     effectId: "spider-ally-daredevil-draw",
+    contract: {
+      cost: "retreat-one-own-human-in-field", target: "controller",
+      resolution: "draw-one-after-retreat", duration: "instant",
+    },
     label: "蜘蛛战友·夜魔侠",
     activation: "response",
     usage: "turn_once",
@@ -1097,11 +1552,15 @@ const definitions: EffectDefinitionV2[] = [
     ruleRefs: ["301.12", "301.14", "301.32", "304.2", "305.6"],
     canActivate: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-ally-daredevil-draw")) && faceUpRoles(state, actor).some((id) => hasFeature(state, id, "人类")) && state.players[actor].deck.length > 0,
     targeting: (state, actor) => ({ choices: faceUpRoles(state, actor).filter((id) => hasFeature(state, id, "人类")), min: 1, max: 1, prompt: "选择我方场上 1 张【人类】角色撤退；如此做后抽 1 张" }),
-    buildOperations: (_state, actor, source, selected) => [{ kind: "RETREAT", cardIds: [selected[0]] }, { kind: "DRAW", actor, count: 1, sourceCardId: source, requiresPreviousSuccess: true }, { kind: "MARK_EFFECT_USED", key: useKey(source, "spider-ally-daredevil-draw"), requiresPreviousSuccess: true }],
+    buildOperations: retreatThenDrawOne("spider-ally-daredevil-draw"),
   },
   {
     cardNo: "SP01-049",
     effectId: "spider-ally-harry-balance",
+    contract: {
+      cost: "resolution-first:draw-one", target: "player-with-fewer-battle-characters",
+      resolution: "draw-one-then-discard-own-deck-bottom-if-available", duration: "instant",
+    },
     label: "蜘蛛战友·哈利平衡",
     activation: "action",
     usage: "turn_once",
@@ -1117,12 +1576,16 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-050",
     effectId: "spider-nemesis-devour-summon",
+    contract: {
+      cost: "resolution-first:place-enemy-retreat-human", target: "lv3-human-in-enemy-retreat-and-own-open-battle-zone",
+      resolution: "place-under-own-control-then-attach-self", duration: "instant",
+    },
     label: "蜘蛛宿敌·吞噬夺取",
     trigger: "CHARACTER_SUMMONED",
     sourceZones: ["field"],
     optional: true,
     ruleRefs: ["301.12", "301.13", "301.25", "301.32", "304.1"],
-    eventFilter: (_state, _actor, source, context) => eventOf(context, "CHARACTER_SUMMONED")?.cardId === source,
+    eventFilter: sourceSummoned,
     condition: (state, actor) => openFieldZones(state, actor).length > 0 && state.players[opponentOf(actor)].retreat.some((id) => effectiveValueV2(state, id, "level") === 3 && hasFeature(state, id, "人类")),
     targeting: (state, actor) => ({ choices: [...state.players[opponentOf(actor)].retreat.filter((id) => effectiveValueV2(state, id, "level") === 3 && hasFeature(state, id, "人类")), ...openFieldZones(state, actor).map(zoneChoice)], min: 2, max: 2, prompt: "选择敌方撤退区 1 张 Lv3【人类】角色和我方 1 个空战区；放置后吞噬结附于该角色", choiceKind: "mixed" as const }),
     validateTargets: (state, actor, _source, selected) => selected.filter((id) => state.players[opponentOf(actor)].retreat.includes(id) && effectiveValueV2(state, id, "level") === 3 && hasFeature(state, id, "人类")).length === 1 && selected.filter((id) => id.startsWith("zone:") && openFieldZones(state, actor).includes(parseZone(id))).length === 1 ? null : "必须选择敌方撤退区 1 张 Lv3 人类和我方 1 个空战区",
@@ -1135,6 +1598,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-053",
     effectId: "spider-nemesis-riot-attach",
+    contract: {
+      cost: "discard-own-deck-bottom-three", target: "enemy-human-attacker-with-original-power-at-most-3000",
+      resolution: "attach-self-from-hand-to-attacker", duration: "instant",
+    },
     label: "蜘蛛宿敌·暴乱侵附",
     trigger: "ATTACK_DECLARED",
     sourceZones: ["hand"],
@@ -1153,6 +1620,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-054",
     effectId: "spider-nemesis-lash-move",
+    contract: {
+      cost: "none", target: "enemy-character-that-moved-between-battle-and-base",
+      resolution: "power-minus-1000", duration: "turn",
+    },
     label: "蜘蛛宿敌·皮鞭移动压制",
     trigger: "BATTLE_BASE_MOVED",
     sourceZones: ["field"],
@@ -1166,27 +1637,32 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-054",
     effectId: "spider-nemesis-lash-banish",
+    contract: {
+      cost: "none", target: "all-cards-retreated-by-state-check-from-source",
+      resolution: "banish-retreated-cards", duration: "instant",
+    },
     label: "蜘蛛宿敌·皮鞭撤退裁剪",
     trigger: "CARDS_RETREATED",
     sourceZones: ["field"],
     ruleRefs: ["301.15", "301.32", "304.1"],
-    eventFilter: (_state, _actor, source, context) => {
-      const event = eventOf(context, "CARDS_RETREATED");
-      return event?.reason === "state" && event.sourceCardId === source;
-    },
+    eventFilter: stateRetreatBySource,
     condition: (_state, _actor, _source, context) => (eventOf(context, "CARDS_RETREATED")?.cardIds.length ?? 0) > 0,
     buildOperations: (_state, _actor, source, _selected, context) => [{ kind: "BANISH", cardIds: [...eventOf(context, "CARDS_RETREATED")!.cardIds], sourceCardId: source }],
   },
   {
     cardNo: "SP01-055",
     effectId: "spider-nemesis-vulture-move",
+    contract: {
+      cost: "discard-three-hand", target: "one-own-machine-in-retreat",
+      resolution: "attach-machine-to-self", duration: "instant",
+    },
     label: "蜘蛛宿敌·秃鹫回收机械",
     trigger: "BATTLE_BASE_MOVED",
     sourceZones: ["field", "base"],
     optional: true,
     usage: "turn_once",
     ruleRefs: ["301.13", "301.23", "301.25", "301.32", "304.1", "305.6"],
-    eventFilter: (_state, _actor, source, context) => eventOf(context, "BATTLE_BASE_MOVED")?.cardId === source,
+    eventFilter: sourceMoved,
     condition: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-nemesis-vulture-move")) && state.players[actor].hand.length >= 3 && state.players[actor].retreat.some((id) => hasFeature(state, id, "机械")),
     targeting: (state, actor) => ({ choices: [...state.players[actor].hand, ...state.players[actor].retreat.filter((id) => hasFeature(state, id, "机械"))], min: 4, max: 4, prompt: "选择 3 张手牌舍弃，并选择撤退区 1 张【机械】角色结附于此卡", choiceKind: "mixed" as const }),
     validateTargets: (state, actor, _source, selected) => selected.filter((id) => state.players[actor].hand.includes(id)).length === 3 && selected.filter((id) => state.players[actor].retreat.includes(id) && hasFeature(state, id, "机械")).length === 1 ? null : "必须选择 3 张手牌和 1 张撤退区【机械】角色",
@@ -1199,18 +1675,26 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-056",
     effectId: "spider-nemesis-rhino-move",
+    contract: {
+      cost: "none", target: "one-random-enemy-covered-base-card",
+      resolution: "retreat-random-covered-card", duration: "instant",
+    },
     label: "蜘蛛宿敌·犀牛人冲撞",
     trigger: "BATTLE_BASE_MOVED",
     sourceZones: ["field", "base"],
     usage: "turn_once",
     ruleRefs: ["301.14", "301.23", "301.32", "304.1"],
-    eventFilter: (_state, _actor, source, context) => eventOf(context, "BATTLE_BASE_MOVED")?.cardId === source,
+    eventFilter: sourceMoved,
     condition: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-nemesis-rhino-move")) && state.players[opponentOf(actor)].baseCovered.length > 0,
     buildOperations: (_state, actor, source) => [{ kind: "RETREAT_RANDOM_BASE_COVERED", actor: opponentOf(actor), sourceCardId: source }, { kind: "MARK_EFFECT_USED", key: useKey(source, "spider-nemesis-rhino-move"), requiresPreviousSuccess: true }],
   },
   {
     cardNo: "SP01-057",
     effectId: "burn-loot-hand",
+    contract: {
+      cost: "discard-self-from-hand", target: "entering-enemy-lv2-human",
+      resolution: "retreat-entrant", duration: "instant",
+    },
     label: "烧杀掳掠·手合众",
     trigger: "CHARACTER_PLACED",
     sourceZones: ["hand"],
@@ -1225,6 +1709,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-058",
     effectId: "spider-nemesis-tombstone-flanks",
+    contract: {
+      cost: "resolution-first:discard-from-both-deck-bottoms", target: "both-deck-bottoms-and-self",
+      resolution: "discard-per-enemy-flank-then-gain-matching-range", duration: "turn",
+    },
     label: "蜘蛛宿敌·墓碑侧翼压制",
     activation: "action",
     usage: "turn_once",
@@ -1242,6 +1730,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-059",
     effectId: "genetic-backlash-attach",
+    contract: {
+      cost: "resolution-first:attach-self-from-hand", target: "one-human-on-either-field",
+      resolution: "host-power-plus-1000", duration: "turn",
+    },
     label: "基因反噬·人形蜘蛛结附",
     activation: "action",
     sourceZones: ["hand"],
@@ -1253,6 +1745,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-059",
     effectId: "genetic-backlash-end-banish",
+    contract: {
+      cost: "none", target: "host-that-did-not-attack",
+      resolution: "banish-host-at-own-turn-end", duration: "instant",
+    },
     label: "基因反噬·未攻击裁剪",
     trigger: "END_TRIGGERS_PROCESSED",
     sourceZones: ["attachment"],
@@ -1267,12 +1763,16 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-060",
     effectId: "spider-nemesis-lizard-move",
+    contract: {
+      cost: "resolution-first:reveal-own-covered-base-card", target: "own-covered-card-and-same-level-own-retreat-character",
+      resolution: "place-retreat-character-face-down-in-base", duration: "instant",
+    },
     label: "蜘蛛宿敌·蜥蜴盖卡转化",
     trigger: "BATTLE_BASE_MOVED",
     sourceZones: ["field", "base"],
     usage: "turn_once",
     ruleRefs: ["301.12", "301.28", "301.32", "304.1"],
-    eventFilter: (_state, _actor, source, context) => eventOf(context, "BATTLE_BASE_MOVED")?.cardId === source,
+    eventFilter: sourceMoved,
     condition: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-nemesis-lizard-move")) && state.players[actor].baseCovered.some((covered) => state.players[actor].retreat.some((id) => effectiveValueV2(state, id, "level") === effectiveValueV2(state, covered, "level"))) && state.players[actor].baseCards.length + state.players[actor].baseCovered.length < 6,
     targeting: (state, actor) => ({ choices: [...state.players[actor].baseCovered, ...state.players[actor].retreat], min: 2, max: 2, prompt: "选择我方基地 1 张盖卡展示，并选择撤退区 1 张同 Lv 角色盖放基地", choiceKind: "mixed" as const }),
     validateTargets: (state, actor, _source, selected) => {
@@ -1289,6 +1789,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-061",
     effectId: "spider-nemesis-negative-hand-arrival",
+    contract: {
+      cost: "resolution-first:place-self-on-open-flank", target: "own-open-flank-and-all-own-base-cards",
+      resolution: "place-self-then-flip-entire-base", duration: "instant",
+    },
     label: "蜘蛛宿敌·底片先生降临",
     activation: "action",
     sourceZones: ["hand"],
@@ -1304,6 +1808,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-061",
     effectId: "spider-nemesis-negative-payment-lock",
+    contract: {
+      cost: "none", target: "controller",
+      resolution: "forbid-lv5-or-higher-as-summon-payment", duration: "turn",
+    },
     label: "蜘蛛宿敌·底片先生支付封锁",
     trigger: "CHARACTER_PLACED",
     sourceZones: ["field"],
@@ -1317,6 +1825,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-062",
     effectId: "hell-lord-mephisto-banish-draw",
+    contract: {
+      cost: "banish-one-human-from-hand", target: "controller",
+      resolution: "draw-one-with-banished-level-for-follow-up", duration: "instant",
+    },
     label: "地狱之王·人类献祭",
     activation: "action",
     usage: "turn_once",
@@ -1332,6 +1844,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-062",
     effectId: "hell-lord-mephisto-place",
+    contract: {
+      cost: "none", target: "effectless-hand-character-at-banished-level-and-open-battle-zone",
+      resolution: "place-from-hand-in-battle", duration: "instant",
+    },
     label: "地狱之王·等阶降临",
     trigger: "TURN_CARDS_DRAWN",
     sourceZones: ["base"],
@@ -1360,15 +1876,16 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-063",
     effectId: "spider-companion-black-cat-arrival",
+    contract: {
+      cost: "none", target: "self-in-hand-and-open-battle-zone-or-base",
+      resolution: "place-self-in-chosen-location", duration: "instant",
+    },
     label: "蜘蛛伴侣·黑猫入场",
     trigger: "CHARACTER_PLACED",
     sourceZones: ["hand"],
     optional: true,
     ruleRefs: ["301.12", "301.32", "304.1", "305.6"],
-    eventFilter: (state, actor, _source, context) => {
-      const event = eventOf(context, "CHARACTER_PLACED");
-      return Boolean(event?.actor === actor && hasFeature(state, event.cardId, "蛛网"));
-    },
+    eventFilter: ownWebPlaced,
     condition: (state, actor) => openFieldZones(state, actor).length > 0 || state.players[actor].baseCards.length + state.players[actor].baseCovered.length < 6,
     targeting: (state, actor) => ({ choices: [...openFieldZones(state, actor).map(zoneChoice), ...(state.players[actor].baseCards.length + state.players[actor].baseCovered.length < 6 ? ["zone:base"] : [])], min: 1, max: 1, prompt: "选择黑猫放置进我方战区或基地", choiceKind: "field_location" as const }),
     buildOperations: (_state, _actor, source, selected) => selected[0] === "zone:base"
@@ -1378,113 +1895,58 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-063",
     effectId: "spider-companion-black-cat-random-cover",
+    contract: {
+      cost: "none", target: "one-random-enemy-hand-card",
+      resolution: "place-face-down-in-enemy-base", duration: "instant",
+    },
     label: "蜘蛛伴侣·黑猫随机盖手牌",
     trigger: "CHARACTER_PLACED",
     sourceZones: ["field", "base"],
     ruleRefs: ["301.12", "301.32", "304.1"],
-    eventFilter: (_state, _actor, source, context) => eventOf(context, "CHARACTER_PLACED")?.cardId === source,
+    eventFilter: sourcePlaced,
     condition: (state, actor) => state.players[opponentOf(actor)].hand.length > 0 && state.players[opponentOf(actor)].baseCards.length + state.players[opponentOf(actor)].baseCovered.length < 6,
     buildOperations: (_state, actor, source) => [{ kind: "COVER_RANDOM_HAND", actor: opponentOf(actor), sourceCardId: source }],
   },
-  {
-    cardNo: "SP01-064",
-    effectId: "dual-destiny-action-swap",
-    label: "二重命运·主动替换",
-    activation: "action",
-    usage: "turn_once",
-    sourceZones: ["attachment"],
-    ruleRefs: ["301.23", "301.25", "301.32", "304.2", "305.5"],
-    canActivate: (state, _actor, source) => {
-      const host = Object.entries(state.attachments).find(([, cards]) => cards.includes(source))?.[0];
-      return Boolean(host && hasFeature(state, host, "蛛网") && !state.usage.effectUseKeysThisTurn.includes(useKey(source, "dual-destiny-action-swap")));
-    },
-    buildOperations: (state, _actor, source) => {
-      const host = Object.entries(state.attachments).find(([, cards]) => cards.includes(source))![0];
-      return [{ kind: "SWAP_POSITIONS", cardIds: [source, host], sourceCardId: source }, { kind: "GRANT_KEYWORD", grant: { id: `promo:${source}:dual-destiny-air-raid`, sourceCardId: source, targetCardId: source, keyword: "airRaid", duration: "turn" }, requiresPreviousSuccess: true }, { kind: "MARK_EFFECT_USED", key: useKey(source, "dual-destiny-action-swap"), requiresPreviousSuccess: true }];
-    },
-  },
-  {
-    cardNo: "SP01-064",
-    effectId: "dual-destiny-turn-swap",
-    label: "二重命运·敌方回合替换",
-    trigger: "TURN_CARDS_DRAWN",
-    sourceZones: ["field"],
-    usage: "turn_once",
-    ruleRefs: ["301.23", "301.25", "301.32", "304.1", "305.2"],
-    eventFilter: (_state, actor, _source, context) => eventOf(context, "TURN_CARDS_DRAWN")?.actor === opponentOf(actor),
-    condition: (state, _actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "dual-destiny-turn-swap")) && (state.attachments[source] ?? []).some((id) => hasFeature(state, id, "蛛网")),
-    targeting: (state, _actor, source) => ({ choices: (state.attachments[source] ?? []).filter((id) => hasFeature(state, id, "蛛网")), min: 1, max: 1, prompt: "选择此卡 1 张【蛛网】结附卡与此卡互相替换" }),
-    buildOperations: (_state, _actor, source, selected) => [{ kind: "SWAP_POSITIONS", cardIds: [selected[0], source], sourceCardId: source }, { kind: "GRANT_KEYWORD", grant: { id: `promo:${source}:dual-destiny-intercept`, sourceCardId: source, targetCardId: selected[0], keyword: "intercept", duration: "turn" }, requiresPreviousSuccess: true }, { kind: "MARK_EFFECT_USED", key: useKey(source, "dual-destiny-turn-swap"), requiresPreviousSuccess: true }],
-  },
-  {
-    cardNo: "SP01-065",
-    effectId: "destiny-resonance-return",
-    label: "命运共鸣·蛛网回手",
-    trigger: "CARD_ATTACHED",
-    sourceZones: ["attachment"],
-    ruleRefs: ["301.14", "301.25", "301.32", "304.1"],
-    eventFilter: (_state, _actor, source, context) => eventOf(context, "CARD_ATTACHED")?.cardId === source,
-    condition: (state, actor) => [...state.players[actor].retreat, ...state.players[actor].void].some((id) => hasFeature(state, id, "蛛网")),
-    targeting: (state, actor) => ({ choices: [...state.players[actor].retreat, ...state.players[actor].void].filter((id) => hasFeature(state, id, "蛛网")), min: 1, max: 1, prompt: "选择我方撤退区或虚空区 1 张【蛛网】角色移回手牌" }),
-    buildOperations: (_state, _actor, _source, selected) => [{ kind: "RETURN_TO_HAND", cardIds: [selected[0]] }],
-  },
-  {
-    cardNo: "SP01-065",
-    effectId: "destiny-resonance-breach",
-    label: "命运共鸣·破绽降临",
-    activation: "action",
-    sourceZones: ["hand"],
-    ruleRefs: ["301.12", "301.14", "301.15", "301.32", "304.2"],
-    canActivate: (state, actor) => openFieldZones(state, actor).length > 0 && state.players[actor].retreat.filter((id) => hasFeature(state, id, "蛛网")).length >= 5 && faceUpRoles(state, opponentOf(actor)).length > 0,
-    targeting: (state, actor) => ({ choices: [...state.players[actor].retreat.filter((id) => hasFeature(state, id, "蛛网")), ...openFieldZones(state, actor).map(zoneChoice), ...faceUpRoles(state, opponentOf(actor))], min: 7, max: 7, prompt: "选择撤退区 5 张【蛛网】角色裁剪、1 个破绽放置此卡，并选择敌方场上 1 张角色撤退", choiceKind: "mixed" as const }),
-    validateTargets: (state, actor, _source, selected) => selected.filter((id) => state.players[actor].retreat.includes(id) && hasFeature(state, id, "蛛网")).length === 5 && selected.filter((id) => id.startsWith("zone:") && openFieldZones(state, actor).includes(parseZone(id))).length === 1 && selected.filter((id) => faceUpRoles(state, opponentOf(actor)).includes(id)).length === 1 ? null : "必须选择 5 张蛛网费用、1 个破绽和 1 张敌方场上角色",
-    buildOperations: (state, actor, source, selected) => {
-      const costs = selected.filter((id) => state.players[actor].retreat.includes(id));
-      const zone = parseZone(selected.find((id) => id.startsWith("zone:"))!);
-      const enemy = selected.find((id) => faceUpRoles(state, opponentOf(actor)).includes(id))!;
-      return [{ kind: "BANISH", cardIds: costs, sourceCardId: source }, { kind: "PLACE_FIELD", cardId: source, destination: zone, sourceCardId: source, requiresPreviousSuccess: true }, { kind: "RETREAT", cardIds: [enemy], requiresPreviousSuccess: true }];
-    },
-  },
+  ...destinySwaps("SP01-064", "dual-destiny", "二重命运"),
+  ...destinySwaps("SP01-065", "destiny-resonance", "命运共鸣"),
   {
     cardNo: "SP01-066",
     effectId: "multiverse-repair-strange",
+    contract: {
+      cost: "discard-one-hand", target: "one-own-multiverse-in-void-and-open-battle-zone-and-extra-hand-if-lv4-or-higher",
+      resolution: "place-from-void-then-discard-one-hand-if-lv4-or-higher", duration: "instant",
+    },
     label: "多元修复·奇异博士",
     activation: "action",
     usage: "turn_once",
     sourceZones: ["field"],
     ruleRefs: ["301.13", "301.23", "301.32", "304.2"],
-    canActivate: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "multiverse-repair-strange")) && state.players[actor].hand.length > 0 && openFieldZones(state, actor).length > 0 && state.players[actor].void.some((id) => hasFeature(state, id, "多元")),
-    targeting: (state, actor) => ({ choices: [...state.players[actor].hand, ...state.players[actor].void.filter((id) => hasFeature(state, id, "多元")), ...openFieldZones(state, actor).map(zoneChoice)], min: 3, max: 4, prompt: "选择 1 张手牌舍弃、1 张虚空区【多元】角色及其放置战区；若角色 Lv4 以上，再选择另 1 张手牌", choiceKind: "mixed" as const }),
-    validateTargets: (state, actor, _source, selected) => {
-      const hand = selected.filter((id) => state.players[actor].hand.includes(id));
-      const roles = selected.filter((id) => state.players[actor].void.includes(id) && hasFeature(state, id, "多元"));
-      const zones = selected.filter((id) => id.startsWith("zone:") && openFieldZones(state, actor).includes(parseZone(id)));
-      const requiredHand = roles.length === 1 && effectiveValueV2(state, roles[0], "level") >= 4 ? 2 : 1;
-      return hand.length === requiredHand && roles.length === 1 && zones.length === 1 ? null : `该角色需要舍弃 ${requiredHand} 张手牌，并选择 1 个空战区`;
-    },
-    buildOperations: (state, actor, source, selected) => {
-      const hand = selected.filter((id) => state.players[actor].hand.includes(id));
-      const role = selected.find((id) => state.players[actor].void.includes(id))!;
-      const zone = parseZone(selected.find((id) => id.startsWith("zone:"))!);
-      return [{ kind: "DISCARD", cardIds: hand }, { kind: "PLACE_FIELD", cardId: role, destination: zone, sourceCardId: source, requiresPreviousSuccess: true }, { kind: "MARK_EFFECT_USED", key: useKey(source, "multiverse-repair-strange"), requiresPreviousSuccess: true }];
-    },
+    ...multiversePlacement("repair"),
   },
   {
     cardNo: "SP01-067",
     effectId: "spider-ally-anti-venom-attach",
+    contract: {
+      cost: "none", target: "one-other-character-on-either-field",
+      resolution: "attach-self-from-battle", duration: "instant",
+    },
     label: "蜘蛛战友·反毒液结附",
     trigger: "CHARACTER_SUMMONED",
     sourceZones: ["field"],
     optional: true,
     ruleRefs: ["301.12", "301.25", "301.32", "304.1"],
-    eventFilter: (_state, _actor, source, context) => eventOf(context, "CHARACTER_SUMMONED")?.cardId === source,
+    eventFilter: sourceSummoned,
     condition: (state, _actor, source) => ([0, 1] as const).some((seat) => faceUpRoles(state, seat).some((id) => id !== source)),
     targeting: (state, _actor, source) => ({ choices: ([0, 1] as const).flatMap((seat) => faceUpRoles(state, seat)).filter((id) => id !== source), min: 1, max: 1, prompt: "选择场上 1 张角色，使战区的反毒液结附于该角色" }),
-    buildOperations: (_state, _actor, source, selected) => [{ kind: "ATTACH", cardId: source, hostCardId: selected[0], sourceCardId: source }],
+    buildOperations: attachSelfToChosenHost,
   },
   {
     cardNo: "SP01-068",
     effectId: "responsibility-inheritance-defeat",
+    contract: {
+      cost: "none", target: "one-enemy-in-battle",
+      resolution: "attach-self-from-retreat", duration: "instant",
+    },
     label: "责任继承·战败寄生",
     trigger: "CHARACTER_BATTLE_RESOLVED",
     sourceZones: ["retreat"],
@@ -1492,11 +1954,15 @@ const definitions: EffectDefinitionV2[] = [
     eventFilter: (_state, _actor, source, context) => eventOf(context, "CHARACTER_BATTLE_RESOLVED")?.defeatedCardIds.includes(source) ?? false,
     condition: (state, actor) => battleRoles(state, opponentOf(actor)).length > 0,
     targeting: (state, actor) => ({ choices: battleRoles(state, opponentOf(actor)), min: 1, max: 1, prompt: "选择敌方战区 1 张角色，把撤退区的此卡结附于该角色" }),
-    buildOperations: (_state, _actor, source, selected) => [{ kind: "ATTACH", cardId: source, hostCardId: selected[0], sourceCardId: source }],
+    buildOperations: attachSelfToChosenHost,
   },
   {
     cardNo: "SP01-068",
     effectId: "responsibility-inheritance-attach",
+    contract: {
+      cost: "resolution-first:move-host-to-base", target: "battle-host-with-power-at-most-4000",
+      resolution: "cover-moved-host-if-another-machine-present", duration: "instant",
+    },
     label: "责任继承·宿主移动",
     trigger: "CARD_ATTACHED",
     sourceZones: ["attachment"],
@@ -1519,6 +1985,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-069",
     effectId: "spider-companion-mary-jane",
+    contract: {
+      cost: "resolution-first:boost-web", target: "one-own-web-in-field",
+      resolution: "range-plus-one-and-power-plus-500-then-cover-self", duration: "turn",
+    },
     label: "蜘蛛伴侣·玛丽简支援",
     activation: "response",
     usage: "turn_once",
@@ -1531,47 +2001,38 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-070",
     effectId: "multiverse-sense-attach-mill",
+    contract: {
+      cost: "none", target: "own-deck-top-three",
+      resolution: "discard-top-three", duration: "instant",
+    },
     label: "多元感应·结附舍弃",
     trigger: "CARD_ATTACHED",
     sourceZones: ["attachment"],
     ruleRefs: ["301.13", "301.25", "301.32", "304.1"],
-    eventFilter: (_state, _actor, source, context) => eventOf(context, "CARD_ATTACHED")?.cardId === source,
-    condition: (state, actor) => state.players[actor].deck.length >= 3,
-    buildOperations: (_state, actor) => [{ kind: "DISCARD_DECK_TOP", actor, count: 3 }],
+    ...discardOnAttachment(3),
   },
   {
     cardNo: "SP01-070",
     effectId: "multiverse-sense-void-return",
+    contract: {
+      cost: "banish-self", target: "just-banished-own-web-and-open-battle-zone-and-hand-if-lv4-or-higher",
+      resolution: "place-web-then-discard-one-hand-if-lv4-or-higher", duration: "instant",
+    },
     label: "多元感应·蛛网回场",
     trigger: "CARDS_BANISHED",
     sourceZones: ["field", "base", "attachment"],
     optional: true,
     ruleRefs: ["301.12", "301.13", "301.15", "301.32", "304.1", "305.6"],
     eventFilter: (state, actor, _source, context) => eventOf(context, "CARDS_BANISHED")?.cardIds.some((id) => state.cards[id]?.owner === actor && hasFeature(state, id, "蛛网")) ?? false,
-    condition: (state, actor) => openFieldZones(state, actor).length > 0,
-    targeting: (state, actor, _source, context) => {
-      const web = eventOf(context, "CARDS_BANISHED")!.cardIds.filter((id) => state.cards[id]?.owner === actor && hasFeature(state, id, "蛛网"));
-      const needsDiscard = web.some((id) => effectiveValueV2(state, id, "level") >= 4);
-      return { choices: [...web, ...openFieldZones(state, actor).map(zoneChoice), ...(needsDiscard ? state.players[actor].hand : [])], min: 2, max: 3, prompt: "裁剪场上的此卡，选择本次进入虚空的【蛛网】角色及空战区；Lv4 以上再选择 1 张手牌舍弃", choiceKind: "mixed" as const };
-    },
-    validateTargets: (state, actor, _source, selected, context) => {
-      const web = eventOf(context, "CARDS_BANISHED")!.cardIds.filter((id) => state.cards[id]?.owner === actor && hasFeature(state, id, "蛛网"));
-      const roles = selected.filter((id) => web.includes(id));
-      const zones = selected.filter((id) => id.startsWith("zone:") && openFieldZones(state, actor).includes(parseZone(id)));
-      const hand = selected.filter((id) => state.players[actor].hand.includes(id));
-      const requiredHand = roles.length === 1 && effectiveValueV2(state, roles[0], "level") >= 4 ? 1 : 0;
-      return roles.length === 1 && zones.length === 1 && hand.length === requiredHand ? null : `必须选择本次虚空蛛网角色、空战区${requiredHand ? "和 1 张手牌" : ""}`;
-    },
-    buildOperations: (state, actor, source, selected) => {
-      const role = selected.find((id) => state.players[actor].void.includes(id))!;
-      const zone = parseZone(selected.find((id) => id.startsWith("zone:"))!);
-      const hand = selected.find((id) => state.players[actor].hand.includes(id));
-      return [{ kind: "BANISH", cardIds: [source], sourceCardId: source }, { kind: "PLACE_FIELD", cardId: role, destination: zone, sourceCardId: source, requiresPreviousSuccess: true }, ...(hand ? [{ kind: "DISCARD" as const, cardIds: [hand], requiresPreviousSuccess: true }] : [])];
-    },
+    ...multiversePlacement("sense"),
   },
   {
     cardNo: "SP01-071",
     effectId: "venom-2099-retaliation",
+    contract: {
+      cost: "none", target: "one-enemy-face-up-field-character",
+      resolution: "reduce-power-by-current-host-power", duration: "turn",
+    },
     label: "毒液2099·减益反噬",
     trigger: "CARD_VALUE_CHANGED",
     sourceZones: ["attachment"],
@@ -1591,6 +2052,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-071",
     effectId: "venom-2099-response-attach",
+    contract: {
+      cost: "resolution-first:attach-self-to-human", target: "own-human-in-field-and-one-enemy-in-battle",
+      resolution: "enemy-level-minus-three-after-attachment", duration: "turn",
+    },
     label: "毒液2099·应对侵附",
     activation: "response",
     sourceZones: ["hand"],
@@ -1607,6 +2072,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-072",
     effectId: "top-hater-jameson-move",
+    contract: {
+      cost: "resolution-first:move-ally-to-base", target: "movable-own-web-or-nemesis-in-battle",
+      resolution: "draw-one-after-move", duration: "instant",
+    },
     label: "头号黑粉·战基移动",
     activation: "action",
     usage: "turn_once",
@@ -1618,24 +2087,38 @@ const definitions: EffectDefinitionV2[] = [
   },
   {
     cardNo: "SP01-074", effectId: "endgame-blip-attach", label: "终局烁灭·结附弃顶", trigger: "CARD_ATTACHED", sourceZones: ["attachment"], ruleRefs: ["301.13", "301.25", "301.32", "304.1"],
-    eventFilter: (_state, _actor, source, context) => eventOf(context, "CARD_ATTACHED")?.cardId === source,
-    condition: (state, actor) => state.players[actor].deck.length > 0,
-    buildOperations: (_state, actor) => [{ kind: "DISCARD_DECK_TOP", actor, count: 2 }],
+    contract: {
+      cost: "none", target: "own-deck-top-two",
+      resolution: "discard-top-two", duration: "instant",
+    },
+    ...discardOnAttachment(2),
   },
   {
     cardNo: "SP01-074", effectId: "endgame-blip-action", label: "终局烁灭·蛛网换随机盖卡", activation: "action", usage: "turn_once", sourceZones: ["field"], ruleRefs: ["301.13", "301.32", "304.2"],
+    contract: {
+      cost: "discard-one-web-from-hand", target: "one-random-enemy-covered-base-card",
+      resolution: "retreat-random-covered-card", duration: "instant",
+    },
     canActivate: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "endgame-blip-action")) && state.players[actor].hand.some((id) => hasFeature(state, id, "蛛网")) && state.players[opponentOf(actor)].baseCovered.length > 0,
     targeting: (state, actor) => ({ choices: state.players[actor].hand.filter((id) => hasFeature(state, id, "蛛网")), min: 1, max: 1, prompt: "选择我方手牌 1 张蛛网角色舍弃，随后随机撤退敌方基地 1 张盖卡" }),
     buildOperations: (_state, actor, source, selected) => [{ kind: "DISCARD", cardIds: [selected[0]] }, { kind: "RETREAT_RANDOM_BASE_COVERED", actor: opponentOf(actor), sourceCardId: source, requiresPreviousSuccess: true }, { kind: "MARK_EFFECT_USED", key: useKey(source, "endgame-blip-action"), requiresPreviousSuccess: true }],
   },
   {
     cardNo: "SP01-075", effectId: "spider-nemesis-jackal-banish", label: "蜘蛛宿敌·胡狼裁剪", activation: "action", usage: "turn_once", sourceZones: ["field"], ruleRefs: ["301.15", "301.32", "304.2"],
+    contract: {
+      cost: "resolution-first:banish-human-from-hand", target: "one-own-human-in-hand",
+      resolution: "banish-with-source-for-same-name-placement", duration: "instant",
+    },
     canActivate: (state, actor, source) => state.players[actor].field.rear.includes(source) && !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-nemesis-jackal-banish")) && state.players[actor].hand.some((id) => hasFeature(state, id, "人类")),
     targeting: (state, actor) => ({ choices: state.players[actor].hand.filter((id) => hasFeature(state, id, "人类")), min: 1, max: 1, prompt: "选择我方手牌 1 张人类角色裁剪" }),
     buildOperations: (_state, _actor, source, selected) => [{ kind: "BANISH", cardIds: [selected[0]], sourceCardId: source }, { kind: "MARK_EFFECT_USED", key: useKey(source, "spider-nemesis-jackal-banish"), requiresPreviousSuccess: true }],
   },
   {
     cardNo: "SP01-075", effectId: "spider-nemesis-jackal-place", label: "蜘蛛宿敌·同名角色入场", trigger: "CARDS_BANISHED", sourceZones: ["field"], optional: true, ruleRefs: ["301.12", "301.32", "304.1"],
+    contract: {
+      cost: "none", target: "same-name-own-character-in-hand-or-retreat-and-open-battle-zone-or-base",
+      resolution: "place-chosen-character-in-field", duration: "instant",
+    },
     eventFilter: (_state, _actor, source, context) => eventOf(context, "CARDS_BANISHED")?.sourceCardId === source,
     condition: (state, actor, _source, context) => { const name = state.cards[eventOf(context, "CARDS_BANISHED")!.cardIds[0]]?.name; return Boolean(name && [...state.players[actor].hand, ...state.players[actor].retreat].some((id) => state.cards[id]?.name === name) && (openFieldZones(state, actor).length > 0 || state.players[actor].baseCards.length + state.players[actor].baseCovered.length < 6)); },
     targeting: (state, actor, _source, context) => { const name = state.cards[eventOf(context, "CARDS_BANISHED")!.cardIds[0]]?.name; return { choices: [...state.players[actor].hand.filter((id) => state.cards[id]?.name === name), ...state.players[actor].retreat.filter((id) => state.cards[id]?.name === name), ...openFieldZones(state, actor).map(zoneChoice), ...(state.players[actor].baseCards.length + state.players[actor].baseCovered.length < 6 ? ["zone:base"] : [])], min: 2, max: 2, prompt: "选择我方手牌或撤退区 1 张与裁剪角色同名的角色及其场上放置位置", choiceKind: "mixed" as const }; },
@@ -1649,6 +2132,10 @@ const definitions: EffectDefinitionV2[] = [
   },
   {
     cardNo: "SP01-076", effectId: "spider-nemesis-morbius-return", label: "蜘蛛宿敌·莫比亚斯返场", activation: "action", sourceZones: ["retreat"], ruleRefs: ["301.12", "301.32", "304.2"],
+    contract: {
+      cost: "retreat-one-own-human-in-battle", target: "self-in-retreat-and-open-or-vacated-battle-zone",
+      resolution: "place-self-in-battle", duration: "instant",
+    },
     canActivate: (state, actor) => battleRoles(state, actor).some((id) => hasFeature(state, id, "人类")),
     targeting: (state, actor) => { const humans = battleRoles(state, actor).filter((id) => hasFeature(state, id, "人类")); const zones = [...new Set([...openFieldZones(state, actor), ...humans.map((id) => fieldZones.find((zone) => state.players[actor].field[zone].includes(id))!)])]; return { choices: [...humans, ...zones.map(zoneChoice)], min: 2, max: 2, prompt: "选择我方战区 1 张人类角色撤退，并选择莫比亚斯的放置战区", choiceKind: "mixed" as const }; },
     validateTargets: (state, actor, _source, selected) => { const human = selected.find((id) => battleRoles(state, actor).includes(id) && hasFeature(state, id, "人类")); const zone = selected.find((id) => id.startsWith("zone:")); const humanZone = human && fieldZones.find((candidate) => state.players[actor].field[candidate].includes(human)); return human && zone && (openFieldZones(state, actor).includes(parseZone(zone)) || parseZone(zone) === humanZone) ? null : "必须选择人类角色及其撤退后可用的战区"; },
@@ -1656,23 +2143,51 @@ const definitions: EffectDefinitionV2[] = [
   },
   {
     cardNo: "SP01-076", effectId: "spider-nemesis-morbius-assault", label: "蜘蛛宿敌·莫比亚斯赋予强袭", trigger: "ATTACK_DECLARED", sourceZones: ["field"], ruleRefs: ["301.32", "304.1", "305.4"],
+    contract: {
+      cost: "none", target: "enemy-attacker-targeting-self",
+      resolution: "grant-attacker-assault", duration: "turn",
+    },
     eventFilter: (_state, actor, source, context) => { const event = eventOf(context, "ATTACK_DECLARED"); return Boolean(event && event.actor === opponentOf(actor) && event.target.kind === "character" && event.target.cardId === source); },
     buildOperations: (_state, _actor, source, _selected, context) => { const attacker = eventOf(context, "ATTACK_DECLARED")!.attackerId; return [{ kind: "GRANT_KEYWORD", grant: { id: `promo:${source}:morbius-assault:${attacker}`, sourceCardId: source, targetCardId: attacker, keyword: "assault", duration: "turn" } }]; },
   },
   {
     cardNo: "SP01-077", effectId: "multiverse-reversal-punk", label: "多元逆转·蛛网区域转换", activation: "response", sourceZones: ["hand"], ruleRefs: ["301.13", "301.15", "301.32", "304.2"],
-    canActivate: (state, actor) => state.players[actor].retreat.some((id) => hasFeature(state, id, "蛛网")) || state.players[actor].void.some((id) => hasFeature(state, id, "蛛网")),
-    targeting: (state, actor) => ({ choices: [...(state.players[actor].retreat.some((id) => hasFeature(state, id, "蛛网")) ? ["mode:banish-retreat"] : []), ...(state.players[actor].void.some((id) => hasFeature(state, id, "蛛网")) ? ["mode:return-void"] : [])], min: 1, max: 1, prompt: "选择裁剪撤退区全部蛛网角色，或把虚空区全部蛛网角色放进撤退区", choiceKind: "mixed" as const }),
-    buildOperations: (state, actor, source, selected) => [{ kind: "DISCARD", cardIds: [source] }, ...(selected[0] === "mode:banish-retreat" ? [{ kind: "BANISH" as const, cardIds: state.players[actor].retreat.filter((id) => hasFeature(state, id, "蛛网")), sourceCardId: source, requiresPreviousSuccess: true }] : [{ kind: "RETREAT" as const, cardIds: state.players[actor].void.filter((id) => hasFeature(state, id, "蛛网")), sourceCardId: source, requiresPreviousSuccess: true }])],
+    contract: {
+      cost: "discard-self-from-hand", target: "all-own-web-in-retreat-or-all-own-web-in-void",
+      resolution: "banish-from-retreat-or-return-from-void-to-retreat", duration: "instant",
+    },
+    canActivate: (state, actor, source) => state.players[actor].hand.includes(source) && multiverseReversalTargets(state, actor, source).choices.length > 0,
+    targeting: (state, actor, source) => ({
+      choices: multiverseReversalTargets(state, actor, source).choices, min: 1, max: 1,
+      prompt: "选择裁剪撤退区全部蛛网角色，或把虚空区全部蛛网角色放进撤退区", choiceKind: "mixed",
+    }),
+    buildOperations: (state, actor, source, selected) => {
+      const { retreat, fromVoid, choices } = multiverseReversalTargets(state, actor, source);
+      if (!state.players[actor].hand.includes(source) || selected.length !== 1 || !choices.includes(selected[0])) return [];
+      return [
+        { kind: "DISCARD", cardIds: [source] },
+        selected[0] === "mode:banish-retreat"
+          ? { kind: "BANISH", cardIds: retreat, sourceCardId: source, requiresPreviousSuccess: true }
+          : { kind: "RETREAT", fromZone: "void", cardIds: fromVoid, sourceCardId: source, requiresPreviousSuccess: true },
+      ];
+    },
   },
   {
     cardNo: "SP01-078", effectId: "mind-harbor-may", label: "心灵港湾·蛛网盖放", activation: "action", usage: "turn_once", sourceZones: ["base"], ruleRefs: ["301.12", "301.32", "304.2"],
+    contract: {
+      cost: "resolution-first:place-web-face-down-in-base", target: "one-own-web-in-retreat-and-self",
+      resolution: "cover-self-after-placement", duration: "instant",
+    },
     canActivate: (state, actor, source) => state.players[actor].baseCards.includes(source) && !state.usage.effectUseKeysThisTurn.includes(useKey(source, "mind-harbor-may")) && state.players[actor].baseCards.length + state.players[actor].baseCovered.length < 6 && state.players[actor].retreat.some((id) => hasFeature(state, id, "蛛网")),
     targeting: (state, actor) => ({ choices: state.players[actor].retreat.filter((id) => hasFeature(state, id, "蛛网")), min: 1, max: 1, prompt: "选择撤退区 1 张蛛网角色盖放进基地，随后盖伏梅姨" }),
     buildOperations: (_state, _actor, source, selected) => [{ kind: "MOVE_TO_BASE", cardId: selected[0], face: "down", sourceCardId: source }, { kind: "COVER", cardId: source, requiresPreviousSuccess: true }, { kind: "MARK_EFFECT_USED", key: useKey(source, "mind-harbor-may"), requiresPreviousSuccess: true }],
   },
   {
     cardNo: "SP01-079", effectId: "spider-companion-gwen-void", label: "蜘蛛伴侣·虚空压制", trigger: "CARDS_BANISHED", sourceZones: ["void"], ruleRefs: ["301.15", "301.32", "301.41", "304.1"],
+    contract: {
+      cost: "none", target: "one-enemy-in-battle",
+      resolution: "power-minus-1000", duration: "turn",
+    },
     eventFilter: (_state, _actor, source, context) => eventOf(context, "CARDS_BANISHED")?.cardIds.includes(source) ?? false,
     condition: (state, actor) => battleRoles(state, opponentOf(actor)).length > 0,
     targeting: (state, actor) => ({ choices: battleRoles(state, opponentOf(actor)), min: 1, max: 1, prompt: "选择敌方战区 1 张角色，本回合战力 -1000" }),
@@ -1680,6 +2195,10 @@ const definitions: EffectDefinitionV2[] = [
   },
   {
     cardNo: "SP01-080", effectId: "spider-nemesis-shocker-field", label: "蜘蛛宿敌·惊悚战区入场", trigger: "CHARACTER_SUMMONED", sourceZones: ["field"], optional: true, ruleRefs: ["301.12", "301.32", "304.1"],
+    contract: {
+      cost: "none", target: "one-enemy-lv3-or-lower-in-battle",
+      resolution: "move-to-enemy-base-face-up", duration: "instant",
+    },
     eventFilter: (_state, actor, source, context) => { const event = eventOf(context, "CHARACTER_SUMMONED"); return event?.actor === actor && event.cardId === source && event.destination !== "base"; },
     condition: (state, actor) => battleRoles(state, opponentOf(actor)).some((id) => effectiveValueV2(state, id, "level") <= 3) && state.players[opponentOf(actor)].baseCards.length + state.players[opponentOf(actor)].baseCovered.length < 6,
     targeting: (state, actor) => ({ choices: battleRoles(state, opponentOf(actor)).filter((id) => effectiveValueV2(state, id, "level") <= 3), min: 1, max: 1, prompt: "选择敌方战区 1 张 Lv3 或以下角色移动至敌方基地" }),
@@ -1687,6 +2206,10 @@ const definitions: EffectDefinitionV2[] = [
   },
   {
     cardNo: "SP01-080", effectId: "spider-nemesis-shocker-base", label: "蜘蛛宿敌·惊悚基地入场", trigger: "CHARACTER_SUMMONED", sourceZones: ["base"], optional: true, ruleRefs: ["301.12", "301.32", "304.1"],
+    contract: {
+      cost: "none", target: "one-enemy-lv3-or-lower-in-base-and-enemy-open-battle-zone",
+      resolution: "move-to-chosen-enemy-battle-zone", duration: "instant",
+    },
     eventFilter: (_state, actor, source, context) => { const event = eventOf(context, "CHARACTER_SUMMONED"); return event?.actor === actor && event.cardId === source && event.destination === "base"; },
     condition: (state, actor) => state.players[opponentOf(actor)].baseCards.some((id) => effectiveValueV2(state, id, "level") <= 3) && openFieldZones(state, opponentOf(actor)).length > 0,
     targeting: (state, actor) => ({ choices: [...state.players[opponentOf(actor)].baseCards.filter((id) => effectiveValueV2(state, id, "level") <= 3), ...openFieldZones(state, opponentOf(actor)).map(zoneChoice)], min: 2, max: 2, prompt: "选择敌方基地 1 张 Lv3 或以下角色及其敌方战区放置位置", choiceKind: "mixed" as const }),

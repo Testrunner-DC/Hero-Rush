@@ -15,6 +15,7 @@ export interface OnlineBattleStateV2 {
   stateHash: string | null;
   view: BattleViewV2 | null;
   events: unknown[];
+  result: Pick<Extract<ServerMessageV2, { type: "MATCH_ENDED_V2" }>, "winner" | "reason"> | null;
   lastError: { code: string; message: string } | null;
 }
 
@@ -26,15 +27,20 @@ export const initialOnlineBattleStateV2: OnlineBattleStateV2 = {
   stateHash: null,
   view: null,
   events: [],
+  result: null,
   lastError: null,
 };
 
-function isBattleViewV2(value: unknown): value is BattleViewV2 {
+function isBattleViewV2(value: unknown, envelope: { matchId: string; revision: number; stateHash: string }, seat: 0 | 1 | null): value is BattleViewV2 {
   if (!value || typeof value !== "object") return false;
   const view = value as Partial<BattleViewV2>;
   return view.rulesetVersion === "1.02"
-    && typeof view.matchId === "string"
-    && typeof view.revision === "number"
+    && view.matchId === envelope.matchId
+    && view.revision === envelope.revision
+    && view.stateHash === envelope.stateHash
+    && view.viewer === seat
+    && Array.isArray(view.availableActions)
+    && Array.isArray(view.legalActions)
     && Array.isArray(view.players)
     && view.players.length === 2;
 }
@@ -50,7 +56,9 @@ export function reduceOnlineBattleMessageV2(
   switch (message.type) {
     case "MATCH_FOUND_V2":
     case "RESUME_OK_V2": {
-      if (!isBattleViewV2(message.state)) {
+      const resume = message.type === "RESUME_OK_V2" && current.matchId === message.matchId;
+      if (resume && (message.revision < current.revision || current.seat !== message.seat || current.result)) return current;
+      if (!isBattleViewV2(message.state, message, message.seat)) {
         return { ...current, lastError: { code: "INVALID_VIEW", message: "服务器返回的 V2 对局视图无效" } };
       }
       return {
@@ -60,14 +68,15 @@ export function reduceOnlineBattleMessageV2(
         revision: message.revision,
         stateHash: message.stateHash,
         view: message.state,
-        events: message.type === "RESUME_OK_V2" ? current.events : [],
+        events: resume ? current.events : [],
+        result: null,
         lastError: null,
       };
     }
     case "STATE_UPDATED_V2":
     case "COMMAND_ACCEPTED_V2": {
-      if (current.matchId !== message.matchId || message.revision < current.revision) return current;
-      if (!isBattleViewV2(message.state)) {
+      if (current.result || current.matchId !== message.matchId || message.revision < current.revision) return current;
+      if (!isBattleViewV2(message.state, message, current.seat)) {
         return { ...current, lastError: { code: "INVALID_VIEW", message: "服务器返回的 V2 对局视图无效" } };
       }
       return {
@@ -75,12 +84,12 @@ export function reduceOnlineBattleMessageV2(
         revision: message.revision,
         stateHash: message.stateHash,
         view: message.state,
-        events: [...current.events, ...message.events].slice(-80),
+        events: message.revision === current.view?.revision ? current.events : [...current.events, ...message.events].slice(-80),
         lastError: null,
       };
     }
     case "COMMAND_REJECTED_V2":
-      if (current.matchId !== message.matchId) return current;
+      if (current.result || current.matchId !== message.matchId || message.currentRevision < current.revision) return current;
       return {
         ...current,
         revision: message.currentRevision,
@@ -88,16 +97,32 @@ export function reduceOnlineBattleMessageV2(
         lastError: { code: message.code, message: message.message },
       };
     case "ERROR_V2":
+      if (message.code === "RESUME_DENIED") return { ...initialOnlineBattleStateV2, lastError: { code: message.code, message: message.message } };
       return { ...current, lastError: { code: message.code, message: message.message } };
+    case "MATCH_ENDED_V2":
+      if (current.result || current.matchId !== message.matchId) return current;
+      return {
+        ...current,
+        result: { winner: message.winner, reason: message.reason },
+        lastError: null,
+        view: current.view?.status === "finished" ? current.view : null,
+      };
     case "READY_V2":
     case "QUEUE_STATUS_V2":
     case "PRIVATE_ROOM_CREATED_V2":
     case "OPPONENT_CONNECTION_V2":
-    case "MATCH_ENDED_V2":
     case "PONG_V2":
       return current;
   }
   return current;
+}
+
+// A rejection carries the current server revision but no replacement view.
+// Do not tag a choice made on an outdated board with that newer revision.
+function requireCurrentBoard(state: OnlineBattleStateV2) {
+  if (state.result || state.view?.status === "finished" || state.view?.revision !== state.revision || state.view.stateHash !== state.stateHash) {
+    throw new Error("当前选择已经过期");
+  }
 }
 
 export function buildMulliganCommandV2(
@@ -108,7 +133,8 @@ export function buildMulliganCommandV2(
   if (!state.matchId || state.seat === null || !state.view) {
     throw new Error("当前没有可提交调度的 V2 对局");
   }
-  if (state.view.pendingDecision?.kind !== "MULLIGAN") {
+  requireCurrentBoard(state);
+  if (state.view.pendingDecision?.kind !== "MULLIGAN" || !state.view.availableActions.includes("SUBMIT_MULLIGAN")) {
     throw new Error("当前没有调度决策");
   }
   if (state.view.pendingDecision.actor !== state.seat) {
@@ -136,10 +162,11 @@ export function buildGameCommandV2(
   if (!state.matchId || state.seat === null || !state.view) {
     throw new Error("当前没有可提交命令的 V2 对局");
   }
+  requireCurrentBoard(state);
   if (!state.view.availableActions.includes(command.type)) {
     throw new Error("当前阶段不允许执行该操作");
   }
-  if (command.type === "ANSWER_DECISION" || command.type === "CANCEL_SUMMON_PAYMENT") {
+  if ("decisionId" in command) {
     if (!state.view.pendingDecision || state.view.pendingDecision.id !== command.decisionId) {
       throw new Error("当前选择已经过期");
     }

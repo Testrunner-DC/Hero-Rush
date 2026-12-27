@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { createServer } from "node:http";
+import { createServer, type RequestListener } from "node:http";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { WebSocketServer, WebSocket } from "ws";
@@ -9,7 +9,7 @@ import {
   type ServerMessageV2,
 } from "@hero-rush/protocol";
 import type { CardDatabase } from "@hero-rush/game-core";
-import { SupabaseAuthVerifier } from "./auth/supabaseAuth.js";
+import { SupabaseAuthVerifier, type IdentityVerifierV2 } from "./auth/supabaseAuth.js";
 import { ResumeTokenCodecV2 } from "./auth/resumeTokenV2.js";
 import { loadCardCatalog } from "./catalog.js";
 import { MatchCoordinatorV2 } from "./matchmaking/MatchCoordinatorV2.js";
@@ -20,6 +20,8 @@ import { createAdminRequestHandler } from "./admin/adminApi.js";
 import { loadLocalEnvironment } from "./config/localEnv.js";
 import { WebSocketConnectionPortV2, type ConnectionPortV2 } from "./ports/connectionPortV2.js";
 import { loadReleaseIdentityV2 } from "./release/releaseIdentityV2.js";
+import { OperationalTelemetryV2 } from "./operations/telemetryV2.js";
+import { ReceiverAccessPolicyV2 } from "./access/receiverPolicyV2.js";
 
 export interface GameServerOptions {
   port?: number;
@@ -30,9 +32,16 @@ export interface GameServerOptions {
   disconnectGraceMs?: number;
   enableBattleV2?: boolean;
   resumeTokenSecret?: string;
+  telemetry?: OperationalTelemetryV2;
+  identityVerifier?: IdentityVerifierV2;
+  receiverPolicy?: ReceiverAccessPolicyV2;
+  /** Local preview can serve the web app and its hot reload socket on this listener. */
+  webHandler?: RequestListener;
 }
 
 export async function createGameServer(options: GameServerOptions = {}) {
+  const telemetry = options.telemetry ?? new OperationalTelemetryV2();
+  const receiverPolicy = options.receiverPolicy ?? new ReceiverAccessPolicyV2();
   const battleV2Enabled = options.enableBattleV2 ?? process.env.BATTLE_V2_ENABLED === "true";
   const configuredResumeSecret = options.resumeTokenSecret ?? process.env.BATTLE_RESUME_TOKEN_SECRET;
   const productionBattleV2 = battleV2Enabled && process.env.NODE_ENV === "production";
@@ -57,14 +66,24 @@ export async function createGameServer(options: GameServerOptions = {}) {
     store: storeV2,
     connections: connectionPortV2,
     disconnectGraceMs: options.disconnectGraceMs,
+    onOperationalEvent: (level, event, context) => {
+      telemetry.event(level, event, context);
+      if (event === "match.command_completed") {
+        if (typeof context?.durationMs === "number") telemetry.observe("commands.duration_ms", context.durationMs);
+        telemetry.increment(context?.accepted === true ? "commands.accepted" : "commands.rejected");
+      }
+    },
+    receiverPolicy,
   });
   const recoverySummary = battleV2Enabled
     ? await coordinatorV2.restoreRecoverableMatches()
     : { restored: 0, quarantined: 0 };
   if (recoverySummary.restored > 0 || recoverySummary.quarantined > 0) {
-    console.log(`[Hero-Rush Recovery] restored=${recoverySummary.restored} quarantined=${recoverySummary.quarantined}`);
+    telemetry.event(recoverySummary.quarantined > 0 ? "warn" : "info", "recovery.completed", recoverySummary);
   }
-  const auth = new SupabaseAuthVerifier();
+  telemetry.increment("recovery.restored", recoverySummary.restored);
+  telemetry.increment("recovery.quarantined", recoverySummary.quarantined);
+  const auth = options.identityVerifier ?? new SupabaseAuthVerifier();
   const resumeTokens = new ResumeTokenCodecV2(
     configuredResumeSecret ?? randomBytes(32).toString("hex"),
   );
@@ -78,18 +97,43 @@ export async function createGameServer(options: GameServerOptions = {}) {
   );
   const releaseIdentity = loadReleaseIdentityV2();
 
-  const adminHandler = createAdminRequestHandler({ coordinatorV2, battleV2Enabled, allowedOrigins, releaseIdentity });
+  const adminHandler = createAdminRequestHandler({
+    coordinatorV2,
+    battleV2Enabled,
+    allowedOrigins,
+    releaseIdentity,
+    telemetry,
+    identityVerifier: auth,
+    persistence: storeV2,
+    catalog,
+    receiverPolicy,
+  });
   const httpServer = createServer((request, response) => {
+    if (options.webHandler && !request.url?.startsWith("/api/")) {
+      options.webHandler(request, response);
+      return;
+    }
     void adminHandler(request, response).catch((error: unknown) => {
-      console.error("[Hero-Rush API] 请求处理失败", error);
+      telemetry.event("error", "http.unhandled_error", { error: error instanceof Error ? error.message : "unknown" });
       if (!response.headersSent) response.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
       response.end(JSON.stringify({ error: "服务器内部错误" }));
     });
   });
-  const wss = new WebSocketServer({ server: httpServer, maxPayload: 64 * 1024 });
+  const wss = new WebSocketServer({
+    ...(options.webHandler ? { noServer: true } : { server: httpServer }),
+    maxPayload: 64 * 1024,
+  });
+  if (options.webHandler) {
+    httpServer.on("upgrade", (request, socket, head) => {
+      if (request.url?.split("?", 1)[0] !== "/ws/") return;
+      wss.handleUpgrade(request, socket, head, (ws) => wss.emit("connection", ws, request));
+    });
+  }
   const alive = new Set<WebSocket>();
 
   wss.on("connection", (ws, request) => {
+    telemetry.increment("websocket.connections_opened");
+    telemetry.setGauge("websocket.active_connections", wss.clients.size);
     const origin = request.headers.origin;
     if (allowedOrigins.size > 0 && origin && !allowedOrigins.has(origin)) {
       ws.close(1008, "不允许的来源");
@@ -118,6 +162,7 @@ export async function createGameServer(options: GameServerOptions = {}) {
       }
       rateCount += 1;
       if (rateCount > 80) {
+        telemetry.increment("websocket.rate_limited");
         ws.close(1008, "消息频率过高");
         return;
       }
@@ -126,11 +171,13 @@ export async function createGameServer(options: GameServerOptions = {}) {
       try {
         json = JSON.parse(raw.toString());
       } catch {
+        telemetry.increment("websocket.invalid_json");
         sendV2(ws, { type: "ERROR_V2", protocolVersion: PROTOCOL_VERSION_V2, code: "INVALID_JSON", message: "消息不是有效 JSON" });
         return;
       }
       const parsed = ClientMessageV2Schema.safeParse(json);
       if (!parsed.success) {
+        telemetry.increment("websocket.invalid_message");
         sendV2(ws, { type: "ERROR_V2", protocolVersion: PROTOCOL_VERSION_V2, code: "INVALID_MESSAGE", message: parsed.error.issues[0]?.message ?? "消息格式无效" });
         return;
       }
@@ -169,7 +216,9 @@ export async function createGameServer(options: GameServerOptions = {}) {
             session.userId = identity.userId;
             session.authenticated = identity.authenticated;
             session.helloComplete = true;
+            session.supportsRematch = message.supportsRematch;
             session.protocolVersion = 2;
+            telemetry.increment("authentication.succeeded");
             sendV2(ws, {
               type: "READY_V2",
               protocolVersion: PROTOCOL_VERSION_V2,
@@ -179,6 +228,7 @@ export async function createGameServer(options: GameServerOptions = {}) {
               resumeToken,
             });
           } catch (error) {
+            telemetry.increment("authentication.failed");
             sendV2(ws, {
               type: "ERROR_V2",
               protocolVersion: PROTOCOL_VERSION_V2,
@@ -206,12 +256,20 @@ export async function createGameServer(options: GameServerOptions = {}) {
 
     ws.on("close", () => {
       alive.delete(ws);
+      telemetry.increment("websocket.connections_closed");
+      telemetry.setGauge("websocket.active_connections", Math.max(0, wss.clients.size - 1));
       coordinatorV2.disconnect(session);
       connectionPortV2.detach?.(session.connectionId, ws);
     });
     ws.on("error", (error) => {
-      console.error(`[Connection ${session.connectionId}] WebSocket 错误：${error.message}`);
+      telemetry.event("warn", "websocket.error", { connectionId: session.connectionId, error: error.message });
     });
+  });
+
+  await new Promise<void>((resolveListening, reject) => {
+    httpServer.once("listening", resolveListening);
+    httpServer.once("error", reject);
+    httpServer.listen(port, host);
   });
 
   const heartbeatTimer = setInterval(() => {
@@ -225,12 +283,6 @@ export async function createGameServer(options: GameServerOptions = {}) {
     }
   }, 30_000);
 
-  await new Promise<void>((resolveListening, reject) => {
-    httpServer.once("listening", resolveListening);
-    httpServer.once("error", reject);
-    httpServer.listen(port, host);
-  });
-
   const address = httpServer.address();
   const actualPort = typeof address === "object" && address ? address.port : port;
 
@@ -238,6 +290,7 @@ export async function createGameServer(options: GameServerOptions = {}) {
     wss,
     httpServer,
     coordinatorV2,
+    telemetry,
     battleV2Enabled,
     port: actualPort,
     async close(): Promise<void> {
@@ -246,6 +299,7 @@ export async function createGameServer(options: GameServerOptions = {}) {
       for (const ws of wss.clients) ws.terminate();
       await new Promise<void>((resolveClose) => wss.close(() => resolveClose()));
       if (httpServer.listening) await new Promise<void>((resolveClose) => httpServer.close(() => resolveClose()));
+      telemetry.event("info", "server.closed");
     },
   };
 }
@@ -266,7 +320,7 @@ const isMain = process.argv[1] && fileURLToPath(import.meta.url) === resolve(pro
 if (isMain) {
   loadLocalEnvironment();
   const server = await createGameServer();
-  console.log(`[Hero-Rush Server] 权威对战服务监听端口 ${server.port}`);
+  server.telemetry.event("info", "server.listening", { port: server.port });
   const shutdown = async () => {
     await server.close();
     process.exit(0);

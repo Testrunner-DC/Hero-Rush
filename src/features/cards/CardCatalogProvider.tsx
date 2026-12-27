@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Card, CardDatabase } from "@hero-rush/game-core";
+import { useLocation } from "react-router-dom";
 import { loadCardCatalogResource } from "./cardCatalogResource";
 
 interface CardCatalogContextValue {
@@ -11,19 +12,25 @@ interface CardCatalogContextValue {
 
 const CardCatalogContext = createContext<CardCatalogContextValue | null>(null);
 
+export const needsCards = (path: string) => /^\/(search|builder|plaza|battle)(?:\/|$)/i.test(path);
+
 export function CardCatalogProvider({ children }: { children: ReactNode }) {
+  const enabled = needsCards(useLocation().pathname);
   const [db, setDb] = useState<CardDatabase | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!enabled || db) return;
+    setLoading(true);
+    setError(null);
     let cancelled = false;
     loadCardCatalogResource()
-      .then((catalog) => { if (!cancelled) setDb(catalog); })
+      .then((catalog) => { if (!cancelled) { setDb(catalog); setLoading(false); } })
       .catch((reason: unknown) => { if (!cancelled) setError(reason instanceof Error ? reason.message : "卡牌目录加载失败"); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, []);
+  }, [enabled, db]);
 
   const cardMap = useMemo(() => {
     const map = new Map<string, Card>();

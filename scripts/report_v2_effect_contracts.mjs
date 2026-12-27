@@ -1,7 +1,7 @@
-import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkEffectBaseline, countEmbeddedDimensions, structureHash } from "./effect_contract_baseline.mjs";
 import {
   CARD_IMPLEMENTATIONS_V2,
   OFFICIAL_KEYWORD_CATALOG_V2,
@@ -11,7 +11,6 @@ import {
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const baselinePath = resolve(root, "packages/game-core/src/v2/contracts/capability-contracts.v2.json");
 const writeBaseline = process.argv.includes("--write-baseline");
-const allowEmbeddedGrowth = process.argv.includes("--allow-embedded-growth");
 const changeIdIndex = process.argv.indexOf("--change-id");
 const changeId = changeIdIndex >= 0 ? process.argv[changeIdIndex + 1] : null;
 const registry = effectRegistrySnapshotV2();
@@ -27,10 +26,6 @@ const atomicCapabilityIds = new Set([
   "skip-battle-phase",
 ]);
 const problems = [];
-
-function structureHash(value) {
-  return createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 16);
-}
 
 function ownerFor(effectId, identity) {
   if (registryByIdentity.has(identity)) return "effect-registry";
@@ -102,12 +97,7 @@ for (const identity of registryIdentities) {
 
 capabilities.sort((left, right) => left.identity.localeCompare(right.identity));
 const ownerCounts = Object.fromEntries([...new Set(capabilities.map((item) => item.owner))].sort().map((owner) => [owner, capabilities.filter((item) => item.owner === owner).length]));
-const embeddedDimensionCounts = Object.fromEntries(
-  ["condition", "cost", "target", "resolution", "duration", "visibility"].map((dimension) => [
-    dimension,
-    capabilities.filter((item) => item.dimensionSources[dimension] === "embedded").length,
-  ]),
-);
+const embeddedDimensionCounts = countEmbeddedDimensions(capabilities);
 
 const baselinePayload = {
   contractVersion: 1,
@@ -116,50 +106,14 @@ const baselinePayload = {
   embeddedDimensionCounts,
   capabilities,
 };
-if (writeBaseline) {
-  if (!changeId) problems.push("写入能力契约基线必须提供 --change-id");
-  try {
-    const previousBaseline = JSON.parse(await readFile(baselinePath, "utf8"));
-    const previousIdentities = new Set(previousBaseline.capabilities.map((item) => item.identity));
-    for (const item of capabilities.filter((capability) => !previousIdentities.has(capability.identity))) {
-      const embedded = Object.entries(item.dimensionSources)
-        .filter(([, source]) => source === "embedded")
-        .map(([dimension]) => dimension);
-      if (embedded.length > 0) problems.push(`新增能力不得包含内嵌维度：${item.identity} (${embedded.join(", ")})`);
-    }
-    for (const [dimension, count] of Object.entries(embeddedDimensionCounts)) {
-      const previous = previousBaseline.embeddedDimensionCounts?.[dimension];
-      if (!allowEmbeddedGrowth && typeof previous === "number" && count > previous) {
-        problems.push(`内嵌维度不得增长：${dimension} ${previous} -> ${count}`);
-      }
-    }
-  } catch {
-    // 首次建立基线时没有旧文件可比较。
-  }
-  if (problems.length === 0) {
-    await mkdir(dirname(baselinePath), { recursive: true });
-    await writeFile(baselinePath, `${JSON.stringify(baselinePayload, null, 2)}\n`, "utf8");
-  }
-} else {
-  try {
-    const baseline = JSON.parse(await readFile(baselinePath, "utf8"));
-    const baselineByIdentity = new Map(baseline.capabilities.map((item) => [item.identity, item]));
-    const currentByIdentity = new Map(capabilities.map((item) => [item.identity, item]));
-    for (const item of capabilities) {
-      const previous = baselineByIdentity.get(item.identity);
-      if (!previous) problems.push(`能力契约基线缺少身份：${item.identity}`);
-      else if (previous.structureHash !== item.structureHash) problems.push(`能力契约结构发生变化：${item.identity}`);
-    }
-    for (const identity of baselineByIdentity.keys()) {
-      if (!currentByIdentity.has(identity)) problems.push(`能力契约身份从当前实现消失：${identity}`);
-    }
-    for (const [dimension, count] of Object.entries(embeddedDimensionCounts)) {
-      const allowed = baseline.embeddedDimensionCounts?.[dimension];
-      if (typeof allowed === "number" && count > allowed) problems.push(`内嵌维度超过基线：${dimension} ${count}/${allowed}`);
-    }
-  } catch (error) {
-    problems.push(`无法读取能力契约基线：${error instanceof Error ? error.message : String(error)}`);
-  }
+try {
+  const previousText = await readFile(baselinePath, "utf8");
+  problems.push(...checkEffectBaseline(previousText, baselinePayload, writeBaseline));
+} catch (error) {
+  problems.push(`无法读取能力契约基线：${error instanceof Error ? error.message : String(error)}`);
+}
+if (writeBaseline && problems.length === 0) {
+  await writeFile(baselinePath, `${JSON.stringify(baselinePayload, null, 2)}\n`, "utf8");
 }
 const report = {
   schemaVersion: 1,
@@ -187,5 +141,5 @@ console.log(`Contract problems: ${problems.length}`);
 console.log(`Report: ${output}`);
 if (problems.length > 0) {
   for (const problem of problems) console.error(`- ${problem}`);
-  if (process.argv.includes("--strict")) process.exitCode = 2;
+  if (writeBaseline || process.argv.includes("--strict")) process.exitCode = 2;
 }

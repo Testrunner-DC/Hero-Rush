@@ -1,11 +1,9 @@
-import type { FieldZoneV2, GameEventV2, GameStateV2, PlayerIndex } from "../model";
+import { eventOf, fieldZones, opponentOf } from "../effects/selectors";
+import type { GameStateV2, PlayerIndex } from "../model";
 import { effectiveValueV2 } from "../effects/atomicOps";
-import { registerEffectV2, type EffectContextV2, type EffectDefinitionV2 } from "../effects/registry";
+import { registerEffectV2, type EffectDefinitionV2 } from "../effects/registry";
 
 const cardNos = ["TB01-001", "TB01-001（金）", "TB01-001（银）"] as const;
-const fieldZones: readonly FieldZoneV2[] = ["vanguard", "flankLeft", "flankRight", "rear"];
-const opponentOf = (actor: PlayerIndex): PlayerIndex => actor === 0 ? 1 : 0;
-const eventOf = <T extends GameEventV2["type"]>(context: EffectContextV2 | undefined, type: T): Extract<GameEventV2, { type: T }> | null => context?.triggerEvent?.type === type ? context.triggerEvent as Extract<GameEventV2, { type: T }> : null;
 
 function faceUpFieldCards(state: GameStateV2, actor: PlayerIndex): string[] {
   const direct = [...state.players[actor].baseCards, ...fieldZones.flatMap((zone) => state.players[actor].field[zone])];
@@ -17,6 +15,10 @@ function definition(cardNo: string): EffectDefinitionV2 {
   return {
     cardNo,
     effectId: "battleworld-lord-banish",
+    contract: {
+      cost: "none", target: "one-enemy-face-up-field-card-lv2-or-less-including-attachments",
+      resolution: "prune-selected-card", duration: "instant",
+    },
     label: "斗界之主",
     trigger: "CHARACTER_PLACED",
     sourceZones: ["field", "base"],

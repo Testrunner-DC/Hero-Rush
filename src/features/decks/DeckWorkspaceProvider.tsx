@@ -1,20 +1,25 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useLocale } from "../../i18n/locale";
+import { loadStarters } from "./starters";
 import type { Card, Deck, DeckEntry } from "@hero-rush/game-core";
 import { useCardCatalog } from "../cards/CardCatalogProvider";
 import {
-  STARTER_PRECON_PATHS,
+  extractDeckCode,
+  inspectDeckCode,
   decodeDeck,
   deleteLocalDeck,
   encodeDeck,
   ensureStarterDecks,
   getLocalDecks,
   saveDeckToLocal,
-  type PreconDeckData,
 } from "../../utils/deckCode";
-import { countDeckCardsWithExactName } from "../../utils/deckBuilding";
+import { countDeckCardsWithExactName, inspectMainDeck, validRushSelection } from "../../utils/deckBuilding";
+import { DRAFT_KEY, loadSettings } from "../../lib/displaySettings";
 
 export interface DeckStats {
+  invalidEntry: boolean;
+  rushValid: boolean;
   mainCount: number;
   colors: string[];
   overThreeNames: string[];
@@ -28,6 +33,8 @@ interface DeckWorkspaceValue {
   deckName: string;
   setDeckName: (name: string) => void;
   mainDeck: DeckEntry[];
+  rushDeck: DeckEntry[];
+  resetRush: () => void;
   savedDecks: Deck[];
   stats: DeckStats;
   addToDeck: (card: Card) => void;
@@ -43,41 +50,66 @@ interface DeckWorkspaceValue {
 
 const DeckWorkspaceContext = createContext<DeckWorkspaceValue | null>(null);
 
+function initialDraft() {
+  if (!loadSettings().autoSaveDeck) return null;
+  try {
+    const code = localStorage.getItem(DRAFT_KEY);
+    return code ? decodeDeck(code) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function DeckWorkspaceProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const { db, cardMap } = useCardCatalog();
-  const [deckName, setDeckName] = useState("未命名卡组");
-  const [mainDeck, setMainDeck] = useState<DeckEntry[]>([]);
+  const { t } = useLocale();
+  const { pathname, search, hash } = useLocation();
+  const needsDecks = /^\/(builder|battle|plaza)(?:\/|$)/i.test(pathname);
+  const untitled = t("Untitled deck", "未命名卡组", "เด็คไม่มีชื่อ");
+  const [draft] = useState(initialDraft);
+  const [customName, setDeckName] = useState<string | null>(draft?.name ?? null);
+  const deckName = customName ?? untitled;
+  const [mainDeck, setMainDeck] = useState<DeckEntry[]>(draft?.main_deck ?? []);
+  const [rushDeck, setRushDeck] = useState<DeckEntry[]>(draft?.rush_deck ?? []);
   const [savedDecks, setSavedDecks] = useState<Deck[]>([]);
 
   useEffect(() => {
-    if (!db) return;
+    if (pathname !== "/builder" || !loadSettings().autoSaveDeck) return;
+    try {
+      if (!mainDeck.length) localStorage.removeItem(DRAFT_KEY);
+      else localStorage.setItem(DRAFT_KEY, encodeDeck({ name: deckName, main_deck: mainDeck, rush_deck: rushDeck, created_at: "" }));
+    } catch { /* Editing still works if storage is disabled. */ }
+  }, [pathname, deckName, mainDeck, rushDeck]);
+
+  useEffect(() => {
+    if (!db || !needsDecks) return;
     let cancelled = false;
-    Promise.all(STARTER_PRECON_PATHS.map(async (path) => {
-      const response = await fetch(path);
-      if (!response.ok) throw new Error(`Failed to load ${path}`);
-      return response.json() as Promise<PreconDeckData>;
-    }))
+    loadStarters()
       .then((precons) => { if (!cancelled) setSavedDecks(ensureStarterDecks(precons, db)); })
       .catch(() => { if (!cancelled) setSavedDecks(getLocalDecks()); });
     return () => { cancelled = true; };
-  }, [db]);
+  }, [db, needsDecks]);
 
   useEffect(() => {
-    const hash = window.location.hash;
-    if (!hash.startsWith("#deck=")) return;
-    const code = hash.slice(6);
-    const deck = decodeDeck(code);
-    if (!deck) return;
+    if (!hash.startsWith("#deck=") && !/[?&](deck|code)=/.test(search)) return;
+    if (pathname !== "/" && pathname !== "/builder") return;
+    const code = extractDeckCode(search + hash);
+    const { deck, unsupported } = inspectDeckCode(code);
+    if (!deck) {
+      if (unsupported.length) navigate("/builder", { replace: true, state: { rejectedDeckCode: code } });
+      return;
+    }
     setDeckName(deck.name);
     setMainDeck(deck.main_deck);
-    navigate(`/builder?code=${code}`, { replace: true });
-  }, [navigate]);
+    setRushDeck(deck.rush_deck ?? []);
+    navigate("/builder", { replace: true });
+  }, [navigate, hash, search, pathname]);
 
   const addToDeck = useCallback((card: Card) => {
     if (card.card_type === 2) return;
     if (card.card_type !== 1) {
-      window.alert("角色卡才能加入卡组！");
+      window.alert(t("Only characters can join the main deck.", "角色卡才能加入卡组！", "เพิ่มได้เฉพาะตัวละครในเด็คหลัก"));
       return;
     }
     setMainDeck((current) => {
@@ -88,7 +120,7 @@ export function DeckWorkspaceProvider({ children }: { children: ReactNode }) {
         ? current.map((entry) => entry.card_no === card.card_no ? { ...entry, count: entry.count + 1 } : entry)
         : [...current, { card_no: card.card_no, count: 1 }];
     });
-  }, [cardMap]);
+  }, [cardMap, t]);
 
   const removeFromDeck = useCallback((cardNo: string) => {
     setMainDeck((current) => {
@@ -101,59 +133,45 @@ export function DeckWorkspaceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const persistDeck = useCallback((name: string) => {
-    const normalized = name.trim() || "未命名卡组";
-    saveDeckToLocal({ name: normalized, main_deck: mainDeck, rush_deck: [], created_at: new Date().toISOString() });
+    const normalized = name.trim() || untitled;
+    saveDeckToLocal({ name: normalized, main_deck: mainDeck, rush_deck: rushDeck, created_at: new Date().toISOString() });
     setDeckName(normalized);
     setSavedDecks(getLocalDecks());
     return normalized;
-  }, [mainDeck]);
+  }, [mainDeck, rushDeck, untitled]);
 
   const stats = useMemo<DeckStats>(() => {
-    const mainCount = mainDeck.reduce((sum, entry) => sum + entry.count, 0);
-    const colors = new Set<number>();
-    const names = new Map<string, number>();
-    for (const entry of mainDeck) {
-      const card = cardMap.get(entry.card_no);
-      if (!card) continue;
-      colors.add(card.attribute);
-      names.set(card.name, (names.get(card.name) ?? 0) + entry.count);
-    }
-    const overThreeNames = [...names].filter(([, count]) => count > 3).map(([name]) => name);
-    const colorNames = [...colors].map((attribute) => db?.attributes[String(attribute)]?.name ?? "未知");
-    return {
-      mainCount,
-      colors: colorNames,
-      overThreeNames,
-      mainValid: mainCount === 50,
-      colorValid: colors.size <= 2,
-      nameValid: overThreeNames.length === 0,
-      allValid: mainCount === 50 && colors.size <= 2 && overThreeNames.length === 0,
-    };
-  }, [cardMap, db, mainDeck]);
+    const info = inspectMainDeck(mainDeck, cardMap);
+    const rushValid = validRushSelection(rushDeck, cardMap);
+    return { ...info, rushValid, allValid: info.allValid && rushValid,
+      colors: [...info.colors].map(attribute => db?.attributes[String(attribute)]?.name ?? "未知") };
+  }, [cardMap, db, mainDeck, rushDeck]);
 
   const value = useMemo<DeckWorkspaceValue>(() => ({
     deckName,
     setDeckName,
     mainDeck,
+    rushDeck,
+    resetRush: () => setRushDeck([]),
     savedDecks,
     stats,
     addToDeck,
     removeFromDeck,
-    clearDeck: () => setMainDeck([]),
-    saveDeck: () => { persistDeck(deckName); window.alert("卡组已保存!"); },
-    saveDeckAs: (name) => { const saved = persistDeck(name); window.alert(`已另存为「${saved}」`); },
-    loadDeck: (deck) => { setDeckName(deck.name); setMainDeck(deck.main_deck); },
-    loadDeckFromPlaza: (deck) => { setDeckName(deck.name); setMainDeck(deck.main_deck); navigate("/builder"); },
+    clearDeck: () => { setMainDeck([]); setRushDeck([]); },
+    saveDeck: () => { persistDeck(deckName); window.alert(t("Deck saved", "卡组已保存", "บันทึกเด็คแล้ว")); },
+    saveDeckAs: (name) => { const saved = persistDeck(name); window.alert(t(`Saved as ${saved}`, `已另存为「${saved}」`, `บันทึกเป็น ${saved}`)); },
+    loadDeck: (deck) => { setDeckName(deck.name); setMainDeck(deck.main_deck); setRushDeck(deck.rush_deck ?? []); },
+    loadDeckFromPlaza: (deck) => { setDeckName(deck.name); setMainDeck(deck.main_deck); setRushDeck(deck.rush_deck ?? []); navigate("/builder"); },
     deleteDeck: (name) => { deleteLocalDeck(name); setSavedDecks(getLocalDecks()); },
     shareDeck: () => {
-      const code = encodeDeck({ name: deckName, main_deck: mainDeck, rush_deck: [], created_at: new Date().toISOString() });
+      const code = encodeDeck({ name: deckName, main_deck: mainDeck, rush_deck: rushDeck, created_at: new Date().toISOString() });
       const url = `${window.location.origin}${window.location.pathname}#deck=${code}`;
       void navigator.clipboard.writeText(url).then(
-        () => window.alert("分享链接已复制到剪贴板!"),
-        () => window.prompt("复制以下链接分享卡组:", url),
+        () => window.alert(t("Link copied", "分享链接已复制到剪贴板", "คัดลอกลิงก์แล้ว")),
+        () => window.prompt(t("Copy link", "复制以下链接分享卡组", "คัดลอกลิงก์"), url),
       );
     },
-  }), [addToDeck, deckName, mainDeck, navigate, persistDeck, removeFromDeck, savedDecks, stats]);
+  }), [addToDeck, deckName, mainDeck, rushDeck, navigate, persistDeck, removeFromDeck, savedDecks, stats, t]);
 
   return <DeckWorkspaceContext.Provider value={value}>{children}</DeckWorkspaceContext.Provider>;
 }

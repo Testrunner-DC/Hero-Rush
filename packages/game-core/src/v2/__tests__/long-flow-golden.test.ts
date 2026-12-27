@@ -139,11 +139,12 @@ describe("P1 完整对局长流程黄金夹具", () => {
       } else if (state.flow.kind === "BATTLE_ATTACK") {
         const actor = state.activePlayer;
         const view = projectBattleViewV2(state, actor, hashStateV2(state));
-        const attack = view.legalActions.find((action) => action.type === "DECLARE_ATTACK" && action.attackerId === state.flow.attackerId);
+        const { attackerId } = state.flow;
+        const attack = view.legalActions.find((action) => action.type === "DECLARE_ATTACK" && action.attackerId === attackerId);
         const breach = attack?.type === "DECLARE_ATTACK" ? attack.targets.find((target) => target.kind === "breach") : undefined;
         execute(actor, breach
-          ? { type: "DECLARE_ATTACK", attackerId: state.flow.attackerId, target: breach }
-          : { type: "PASS_ATTACK_OPPORTUNITY", attackerId: state.flow.attackerId });
+          ? { type: "DECLARE_ATTACK", attackerId, target: breach }
+          : { type: "PASS_ATTACK_OPPORTUNITY", attackerId });
       } else if (state.flow.kind === "BATTLE_RESPONSE" || state.flow.kind === "TURN_RESPONSE") {
         execute(state.flow.priority, { type: "PASS_PRIORITY" });
       } else {

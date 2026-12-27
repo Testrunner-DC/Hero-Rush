@@ -1,15 +1,20 @@
 import {
   useEffect,
-  useMemo,
   useState,
   type ImgHTMLAttributes,
 } from "react";
 import {
-  fallbackCardAssets,
-  resolveCardAssets,
+  cachedCardAssets,
+  CARD_IMAGE_PLACEHOLDER,
+  faceLanguageFor,
+  markCardAssetLoaded,
+  nextCardAssets,
+  resolveCardAssetsForDisplay,
   type CardAssetCandidate,
   type CardImageIntent,
+  type FaceLanguage,
 } from "../lib/cardAssets";
+import { useLocale } from "../i18n/locale";
 
 interface CardImageProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, "src"> {
   cardId: string;
@@ -17,46 +22,54 @@ interface CardImageProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, "src"
   intent?: CardImageIntent;
 }
 
-export default function CardImage({
+export default function CardImage(props: CardImageProps) {
+  const faceLanguage = faceLanguageFor(useLocale().locale);
+  const key = JSON.stringify([props.cardId, props.legacyUrl, props.intent, faceLanguage]);
+  return <PrintImage key={key} {...props} faceLanguage={faceLanguage} />;
+}
+
+const pending: CardAssetCandidate = { kind: "placeholder", url: CARD_IMAGE_PLACEHOLDER };
+
+function PrintImage({
   cardId,
   legacyUrl,
   intent = "thumb",
+  faceLanguage,
   loading,
   decoding = "async",
   onError,
   onLoad,
   ...imageProps
-}: CardImageProps) {
-  const immediate = useMemo(() => fallbackCardAssets(legacyUrl), [legacyUrl]);
-  const [sources, setSources] = useState<CardAssetCandidate[]>(immediate);
-  const [sourceIndex, setSourceIndex] = useState(0);
+}: CardImageProps & { faceLanguage: FaceLanguage }) {
+  const [initial] = useState(() => cachedCardAssets(cardId, legacyUrl, intent, faceLanguage));
+  const [sources, setSources] = useState(initial);
 
   useEffect(() => {
-    let cancelled = false;
-    setSources(immediate);
-    setSourceIndex(0);
-    void resolveCardAssets(cardId, legacyUrl, intent).then((resolved) => {
-      if (cancelled) return;
-      setSources(resolved);
-      setSourceIndex(0);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [cardId, immediate, intent, legacyUrl]);
+    if (initial) return;
+    return resolveCardAssetsForDisplay(cardId, legacyUrl, intent, faceLanguage, setSources);
+  }, [initial, cardId, legacyUrl, intent, faceLanguage]);
 
-  const active = sources[sourceIndex] || immediate[immediate.length - 1];
+  const active = sources?.[0] ?? pending;
   return (
     <img
+      key={active.url}
       {...imageProps}
       src={active.url}
       loading={loading ?? (intent === "thumb" ? "lazy" : undefined)}
       decoding={decoding}
       data-card-asset-source={active.kind}
-      onLoad={(event) => onLoad?.(event)}
+      data-face-pending={!sources || undefined}
+      data-face-language={active.faceLanguage ?? (active.kind === "legacy" ? "zh" : undefined)}
+      onLoad={(event) => {
+        if (!sources) return;
+        markCardAssetLoaded(active);
+        onLoad?.(event);
+      }}
       onError={(event) => {
+        if (!sources) return;
+        const next = nextCardAssets(sources);
+        setSources(current => current === sources ? next : current);
         onError?.(event);
-        setSourceIndex((current) => Math.min(current + 1, sources.length - 1));
       }}
     />
   );

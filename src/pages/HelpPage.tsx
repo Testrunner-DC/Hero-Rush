@@ -1,287 +1,121 @@
-/**
- * HelpPage — 游戏帮助页面（MSA Light Theme Q&A）
- *
- * 亮色主题，折叠面板，按主题分区展示超英击战规则。
- */
-
-import { useState, useCallback } from "react";
-
-// ─────────────────────────────────────────────────────────────────────────
-// Types
-// ─────────────────────────────────────────────────────────────────────────
-
-interface QAItem {
-  q: string;
-  a: string;
-}
-
-interface QASection {
-  id: string;
-  title: string;
-  icon: string;
-  items: QAItem[];
-}
-
-// ─────────────────────────────────────────────────────────────────────────
-// Content
-// ─────────────────────────────────────────────────────────────────────────
-
-const SECTIONS: QASection[] = [
-  {
-    id: "basics",
-    title: "游戏基础",
-    icon: "M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253",
-    items: [
-      {
-        q: "胜利条件是什么？",
-        a: "当对方的时间线区域填满 9 张卡牌（即基地 HP 归零），或对方卡组耗尽无法抽牌时，你获得胜利。每张被击破的角色卡会进入对方的时间线，时间线满 9 张即视为基地被摧毁。",
-      },
-      {
-        q: "回合流程是怎样的？",
-        a: "每个回合分为四个阶段：\n1. 回合开始（TURN_START）— 进入新回合\n2. 抽卡阶段（DRAW）— 从卡组抽 2 张牌\n3. 主要阶段（ACTION）— 号召角色、部署基地、使用起动效果等（每回合最多号召 3 次、部署 1 次基地）\n4. 冲突阶段（CONFLICT）— 调整战区位置后发起攻击\n5. 结束阶段（END_PHASE）— 结束回合，换对方行动",
-      },
-      {
-        q: "战区有哪些？分别有什么作用？",
-        a: "场上共有 5 类战区：\n• 先锋区（Vanguard）— 正对敌方先锋，主要攻击位置\n• 侧翼左区（Flank Left）— 左侧攻击位置\n• 侧翼右区（Flank Right）— 右侧攻击位置\n• 后卫区（Rear）— 后方位置\n• 基地区（Base）— 最多放置 6 张卡，角色可从基地出击\n每个战区（基地除外）最多放置 1 张角色卡。",
-      },
-    ],
-  },
-  {
-    id: "operations",
-    title: "操作指南",
-    icon: "M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z",
-    items: [
-      {
-        q: "如何号召角色到场上？",
-        a: "在主要阶段（ACTION），点击手牌中的角色卡选中它，然后点击场上空的战区（先锋/侧翼左/侧翼右/后卫）或基地区即可号召。每回合最多号召 3 次，基地区每回合最多部署 1 次。",
-      },
-      {
-        q: "如何发起攻击？",
-        a: "在冲突阶段（CONFLICT）：\n1. 调整阶段 — 可移动场上角色位置（最多 4 次）\n2. 攻击阶段 — 依次选择要攻击的战区（先锋→侧翼左→侧翼右→后卫），选择攻击者，再选择目标\n攻击会对比双方角色的战力，战力低的一方被击破并进入对方时间线。",
-      },
-      {
-        q: "如何使用冲击卡？",
-        a: "冲击卡存放于独立的冲击卡组中（9 张）。在合适的时机可以从冲击卡组发动冲击卡，发挥特殊效果。冲击卡具有 counter（反击）等类型，可在对方攻击时发动。",
-      },
-      {
-        q: "Lv4+ 的角色号召时需要撤退吗？",
-        a: "是的。Lv4 及以上的角色号召时，需要撤退场上总 Lv ≥ 该角色 Lv 的角色卡。被撤退的角色进入撤退区。例如：号召 Lv4 角色时，需撤退场上总 Lv ≥ 4 的角色（如两张 Lv2 角色，或一张 Lv3 + 一张 Lv1 角色）。",
-      },
-    ],
-  },
-  {
-    id: "effects",
-    title: "卡牌效果",
-    icon: "M13 10V3L4 14h7v7l9-11h-7z",
-    items: [
-      {
-        q: "卡牌有哪 4 类效果？",
-        a: "• 触发效果（Trigger）— 满足特定条件时自动发动\n• 常驻效果（Static）— 只要卡牌在场上就持续生效\n• 起动效果（Active）— 在主要阶段主动发动\n• 反击效果（Counter）— 在对方攻击时发动，用于反击或干扰",
-      },
-      {
-        q: "结附系统是什么？",
-        a: "某些卡牌效果可以将自身结附到其他卡牌上，为目标卡牌提供持续的效果加成或特殊能力。结附卡牌跟随目标移动，当目标离开场时结附卡牌也会一同处理。",
-      },
-      {
-        q: "R 值是什么？有什么作用？",
-        a: "R 值是角色的基础属性之一，代表角色的抵抗力。R 值影响某些效果的计算，例如受到伤害时的判定。如果卡牌数据中没有明确 R 值，默认为 1。",
-      },
-    ],
-  },
-  {
-    id: "deckbuilding",
-    title: "组卡规则",
-    icon: "M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10",
-    items: [
-      {
-        q: "卡组的构成要求是什么？",
-        a: "一套合法卡组由两部分组成：\n• 主卡组：50 张角色卡（card_type = 1）\n• 冲击卡组：9 张冲击卡（card_type = 2）\n两部分独立计算，不能混用。",
-      },
-      {
-        q: "同名卡牌最多可以放几张？",
-        a: "同名牌（相同 card_no）最多可以放入 3 张。不同稀有度的同名卡视为同一张牌，共享这个限制。",
-      },
-      {
-        q: "颜色（属性）有什么限制？",
-        a: "主卡组中最多只能包含 2 种不同颜色（属性）的卡牌。例如：红色 + 蓝色是合法的，但红色 + 蓝色 + 绿色则不合法。组卡器会自动检测颜色数量并提示。",
-      },
-      {
-        q: "如何判断卡组是否合规？",
-        a: "组卡器顶部的统计栏会实时显示卡组合规状态：\n• 主卡组 50/50 ✓\n• 冲击卡 9/9 ✓\n• 颜色 ≤ 2 种 ✓\n• 同名牌 ≤ 3 张 ✓\n所有条件满足时显示「✓ 合规」标记。",
-      },
-    ],
-  },
-  {
-    id: "faq",
-    title: "常见问题",
-    icon: "M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z",
-    items: [
-      {
-        q: "如何分享我的卡组给朋友？",
-        a: "在组卡器中编辑好卡组后，点击顶部的「分享」按钮，系统会自动生成一个分享链接并复制到剪贴板。将链接发给朋友，他们打开即可导入你的卡组。",
-      },
-      {
-        q: "如何导入别人分享的卡组码？",
-        a: "在组卡器左侧栏的「导入卡组码」输入框中，粘贴卡组码或分享链接（如 https://...#deck=xxx），然后点击「导入」按钮即可加载到编辑区。",
-      },
-      {
-        q: "如何使用官方预组卡组？",
-        a: "新玩家的「我的卡组」会默认放入 SD01、SD02、SD03、SD04 四套官方预组。进入卡组页面选择一套预组并点击「编辑」，即可加载到组卡器。",
-      },
-      {
-        q: "保存的卡组存在哪里？",
-        a: "卡组保存在浏览器的 localStorage 中（键名 marvel-tcg-decks）。注意：清除浏览器数据会导致保存的卡组丢失。建议使用分享功能备份重要卡组。",
-      },
-      {
-        q: "对战大厅中如何选择卡组？",
-        a: "在对战大厅中，可以选择使用官方预组（SD01/SD02）或从已保存的卡组中选择。选择卡组和先后手后，点击「开始对战」即可进入游戏准备阶段。",
-      },
-    ],
-  },
-];
-
-// ─────────────────────────────────────────────────────────────────────────
-// Component
-// ─────────────────────────────────────────────────────────────────────────
+import { Link } from "react-router-dom";
+import { useLocale } from "../i18n/locale";
 
 export default function HelpPage() {
-  const [openSection, setOpenSection] = useState<string | null>("basics");
-  const [openItems, setOpenItems] = useState<Set<string>>(new Set(["basics-0"]));
-
-  const toggleSection = useCallback((sectionId: string) => {
-    setOpenSection((prev) => (prev === sectionId ? null : sectionId));
-  }, []);
-
-  const toggleItem = useCallback((itemId: string) => {
-    setOpenItems((prev) => {
-      const next = new Set(prev);
-      if (next.has(itemId)) {
-        next.delete(itemId);
-      } else {
-        next.add(itemId);
-      }
-      return next;
-    });
-  }, []);
+  const { t } = useLocale();
+  const modes = [
+    {
+      title: t("Friend room", "好友房", "ห้องเพื่อน"),
+      body: t(
+        "Share the invite link or six-character code. Open the link, choose your deck and confirm to join.",
+        "创建房间后分享邀请链接或六位房间码。打开链接会自动填入房间码，选好卡组后确认加入。",
+        "ส่งลิงก์เชิญหรือรหัสห้อง 6 ตัวให้เพื่อน เปิดลิงก์เพื่อกรอกรหัสอัตโนมัติแล้วเลือกเด็คและกดเข้าห้อง",
+      ),
+    },
+    {
+      title: t("Casual", "休闲匹配", "จับคู่"),
+      body: t(
+        "Choose Find a match and wait for another player. You can queue as a guest.",
+        "点「进入休闲匹配」，等待另一位玩家。游客也能排队。",
+        "เลือกค้นหาคู่แข่งแล้วรอผู้เล่นอีกคน คุณเข้าคิวได้โดยไม่ต้องลงชื่อเข้าใช้",
+      ),
+    },
+    {
+      title: t("Practice", "自由练习", "ฝึกเล่น"),
+      body: t(
+        "Enable the guide in Practice or GM to see who plays next and which cards to try. Play both sides or face an easy or standard bot. Pause and step through its moves. Take over in GM to reveal both hands and finish manually. Undo up to 16 moves. Save up to three positions in GM to try different lines. A new move or a restore clears redo. Replay the same opening or shuffle again. Both options clear all positions. Practice games stay out of match history.",
+        "在自由练习或 GM 面板开启新手引导，可查看当前操作方和可选卡牌。可以操作双方，也可选入门或标准陪练。陪练行动时能暂停或单步推进，在 GM 面板接管后可查看双方手牌并手动完成本局。支持撤销或重做最近 16 步。在 GM 面板最多保存三个局面，就能回到同一步尝试不同打法。改走其他路线或读档会清空重做记录。你可以重试同一开局或随机重开，两者都会清除存点。练习不计入战绩。",
+        "เปิดคำแนะนำในโหมดฝึกหรือแผง GM เพื่อดูฝ่ายที่เล่นและการ์ดที่เลือกได้ เล่นเองทั้งสองฝ่ายหรือเลือกบอตง่ายหรือมาตรฐาน หยุดบอตและเดินทีละขั้นได้ เลือกเล่นแทนในแผง GM เพื่อเปิดมือและเล่นเองจนจบเกม ย้อนกลับหรือทำซ้ำได้สูงสุด 16 ขั้น บันทึกได้สามจุดในแผง GM เพื่อทดลองวิธีเล่นอื่น การเดินใหม่หรือโหลดจุดบันทึกจะล้างรายการทำซ้ำ เลือกเล่นซ้ำด้วยมือเดิมหรือสับไพ่ใหม่ได้ ทั้งสองแบบจะล้างจุดบันทึก เกมฝึกไม่บันทึกในประวัติ",
+      ),
+    },
+  ];
+  const limits = [
+    ["50", t("Characters in the main deck", "主卡组角色卡", "การ์ดตัวละครในเด็คหลัก")],
+    ["≤ 2", t("Colors", "颜色种类", "จำนวนสี")],
+    ["≤ 3", t("Copies per full name", "每个完整卡名的张数", "จำนวนใบต่อชื่อเต็ม")],
+    ["9", t("Rush cards added for play", "开局自动配备的冲击卡", "การ์ดรัชที่ระบบเพิ่มให้ตอนเล่น")],
+  ];
+  const linkClass = "inline-flex items-center gap-1 rounded text-sm font-semibold text-red-700 hover:underline focus-visible:outline-red-600";
 
   return (
-    <div className="h-full overflow-y-auto scrollbar-thin bg-[#fcfaf7]">
-      <div className="max-w-3xl mx-auto p-6 space-y-4">
-        {/* Page header */}
-        <div className="text-center py-4">
-          <h1 className="text-2xl font-bold text-stone-800 flex items-center justify-center gap-2">
-            <img src="/logo.png" alt="" className="w-7 h-7 rounded" />
-            游戏帮助
-          </h1>
-          <p className="text-sm text-stone-400 mt-1.5">
-            超英击战规则指南 · 点击问题展开/收起
+    <div className="h-full overflow-y-auto bg-slate-50 text-slate-900 scrollbar-thin">
+      <div className="mx-auto max-w-4xl space-y-6 px-4 py-7 sm:px-8 sm:py-10">
+        <header className="space-y-3">
+          <h1 className="text-3xl font-black tracking-tight">{t("Your first match", "开始第一局", "เริ่มเกมแรก")}</h1>
+          <p className="max-w-2xl text-sm leading-6 text-slate-600">
+            {t(
+              "Open the lobby, choose a mode, then pick a starter deck and enter a display name. All three modes need a connection to the battle server.",
+              "打开对战大厅，选择模式，再选一套预组卡组并填写对战名称。三种模式都需要连接对战服务器。",
+              "เปิดล็อบบี้ เลือกโหมดและเด็คเริ่มต้น แล้วกรอกชื่อในเกม ทั้งสามโหมดต้องเชื่อมต่อกับเซิร์ฟเวอร์ต่อสู้",
+            )}
           </p>
-        </div>
+          <Link to="/battle" className="inline-flex items-center gap-3 rounded-lg bg-red-700 px-5 py-3 text-sm font-bold text-white hover:bg-red-800">
+            {t("Open lobby", "进入对战大厅", "เปิดล็อบบี้")} <span aria-hidden="true">→</span>
+          </Link>
+        </header>
 
-        {/* Q&A sections */}
-        {SECTIONS.map((section) => {
-          const isSectionOpen = openSection === section.id;
-          return (
-            <div
-              key={section.id}
-              className="bg-white rounded-xl border border-stone-200 overflow-hidden shadow-card"
-            >
-              {/* Section header */}
-              <button
-                onClick={() => toggleSection(section.id)}
-                className="w-full flex items-center gap-3 px-4 py-3 hover:bg-stone-50 transition"
-              >
-                <div className="w-8 h-8 rounded-lg bg-red-100 flex items-center justify-center flex-shrink-0">
-                  <svg
-                    className="w-4 h-4 text-red-600"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    strokeWidth={1.8}
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d={section.icon}
-                    />
-                  </svg>
-                </div>
-                <span className="flex-1 text-left text-sm font-bold text-stone-800">
-                  {section.title}
-                </span>
-                <svg
-                  className={`w-4 h-4 text-stone-400 transition-transform ${
-                    isSectionOpen ? "rotate-180" : ""
-                  }`}
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                >
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-                </svg>
-              </button>
+        <ul className="grid gap-3 md:grid-cols-3">
+          {modes.map(({ title, body }) => (
+            <li key={title} className="rounded-xl border border-slate-200 bg-white p-5">
+              <h2 className="font-bold">{title}</h2>
+              <p className="mt-2 text-sm leading-6 text-slate-600">{body}</p>
+            </li>
+          ))}
+        </ul>
 
-              {/* Section items */}
-              {isSectionOpen && (
-                <div className="border-t border-stone-100 divide-y divide-stone-100">
-                  {section.items.map((item, idx) => {
-                    const itemId = `${section.id}-${idx}`;
-                    const isItemOpen = openItems.has(itemId);
-                    return (
-                      <div key={itemId}>
-                        <button
-                          onClick={() => toggleItem(itemId)}
-                          className="w-full flex items-start gap-2.5 px-4 py-2.5 hover:bg-stone-50 transition text-left"
-                        >
-                          <span
-                            className={`text-xs font-bold mt-0.5 transition-colors ${
-                              isItemOpen ? "text-red-600" : "text-stone-400"
-                            }`}
-                          >
-                            Q
-                          </span>
-                          <span className="flex-1 text-sm text-stone-700 font-medium">
-                            {item.q}
-                          </span>
-                          <svg
-                            className={`w-3.5 h-3.5 text-stone-400 mt-0.5 transition-transform flex-shrink-0 ${
-                              isItemOpen ? "rotate-180" : ""
-                            }`}
-                            fill="none"
-                            viewBox="0 0 24 24"
-                            stroke="currentColor"
-                            strokeWidth={2}
-                          >
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-                          </svg>
-                        </button>
-                        {isItemOpen && (
-                          <div className="px-4 pb-3 pl-10">
-                            <div className="flex items-start gap-2.5">
-                              <span className="text-xs font-bold mt-0.5 text-green-600">
-                                A
-                              </span>
-                              <p className="flex-1 text-sm text-stone-500 leading-relaxed whitespace-pre-line">
-                                {item.a}
-                              </p>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          );
-        })}
+        <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+          <h2 className="text-lg font-bold">{t("Build your own deck", "组建自己的卡组", "จัดเด็คของคุณเอง")}</h2>
+          <dl className="my-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
+            {limits.map(([value, label]) => (
+              <div key={label} className="flex flex-col-reverse justify-end border-l-2 border-red-200 pl-3">
+                <dt className="text-xs leading-5 text-slate-600">{label}</dt>
+                <dd className="text-xl font-bold text-red-700">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="text-sm leading-6 text-slate-600">
+            {t(
+              "Find a card by number, or open a starter deck and save a copy under a new name. Matching full names share the copy limit across printings, even with different card numbers.",
+              "按卡号查找卡牌，或打开一套预组，修改后另存为新名称。完整卡名相同的卡牌共用张数上限，包括不同卡号和异画。",
+              "ค้นหาการ์ดด้วยรหัส หรือเปิดเด็คเริ่มต้นแล้วบันทึกสำเนาด้วยชื่อใหม่ การ์ดที่ชื่อเต็มตรงกันนับจำนวนรวมกัน แม้ภาพหรือรหัสจะต่างกัน",
+            )}
+          </p>
+          <p className="mt-2 text-sm leading-6 text-slate-600">
+            {t(
+              "In the deck builder, choose Import to paste an HRA share link or MHR Deck compact code. MHR imports require supported character cards. Check the deck, then save it before returning to the lobby.",
+              "在组卡器点「导入」，粘贴本站分享链接或 MHR Deck 紧凑码。MHR 导入仅支持本地卡池中的角色卡。检查卡组并保存，再回到大厅选用。",
+              "ในหน้าจัดเด็ค กดนำเข้าแล้ววางลิงก์แชร์ของเว็บนี้หรือรหัสแบบย่อของ MHR Deck รหัส MHR ใช้ได้กับตัวละครในคลังนี้เท่านั้น ตรวจสอบและบันทึกเด็คก่อนกลับไปเลือกในล็อบบี้",
+            )}
+          </p>
+          <nav className="mt-4 flex flex-wrap gap-x-6 gap-y-3" aria-label={t("Deck tools", "组卡工具", "เครื่องมือจัดเด็ค")}>
+            <Link to="/search" className={linkClass}>{t("Find cards", "查找卡牌", "ค้นหาการ์ด")} →</Link>
+            <Link to="/plaza" className={linkClass}>{t("Browse decks", "浏览卡组", "ดูเด็ค")} →</Link>
+            <Link to="/builder" className={linkClass}>{t("Deck builder", "组卡器", "จัดเด็ค")} →</Link>
+          </nav>
+        </section>
 
-        {/* Footer */}
-        <div className="text-center py-4 text-xs text-stone-400">
-          <p>斗界竞技场 · 漫威对战卡牌：超英击战</p>
-          <p className="mt-1">如有更多问题，请参考游戏规则书或联系开发者</p>
-        </div>
+        <section className="pb-6">
+          <h2 className="text-lg font-bold">{t("Card text and rulings", "卡效与规则判定", "ข้อความการ์ดและการตัดสิน")}</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-600">
+            {t(
+              "Use the latest official rules and card text. Where the same version is available in English, use English. The simulator still runs 1.02 while we check the 1.04 update. Changing language or card art never changes a ruling.",
+              "以最新官方规则和卡效为准，同版有英文时优先英文。模拟器当前执行 1.02，正在核对 1.04 的变化。切换语言和卡图不影响判定。",
+              "ยึดกฎและข้อความการ์ดทางการล่าสุด หากมีภาษาอังกฤษในรุ่นเดียวกันให้ใช้ภาษาอังกฤษ ระบบยังใช้กฎ 1.02 ระหว่างตรวจสอบรุ่น 1.04 การเปลี่ยนภาษาหรือภาพการ์ดไม่มีผลต่อการตัดสิน",
+            )}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-x-6 gap-y-3">
+            <a href="https://www.marvelherorush.com/en/cards" target="_blank" rel="noopener noreferrer" className={linkClass}>
+              {t("Official English card list", "官方英文卡表", "รายการการ์ดภาษาอังกฤษทางการ")} ↗
+            </a>
+            <a href="https://mp.weixin.qq.com/s/H6qP1xEqEdrn3ITbZ3h3PA" target="_blank" rel="noopener noreferrer" className={linkClass}>
+              {t("Comprehensive rules 1.04 (Chinese)", "官方综合规则书 1.04", "กฎฉบับเต็ม 1.04 (ภาษาจีน)")} ↗
+            </a>
+            <a href="https://www.marvelherorush.com/en/play-rules" target="_blank" rel="noopener noreferrer" className={linkClass}>
+              {t("English quick start rules", "官方英文快速入门规则", "กฎเริ่มเล่นฉบับภาษาอังกฤษ")} ↗
+            </a>
+            <Link to="/settings" className={linkClass}>{t("Language settings", "语言设置", "ตั้งค่าภาษา")} →</Link>
+          </div>
+        </section>
       </div>
     </div>
   );

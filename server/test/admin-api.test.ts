@@ -68,5 +68,18 @@ describe("minimal administrator API", () => {
     }));
     expect(body.effects.atoms).toHaveLength(ATOMIC_OPERATION_CATALOG_V2.length);
     expect(body).not.toHaveProperty("password");
+
+    const operations = await fetch(`http://127.0.0.1:${server.port}/api/admin/operations`, {
+      headers: { Authorization: `Bearer ${session.token}` },
+    });
+    const operationalBody = await operations.json() as any;
+    expect(operations.status).toBe(200);
+    expect(operationalBody.telemetry).toEqual(expect.objectContaining({
+      schemaVersion: 1,
+      counters: expect.any(Object),
+      gauges: expect.any(Object),
+      recentIncidents: expect.any(Array),
+    }));
+    expect(operationalBody.persistence).toEqual({ pendingOutbox: 0, quarantinedMatches: 0, oldestPendingOutboxAgeMs: null });
   });
 });

@@ -31,19 +31,30 @@ export interface SandboxLogV2 {
   trace?: unknown[];
 }
 
+type PracticeLevel = "easy" | "standard";
+interface SandboxInput {
+  seed: string;
+  players: [SandboxDeckInputV2, SandboxDeckInputV2];
+  opponent?: PracticeLevel;
+}
+
 type SandboxStatusV2 = "connecting" | "connected" | "creating" | "ready" | "reconnecting" | "error";
 
 export function useSandboxBattleV2() {
   const [status, setStatus] = useState<SandboxStatusV2>("connecting");
+  const [practiceSeed, setPracticeSeed] = useState<string>();
+  const [submitting, setSubmitting] = useState(false);
   const [view, setView] = useState<BattleViewV2 | null>(null);
   const [logs, setLogs] = useState<SandboxLogV2[]>([]);
+  const [history, setHistory] = useState<{ opponent?: { level: PracticeLevel; acting: boolean }; undo: number; redo: number; checkpointTurn?: number; checkpointTurns?: (number | null)[] }>({ undo: 0, redo: 0 });
+  const [positionKey, setPositionKey] = useState(0);
   const [lastError, setLastError] = useState<string | null>(null);
   const [invariantIssues, setInvariantIssues] = useState<string[]>([]);
   const wsRef = useRef<WebSocket | null>(null);
   const viewRef = useRef<BattleViewV2 | null>(null);
   const disposedRef = useRef(false);
   const readyRef = useRef(false);
-  const pendingCreateRef = useRef<{ seed: string; players: [SandboxDeckInputV2, SandboxDeckInputV2] } | null>(null);
+  const pendingCreateRef = useRef<SandboxInput | null>(null);
   const commandLabelsRef = useRef(new Map<string, string>());
   const resumeRequestRef = useRef<string | null>(null);
 
@@ -56,7 +67,7 @@ export function useSandboxBattleV2() {
     return true;
   }, []);
 
-  const sendCreate = useCallback((input: { seed: string; players: [SandboxDeckInputV2, SandboxDeckInputV2] }) => {
+  const sendCreate = useCallback((input: SandboxInput) => {
     setStatus("creating");
     setLastError(null);
     return send({
@@ -64,6 +75,7 @@ export function useSandboxBattleV2() {
       protocolVersion: PROTOCOL_VERSION_V2,
       requestId: id(),
       seed: input.seed,
+      opponent: input.opponent,
       players: input.players.map((player) => ({
         name: player.name,
         deckSelection: { deck: player.deck, rushDeck: player.rushDeck },
@@ -147,6 +159,11 @@ export function useSandboxBattleV2() {
           sessionStorage.setItem(sandboxMatchKey, message.matchId);
           resumeRequestRef.current = null;
           setInvariantIssues(message.invariantIssues);
+          commandLabelsRef.current.clear();
+          setSubmitting(false);
+          setPracticeSeed(message.practiceSeed ?? pendingCreateRef.current?.seed);
+          setHistory(message.sandboxHistory ?? { undo: 0, redo: 0 });
+          setPositionKey(n => n + 1);
           setLogs(message.recovered
             ? (message.journal ?? []).map((entry) => ({
                 revision: entry.revision,
@@ -160,14 +177,16 @@ export function useSandboxBattleV2() {
           return;
         }
         if (message.type === "COMMAND_ACCEPTED_V2" && viewRef.current?.matchId === message.matchId) {
-          if (message.revision < viewRef.current.revision) return;
           const label = commandLabelsRef.current.get(message.commandId) ?? "服务端接受命令";
-          commandLabelsRef.current.delete(message.commandId);
+          if (commandLabelsRef.current.delete(message.commandId)) setSubmitting(false);
+          if (message.revision < viewRef.current.revision) return;
+          const advanced = message.revision > viewRef.current.revision;
           const nextView = message.state as BattleViewV2;
           setView(nextView);
           viewRef.current = nextView;
           setInvariantIssues(message.invariantIssues ?? []);
-          setLogs((current) => [...current.slice(-49), {
+          if (message.sandboxHistory) setHistory(message.sandboxHistory);
+          if (advanced) setLogs((current) => [...current.slice(-49), {
             revision: message.revision,
             label,
             events: message.events as GameEventV2[],
@@ -179,10 +198,12 @@ export function useSandboxBattleV2() {
         }
         if (message.type === "COMMAND_REJECTED_V2" && viewRef.current?.matchId === message.matchId) {
           setLastError(`${message.code}：${message.message}`);
-          commandLabelsRef.current.delete(message.commandId);
+          if (commandLabelsRef.current.delete(message.commandId)) setSubmitting(false);
           return;
         }
         if (message.type === "ERROR_V2") {
+          commandLabelsRef.current.clear();
+          setSubmitting(false);
           if (message.code === "SANDBOX_RESUME_DENIED" && message.requestId === resumeRequestRef.current) {
             resumeRequestRef.current = null;
             sessionStorage.removeItem(sandboxMatchKey);
@@ -194,7 +215,7 @@ export function useSandboxBattleV2() {
             return;
           }
           setLastError(`${message.code}：${message.message}`);
-          setStatus("error");
+          setStatus(viewRef.current ? "ready" : "error");
         }
       };
       ws.onclose = () => {
@@ -202,6 +223,8 @@ export function useSandboxBattleV2() {
         if (heartbeat) clearInterval(heartbeat);
         heartbeat = null;
         readyRef.current = false;
+        commandLabelsRef.current.clear();
+        setSubmitting(false);
         attempt += 1;
         setStatus("reconnecting");
         retry = setTimeout(connect, Math.min(1000 * 2 ** Math.min(attempt - 1, 4), 15_000));
@@ -232,14 +255,15 @@ export function useSandboxBattleV2() {
     };
   }, [sendCreate]);
 
-  const createSandbox = useCallback((seed: string, players: [SandboxDeckInputV2, SandboxDeckInputV2]) => {
-    const input = { seed, players };
+  const createSandbox = useCallback((seed: string, players: [SandboxDeckInputV2, SandboxDeckInputV2], opponent?: PracticeLevel) => {
+    const input = { seed, players, opponent };
     pendingCreateRef.current = input;
     resumeRequestRef.current = null;
     if (readyRef.current) sendCreate(input);
   }, [sendCreate]);
 
   const submitPayload = useCallback((payload: SandboxCommandPayloadV2Message, label: string) => {
+    if (status !== "ready" || commandLabelsRef.current.size) return false;
     const current = viewRef.current;
     if (!current) {
       setLastError("沙盒尚未由服务器建立");
@@ -260,8 +284,9 @@ export function useSandboxBattleV2() {
       commandLabelsRef.current.delete(commandId);
       setLastError("沙盒连接不可用，命令未发送");
     }
+    setSubmitting(sent);
     return sent;
-  }, [send]);
+  }, [send, status]);
 
   const submitGameCommand = useCallback((actor: PlayerIndex, command: GameCommandV2Message, label: string = command.type) => (
     submitPayload({ kind: "GAME", actor, command }, label)
@@ -271,10 +296,29 @@ export function useSandboxBattleV2() {
     submitPayload({ kind: "ATOMIC", operations }, label)
   ), [submitPayload]);
 
+  const stepOpponent = useCallback((matchId: string, revision: number) => {
+    if (viewRef.current?.matchId !== matchId || viewRef.current.revision !== revision || !history.opponent?.acting) return false;
+    return submitPayload({ kind: "OPPONENT_STEP" }, "陪练");
+  }, [history, submitPayload]);
+  const takeOver = useCallback(() => submitPayload({ kind: "TAKE_OVER" }, "接管练习"), [submitPayload]);
+
   const finishMulligan = useCallback(() => submitPayload({ kind: "FINISH_MULLIGAN" }, "双方跳过调度"), [submitPayload]);
+  const navigateHistory = useCallback((direction: Extract<SandboxCommandPayloadV2Message, { kind: "HISTORY" }>["direction"], slot: 0 | 1 | 2 = 0) => {
+    if (status !== "ready" || commandLabelsRef.current.size) return false;
+    if (slot && !history.checkpointTurns) return false;
+    const turn = history.checkpointTurns ? history.checkpointTurns[slot] : history.checkpointTurn;
+    if (direction === "restore" && turn == null) return false;
+    if ((direction === "undo" || direction === "redo") && !history[direction]) return false;
+    return submitPayload({ kind: "HISTORY", direction, slot: slot || undefined }, direction);
+  }, [history, status, submitPayload]);
 
   return useMemo(() => ({
     status,
+    submitting,
+    practiceSeed,
+    history,
+    positionKey,
+    navigateHistory,
     view,
     logs,
     lastError,
@@ -282,6 +326,8 @@ export function useSandboxBattleV2() {
     createSandbox,
     submitGameCommand,
     applyAtomicOperations,
+    takeOver,
+    stepOpponent,
     finishMulligan,
-  }), [status, view, logs, lastError, invariantIssues, createSandbox, submitGameCommand, applyAtomicOperations, finishMulligan]);
+  }), [status, submitting, practiceSeed, history, positionKey, navigateHistory, view, logs, lastError, invariantIssues, createSandbox, submitGameCommand, applyAtomicOperations, takeOver, stepOpponent, finishMulligan]);
 }

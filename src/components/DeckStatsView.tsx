@@ -1,3 +1,5 @@
+import { useLocale } from "../i18n/locale";
+import { attributeLabel, traitLabel } from "../i18n/deck";
 /**
  * DeckStatsView — stats charts for the deck builder
  *
@@ -59,6 +61,7 @@ function attrsFromMap(
 }
 
 export default function DeckStatsView({ mainDeck, rushDeck, cardMap, stats }: Props) {
+  const { locale, t } = useLocale();
   const totalCards = stats.mainCount + stats.rushCount;
 
   // ── Attribute metadata (name + color) from deck cards ────
@@ -148,10 +151,10 @@ export default function DeckStatsView({ mainDeck, rushDeck, cardMap, stats }: Pr
     return Object.entries(featAttrMap)
       .map(([feature, attrMap]) => {
         const attrs = attrsFromMap(attrMap, attrMeta);
-        return { xLabel: feature, total: attrs.reduce((s, a) => s + a.count, 0), attrs };
+        return { xLabel: traitLabel(feature, locale), total: attrs.reduce((s, a) => s + a.count, 0), attrs };
       })
       .sort((a, b) => b.total - a.total);
-  }, [mainDeck, cardMap, attrMeta]);
+  }, [mainDeck, cardMap, attrMeta, locale]);
 
   // ── Color distribution (from mainDeck) ──────────────────
   const attrDistribution = useMemo(() => {
@@ -181,33 +184,33 @@ export default function DeckStatsView({ mainDeck, rushDeck, cardMap, stats }: Pr
     <div className="space-y-5 overflow-y-auto p-4">
       {/* ── Summary row ───────────────────────────────────── */}
       <div className="flex flex-wrap gap-2 text-xs text-stone-500">
-        <span className="font-medium text-stone-700">总卡牌: {totalCards}</span>
+        <span className="font-medium text-stone-700">{t("Total", "总卡牌", "ทั้งหมด")} {totalCards}</span>
         <span>·</span>
-        <span>主卡组: {stats.mainCount}/50</span>
+        <span>{t("Main deck", "主卡组", "เด็คหลัก")} {stats.mainCount}/50</span>
         <span>·</span>
-        <span>冲击: {stats.rushCount}/9</span>
+        <span>{t("Rush Points", "冲击", "รัชพอยต์")} {stats.rushCount}/9</span>
         {stats.colors.length > 0 && (
           <>
             <span>·</span>
-            <span>颜色: {stats.colors.join("/")}</span>
+            <span>{t("Colors", "颜色", "สี")} {stats.colors.map((color) => attributeLabel(color, locale)).join("/")}</span>
           </>
         )}
       </div>
 
       {allEmpty ? (
-        <p className="text-xs text-stone-400 py-8 text-center">暂无卡牌数据</p>
+        <p className="text-xs text-stone-400 py-8 text-center">{t("No cards yet", "暂无卡牌数据", "ยังไม่มีการ์ด")}</p>
       ) : (
         <>
-          <ChartCard title="费用曲线" data={lvData} maxTotal={maxLv} height="h-28" emptyLabel="暂无数据" />
-          <ChartCard title="距离曲线" data={distanceData} maxTotal={maxDistance} height="h-24" emptyLabel="暂无距离数据" />
-          <ChartCard title="战力曲线" data={powerData} maxTotal={maxPower} height="h-24" emptyLabel="暂无数据" horizontal />
-          <ChartCard title="特性统计" data={featureData} maxTotal={maxFeature} height="h-24" emptyLabel="暂无数据" horizontal truncateLabels />
+          <ChartCard title={t("Cost curve", "费用曲线", "กราฟค่าใช้จ่าย")} data={lvData} maxTotal={maxLv} height="h-28" emptyLabel={t("No data", "暂无数据", "ยังไม่มีข้อมูล")} />
+          <ChartCard title={t("Range distribution", "距离曲线", "สัดส่วนระยะ")} data={distanceData} maxTotal={maxDistance} height="h-24" emptyLabel={t("No range data", "暂无距离数据", "ยังไม่มีข้อมูลระยะ")} />
+          <ChartCard title={t("Power distribution", "战力曲线", "สัดส่วนพลัง")} data={powerData} maxTotal={maxPower} height="h-24" emptyLabel={t("No data", "暂无数据", "ยังไม่มีข้อมูล")} horizontal />
+          <ChartCard title={t("Traits", "特性统计", "สถิติคุณลักษณะ")} data={featureData} maxTotal={maxFeature} height="h-24" emptyLabel={t("No data", "暂无数据", "ยังไม่มีข้อมูล")} horizontal truncateLabels />
 
           {/* ── Color Distribution ──────────────────────────── */}
           <div className="bg-white rounded-xl border border-stone-200 shadow-sm p-3">
-            <h3 className="text-xs text-stone-500 font-semibold uppercase tracking-wide mb-2">颜色分布</h3>
+            <h3 className="text-xs text-stone-500 font-semibold uppercase tracking-wide mb-2">{t("Colors", "颜色分布", "สัดส่วนสี")}</h3>
             {attrDistribution.length === 0 ? (
-              <p className="text-xs text-stone-400 py-3 text-center">暂无数据</p>
+              <p className="text-xs text-stone-400 py-3 text-center">{t("No data", "暂无数据", "ยังไม่มีข้อมูล")}</p>
             ) : (
               <div className="space-y-1.5">
                 {attrDistribution.map((attr) => {
@@ -215,7 +218,7 @@ export default function DeckStatsView({ mainDeck, rushDeck, cardMap, stats }: Pr
                   return (
                     <div key={attr.attribute} className="flex items-center gap-1.5">
                       <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: attr.color }} />
-                      <span className="text-[10px] text-stone-600 w-8 flex-shrink-0">{attr.name}</span>
+                      <span className="text-[10px] text-stone-600 w-8 flex-shrink-0">{attributeLabel(attr.name, locale)}</span>
                       <span className="text-[10px] text-stone-500 w-4 text-right flex-shrink-0">{attr.count}</span>
                       <div className="flex-1 h-1.5 bg-stone-100 rounded-full overflow-hidden">
                         <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, backgroundColor: attr.color }} />
@@ -246,6 +249,7 @@ interface ChartCardProps {
 }
 
 function ChartCard({ title, data, maxTotal, height, emptyLabel, horizontal, truncateLabels }: ChartCardProps) {
+  const { locale } = useLocale();
   if (data.length === 0 || data.every((d) => d.total === 0)) {
     return (
       <div className="bg-white rounded-xl border border-stone-200 shadow-sm p-3">
@@ -278,7 +282,7 @@ function ChartCard({ title, data, maxTotal, height, emptyLabel, horizontal, trun
                       <div
                         key={attr.attribute}
                         style={{ width: `${attrW}%`, backgroundColor: attr.color, minWidth: attr.count > 0 ? "4px" : "0" }}
-                        title={`${attr.name}: ${attr.count}`}
+                        title={`${attributeLabel(attr.name, locale)}: ${attr.count}`}
                       />
                     );
                   })}
@@ -321,7 +325,7 @@ function ChartCard({ title, data, maxTotal, height, emptyLabel, horizontal, trun
                         backgroundColor: attr.color,
                         minHeight: attr.count > 0 ? "2px" : "0",
                       }}
-                      title={`${attr.name}: ${attr.count}`}
+                      title={`${attributeLabel(attr.name, locale)}: ${attr.count}`}
                     />
                   );
                 })}

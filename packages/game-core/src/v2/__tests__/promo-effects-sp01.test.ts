@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { Card } from "../../types/card";
+import type { Card, CardDatabase } from "../../types/card";
 import {
   applyAtomicOperationsV2,
   CARD_IMPLEMENTATIONS_V2,
@@ -8,11 +9,15 @@ import {
   createGameV2,
   effectiveValueV2,
   effectRegistrySnapshotV2,
+  executeAuthoritativeCommandV2,
   executeCommandV2,
   hasKeywordV2,
   isCardEffectSuppressedV2,
+  prepareTriggerResolutionV2,
   promoAttackTargetRestrictionV2,
   promoSummonPaymentForbiddenV2,
+  projectBattleViewV2,
+  projectObserverBattleViewV2,
   PROMO_EFFECT_DEFINITIONS_SP01_V2,
   queueActivatedEffectV2,
   registerPromoEffectsSp01V2,
@@ -49,11 +54,452 @@ function place(game: GameStateV2, actor: PlayerIndex, zone: Zone, cardNo: string
   return cardId;
 }
 
+function submitDecision(game: GameStateV2, cardIds: string[]) {
+  const decision = game.decision!;
+  return executeAuthoritativeCommandV2(game, {
+    actor: decision.actor, commandId: `answer-${game.revision}`, expectedRevision: game.revision,
+    command: { type: "ANSWER_DECISION", decisionId: decision.id, cardIds },
+  });
+}
+
+function answer(game: GameStateV2, cardIds: string[]) {
+  const result = submitDecision(game, cardIds);
+  if (!result.ok) throw new Error(result.message);
+  return result;
+}
+
 beforeEach(() => {
   clearEffectRegistryForTestsV2();
   registerPromoEffectsSp01V2();
 });
 afterEach(() => clearEffectRegistryForTestsV2());
+
+describe("SP01 复用结算的边界", () => {
+  it.each([
+    ["SP01-008", "spider-companion-silver-sable-draw", "covered"],
+    ["SP01-048", "spider-ally-daredevil-draw", "vanguard"],
+  ] as const)("%s 撤退成功才抽牌并记录本回合使用，费用离场后不抽牌", (cardNo, effectId, zone) => {
+    const game = state();
+    const actor = game.activePlayer;
+    const source = place(game, actor, "base", cardNo);
+    const cost = place(game, actor, zone, "HUMAN", { features: ["人类"] });
+    const effect = PROMO_EFFECT_DEFINITIONS_SP01_V2.find((item) => item.effectId === effectId)!;
+    expect(effect.targeting?.(game, actor, source).choices).toContain(cost);
+    const operations = effect.buildOperations(game, actor, source, [cost]);
+    const resolved = applyAtomicOperationsV2(game, operations);
+    expect(resolved.state.players[actor].retreat).toContain(cost);
+    expect(resolved.state.players[actor].hand).toEqual([...game.players[actor].hand, game.players[actor].deck[0]]);
+    expect(resolved.state.usage.effectUseKeysThisTurn).toEqual([`${source}:${effectId}`]);
+    const absent = applyAtomicOperationsV2(game, [{ kind: "RETREAT", cardIds: [cost] }]).state;
+    const failed = applyAtomicOperationsV2(absent, operations);
+    expect(failed.trace.map((step) => step.succeeded)).toEqual([false, false, false]);
+    expect(failed.state.players[actor].hand).toEqual(absent.players[actor].hand);
+    expect(failed.state.usage.effectUseKeysThisTurn).toEqual([]);
+  });
+
+  it.each([
+    ["SP01-070", "multiverse-sense-attach-mill", 1, 3],
+    ["SP01-070", "multiverse-sense-attach-mill", 2, 3],
+    ["SP01-070", "multiverse-sense-attach-mill", 3, 3],
+    ["SP01-074", "endgame-blip-attach", 1, 2],
+    ["SP01-074", "endgame-blip-attach", 2, 2],
+  ] as const)("%s %s 仅响应自身结附，剩 %i 张时尽量弃顶 %i 并判负", (cardNo, effectId, remaining, count) => {
+    const game = state();
+    const actor = game.activePlayer;
+    const enemy = actor === 0 ? 1 : 0;
+    const host = place(game, actor, "vanguard", "HOST");
+    const source = place(game, actor, "hand", cardNo);
+    const attached = applyAtomicOperationsV2(game, [{ kind: "ATTACH", cardId: source, hostCardId: host }]);
+    const player = attached.state.players[actor];
+    player.hand.push(...player.deck.splice(remaining));
+    const other = { type: "CARD_ATTACHED" as const, cardId: player.hand[0], hostCardId: host };
+    expect(collectTriggeredEffectsV2(attached.state, [other])).toHaveLength(0);
+    const triggers = collectTriggeredEffectsV2(attached.state, attached.events);
+    expect(triggers).toMatchObject([{ effectId, optional: false, operations: [{ kind: "DISCARD_DECK_TOP", actor, count }] }]);
+    const result = prepareTriggerResolutionV2(attached.state, triggers);
+    expect(result.state.players[actor].retreat).toEqual(player.deck);
+    expect(result.state.players[actor].deck).toEqual([]);
+    expect(result.state).toMatchObject({ status: "finished", winner: enemy, decision: null });
+    expect(result.events).toContainEqual({ type: "GAME_WON", reason: "deck_empty", winner: enemy });
+    expect(collectTriggeredEffectsV2(result.state, attached.events)).toHaveLength(0);
+  });
+
+  it("SP01-032 与 SP01-053 的可选裁剪、舍弃仍须足额支付 3 张", () => {
+    const game = state();
+    const actor = game.activePlayer;
+    const enemy = actor === 0 ? 1 : 0;
+    const leader = place(game, actor, "void", "SP01-032");
+    const cause = place(game, actor, "base", "WEB", { features: ["蛛网"] });
+    place(game, actor, "hand", "SP01-053");
+    const attacker = place(game, enemy, "rear", "HUMAN", { power: 3000, features: ["人类"] });
+    const player = game.players[actor];
+    player.hand.push(...player.deck.splice(3));
+    const candidates = () => collectTriggeredEffectsV2(game, [
+      { type: "CARDS_BANISHED", cardIds: [leader], sourceCardId: cause },
+      { type: "ATTACK_DECLARED", actor: enemy, attackerId: attacker, target: { kind: "breach", zone: "rear" } },
+    ]);
+    expect(candidates()).toMatchObject([
+      { effectId: "alliance-leader-void-draw", optional: true },
+      { effectId: "spider-nemesis-riot-attach", optional: true },
+    ]);
+    player.hand.push(player.deck.pop()!);
+    expect(candidates()).toEqual([]);
+  });
+
+  it("解除结附与跟随撤退均要求空战区，且不能由普通撤退触发回场", () => {
+    const game = state();
+    const actor = game.activePlayer;
+    const host = place(game, actor, "vanguard", "HOST", { features: ["蛛网"] });
+    const suit = place(game, actor, "hand", "SP01-027");
+    const warrior = place(game, actor, "retreat", "SP01-028");
+    place(game, actor, "flankLeft", "LEFT");
+    place(game, actor, "flankRight", "RIGHT");
+    const attached = applyAtomicOperationsV2(game, [{ kind: "ATTACH", cardId: suit, hostCardId: host }]);
+    const retreat = { type: "CARDS_RETREATED" as const, cardIds: [warrior], reason: "effect" as const };
+    expect(collectTriggeredEffectsV2(attached.state, [retreat])).toHaveLength(0);
+    const events = [...attached.events, { ...retreat, followedAttachmentCardIds: [warrior] }];
+    const candidates = collectTriggeredEffectsV2(attached.state, events);
+    expect(candidates.map((candidate) => candidate.effectId).sort()).toEqual(["symbiote-suit-detach", "web-warrior-ultimate-return"]);
+    for (const candidate of candidates) expect(candidate.targeting?.choices).toEqual(["zone:rear"]);
+    place(attached.state, actor, "rear", "REAR");
+    expect(collectTriggeredEffectsV2(attached.state, events)).toHaveLength(0);
+  });
+
+  it.each([
+    ["SP01-044", "spider-nemesis-electro-arrival", "electro", 3],
+    ["SP01-046", "chaos-entropy-arrival", "chaos-entropy", 2],
+  ] as const)("%s 基地目标结算成功才追加本回合射程和战力，保留修正标识", (cardNo, effectId, prefix, amount) => {
+    const game = state();
+    const actor = game.activePlayer;
+    const source = place(game, actor, "vanguard", cardNo, { range: 1, power: 1000 });
+    const target = place(game, actor === 0 ? 1 : 0, "base", "TARGET", { level: 2 });
+    place(game, actor, "covered", "FIRST");
+    place(game, actor, "covered", "SECOND");
+    const effect = PROMO_EFFECT_DEFINITIONS_SP01_V2.find((item) => item.effectId === effectId)!;
+    const operations = effect.buildOperations(game, actor, source, [target]);
+    expect(operations.slice(1)).toEqual(["range", "power"].map((type) => expect.objectContaining({
+      kind: "ADD_MODIFIER", requiresPreviousSuccess: true,
+      modifier: expect.objectContaining({ id: `promo:${source}:${prefix}-${type}:${source}`, type, duration: "turn" }),
+    })));
+    const resolved = applyAtomicOperationsV2(game, operations);
+    expect(effectiveValueV2(resolved.state, source, "range")).toBe(1 + amount);
+    expect(effectiveValueV2(resolved.state, source, "power")).toBe(1000 + 1000 * amount);
+    const failed = applyAtomicOperationsV2(game, effect.buildOperations(game, actor, source, ["missing-target"]));
+    expect(failed.trace.map((step) => step.succeeded)).toEqual([false, false, false]);
+    expect(effectiveValueV2(failed.state, source, "range")).toBe(1);
+    expect(effectiveValueV2(failed.state, source, "power")).toBe(1000);
+  });
+
+  it.each([3, 4, 5])("多元修复与多元感应放置 Lv%i 角色，均只在成功放置 Lv4 以上角色后追加弃牌", (level) => {
+    const game = state();
+    const actor = game.activePlayer;
+    const repair = place(game, actor, "vanguard", "SP01-066");
+    const sense = place(game, actor, "base", "SP01-070");
+    const role = place(game, actor, "void", "TARGET", { level, features: ["多元", "蛛网"] });
+    const first = place(game, actor, "hand", "FIRST");
+    const second = place(game, actor, "hand", "SECOND");
+    const repairEffect = PROMO_EFFECT_DEFINITIONS_SP01_V2.find((item) => item.effectId === "multiverse-repair-strange")!;
+    const senseEffect = PROMO_EFFECT_DEFINITIONS_SP01_V2.find((item) => item.effectId === "multiverse-sense-void-return")!;
+    const context = { triggerEvent: { type: "CARDS_BANISHED" as const, cardIds: [role] } };
+    const targets = [role, "zone:rear"];
+    const extra = level >= 4 ? [second] : [];
+    const wrong = level >= 4 ? [] : [second];
+    expect(repairEffect.validateTargets?.(game, actor, repair, [first, ...targets, ...wrong])).toBeTruthy();
+    expect(senseEffect.validateTargets?.(game, actor, sense, [...targets, ...wrong], context)).toBeTruthy();
+    expect(repairEffect.validateTargets?.(game, actor, repair, [first, ...targets, ...extra])).toBeNull();
+    expect(senseEffect.validateTargets?.(game, actor, sense, [...targets, ...extra], context)).toBeNull();
+    const repairOps = repairEffect.buildOperations(game, actor, repair, [first, ...targets, ...extra]);
+    expect(repairOps[0]).toEqual({ kind: "DISCARD", cardIds: [first] });
+    expect(repairOps.map((op) => op.kind)).toEqual(["DISCARD", "PLACE_FIELD", ...(level >= 4 ? ["DISCARD"] : []), "MARK_EFFECT_USED"]);
+    const repaired = applyAtomicOperationsV2(game, repairOps, repair);
+    expect(repaired.state.players[actor].field.rear).toEqual([role]);
+    expect(repaired.state.players[actor].retreat).toEqual([first, ...extra]);
+    expect(repaired.state.usage.effectUseKeysThisTurn).toEqual([`${repair}:multiverse-repair-strange`]);
+    const senseOps = senseEffect.buildOperations(game, actor, sense, [...targets, ...extra], context);
+    expect(senseOps.map((op) => op.kind)).toEqual(["BANISH", "PLACE_FIELD", ...(level >= 4 ? ["DISCARD"] : [])]);
+    place(game, actor, "rear", "BLOCKING");
+    const blockedRepair = applyAtomicOperationsV2(game, repairOps, repair);
+    expect(blockedRepair.state.players[actor].hand).toContain(second);
+    expect(blockedRepair.state.players[actor].void).toContain(role);
+    expect(blockedRepair.state.players[actor].retreat).toEqual([first]);
+    expect(blockedRepair.state.usage.effectUseKeysThisTurn).toEqual([]);
+    const blocked = applyAtomicOperationsV2(game, senseOps);
+    expect(blocked.state.players[actor].hand).toContain(second);
+    expect(blocked.state.players[actor].void).toContain(role);
+    expect(blocked.state.players[actor].void).toContain(sense);
+  });
+
+  it("多元修复在决策恢复后仍按选牌顺序结算，高等级角色放置夹在两次弃牌之间", () => {
+    const game = state();
+    const actor = game.activePlayer;
+    const source = place(game, actor, "vanguard", "SP01-066");
+    const role = place(game, actor, "void", "MULTIVERSE", { level: 4, features: ["多元"] });
+    const extra = place(game, actor, "hand", "EXTRA");
+    const first = place(game, actor, "hand", "FIRST");
+    const effectId = "multiverse-repair-strange";
+    const opened = executeCommandV2(game, {
+      actor, commandId: "repair-start", expectedRevision: game.revision,
+      command: { type: "ACTIVATE_EFFECT", sourceCardId: source, effectId },
+    });
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const recovered: GameStateV2 = JSON.parse(JSON.stringify(opened.state));
+    const submit = (cardIds: string[]) => executeCommandV2(recovered, {
+      actor, commandId: "repair-confirm", expectedRevision: recovered.revision,
+      command: { type: "ANSWER_DECISION", decisionId: recovered.decision!.id, cardIds },
+    });
+    expect(submit([first, role, "zone:rear"]).ok).toBe(false);
+    const answered = submit([role, first, "zone:rear", extra]);
+    expect(answered.ok).toBe(true);
+    if (!answered.ok) return;
+    expect(answered.events.filter((event) => ["CARDS_DISCARDED", "CARD_PLACED_FIELD_BY_EFFECT"].includes(event.type))).toEqual([
+      { type: "CARDS_DISCARDED", cardIds: [first] },
+      expect.objectContaining({ type: "CARD_PLACED_FIELD_BY_EFFECT", cardId: role, sourceCardId: source, fromZone: "void" }),
+      { type: "CARDS_DISCARDED", cardIds: [extra] },
+    ]);
+    expect(answered.state.usage.effectUseKeysThisTurn).toEqual([`${source}:${effectId}`]);
+    expect(answered.state.players[actor].retreat).toEqual([first, extra]);
+    expect(answered.state.players[actor].field.rear).toEqual([role]);
+  });
+
+  it("多元修复第一张手牌已不在手中时跳过放置、额外弃牌与使用次数登记", () => {
+    const game = state();
+    const actor = game.activePlayer;
+    const source = place(game, actor, "vanguard", "SP01-066");
+    const role = place(game, actor, "void", "MULTIVERSE", { level: 4, features: ["多元"] });
+    const first = place(game, actor, "hand", "FIRST");
+    const extra = place(game, actor, "hand", "EXTRA");
+    const effect = PROMO_EFFECT_DEFINITIONS_SP01_V2.find((item) => item.effectId === "multiverse-repair-strange")!;
+    const operations = effect.buildOperations(game, actor, source, [first, role, "zone:rear", extra]);
+    const moved = applyAtomicOperationsV2(game, [{ kind: "MOVE_TO_BASE", cardId: first, face: "up" }]).state;
+    const failed = applyAtomicOperationsV2(moved, operations, source);
+    expect(failed.trace.map((step) => step.succeeded)).toEqual([false, false, false, false]);
+    expect(failed.events).toEqual([]);
+    expect(failed.state.players[actor]).toEqual(moved.players[actor]);
+    expect(failed.state.usage.effectUseKeysThisTurn).toEqual([]);
+  });
+});
+
+describe("多元修复与多元感应的可支付选择", () => {
+  const repairId = "multiverse-repair-strange";
+  const senseId = "multiverse-sense-void-return";
+
+  function oneOpenZone() {
+    const game = state();
+    const actor = game.activePlayer;
+    const player = game.players[actor];
+    player.deck.push(...player.hand.splice(0));
+    place(game, actor, "flankLeft", "LEFT");
+    place(game, actor, "flankRight", "RIGHT");
+    return { game, actor };
+  }
+
+  it.each([3, 4])("多元修复仅有一组 Lv%i 角色、手牌和空战区时可以完成权威命令", (level) => {
+    const { game, actor } = oneOpenZone();
+    const source = place(game, actor, "vanguard", "SP01-066");
+    const role = place(game, actor, "void", "TARGET", { level, features: ["多元"] });
+    const hand = [place(game, actor, "hand", "FIRST")];
+    if (level >= 4) hand.push(place(game, actor, "hand", "EXTRA"));
+    const result = executeAuthoritativeCommandV2(game, {
+      actor, commandId: "repair", expectedRevision: game.revision,
+      command: { type: "ACTIVATE_EFFECT", sourceCardId: source, effectId: repairId },
+    });
+    if (!result.ok) throw new Error(result.message);
+    const choices = [...hand, role, "zone:rear"];
+    expect(result.state.decision).toMatchObject({ kind: "EFFECT_TARGETS", min: choices.length, max: choices.length, choices });
+    const resolved = answer(result.state, choices);
+    expect(resolved.state.players[actor].field.rear).toEqual([role]);
+    expect(resolved.state.players[actor].retreat).toEqual(hand);
+    expect(resolved.state.usage.effectUseKeysThisTurn).toContain(`${source}:${repairId}`);
+  });
+
+  it("多元修复手牌不足不会显示无法完成的起动或高等级目标，两档都可支付时允许 3 至 4 项", () => {
+    const { game, actor } = oneOpenZone();
+    const source = place(game, actor, "vanguard", "SP01-066");
+    const high = place(game, actor, "void", "HIGH", { level: 4, features: ["多元"] });
+    const first = place(game, actor, "hand", "FIRST");
+    const start = () => executeAuthoritativeCommandV2(game, {
+      actor, commandId: "repair", expectedRevision: game.revision,
+      command: { type: "ACTIVATE_EFFECT", sourceCardId: source, effectId: repairId },
+    });
+    expect(start().ok).toBe(false);
+    expect(projectBattleViewV2(game, actor, "test").legalActions.some((action) =>
+      action.type === "ACTIVATE_EFFECT" && action.effectIds.includes(repairId))).toBe(false);
+    const low = place(game, actor, "void", "LOW", { level: 3, features: ["多元"] });
+    const filtered = start();
+    if (!filtered.ok) throw new Error(filtered.message);
+    expect(filtered.state.decision).toMatchObject({ min: 3, max: 3, choices: [first, low, "zone:rear"] });
+    const extra = place(game, actor, "hand", "EXTRA");
+    const both = start();
+    if (!both.ok) throw new Error(both.message);
+    expect(both.state.decision).toMatchObject({ min: 3, max: 4, choices: [first, extra, high, low, "zone:rear"] });
+    expect(() => answer(both.state, [first, high, "zone:rear"])).toThrow();
+    expect(() => answer(both.state, [first, extra, low, "zone:rear"])).toThrow();
+  });
+
+  it.each([3, 4])("应对中裁剪 Lv%i 蛛网后，多元感应可选回场并保留另一方优先权", (level) => {
+    const { game, actor } = oneOpenZone();
+    const enemy = actor === 0 ? 1 : 0;
+    const host = place(game, actor, "vanguard", "HOST");
+    const booster = place(game, actor, "hand", "SP01-034");
+    const source = place(game, actor, "base", "SP01-070");
+    const web = place(game, actor, "retreat", "WEB", { level, features: ["蛛网"] });
+    const extra = level >= 4 ? [place(game, actor, "hand", "EXTRA")] : [];
+    const attached = applyAtomicOperationsV2(game, [{ kind: "ATTACH", cardId: booster, hostCardId: host }]).state;
+    const start = executeAuthoritativeCommandV2({
+      ...attached, flow: { kind: "TURN_RESPONSE", actor, priority: actor },
+      turnResponse: { priorityPlayer: actor, consecutivePasses: 0, responseSummoned: [false, false] },
+    }, {
+      actor, commandId: "prune-web", expectedRevision: game.revision,
+      command: { type: "ACTIVATE_EFFECT", sourceCardId: booster, effectId: "ultimate-mode-response-boost" },
+    });
+    if (!start.ok) throw new Error(start.message);
+    const optional = answer(start.state, [web]);
+    expect(optional.state.decision).toMatchObject({ kind: "OPTIONAL_EFFECT", actor });
+    const skipped = answer(optional.state, ["skip"]);
+    expect(skipped.state.players[actor].void).toEqual([web]);
+    expect(skipped.state.players[actor].baseCards).toContain(source);
+    const choose = answer(JSON.parse(JSON.stringify(optional.state)), ["resolve"]);
+    const choices = [web, "zone:rear", ...extra];
+    expect(choose.state.decision).toMatchObject({ kind: "EFFECT_TARGETS", min: choices.length, max: choices.length, choices });
+    const resolved = answer(choose.state, choices);
+    expect(resolved.state.decision).toBeNull();
+    expect(resolved.state.players[actor].field.rear).toEqual([web]);
+    expect(resolved.state.players[actor].void).toEqual([source]);
+    expect(resolved.state.players[actor].retreat).toEqual(extra);
+    expect(resolved.state.flow).toMatchObject({ kind: "TURN_RESPONSE", priority: enemy });
+  });
+
+  it("多元感应仅列出本次裁剪、仍在己方虚空且能支付的蛛网，失效后跳过可选决策", () => {
+    const { game, actor } = oneOpenZone();
+    const source = place(game, actor, "vanguard", "SP01-070");
+    const high = place(game, actor, "void", "HIGH", { level: 4, features: ["蛛网"] });
+    const old = place(game, actor, "void", "OLD", { level: 3, features: ["蛛网"] });
+    const enemy = place(game, actor === 0 ? 1 : 0, "void", "ENEMY", { level: 3, features: ["蛛网"] });
+    const stale = place(game, actor, "retreat", "STALE", { level: 3, features: ["蛛网"] });
+    const event = { type: "CARDS_BANISHED" as const, cardIds: [high, enemy, stale] };
+    expect(collectTriggeredEffectsV2(game, [event])).toHaveLength(0);
+    const low = place(game, actor, "void", "LOW", { level: 3, features: ["蛛网"] });
+    event.cardIds.push(low);
+    const queued = collectTriggeredEffectsV2(game, [event]);
+    expect(queued).toHaveLength(1);
+    expect(queued[0]).toMatchObject({ effectId: senseId, targeting: { min: 2, max: 2, choices: [low, "zone:rear"] } });
+    const effect = PROMO_EFFECT_DEFINITIONS_SP01_V2.find((item) => item.effectId === senseId)!;
+    for (const invalid of [old, high, enemy, stale]) {
+      const targets = [invalid, "zone:rear"];
+      expect(effect.validateTargets?.(game, actor, source, targets, { triggerEvent: event })).toBeTruthy();
+      expect(effect.buildOperations(game, actor, source, targets, { triggerEvent: event })).toEqual([]);
+    }
+    const moved = applyAtomicOperationsV2(game, [{ kind: "RETREAT", cardIds: [low], fromZone: "void" }]).state;
+    expect(prepareTriggerResolutionV2(moved, queued).state.decision).toBeNull();
+    const removed = applyAtomicOperationsV2(game, [{ kind: "RETREAT", cardIds: [source] }]).state;
+    expect(prepareTriggerResolutionV2(removed, queued).state.decision).toBeNull();
+    const extra = place(game, actor, "hand", "EXTRA");
+    const mixed = collectTriggeredEffectsV2(game, [event]);
+    expect(mixed[0].targeting).toMatchObject({ min: 2, max: 3, choices: [high, low, "zone:rear", extra] });
+    place(game, actor, "rear", "BLOCK");
+    expect(prepareTriggerResolutionV2(game, mixed).state.decision).toBeNull();
+    expect(collectTriggeredEffectsV2(game, [event])).toHaveLength(0);
+  });
+});
+
+describe("SP01-077 多元逆转", () => {
+  const effect = PROMO_EFFECT_DEFINITIONS_SP01_V2.find((item) => item.effectId === "multiverse-reversal-punk")!;
+
+  it.each([0, 1] as const)("玩家 %i 只将己方虚空区全部蛛网移回撤退区，不触发角色离场能力", (actor) => {
+    const game = state();
+    const enemy = actor === 0 ? 1 : 0;
+    const source = place(game, actor, "hand", "SP01-077", { features: ["人类", "蛛网"], level: 3 });
+    const first = place(game, actor, "void", "SP01-004", { features: ["蛛网"] });
+    const other = place(game, actor, "void", "OTHER", { features: ["机械"] });
+    const second = place(game, actor, "void", "WEB", { features: ["蛛网"] });
+    const previous = place(game, actor, "retreat", "PREVIOUS", { features: ["蛛网"] });
+    place(game, actor, "vanguard", "ALLY");
+    place(game, enemy, "void", "ENEMY-WEB", { features: ["蛛网"] });
+    place(game, enemy, "retreat", "ENEMY-RETIRED", { features: ["蛛网"] });
+    expect(effect.targeting?.(game, actor, source).choices).toEqual(["mode:banish-retreat", "mode:return-void"]);
+    const operations = effect.buildOperations(game, actor, source, ["mode:return-void"]);
+    expect(operations[1]).toEqual({
+      kind: "RETREAT", fromZone: "void", cardIds: [first, second], sourceCardId: source, requiresPreviousSuccess: true,
+    });
+    const resolved = applyAtomicOperationsV2(game, operations, source);
+    expect(resolved.state.players[actor].void).toEqual([other]);
+    expect(resolved.state.players[actor].retreat).toEqual([previous, source, first, second]);
+    expect(resolved.state.players[enemy]).toEqual(game.players[enemy]);
+    expect(resolved.events).toEqual([
+      { type: "CARDS_DISCARDED", cardIds: [source] },
+      { type: "CARDS_RETREATED", cardIds: [first, second], sourceCardId: source, reason: "effect", fromFieldCardIds: [] },
+    ]);
+    expect(collectTriggeredEffectsV2(resolved.state, resolved.events)).toHaveLength(0);
+  });
+
+  it("部分目标已离开虚空时拒绝整组移动，普通撤退也不能代替虚空回撤退", () => {
+    const game = state();
+    const actor = game.activePlayer;
+    const source = place(game, actor, "hand", "SP01-077", { features: ["蛛网"] });
+    const first = place(game, actor, "void", "FIRST", { features: ["蛛网"] });
+    const second = place(game, actor, "void", "SECOND", { features: ["蛛网"] });
+    const ordinary = applyAtomicOperationsV2(game, [{ kind: "RETREAT", cardIds: [first] }]);
+    expect(ordinary.trace[0].succeeded).toBe(false);
+    expect(ordinary.state.players[actor].void).toEqual([first, second]);
+    const operations = effect.buildOperations(game, actor, source, ["mode:return-void"]);
+    const moved = applyAtomicOperationsV2(game, [{ kind: "PLACE_FIELD", cardId: second, destination: "rear" }]).state;
+    const failed = applyAtomicOperationsV2(moved, operations, source);
+    expect(failed.trace.map((step) => step.succeeded)).toEqual([true, false]);
+    expect(failed.events).toEqual([{ type: "CARDS_DISCARDED", cardIds: [source] }]);
+    expect(failed.state.players[actor].field.rear).toEqual([second]);
+    expect(failed.state.players[actor].void).toEqual([first]);
+    expect(failed.state.players[actor].retreat).toEqual([source]);
+  });
+
+  it.each(["mode:return-void", "mode:banish-retreat"])("自身舍弃失败时不执行 %s", (mode) => {
+    const game = state();
+    const actor = game.activePlayer;
+    const source = place(game, actor, "hand", "SP01-077", { features: ["蛛网"] });
+    place(game, actor, "void", "VOID-WEB", { features: ["蛛网"] });
+    place(game, actor, "retreat", "RETIRED-WEB", { features: ["蛛网"] });
+    const operations = effect.buildOperations(game, actor, source, [mode]);
+    const absent = applyAtomicOperationsV2(game, [{ kind: "MOVE_TO_BASE", cardId: source, face: "up" }]).state;
+    expect(effect.canActivate?.(absent, actor, source)).toBe(false);
+    const failed = applyAtomicOperationsV2(absent, operations, source);
+    expect(failed.trace.map((step) => step.succeeded)).toEqual([false, false]);
+    expect(failed.events).toEqual([]);
+    expect(failed.state.players[actor]).toEqual(absent.players[actor]);
+  });
+
+  it("裁剪分支按舍弃后的撤退区结算，计入刚舍弃的蛛网来源", () => {
+    const game = state();
+    const actor = game.activePlayer;
+    const enemy = actor === 0 ? 1 : 0;
+    const source = place(game, actor, "hand", "SP01-077", { features: ["人类", "蛛网"] });
+    const first = place(game, actor, "retreat", "WEB", { features: ["蛛网"] });
+    const other = place(game, actor, "retreat", "NON-WEB");
+    const alreadyInVoid = place(game, actor, "void", "OLD", { features: ["蛛网"] });
+    place(game, enemy, "retreat", "ENEMY-WEB", { features: ["蛛网"] });
+    const operations = effect.buildOperations(game, actor, source, ["mode:banish-retreat"]);
+    const resolved = applyAtomicOperationsV2(game, operations, source);
+    expect(resolved.state.players[actor].retreat).toEqual([other]);
+    expect(resolved.state.players[actor].void).toEqual([alreadyInVoid, first, source]);
+    expect(resolved.state.players[enemy]).toEqual(game.players[enemy]);
+    expect(resolved.events).toEqual([
+      { type: "CARDS_DISCARDED", cardIds: [source] },
+      { type: "CARDS_BANISHED", cardIds: [first, source], sourceCardId: source, fromRetreatCardIds: [first, source] },
+    ]);
+  });
+
+  it("仅自身是蛛网时可裁剪自身，空虚空和伪造模式均不可选", () => {
+    const game = state();
+    const actor = game.activePlayer;
+    const source = place(game, actor, "hand", "SP01-077", { features: ["蛛网"] });
+    expect(effect.canActivate?.(game, actor, source)).toBe(true);
+    expect(effect.targeting?.(game, actor, source).choices).toEqual(["mode:banish-retreat"]);
+    expect(effect.buildOperations(game, actor, source, ["mode:return-void"])).toEqual([]);
+    expect(effect.buildOperations(game, actor, source, ["mode:forged"])).toEqual([]);
+    const result = applyAtomicOperationsV2(game, effect.buildOperations(game, actor, source, ["mode:banish-retreat"]), source);
+    expect(result.state.players[actor].void).toEqual([source]);
+    expect(result.state.players[actor].retreat).toEqual([]);
+  });
+});
 
 describe("SP01 结附/放置事件批次", () => {
   it("SP01-001～009 完成登记，13 个起动/触发效果进入注册表", () => {
@@ -69,6 +515,32 @@ describe("SP01 结附/放置事件批次", () => {
     expect(records).toHaveLength(80);
     expect(PROMO_EFFECT_DEFINITIONS_SP01_V2).toHaveLength(104);
     expect(effectRegistrySnapshotV2().filter((item) => /^SP01-/.test(item.cardNo))).toHaveLength(104);
+  });
+
+  it("SP01 每个效果均说明费用、对象、结算与期限，回合一次和回合持续分开记录", () => {
+    const entries = effectRegistrySnapshotV2().filter((item) => item.cardNo.startsWith("SP01-"));
+    for (const effect of entries) {
+      expect(effect.semanticContract.sources, effect.identity).toMatchObject({
+        cost: "declared", target: "declared", resolution: "declared", duration: "declared",
+      });
+      expect(["instant", "turn"], effect.identity).toContain(effect.semanticContract.duration);
+      if (effect.cardNo === "SP01-064" || effect.cardNo === "SP01-065") {
+        expect(effect.semanticContract.sources, effect.identity).toMatchObject({ condition: "declared", visibility: "declared" });
+      }
+    }
+    const contract = (id: string) => entries.find((item) => item.effectId === id)!.semanticContract;
+    expect(contract("spider-companion-silver-sable-draw")).toMatchObject({
+      cost: "retreat-one-own-base-card-including-covered", target: "controller", duration: "instant",
+    });
+    expect(contract("spider-nemesis-electro-arrival")).toMatchObject({
+      cost: "resolution-first:cover-base-character", duration: "turn",
+    });
+    expect(contract("spider-nemesis-negative-payment-lock")).toMatchObject({
+      cost: "none", target: "controller", duration: "turn",
+    });
+    expect(contract("multiverse-sense-void-return")).toMatchObject({
+      cost: "banish-self", resolution: "place-web-then-discard-one-hand-if-lv4-or-higher",
+    });
   });
 
   it("「蜘蛛宿敌」卡耐基从场上撤退后支付手牌并结附，随后压低敌方最低战力角色", () => {
@@ -96,24 +568,72 @@ describe("SP01 结附/放置事件批次", () => {
     expect(effectiveValueV2(resolved, low, "power")).toBe(0);
   });
 
-  it("「蜘蛛宿敌」神秘客展示同 Lv 红色手牌后放置，并记录回合一次", () => {
+  it.each([
+    { full: true, level: 3, placed: false },
+    { full: false, level: 3, placed: true },
+    { full: false, level: 2, placed: false },
+  ])("SP01-002 神秘客获得结附后展示 Lv$level 红手牌，满场 $full，放置 $placed，仍记录一次", ({ full, level, placed }) => {
     const game = state();
     const actor = game.activePlayer;
+    const player = game.players[actor];
+    player.deck.push(...player.hand.splice(0));
     const source = place(game, actor, "vanguard", "SP01-002", { level: 3 });
-    const red = place(game, actor, "hand", "RED-LV3", { level: 3, attribute: 1 });
-    const attachment = place(game, actor, "hand", "ATTACHMENT");
-    game.players[actor].hand = game.players[actor].hand.filter((id) => id !== attachment);
-    game.attachments[source] = [attachment];
-    const event = { type: "CARD_ATTACHED" as const, cardId: attachment, hostCardId: source };
-    const trigger = collectTriggeredEffectsV2(game, [event])[0];
-    expect(trigger.targeting?.choices).toEqual(expect.arrayContaining([red, "zone:rear"]));
-    const effect = PROMO_EFFECT_DEFINITIONS_SP01_V2.find((item) => item.effectId === "spider-nemesis-mysterio-illusion")!;
-    expect(effect.validateTargets?.(game, actor, source, [red, "zone:rear"])).toBeNull();
-    const resolved = applyAtomicOperationsV2(game, effect.buildOperations(game, actor, source, [red, "zone:rear"]));
-    expect(resolved.events.some((item) => item.type === "CARDS_REVEALED")).toBe(true);
-    expect(resolved.state.players[actor].field.rear).toContain(red);
-    expect(resolved.state.usage.effectUseKeysThisTurn).toContain(`${source}:spider-nemesis-mysterio-illusion`);
-    expect(collectTriggeredEffectsV2(resolved.state, [event])).toHaveLength(0);
+    const host = place(game, actor, "flankLeft", "SP01-009");
+    place(game, actor, "flankRight", "OTHER");
+    if (full) place(game, actor, "rear", "REAR");
+    const red = place(game, actor, "hand", "RED", { level, attribute: 1 });
+    if (level !== 3) place(game, actor, "hand", "RED-LV3", { level: 3, attribute: 1 });
+    const blue = place(game, actor, "hand", "BLUE", { level: 3, attribute: 2 });
+    const attachment = player.deck.shift()!;
+    game.attachments[host] = [attachment];
+    const rebind = executeAuthoritativeCommandV2(game, {
+      actor, commandId: "rebind-to-mysterio", expectedRevision: game.revision,
+      command: { type: "ACTIVATE_EFFECT", sourceCardId: host, effectId: "spider-ally-black-panther-rebind" },
+    });
+    if (!rebind.ok) throw new Error(rebind.message);
+    const attached = answer(rebind.state, [attachment, source]);
+    const pending = attached.state;
+    expect(pending.decision).toMatchObject({ kind: "EFFECT_TARGETS", actor, min: 1, max: full ? 1 : 2 });
+    expect(pending.decision!.choices).not.toContain(blue);
+    if (full) expect(pending.decision!.choices).toEqual([red]);
+    else {
+      expect(pending.decision!.choices).toContain("zone:rear");
+      expect(submitDecision(pending, placed ? [red] : [red, "zone:rear"])).toMatchObject({ ok: false, code: "INVALID_TARGET" });
+    }
+    const result = answer(pending, placed ? [red, "zone:rear"] : [red]);
+    expect(result.events).toContainEqual({ type: "CARDS_REVEALED", sourceCardId: source, cards: [{ instanceId: red, definitionId: game.cards[red].definitionId }] });
+    expect(result.state.decision).toBeNull();
+    expect(result.state.players[actor].field.rear).toEqual(placed ? [red] : player.field.rear);
+    expect(result.state.players[actor].hand).toEqual(placed ? player.hand.filter(id => id !== red) : player.hand);
+    expect(result.state.usage.effectUseKeysThisTurn).toContain(`${source}:spider-nemesis-mysterio-illusion`);
+    expect(collectTriggeredEffectsV2(result.state, attached.events)).toHaveLength(0);
+  });
+
+  it("SP01-003 选中的战区角色是费用，落点属于回归角色，不能按费用卡位置误判为仅能去基地", () => {
+    const game = state();
+    const actor = game.activePlayer;
+    const enemy = actor === 0 ? 1 : 0;
+    const source = place(game, actor, "retreat", "SP01-003", { level: 6 });
+    const cost = place(game, actor, "vanguard", "OWN-LV6", { level: 6 });
+    place(game, enemy, "vanguard", "ENEMY-1");
+    place(game, enemy, "rear", "ENEMY-2");
+    const result = executeCommandV2(game, {
+      actor, commandId: "phoenix-placement", expectedRevision: game.revision,
+      command: { type: "ACTIVATE_EFFECT", sourceCardId: source, effectId: "phoenix-host-return" },
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const view = projectBattleViewV2(result.state, actor, "test");
+    expect(view.decisionCards.find(card => card.instanceId === cost)?.destinationChoices)
+      .toEqual(["zone:flankLeft", "zone:flankRight", "zone:rear"]);
+    expect(projectBattleViewV2(result.state, enemy, "test").decisionCards).toEqual([]);
+    expect(projectObserverBattleViewV2(result.state, "public", "test").decisionCards).toEqual([]);
+    const answered = executeCommandV2(result.state, {
+      actor, commandId: "phoenix-confirm", expectedRevision: result.state.revision,
+      command: { type: "ANSWER_DECISION", decisionId: view.pendingDecision!.id, cardIds: [cost, "zone:rear"] },
+    });
+    expect(answered.ok).toBe(true);
+    if (answered.ok) expect(answered.state.players[actor].field.rear).toContain(source);
   });
 
   it("「凤凰宿主」从撤退区回归后完成敌方 Lv6 撤退、手牌回底，并禁止自身作为本回合号召素材", () => {
@@ -257,6 +777,60 @@ describe("SP01 结附/放置事件批次", () => {
     expect(resolved.players[enemy].deck).toHaveLength(deckBefore - 2);
     expect(resolved.players[enemy].retreat).toHaveLength(2);
     expect(collectTriggeredEffectsV2(moved.state, [{ type: "CARD_ATTACHED", cardId: attached, hostCardId: source }])).toHaveLength(0);
+    expect(collectTriggeredEffectsV2(moved.state, [{ type: "CARD_ATTACHED", cardId: attached, hostCardId: oldHost, sourceCardId: source }])).toHaveLength(0);
+  });
+
+  it.each([
+    ["SP01-009-MR", 1], ["SP01-009-SR", 1],
+    ["SP01-009-MR", 2], ["SP01-009-SR", 2],
+  ] as const)("%s 起动转移结附，敌方牌库仅剩 %i 张时尽可能舍弃并判负", (printId, count) => {
+    const catalog = JSON.parse(readFileSync(new URL("../../../../../public/cards.json", import.meta.url), "utf8")) as CardDatabase;
+    const print = catalog.cards.find(card => card.id === printId)!;
+    expect(print).toMatchObject({ card_no: "SP01-009", abilityKinds: "ACTI,TRIG" });
+    const input = fixtureInput();
+    input.cardDefinitions = [...input.cardDefinitions, print];
+    for (const player of input.players) player.mainDeck[0] = printId;
+    const game = createGameV2(input);
+    const actor = game.activePlayer;
+    const enemy = actor === 0 ? 1 : 0;
+    game.status = "playing";
+    game.flow = { kind: "ACTION", actor };
+    game.decision = null;
+    const player = game.players[actor];
+    const source = [...player.deck, ...player.hand].find(id => game.cards[id].definitionId === printId)!;
+    player.hand = player.hand.filter(id => id !== source);
+    player.deck = player.deck.filter(id => id !== source);
+    player.field.vanguard.push(source);
+    const oldHost = place(game, actor, "base", "OLD-HOST");
+    const attached = player.hand.shift()!;
+    game.attachments[oldHost] = [attached];
+    const opponent = game.players[enemy];
+    opponent.retreat.push(...opponent.deck.splice(count));
+    const remaining = [...opponent.deck];
+
+    const requested = executeAuthoritativeCommandV2(game, {
+      actor, commandId: "rebind", expectedRevision: game.revision,
+      command: { type: "ACTIVATE_EFFECT", sourceCardId: source, effectId: "spider-ally-black-panther-rebind" },
+    });
+    if (!requested.ok) throw new Error(requested.message);
+    expect(requested.state.decision).toMatchObject({ actor, kind: "EFFECT_TARGETS" });
+    expect(requested.state.players[enemy].deck).toEqual(remaining);
+    const result = executeAuthoritativeCommandV2(requested.state, {
+      actor, commandId: "attach", expectedRevision: requested.state.revision,
+      command: { type: "ANSWER_DECISION", decisionId: requested.state.decision!.id, cardIds: [attached, source] },
+    });
+    if (!result.ok) throw new Error(result.message);
+    expect(result.state.attachments[source]).toEqual([attached]);
+    expect(result.events.filter(event => ["CARD_ATTACHED", "EFFECT_PRESENTED", "CARDS_DISCARDED", "GAME_WON"].includes(event.type))).toMatchObject([
+      { type: "EFFECT_PRESENTED", definitionId: printId, effectId: "spider-ally-black-panther-rebind" },
+      { type: "CARD_ATTACHED", cardId: attached, hostCardId: source, sourceCardId: source },
+      { type: "EFFECT_PRESENTED", definitionId: printId, effectId: "spider-ally-black-panther-mill" },
+      { type: "CARDS_DISCARDED", cardIds: remaining },
+      { type: "GAME_WON", winner: actor, reason: "deck_empty" },
+    ]);
+    expect(result.state.players[enemy].deck).toEqual([]);
+    expect(result.state.players[enemy].retreat).toEqual([...opponent.retreat, ...remaining]);
+    expect(result.state).toMatchObject({ status: "finished", flow: { kind: "FINISHED" }, winner: actor, decision: null });
   });
 
   it("「杀意解放」按敌方战区角色数舍弃等量手牌，并同步获得 Lv、R、战力增幅", () => {
@@ -391,7 +965,7 @@ describe("SP01 结附/放置事件批次", () => {
     expect(resolved.players[actor].hand).toContain(covered);
   });
 
-  it("「命运牵引」分别识别结附宿主攻击与【蛛网】效果放置，并裁剪双方卡组顶", () => {
+  it("「命运牵引」仅在结附宿主攻击时裁剪双方各 1 张，按结算时牌库顶进入虚空", () => {
     const game = state();
     const actor = game.activePlayer;
     const enemy = (actor === 0 ? 1 : 0) as PlayerIndex;
@@ -400,21 +974,61 @@ describe("SP01 结附/放置事件批次", () => {
     game.players[actor].hand = game.players[actor].hand.filter((id) => id !== source);
     game.attachments[host] = [source];
     const attack = { type: "ATTACK_DECLARED" as const, actor, attackerId: host, target: { kind: "breach" as const, zone: "vanguard" as const } };
+    const other = place(game, actor, "rear", "OTHER");
+    expect(collectTriggeredEffectsV2(game, [{ ...attack, attackerId: other }])).toHaveLength(0);
     const attackTrigger = collectTriggeredEffectsV2(game, [attack]).find((item) => item.effectId === "destiny-pull-attack-mill")!;
-    const attackResolved = applyAtomicOperationsV2(game, attackTrigger.operations).state;
-    expect(attackResolved.players[actor].retreat).toHaveLength(1);
-    expect(attackResolved.players[enemy].retreat).toHaveLength(1);
+    expect(attackTrigger.optional).toBe(true);
+    const before = applyAtomicOperationsV2(game, [{ kind: "DRAW", actor, count: 1 }, { kind: "DRAW", actor: enemy, count: 1 }]).state;
+    const resolved = applyAtomicOperationsV2(before, attackTrigger.operations);
+    expect(resolved.events).toEqual([actor, enemy].map((seat) => ({
+      type: "CARDS_BANISHED", sourceCardId: source, cardIds: before.players[seat].deck.slice(0, 1),
+    })));
+    for (const seat of [actor, enemy]) {
+      expect(resolved.state.players[seat].void).toEqual(before.players[seat].deck.slice(0, 1));
+      expect(resolved.state.players[seat].deck).toEqual(before.players[seat].deck.slice(1));
+      expect(resolved.state.players[seat].retreat).toEqual(before.players[seat].retreat);
+    }
+  });
 
-    const placedGame = state();
-    const placedActor = placedGame.activePlayer;
-    const placedEnemy = (placedActor === 0 ? 1 : 0) as PlayerIndex;
-    const placedSource = place(placedGame, placedActor, "hand", "SP01-015", { features: ["蛛网"] });
-    const webCause = place(placedGame, placedActor, "base", "WEB-CAUSE", { features: ["蛛网"] });
-    const placed = applyAtomicOperationsV2(placedGame, [{ kind: "PLACE_FIELD", cardId: placedSource, destination: "vanguard", sourceCardId: webCause }]);
-    const placementTrigger = collectTriggeredEffectsV2(placed.state, placed.events).find((item) => item.effectId === "destiny-pull-web-placement-mill")!;
-    const placementResolved = applyAtomicOperationsV2(placed.state, placementTrigger.operations).state;
-    expect(placementResolved.players[placedActor].retreat).toHaveLength(3);
-    expect(placementResolved.players[placedEnemy].retreat).toHaveLength(3);
+  it("「命运牵引」仅由蛛网效果放置时双方各裁剪 3 张", () => {
+    const game = state();
+    const actor = game.activePlayer;
+    const enemy = actor === 0 ? 1 : 0;
+    const source = place(game, actor, "hand", "SP01-015", { features: ["蛛网"] });
+    const cause = place(game, actor, "base", "WEB-CAUSE", { features: ["蛛网"] });
+    const other = place(game, actor, "base", "OTHER");
+    const nonWeb = applyAtomicOperationsV2(game, [{ kind: "PLACE_FIELD", cardId: source, destination: "vanguard", sourceCardId: other }]);
+    expect(collectTriggeredEffectsV2(nonWeb.state, nonWeb.events)).toHaveLength(0);
+    const placed = applyAtomicOperationsV2(game, [{ kind: "PLACE_FIELD", cardId: source, destination: "vanguard", sourceCardId: cause }]);
+    const trigger = collectTriggeredEffectsV2(placed.state, placed.events).find((item) => item.effectId === "destiny-pull-web-placement-mill")!;
+    expect(trigger.optional).toBe(true);
+    const before = placed.state;
+    const resolved = applyAtomicOperationsV2(before, trigger.operations);
+    expect(resolved.events).toEqual([actor, enemy].map((seat) => ({
+      type: "CARDS_BANISHED", sourceCardId: source, cardIds: before.players[seat].deck.slice(0, 3),
+    })));
+    expect(resolved.events.some((event) => event.type === "CARDS_DISCARDED")).toBe(false);
+    for (const seat of [actor, enemy]) {
+      expect(resolved.state.players[seat].void).toEqual(before.players[seat].deck.slice(0, 3));
+      expect(resolved.state.players[seat].deck).toEqual(before.players[seat].deck.slice(3));
+      expect(resolved.state.players[seat].retreat).toEqual(before.players[seat].retreat);
+    }
+  });
+
+  it.each([1, 3])("「命运牵引」先裁剪我方仅余的 %i 张，牌库耗尽后对局结束", (remaining) => {
+    const game = state();
+    const actor = game.activePlayer;
+    const enemy = actor === 0 ? 1 : 0;
+    const source = place(game, actor, "vanguard", "SP01-015");
+    game.players[actor].hand.push(...game.players[actor].deck.splice(remaining));
+    const effect = PROMO_EFFECT_DEFINITIONS_SP01_V2.find((item) => item.effectId === "destiny-pull-web-placement-mill")!;
+    const resolved = applyAtomicOperationsV2(game, effect.buildOperations(game, actor, source, []));
+    expect(resolved.events).toEqual([
+      { type: "CARDS_BANISHED", cardIds: game.players[actor].deck, sourceCardId: source },
+      { type: "GAME_WON", reason: "deck_empty", winner: enemy },
+    ]);
+    expect(resolved.state.players[actor].void).toEqual(game.players[actor].deck);
+    expect(resolved.state.players[enemy].deck).toEqual(game.players[enemy].deck);
   });
 
   it("「蜘蛛伴侣」银貂支付两张侧翼角色后，撤退敌方侧翼或后卫 Lv5 以下角色", () => {
@@ -719,20 +1333,69 @@ describe("SP01 结附/放置事件批次", () => {
     expect(effectiveValueV2(resolved, host, "power")).toBe(4000);
   });
 
+  it.each(["SP01-035", "SP01-039"])("%s 唯一角色仍须指定落点，候选失效后按实际可用区域刷新", cardNo => {
+    const game = state();
+    const actor = game.activePlayer;
+    const source = place(game, actor, "vanguard", cardNo);
+    const human = place(game, actor, "retreat", "HUMAN", { features: ["人类"] });
+    const mirror = cardNo === "SP01-035";
+    const zone = mirror ? "void" : "retreat";
+    const options = mirror ? { name: "蜘蛛侠", level: 3 } : { name: "奥创" };
+    const target = place(game, actor, zone, "TARGET", options);
+    const queued = collectTriggeredEffectsV2(game, [mirror
+      ? { type: "CHARACTER_BATTLE_RESOLVED", attackerId: human, targetId: "target", winnerCardId: "target", defeatedCardIds: [human], tied: false }
+      : { type: "CARD_PLACED_FIELD_BY_EFFECT", actor, cardId: source, destination: "vanguard", fromZone: "retreat" },
+    ]);
+    expect(queued).toHaveLength(1);
+    const prepared = prepareTriggerResolutionV2(game, queued).state;
+    const pending = mirror ? answer(prepared, ["resolve"]).state : prepared;
+    expect(pending.decision).toMatchObject({ min: 2, max: 2, choices: expect.arrayContaining([target, "zone:rear"]) });
+    expect(answer(pending, [target, "zone:rear"]).state.players[actor].field.rear).toEqual([target]);
+
+    const absent = applyAtomicOperationsV2(game, [{ kind: "MOVE_TO_HAND", cardIds: [target] }]).state;
+    expect(prepareTriggerResolutionV2(absent, queued).state.decision).toBeNull();
+    place(game, actor, zone, "OTHER", options);
+    for (const occupied of ["rear", "flankLeft", "flankRight"] as const) place(game, actor, occupied, "OCCUPIED");
+    const full = prepareTriggerResolutionV2(game, queued).state;
+    if (!mirror) {
+      expect(full.decision).toBeNull();
+      return;
+    }
+    const refreshed = answer(full, ["resolve"]).state;
+    expect(refreshed.decision?.choices.filter(id => id.startsWith("zone:")).sort()).toEqual(["zone:base", "zone:vanguard"]);
+    const faceUp = answer(refreshed, [target, "zone:base"]);
+    expect(faceUp.state.players[actor].baseCards).toEqual([target]);
+    expect(faceUp.state.players[actor].baseCovered).toEqual([]);
+    expect(faceUp.state.players[actor].void).toContain(source);
+    expect(faceUp.events).toContainEqual(expect.objectContaining({ type: "CHARACTER_PLACED", destination: "base", cardId: target }));
+    for (let n = 0; n < 6; n++) place(game, actor, n % 2 ? "covered" : "base", "BASE");
+    const noBase = answer(prepareTriggerResolutionV2(game, queued).state, ["resolve"]).state;
+    expect(noBase.decision?.choices.filter(id => id.startsWith("zone:"))).toEqual(["zone:vanguard"]);
+    expect(submitDecision(noBase, [target, "zone:base"])).toMatchObject({ ok: false, code: "CHOICE_NOT_AVAILABLE" });
+    const replaced = answer(JSON.parse(JSON.stringify(noBase)), ["zone:vanguard", target]);
+    expect(replaced.state.players[actor].field.vanguard).toEqual([target]);
+    expect(replaced.state.players[actor].void).toContain(source);
+    const lostSource = applyAtomicOperationsV2(game, [{ kind: "RETREAT", cardIds: [source] }]).state;
+    expect(prepareTriggerResolutionV2(lostSource, queued).state.decision).toBeNull();
+  });
+
   it("「命运镜像」在人类战败时裁剪自身，把虚空 Lv3 蜘蛛侠放置进空战区", () => {
     const game = state();
     const actor = game.activePlayer;
     const source = place(game, actor, "rear", "SP01-035");
     const defeated = place(game, actor, "retreat", "HUMAN", { features: ["人类"] });
-    const spider = place(game, actor, "retreat", "SPIDER", { name: "蜘蛛侠", level: 3 });
-    game.players[actor].retreat = game.players[actor].retreat.filter((id) => id !== spider);
-    game.players[actor].void.push(spider);
+    const spider = place(game, actor, "void", "SPIDER", { name: "蜘蛛侠", level: 3 });
+    const other = place(game, actor, "void", "OTHER-SPIDER", { name: "蜘蛛侠", level: 3 });
     const battle = { type: "CHARACTER_BATTLE_RESOLVED" as const, attackerId: defeated, targetId: "target", winnerCardId: "target", defeatedCardIds: [defeated], tied: false };
     const candidate = collectTriggeredEffectsV2(game, [battle]).find((item) => item.effectId === "destiny-mirror-prowler")!;
     expect(candidate.optional).toBe(true);
-    const effect = PROMO_EFFECT_DEFINITIONS_SP01_V2.find((item) => item.effectId === "destiny-mirror-prowler")!;
-    const resolved = applyAtomicOperationsV2(game, effect.buildOperations(game, actor, source, [spider, "zone:vanguard"])).state;
+    const optional = prepareTriggerResolutionV2(game, [candidate]).state;
+    const pending = answer(optional, ["resolve"]).state;
+    expect(submitDecision(pending, [spider, other])).toMatchObject({ ok: false, code: "INVALID_TARGET" });
+    expect(submitDecision(pending, ["zone:vanguard", "zone:flankLeft"])).toMatchObject({ ok: false, code: "INVALID_TARGET" });
+    const resolved = answer(pending, ["zone:vanguard", spider]).state;
     expect(resolved.players[actor].void).toContain(source);
+    expect(resolved.players[actor].void).toContain(other);
     expect(resolved.players[actor].field.vanguard).toEqual([spider]);
   });
 
@@ -786,12 +1449,18 @@ describe("SP01 结附/放置事件批次", () => {
     const actor = game.activePlayer;
     const source = place(game, actor, "retreat", "SP01-039");
     const ultron = place(game, actor, "retreat", "ULTRON", { name: "奥创" });
+    const other = place(game, actor, "retreat", "OTHER-ULTRON", { name: "奥创" });
     const placed = applyAtomicOperationsV2(game, [{ kind: "PLACE_FIELD", cardId: source, destination: "vanguard", sourceCardId: source }]);
     const candidate = collectTriggeredEffectsV2(placed.state, placed.events).find((item) => item.effectId === "consciousness-spore-ultron")!;
-    const effect = PROMO_EFFECT_DEFINITIONS_SP01_V2.find((item) => item.effectId === "consciousness-spore-ultron")!;
     const hand = [...placed.state.players[actor].hand];
-    const resolved = applyAtomicOperationsV2(placed.state, effect.buildOperations(placed.state, actor, source, [ultron, "zone:rear"])).state;
+    const pending = prepareTriggerResolutionV2(placed.state, [candidate]).state;
+    expect(pending.decision?.choices).not.toContain("zone:base");
+    expect(submitDecision(pending, [ultron, "zone:base"])).toMatchObject({ ok: false, code: "CHOICE_NOT_AVAILABLE" });
+    expect(submitDecision(pending, [ultron, other])).toMatchObject({ ok: false, code: "INVALID_TARGET" });
+    expect(submitDecision(pending, ["zone:rear", "zone:flankRight"])).toMatchObject({ ok: false, code: "INVALID_TARGET" });
+    const resolved = answer(pending, [ultron, "zone:rear"]).state;
     expect(resolved.players[actor].field.rear).toEqual([ultron]);
+    expect(resolved.players[actor].retreat).toContain(other);
     expect(resolved.players[actor].baseCovered).toEqual(expect.arrayContaining(hand));
   });
 
@@ -841,6 +1510,25 @@ describe("SP01 结附/放置事件批次", () => {
     const candidate = collectTriggeredEffectsV2(infiltrated.state, [turnDraw]).find((item) => item.effectId === "spider-nemesis-green-goblin-bottom-banish")!;
     const resolved = applyAtomicOperationsV2(infiltrated.state, candidate.operations).state;
     expect(resolved.players[enemy].void).toEqual(expect.arrayContaining(bottom));
+    expect(collectTriggeredEffectsV2(resolved, [turnDraw])).toEqual([]);
+  });
+
+  it.each([1, 2, 3])("SP01-042 异主绿魔强制裁剪控制者卡组底仅余的 %i 张并判负", remaining => {
+    const game = state();
+    const actor = game.activePlayer;
+    const owner = actor === 0 ? 1 : 0;
+    const source = place(game, owner, "vanguard", "SP01-042");
+    const controlled = applyAtomicOperationsV2(game, [{ kind: "MOVE_TO_BASE", cardId: source, controller: actor, face: "up" }]).state;
+    const player = controlled.players[actor];
+    player.hand.push(...player.deck.splice(remaining));
+    const triggers = collectTriggeredEffectsV2(controlled, [{ type: "TURN_CARDS_DRAWN", actor, count: 2 }]);
+    expect(triggers).toMatchObject([{ effectId: "spider-nemesis-green-goblin-bottom-banish", controller: actor, optional: false }]);
+    const result = prepareTriggerResolutionV2(controlled, triggers);
+    expect(result.state.players[actor].void).toEqual(player.deck);
+    expect(result.state.players[actor].deck).toEqual([]);
+    expect(result.state.players[owner].deck).toEqual(game.players[owner].deck);
+    expect(result.state).toMatchObject({ status: "finished", winner: owner, decision: null });
+    expect(result.events).toContainEqual({ type: "GAME_WON", reason: "deck_empty", winner: owner });
   });
 
   it("「蜘蛛宿敌」金并在后卫支付 1 张手牌，可选择是否继续放置宿敌援军", () => {
@@ -1169,10 +1857,27 @@ describe("SP01 结附/放置事件批次", () => {
 
     const highPayment = place(locked, actor, "base", "HIGH-PAYMENT", { level: 5 });
     const summon = place(locked, actor, "hand", "LV5-SUMMON", { level: 5 });
-    const result = executeCommandV2(locked, { actor, expectedRevision: locked.revision, command: { type: "SUMMON_CHARACTER", cardId: summon } });
+    const result = executeCommandV2(locked, { actor, commandId: "blocked-payment", expectedRevision: locked.revision, command: { type: "SUMMON_CHARACTER", cardId: summon } });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.code).toBe("COST_MISMATCH");
     expect(locked.players[actor].baseCards).toContain(highPayment);
+
+    // A level lock must never look at the hidden face of a covered payment card.
+    locked.cards[faceUp].level = 5;
+    locked.cards[covered].level = 3;
+    locked.cards[summon].level = 4;
+    const view = projectBattleViewV2(locked, actor, "test");
+    expect(view.legalActions).toContainEqual(expect.objectContaining({
+      type: "SUMMON_CHARACTER", cardId: summon, requiresPayment: true,
+    }));
+    const started = executeCommandV2(locked, {
+      actor, commandId: "covered-payment", expectedRevision: locked.revision,
+      command: { type: "SUMMON_CHARACTER", cardId: summon },
+    });
+    if (!started.ok) throw new Error(started.message);
+    expect(started.state.decision?.choices).toEqual([covered, faceUp]);
+    const paid = answer(started.state, [covered, faceUp]);
+    expect(paid.state.players[actor].retreat).toEqual(expect.arrayContaining([covered, faceUp]));
   });
 
   it("「地狱之王」墨菲斯托保留献祭角色 Lv 上下文，抽牌后可选同 Lv 无效果角色入场", () => {
@@ -1218,6 +1923,94 @@ describe("SP01 结附/放置事件批次", () => {
     expect(isCardEffectSuppressedV2(detached, host)).toBe(false);
     expect(hasKeywordV2(detached, host, "intercept")).toBe(true);
     expect(hasKeywordV2(detached, host, "combo")).toBe(true);
+  });
+
+  it.each([
+    ["SP01-064", "dual-destiny", "vanguard"],
+    ["SP01-064", "dual-destiny", "base"],
+    ["SP01-065", "destiny-resonance", "vanguard"],
+    ["SP01-065", "destiny-resonance", "base"],
+  ] as const)("%s（%s）在 %s 与蛛网宿主互换获得空袭，敌方回合开始换回后由新宿主获得拦截", (cardNo, prefix, zone) => {
+    const actionId = `${prefix}-action-swap`;
+    const turnId = `${prefix}-turn-swap`;
+    expect(CARD_IMPLEMENTATIONS_V2.find((card) => card.cardNo === cardNo)?.effectIds).toEqual([actionId, turnId]);
+    const records = effectRegistrySnapshotV2().filter((item) => item.cardNo === cardNo);
+    expect(records).toHaveLength(2);
+    for (const record of records) {
+      expect(record.usage).toBe("turn_once");
+      expect(Object.values(record.semanticContract.sources)).toEqual(Array(6).fill("declared"));
+    }
+    const game = state();
+    const actor = game.activePlayer;
+    const enemy: PlayerIndex = actor === 0 ? 1 : 0;
+    const host = place(game, actor, zone, "WEB", { features: ["蛛网"] });
+    const other = place(game, actor, "hand", "OTHER");
+    const source = place(game, actor, "hand", cardNo);
+    const attached = applyAtomicOperationsV2(game, [
+      { kind: "ATTACH", cardId: other, hostCardId: host },
+      { kind: "ATTACH", cardId: source, hostCardId: host },
+    ]).state;
+    const activate = (input: GameStateV2) => executeAuthoritativeCommandV2(input, {
+      actor, commandId: "swap", expectedRevision: input.revision,
+      command: { type: "ACTIVATE_EFFECT", sourceCardId: source, effectId: actionId },
+    });
+    const action = activate(attached);
+    if (!action.ok) throw new Error(action.message);
+    const moved = action.state;
+    const zoneCards = (input: GameStateV2) => zone === "base" ? input.players[actor].baseCards : input.players[actor].field[zone];
+    expect(zoneCards(moved)).toEqual([source]);
+    expect(moved.attachments[source]).toEqual([other, host]);
+    expect(moved.attachments[host]).toBeUndefined();
+    expect(moved.usage.enteredThisTurn).toEqual(attached.usage.enteredThisTurn);
+    expect(action.events.some((event) => event.type === "CHARACTER_PLACED")).toBe(false);
+    expect(hasKeywordV2(moved, source, "airRaid")).toBe(true);
+    expect(hasKeywordV2(moved, host, "airRaid")).toBe(false);
+    expect(moved.usage.effectUseKeysThisTurn).toContain(`${source}:${actionId}`);
+    const swappedBack = applyAtomicOperationsV2(moved, [{ kind: "SWAP_POSITIONS", cardIds: [source, host] }]).state;
+    expect(activate(swappedBack).ok).toBe(false);
+
+    const effectDraw = applyAtomicOperationsV2(moved, [{ kind: "DRAW", actor: enemy, count: 2 }], other);
+    expect(collectTriggeredEffectsV2(effectDraw.state, effectDraw.events)).toHaveLength(0);
+    expect(collectTriggeredEffectsV2(moved, [{ type: "TURN_CARDS_DRAWN", actor, count: 2 }])).toHaveLength(0);
+    const turn = executeAuthoritativeCommandV2({
+      ...moved, flow: { kind: "TURN_RESPONSE", actor, priority: actor },
+      turnResponse: { priorityPlayer: actor, consecutivePasses: 1, responseSummoned: [false, false] },
+    }, { actor, commandId: "pass", expectedRevision: moved.revision, command: { type: "PASS_PRIORITY" } });
+    if (!turn.ok) throw new Error(turn.message);
+    expect(turn.state.activePlayer).toBe(enemy);
+    expect(hasKeywordV2(turn.state, source, "airRaid")).toBe(false);
+    expect(turn.state.decision).toMatchObject({ actor, kind: "EFFECT_TARGETS", choices: [host], min: 1, max: 1 });
+    const answer = executeAuthoritativeCommandV2(turn.state, {
+      actor, commandId: "choose", expectedRevision: turn.state.revision,
+      command: { type: "ANSWER_DECISION", decisionId: turn.state.decision!.id, cardIds: [host] },
+    });
+    if (!answer.ok) throw new Error(answer.message);
+    expect(zoneCards(answer.state)).toEqual([host]);
+    expect(answer.state.attachments[host]).toEqual([other, source]);
+    expect(hasKeywordV2(answer.state, host, "intercept")).toBe(true);
+    expect(hasKeywordV2(answer.state, source, "intercept")).toBe(false);
+    expect(answer.state.usage.effectUseKeysThisTurn).toContain(`${source}:${turnId}`);
+    const restored = applyAtomicOperationsV2(answer.state, [{ kind: "SWAP_POSITIONS", cardIds: [source, host] }]).state;
+    expect(collectTriggeredEffectsV2(restored, turn.events)).toHaveLength(0);
+  });
+
+  it("SP01-065 不能从手牌、非蛛网宿主起动，替换失败也不获得空袭", () => {
+    const game = state();
+    const actor = game.activePlayer;
+    const source = place(game, actor, "hand", "SP01-065");
+    const host = place(game, actor, "vanguard", "OTHER");
+    const action = PROMO_EFFECT_DEFINITIONS_SP01_V2.find((item) => item.effectId === "destiny-resonance-action-swap")!;
+    expect(action.canActivate?.(game, actor, source)).toBe(false);
+    const attached = applyAtomicOperationsV2(game, [{ kind: "ATTACH", cardId: source, hostCardId: host }]).state;
+    expect(action.canActivate?.(attached, actor, source)).toBe(false);
+    attached.cards[host].features = ["蛛网"];
+    const operations = action.buildOperations(attached, actor, source, []);
+    const removed = applyAtomicOperationsV2(attached, [{ kind: "DETACH", cardId: source, destination: "base" }]).state;
+    expect(action.buildOperations(removed, actor, source, [])).toEqual([]);
+    const resolved = applyAtomicOperationsV2(removed, operations);
+    expect(resolved.trace.map((item) => item.succeeded)).toEqual([false, false, false]);
+    expect(hasKeywordV2(resolved.state, source, "airRaid")).toBe(false);
+    expect(resolved.state.usage.effectUseKeysThisTurn).toHaveLength(0);
   });
 
   it("反毒液抑制层统一阻止宿主的起动与触发效果", () => {
@@ -1277,7 +2070,7 @@ describe("SP01 结附/放置事件批次", () => {
     const banished = applyAtomicOperationsV2(milled, [{ kind: "BANISH", cardIds: [web], sourceCardId: host }]);
     const candidate = collectTriggeredEffectsV2(banished.state, banished.events).find((item) => item.effectId === "multiverse-sense-void-return")!;
     const effect = PROMO_EFFECT_DEFINITIONS_SP01_V2.find((item) => item.effectId === "multiverse-sense-void-return")!;
-    const resolved = applyAtomicOperationsV2(banished.state, effect.buildOperations(banished.state, actor, source, [web, "zone:rear"])).state;
+    const resolved = applyAtomicOperationsV2(banished.state, effect.buildOperations(banished.state, actor, source, [web, "zone:rear"], { triggerEvent: candidate.triggerEvent })).state;
     expect(resolved.players[actor].void).toContain(source);
     expect(resolved.players[actor].field.rear).toEqual([web]);
   });
@@ -1359,6 +2152,28 @@ describe("SP01 结附/放置事件批次", () => {
     const resolved = applyAtomicOperationsV2(banished.state, follow.buildOperations(banished.state, actor, source, [sameName, "zone:vanguard"], context), source).state;
     expect(candidate.optional).toBe(true);
     expect(resolved.players[actor].field.vanguard).toEqual([sameName]);
+  });
+
+  it("撤退区起动在满足条件时由己方投影开放，并能通过真实命令完成返场", () => {
+    const game = state();
+    const actor = game.activePlayer;
+    const sourceCardId = place(game, actor, "retreat", "SP01-076");
+    const effectId = "spider-nemesis-morbius-return";
+    const action = { type: "ACTIVATE_EFFECT", sourceCardId, effectIds: [effectId] };
+    const legal = (seat: PlayerIndex) => projectBattleViewV2(game, seat, "test").legalActions;
+    expect(legal(actor)).not.toContainEqual(action);
+    const human = place(game, actor, "vanguard", "TEST", { features: ["人类"] });
+    expect(legal(actor)).toContainEqual(action);
+    expect(legal(actor === 0 ? 1 : 0)).not.toContainEqual(action);
+    const opened = executeAuthoritativeCommandV2(game, {
+      actor, commandId: "retreat-action", expectedRevision: game.revision,
+      command: { type: "ACTIVATE_EFFECT", sourceCardId, effectId },
+    });
+    if (!opened.ok) throw new Error(opened.message);
+    const resolved = answer(opened.state, [human, "zone:vanguard"]).state;
+    expect(resolved.players[actor].field.vanguard).toEqual([sourceCardId]);
+    expect(resolved.players[actor].retreat).toContain(human);
+    expect(projectBattleViewV2(resolved, actor, "test").legalActions).not.toContainEqual(action);
   });
 
   it("莫比亚斯以我方人类为代价返场并赋予攻击者强袭；朋克结附限制宿主只能攻击先锋", () => {

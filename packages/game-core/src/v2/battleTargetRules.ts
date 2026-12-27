@@ -46,8 +46,13 @@ export function attackTargetRuleIssueV2(
   const attacker = state.cards[attackerId];
   const range = effectiveRange(attackerId);
   if (!attackerZone || !attacker || range <= 0) return { code: "CARD_CANNOT_ATTACK", message: "攻击角色不在战区或 R 为 0" };
-  if (target.kind === "breach" && (state.usage.characterOnlyAdditionalAttackCardIds ?? []).includes(attackerId) && (state.battle?.attackedCardIds ?? []).filter((id) => id === attackerId).length >= 1) {
-    return { code: "INVALID_TARGET", message: "该角色获得的第 2 次攻击机会只能攻击敌方角色" };
+  if (target.kind === "breach" && state.usage.characterOnlyAdditionalAttackCardIds?.includes(attackerId)) {
+    // DECLARE_ATTACK records this opportunity before responses, including any later retargeting.
+    const includesCurrent = state.flow.kind === "BATTLE_RESPONSE" || state.flow.kind === "BATTLE_TARGET";
+    const used = state.battle?.attackedCardIds.filter(id => id === attackerId).length ?? 0;
+    if (used > (includesCurrent ? 1 : 0)) {
+      return { code: "INVALID_TARGET", message: "该角色获得的第 2 次攻击机会只能攻击敌方角色" };
+    }
   }
   const defender: PlayerIndex = actor === 0 ? 1 : 0;
   let targetZone: FieldZoneV2;

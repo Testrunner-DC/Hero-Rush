@@ -1,6 +1,5 @@
-import { applyAtomicOperationsV2 } from "./atomicOps";
-import { getEffectForCardInstanceV2, implementedEffectDefinitionsV2 } from "./registry";
-import { effectCardNosForInstanceV2 } from "./copying";
+import { applyAtomicOperationsV2, expireTurnEffectsV2 } from "./atomicOps";
+import { getEffectForCardInstanceV2, triggerLookupV2 } from "./registry";
 import { otherPlayerV2 } from "../invariants";
 import { cardControllerV2, effectSourceZoneV2 } from "../control";
 import { isCardEffectSuppressedV2 } from "./suppression";
@@ -76,20 +75,38 @@ export function collectTriggeredEffectsV2(
   events: readonly GameEventV2[],
 ): QueuedEffectV2[] {
   const candidates: QueuedEffectV2[] = [];
+  appendTriggers(state, events, candidates);
+  return candidates;
+}
+
+function appendTriggers(
+  state: GameStateV2,
+  events: readonly GameEventV2[],
+  candidates: QueuedEffectV2[],
+  pending?: readonly QueuedEffectV2[],
+  sources?: GameStateV2["cards"][string][],
+): void {
+  let cards = sources;
   for (const [eventIndex, triggerEvent] of events.entries()) {
-    const definitions = implementedEffectDefinitionsV2().filter((definition) => definition.trigger === triggerEvent.type);
+    const lookup = triggerLookupV2(state, triggerEvent.type);
+    if (!lookup) continue;
+    cards ??= Object.values(state.cards);
+    const context = { triggerEvent };
     for (const controller of [state.activePlayer, otherPlayerV2(state.activePlayer)] as const) {
-      for (const card of Object.values(state.cards).filter((item) => cardControllerV2(state, item.instanceId) === controller)) {
+      for (const card of cards) {
+        const definitions = lookup(card.instanceId);
+        if (!definitions?.length || cardControllerV2(state, card.instanceId) !== controller) continue;
         if (isCardEffectSuppressedV2(state, card.instanceId)) continue;
         const zone = effectSourceZoneV2(state, controller, card.instanceId);
         if (!zone) continue;
         for (const definition of definitions) {
-          const context = { triggerEvent };
-          if (!effectCardNosForInstanceV2(state, card.instanceId).includes(definition.cardNo)) continue;
           if (definition.sourceZones && !definition.sourceZones.includes(zone)) continue;
           if (definition.eventFilter && !definition.eventFilter(state, controller, card.instanceId, context)) continue;
           if (definition.condition && !definition.condition(state, controller, card.instanceId, context)) continue;
-          if (definition.usage === "turn_once" && candidates.some((item) => item.sourceCardId === card.instanceId && item.effectId === definition.effectId)) continue;
+          if (definition.usage === "turn_once") {
+            const sameEffect = (item: QueuedEffectV2) => item.sourceCardId === card.instanceId && item.effectId === definition.effectId;
+            if (pending?.some(sameEffect) || candidates.some(sameEffect)) continue;
+          }
           const requestedTargeting = definition.targeting?.(state, controller, card.instanceId, context);
           const normalizedChoices = requestedTargeting
             ? [...new Set(requestedTargeting.choices)].filter((id) => requestedTargeting.choiceKind && requestedTargeting.choiceKind !== "card" ? true : Boolean(state.cards[id]))
@@ -98,8 +115,13 @@ export function collectTriggeredEffectsV2(
           const targeting = requestedTargeting && requestedTargeting.max > 0
             ? { ...requestedTargeting, choices: normalizedChoices }
             : undefined;
+          // A nested timing is uniquely identified by the resolution that
+          // produced it. No need to scan historical IDs or renumber siblings.
+          const serial = pending
+            ? `${state.effects.resolvedEffectIds.length}:${candidates.length}`
+            : state.effects.resolvedEffectIds.length + candidates.length;
           candidates.push({
-            id: `trigger:${state.revision}:${eventIndex}:${state.effects.resolvedEffectIds.length + candidates.length}`,
+            id: `trigger:${state.revision}:${eventIndex}:${serial}`,
             sourceCardId: card.instanceId,
             controller,
             effectId: definition.effectId,
@@ -120,19 +142,20 @@ export function collectTriggeredEffectsV2(
       }
     }
   }
-  return candidates;
 }
 
-export function prepareTriggerResolutionV2(
+type Resolution = { state: GameStateV2; events: GameEventV2[]; limitExceeded?: true };
+
+function scheduleTiming(
   state: GameStateV2,
   candidates: readonly QueuedEffectV2[],
-): { state: GameStateV2; events: GameEventV2[] } {
-  if (candidates.length === 0) return { state, events: [] };
+  afterOrder: readonly QueuedEffectV2[],
+  orderedBefore: QueuedEffectV2[],
+): Resolution | QueuedEffectV2[] {
   const controllers = [state.activePlayer, otherPlayerV2(state.activePlayer)] as const;
   const groups = controllers
     .map((actor) => ({ actor, effects: candidates.filter((effect) => effect.controller === actor) }))
     .filter((group) => group.effects.length > 0);
-  const orderedBefore: QueuedEffectV2[] = [];
   for (let index = 0; index < groups.length; index += 1) {
     const group = groups[index];
     if (group.effects.length > 1) {
@@ -154,6 +177,7 @@ export function prepareTriggerResolutionV2(
               orderedBefore,
               currentEffects: group.effects,
               remainingEffects,
+              ...(afterOrder.length ? { afterOrder: [...afterOrder] } : {}),
             },
           },
         },
@@ -162,28 +186,100 @@ export function prepareTriggerResolutionV2(
     }
     orderedBefore.push(...group.effects);
   }
-  return prepareEffectResolutionV2(state, orderedBefore);
+  return orderedBefore.concat(afterOrder);
 }
 
-/**
- * Resolves mandatory effects until the next optional effect. Optional effects
- * always become an explicit serializable player decision, so journal replay can
- * never depend on an implicit UI choice.
- */
-export function prepareEffectResolutionV2(
+export function prepareTriggerResolutionV2(
   state: GameStateV2,
+  candidates: readonly QueuedEffectV2[],
+  afterOrder: readonly QueuedEffectV2[] = [],
+  orderedBefore: readonly QueuedEffectV2[] = [],
+): Resolution {
+  const scheduled = scheduleTiming(state, candidates, afterOrder, [...orderedBefore]);
+  return Array.isArray(scheduled) ? prepareEffectResolutionV2(state, scheduled) : scheduled;
+}
+
+// 304.1.h–k: each effect produces its own timing. Drain it before moving
+// to an already ordered sibling. A prompt saves the tail, never the event log.
+export function prepareEffectResolutionV2(
+  input: GameStateV2,
   effects: readonly QueuedEffectV2[],
-): { state: GameStateV2; events: GameEventV2[] } {
-  if (effects.length === 0 || state.status === "finished") return { state, events: [] };
-  const [queuedEffect, ...remainingEffects] = effects;
+): Resolution {
+  let state = input;
+  const events: GameEventV2[] = [];
+  let pending = [...effects].reverse();
+  let timings = 0;
+  while (pending.length && state.status === "playing") {
+    const effect = pending.pop()!;
+    const before = state;
+    const resolved = resolveOneTrigger(state, effect, pending);
+    state = resolved.state;
+    if (!resolved.events.length) continue;
+    if (state.decision || state.status !== "playing") {
+      events.push(...resolved.events);
+      break;
+    }
+    if (state.flow.kind === "END_DISCARD" || state.flow.kind === "TURN_SWITCH") {
+      const expired = expireTurnEffectsV2(state);
+      state = expired.state;
+      resolved.events.push(...expired.events);
+    }
+    events.push(...resolved.events);
+    if (state.status !== "playing") break;
+
+    const children: QueuedEffectV2[] = [];
+    appendTriggers(state, resolved.events, children, pending);
+    if (effect.triggerEvent) {
+      // Only recheck entrants. Scanning the whole hand would re-fire the
+      // original trigger when a draw or a return to hand changes the hand.
+      for (const seat of [0, 1] as const) {
+        const old = before.players[seat].hand;
+        const hand = state.players[seat].hand;
+        if (old === hand) continue;
+        const entrants = hand.filter(id => !old.includes(id)).map(id => state.cards[id]);
+        if (entrants.length) appendTriggers(state, [effect.triggerEvent], children, pending, entrants);
+      }
+    }
+    if (!children.length) continue;
+    if (++timings >= 128) return { state: input, events: [], limitExceeded: true };
+    if (children.length === 1) {
+      pending.push(children[0]);
+      continue;
+    }
+    const scheduled = scheduleTiming(state, children, pending.reverse(), []);
+    if (!Array.isArray(scheduled)) return { state: scheduled.state, events: [...events, ...scheduled.events] };
+    pending = scheduled.reverse();
+  }
+  return { state, events };
+}
+
+function resolveOneTrigger(
+  state: GameStateV2,
+  queuedEffect: QueuedEffectV2,
+  pending: readonly QueuedEffectV2[],
+): Resolution {
   let effect = queuedEffect;
+  const definition = getEffectForCardInstanceV2(state, queuedEffect.sourceCardId, queuedEffect.effectId);
+  const { sourceCardId, controller, triggerEvent } = queuedEffect;
+  if (definition?.sourceZones?.length === 1 && definition.sourceZones[0] === "hand"
+    && !state.players[controller].hand.includes(sourceCardId)) return { state, events: [] };
+  if (effect.optional && !effect.targeting && definition?.condition
+    && !definition.condition(state, controller, sourceCardId, { triggerEvent })) return { state, events: [] };
   if (queuedEffect.targeting) {
-    const definition = getEffectForCardInstanceV2(state, queuedEffect.sourceCardId, queuedEffect.effectId);
-    const refreshed = definition?.targeting?.(state, queuedEffect.controller, queuedEffect.sourceCardId, { triggerEvent: queuedEffect.triggerEvent });
-    if (!definition || !refreshed) return prepareEffectResolutionV2(state, remainingEffects);
+    if (cardControllerV2(state, sourceCardId) !== controller) return { state, events: [] };
+    const context = { triggerEvent: queuedEffect.triggerEvent };
+    // Earlier effects may remove a whole group of targets while leaving enough
+    // individual choices to pass the min/max check (e.g. two allies, no enemy).
+    const checkAvailability = definition?.validateTargets || definition?.targetingActor === "opponent"
+      || queuedEffect.targeting.choiceKind === "mixed" || queuedEffect.targeting.choiceKind === "field_location";
+    if (!definition?.targeting || (checkAvailability && definition.condition
+      && !definition.condition(state, queuedEffect.controller, queuedEffect.sourceCardId, context))) {
+      return { state, events: [] };
+    }
+    const refreshed = definition.targeting(state, queuedEffect.controller, queuedEffect.sourceCardId, context);
     const choices = [...new Set(refreshed.choices)].filter((id) => refreshed.choiceKind && refreshed.choiceKind !== "card" ? true : Boolean(state.cards[id]));
     if (refreshed.min < 0 || refreshed.max < refreshed.min || refreshed.max > choices.length) {
-      return prepareEffectResolutionV2(state, remainingEffects);
+      return { state, events: [] };
     }
     if (refreshed.max === 0) {
       const { targeting: _staleTargeting, ...withoutTargeting } = queuedEffect;
@@ -207,7 +303,7 @@ export function prepareEffectResolutionV2(
           min: 1,
           max: 1,
           prompt: "是否处理该可选触发效果？",
-          continuation: { kind: "RESUME_OPTIONAL_EFFECT", effect, remainingEffects },
+          continuation: { kind: "RESUME_OPTIONAL_EFFECT", effect, remainingEffects: [...pending].reverse() },
         },
       },
       events: [{ type: "OPTIONAL_EFFECT_REQUESTED", actor: effect.controller, effectInstanceId: effect.id }],
@@ -224,9 +320,9 @@ export function prepareEffectResolutionV2(
           choices: effect.targeting.choices,
           min: effect.targeting.min,
           max: effect.targeting.max,
-            prompt: effect.targeting.prompt,
-            choiceKind: effect.targeting.choiceKind ?? "card",
-          continuation: { kind: "RESUME_TRIGGER_EFFECT_TARGETS", effect, remainingEffects },
+          prompt: effect.targeting.prompt,
+          choiceKind: effect.targeting.choiceKind ?? "card",
+          continuation: { kind: "RESUME_TRIGGER_EFFECT_TARGETS", effect, remainingEffects: [...pending].reverse() },
         },
       },
       events: [{
@@ -239,10 +335,13 @@ export function prepareEffectResolutionV2(
       }],
     };
   }
-  const resolved = resolveEffectQueueV2({
+  // Untargeted effects may refer to the current deck top, bottom or other
+  // mutable zones. Never move a card from a stale, pre-order snapshot.
+  if (triggerEvent && definition && !definition.targeting) {
+    effect = { ...effect, operations: definition.buildOperations(state, controller, sourceCardId, [], { triggerEvent }) };
+  }
+  return resolveEffectQueueV2({
     ...state,
     effects: { ...state.effects, queue: [...state.effects.queue, effect] },
   });
-  const continued = prepareEffectResolutionV2(resolved.state, remainingEffects);
-  return { state: continued.state, events: [...resolved.events, ...continued.events] };
 }

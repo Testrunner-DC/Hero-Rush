@@ -15,6 +15,7 @@ import {
   type ServerMessageV2,
 } from "@hero-rush/protocol";
 import { MatchRoomV2 } from "../src/game/MatchRoomV2.js";
+import { GameCoreKernelPortV2 } from "../src/ports/kernelPortV2.js";
 import type {
   ConnectionBindingV2,
   ConnectionPortV2,
@@ -52,11 +53,16 @@ class FakeConnectionPort implements ConnectionPortV2 {
   private readonly sockets = new Map<string, FakeSocket>();
   private readonly generations: [number, number] = [0, 0];
 
-  attach(seat: PlayerIndex, socket: FakeSocket): ConnectionBindingV2 {
+  attachSeat(seat: PlayerIndex, socket: FakeSocket): ConnectionBindingV2 {
     const generation = ++this.generations[seat];
     const connectionId = `seat-${seat}-generation-${generation}`;
     this.sockets.set(connectionId, socket);
     return { connectionId, generation };
+  }
+
+  attachObserver(connectionId: string, socket: FakeSocket): ConnectionBindingV2 {
+    this.sockets.set(connectionId, socket);
+    return { connectionId, generation: 1 };
   }
 
   isOpen(binding: ConnectionBindingV2): boolean {
@@ -104,7 +110,7 @@ function makeCard(id: string, cardType: 1 | 2): Card {
 
 function fixture(
   store = new InMemoryMatchStoreV2(),
-  options: { id?: string; onTransactionPhase?: ConstructorParameters<typeof MatchRoomV2>[0]["onTransactionPhase"] } = {},
+  options: Pick<ConstructorParameters<typeof MatchRoomV2>[0], "kernel" | "disconnectGraceMs" | "onTransactionPhase"> & { id?: string } = {},
 ) {
   const main0 = Array.from({ length: 50 }, (_, index) => `P0-M-${index}`);
   const rush0 = Array.from({ length: 9 }, (_, index) => `P0-R-${index}`);
@@ -133,18 +139,19 @@ function fixture(
       name: "玩家零",
       deck: main0,
       rushDeck: rush0,
-      connection: connections.attach(0, sockets[0]),
+      connection: connections.attachSeat(0, sockets[0]),
     },
     {
       userId: "user-1",
       name: "玩家一",
       deck: main1,
       rushDeck: rush1,
-      connection: connections.attach(1, sockets[1]),
+      connection: connections.attachSeat(1, sockets[1]),
     },
   ];
   const room = new MatchRoomV2({
     id: options.id ?? "match-v2-test",
+    kernel: options.kernel,
     mode: "private",
     catalog,
     players,
@@ -153,6 +160,7 @@ function fixture(
     seed: "fixed-room-seed",
     cardDataVersion: "test-cards",
     engineVersion: "test-engine",
+    disconnectGraceMs: options.disconnectGraceMs,
     onTransactionPhase: options.onTransactionPhase,
   });
   return { room, sockets, store, connections };
@@ -190,6 +198,118 @@ function actionCommand(
 }
 
 describe("MatchRoomV2 M1 联机纵向切片", () => {
+  it("按决策席位累计用时，断线、保存耗时、重复包、接管和结算不会重复计时", async () => {
+    vi.useFakeTimers();
+    try {
+      const { room, sockets, connections, store } = fixture();
+      await room.sendInitial();
+      const actor = room.snapshot.firstPlayer;
+      const other = actor === 0 ? 1 : 0;
+      expect(sockets[actor].take("MATCH_FOUND_V2").clock).toEqual({ elapsedMs: [0, 0], running: actor });
+      const save = store.appendEvent.bind(store);
+      store.appendEvent = entry => { vi.advanceTimersByTime(3000); return save(entry); };
+      vi.advanceTimersByTime(1500);
+      const cmd = command(room, actor, "clock-first", []);
+      room.enqueueCommand(actor, room.players[actor].connection!, cmd);
+      await room.whenIdle();
+      const a = sockets[actor].take("STATE_UPDATED_V2");
+      const b = sockets[other].take("STATE_UPDATED_V2");
+      expect(a.clock).toEqual(b.clock);
+      expect(a.clock.running).toBe(other);
+      expect(a.clock.elapsedMs[actor]).toBe(1500);
+      expect(a.clock.elapsedMs[other]).toBe(0);
+      vi.advanceTimersByTime(400);
+      room.enqueueCommand(actor, room.players[actor].connection!, cmd);
+      await room.whenIdle();
+      expect(sockets[actor].take("COMMAND_ACCEPTED_V2").clock.elapsedMs[other]).toBe(400);
+      room.disconnect(actor, room.players[actor].connection!);
+      expect(sockets[other].take("OPPONENT_CONNECTION_V2").clock.running).toBeNull();
+      vi.advanceTimersByTime(5000);
+      const resumed = new FakeSocket();
+      await room.resume(actor, connections.attachSeat(actor, resumed), "clock-resume");
+      const clock = resumed.take("RESUME_OK_V2").clock;
+      expect(clock.running).toBe(other);
+      expect(clock.elapsedMs[other]).toBe(400);
+      expect(sockets[other].take("OPPONENT_CONNECTION_V2").clock).toEqual(clock);
+      vi.advanceTimersByTime(600);
+      const takeover = new FakeSocket();
+      await room.resume(other, connections.attachSeat(other, takeover), "clock-takeover");
+      expect(takeover.take("RESUME_OK_V2").clock.elapsedMs[other]).toBe(1000);
+      vi.advanceTimersByTime(200);
+      room.surrender(actor, room.players[actor].connection!);
+      await room.whenIdle();
+      const final = takeover.take("MATCH_ENDED_V2").clock;
+      expect(final.elapsedMs[other]).toBe(1200);
+      expect(final.elapsedMs[actor]).toBe(1500);
+      expect(final.running).toBeNull();
+      expect(room.snapshot).not.toHaveProperty("clock");
+      expect(room.journalSnapshot).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("同一轮广播复用命令摘要和同权限观战视图，每个修订重新生成", async () => {
+    const kernel = new GameCoreKernelPortV2();
+    const { room, sockets, connections } = fixture(undefined, { kernel });
+    await room.sendInitial();
+    const first = room.snapshot.firstPlayer;
+    const viewers = (["referee", "public", "public", "referee"] as const).map((role, i) => {
+      const socket = new FakeSocket();
+      room.observe(connections.attachObserver("fan-" + i, socket), role, "observe-" + i);
+      return { role, socket };
+    });
+    const hash = vi.spyOn(kernel, "hash");
+    const project = vi.spyOn(kernel, "projectObserver");
+    for (const seat of [first, first === 0 ? 1 : 0] as const) {
+      project.mockClear();
+      room.enqueueCommand(seat, room.players[seat].connection!, command(room, seat, "round-" + seat, []));
+      await room.whenIdle();
+      const [a, b] = sockets.map(socket => socket.take("STATE_UPDATED_V2"));
+      expect(a.stateHash).toBe(b.stateHash);
+      expect(hash).not.toHaveBeenCalled();
+      expect(project).toHaveBeenCalledTimes(2);
+      for (const { role, socket } of viewers) {
+        const update = socket.take("OBSERVED_STATE_UPDATED_V2");
+        expect(update.stateHash).toBe(a.stateHash);
+        expect(update.revision).toBe(room.snapshot.revision);
+        expect(update.viewpoint).toBe(role);
+        expect(update.state.players[0].hand.length > 0).toBe(role === "referee");
+        expect(update.state.players[1].hand.length > 0).toBe(role === "referee");
+      }
+    }
+  });
+
+  it("公开与裁判观战由服务端投影，并在命令后收到只读更新", async () => {
+    const { room, sockets, connections } = fixture();
+    await room.sendInitial();
+    const found = [sockets[0].take("MATCH_FOUND_V2"), sockets[1].take("MATCH_FOUND_V2")] as const;
+    const publicSocket = new FakeSocket();
+    const refereeSocket = new FakeSocket();
+    room.observe(connections.attachObserver("observer-public", publicSocket), "public", "observe-public");
+    room.observe(connections.attachObserver("observer-referee", refereeSocket), "referee", "observe-referee");
+
+    const publicInitial = publicSocket.take("OBSERVE_OK_V2");
+    const refereeInitial = refereeSocket.take("OBSERVE_OK_V2");
+    expect(publicInitial.state.players[0].hand).toEqual([]);
+    expect(publicInitial.state.players[1].hand).toEqual([]);
+    expect(publicInitial.state.pendingDecision).toBeNull();
+    expect(refereeInitial.state.players[0].hand).toHaveLength(6);
+    expect(refereeInitial.state.players[1].hand).toHaveLength(6);
+
+    const actor = found[0].state.firstPlayer as PlayerIndex;
+    const selected = found[actor].state.players[actor].hand.slice(0, 1).map((item: any) => item.instanceId);
+    room.enqueueCommand(actor, room.players[actor].connection!, command(room, actor, "observer-mulligan", selected));
+    await room.whenIdle();
+    const publicUpdate = publicSocket.take("OBSERVED_STATE_UPDATED_V2");
+    const refereeUpdate = refereeSocket.take("OBSERVED_STATE_UPDATED_V2");
+    expect(publicUpdate.state.players[0].hand).toEqual([]);
+    expect(publicUpdate.state.players[1].hand).toEqual([]);
+    expect(publicUpdate.state.availableActions).toEqual([]);
+    expect(refereeUpdate.state.players[actor].hand.length).toBeGreaterThan(0);
+    expect(JSON.stringify(publicUpdate)).not.toContain(selected[0]);
+  });
+
   it("按座位下发私有初始视图，并保存可重放的创建记录", async () => {
     const { room, sockets, store } = fixture();
     await room.sendInitial();
@@ -229,7 +349,7 @@ describe("MatchRoomV2 M1 联机纵向切片", () => {
     expect(secondView.pendingDecision.actor).toBe(secondActor);
 
     const resumedSocket = new FakeSocket();
-    await room.resume(secondActor, connections.attach(secondActor, resumedSocket), "resume-request");
+    await room.resume(secondActor, connections.attachSeat(secondActor, resumedSocket), "resume-request");
     const resumed = resumedSocket.take("RESUME_OK_V2");
     expect(resumed.revision).toBe(1);
     expect(resumed.state.pendingDecision.actor).toBe(secondActor);
@@ -314,8 +434,8 @@ describe("MatchRoomV2 M1 联机纵向切片", () => {
 
     room.enqueueCommand(actor, room.players[actor].connection!, actionCommand(room, "m2-end-action", { type: "END_ACTION_PHASE" }));
     await room.whenIdle();
-    sockets[0].take("STATE_UPDATED_V2");
-    sockets[1].take("STATE_UPDATED_V2");
+    expect(sockets[0].take("STATE_UPDATED_V2").clock.running).toBe(other);
+    expect(sockets[1].take("STATE_UPDATED_V2").clock.running).toBe(other);
     expect(room.snapshot.flow).toEqual({ kind: "TURN_RESPONSE", actor, priority: other });
     expect(store.events.get(room.id)).toHaveLength(5);
 
@@ -354,7 +474,7 @@ describe("MatchRoomV2 M1 联机纵向切片", () => {
     await send(second, "m3-second-end-action", { type: "END_ACTION_PHASE" });
     expect(room.snapshot.flow.kind).toBe("BATTLE_ADJUST");
     const adjustSocket = new FakeSocket();
-    await room.resume(second, connections.attach(second, adjustSocket), "m3-adjust-resume");
+    await room.resume(second, connections.attachSeat(second, adjustSocket), "m3-adjust-resume");
     const adjustResume = adjustSocket.take("RESUME_OK_V2");
     expect(adjustResume.state.flow.kind).toBe("BATTLE_ADJUST");
     expect(adjustResume.state.availableActions).toEqual(["SUBMIT_BATTLE_LAYOUT"]);
@@ -366,7 +486,7 @@ describe("MatchRoomV2 M1 联机纵向切片", () => {
     });
     expect(room.snapshot.flow.kind).toBe("BATTLE_ATTACK");
     const attackSocket = new FakeSocket();
-    await room.resume(second, connections.attach(second, attackSocket), "m3-attack-resume");
+    await room.resume(second, connections.attachSeat(second, attackSocket), "m3-attack-resume");
     const attackResume = attackSocket.take("RESUME_OK_V2");
     expect(attackResume.state.flow.kind).toBe("BATTLE_ATTACK");
     expect(attackResume.state.availableActions).toEqual(["DECLARE_ATTACK", "PASS_ATTACK_OPPORTUNITY"]);
@@ -377,7 +497,7 @@ describe("MatchRoomV2 M1 联机纵向切片", () => {
       target: { kind: "character", cardId: firstCharacter },
     });
     const resumedSocket = new FakeSocket();
-    await room.resume(first, connections.attach(first, resumedSocket), "m3-mid-battle-resume");
+    await room.resume(first, connections.attachSeat(first, resumedSocket), "m3-mid-battle-resume");
     const resumed = resumedSocket.take("RESUME_OK_V2");
     expect(resumed.state.flow.kind).toBe("BATTLE_RESPONSE");
     expect(resumed.state.battle.attackerId).toBe(secondCharacter);
@@ -397,7 +517,7 @@ describe("MatchRoomV2 M1 联机纵向切片", () => {
     expect(room.snapshot.players[second].retreat).toContain(secondCharacter);
     expect(room.snapshot.flow.kind).toBe("TURN_RESPONSE");
     const turnResponseSocket = new FakeSocket();
-    await room.resume(first, connections.attach(first, turnResponseSocket), "m3-turn-response-resume");
+    await room.resume(first, connections.attachSeat(first, turnResponseSocket), "m3-turn-response-resume");
     const turnResponseResume = turnResponseSocket.take("RESUME_OK_V2");
     expect(turnResponseResume.state.flow.kind).toBe("TURN_RESPONSE");
     expect(turnResponseResume.state.availableActions).toEqual(["SUMMON_CHARACTER", "ACTIVATE_EFFECT", "PASS_PRIORITY"]);
@@ -437,6 +557,96 @@ describe("MatchRoomV2 M1 联机纵向切片", () => {
     expect(sockets[actor].take("COMMAND_REJECTED_V2").code).toBe("MATCH_FROZEN");
     expect(room.currentRevision).toBe(0);
     errorLog.mockRestore();
+  });
+
+  it.each(["actor", "command", "events", "revision"])("持久化回执哈希相同但 %s 不符时冻结，禁止提交和广播", async mismatch => {
+    class WrongReceipt extends InMemoryMatchStoreV2 {
+      override async appendEvent(record: MatchEventRecordV2): ReturnType<InMemoryMatchStoreV2["appendEvent"]> {
+        const outcome = await super.appendEvent(record);
+        const result = outcome.result;
+        if (mismatch === "actor") result.actorUserId = "other-user";
+        if (mismatch === "command") result.command = { type: "END_ACTION_PHASE" };
+        if (mismatch === "events") result.events = [];
+        if (mismatch === "revision") result.revision += 1;
+        return { kind: "duplicate", result };
+      }
+    }
+    const { room, sockets } = fixture(new WrongReceipt());
+    await room.sendInitial();
+    const actor = room.snapshot.firstPlayer;
+    room.enqueueCommand(actor, room.players[actor].connection!, command(room, actor, "wrong-ack", []));
+    await room.whenIdle();
+    expect(room.isFrozen).toBe(true);
+    expect(room.currentRevision).toBe(0);
+    expect(room.journalSnapshot).toEqual([]);
+    expect(sockets[actor].take("COMMAND_REJECTED_V2")).toMatchObject({ code: "PERSISTENCE_CONFLICT" });
+    const other = sockets[actor === 0 ? 1 : 0].take("ERROR_V2");
+    expect(other).toMatchObject({ code: "PERSISTENCE_FAILED", clock: { running: null }, matchId: room.id });
+    expect(other.message).not.toContain("命令");
+    expect(sockets.flatMap(socket => socket.messages.map(message => message.type))).toEqual(["MATCH_FOUND_V2", "MATCH_FOUND_V2"]);
+  });
+
+  it("拒绝记录回执的命令号不符时不向当前玩家返回其他命令的结果", async () => {
+    class WrongRejection extends InMemoryMatchStoreV2 {
+      override async recordRejectedCommand(record: Parameters<InMemoryMatchStoreV2["recordRejectedCommand"]>[0]) {
+        const outcome = await super.recordRejectedCommand(record);
+        outcome.result.commandId = "other-command";
+        outcome.result.message = "other-player-result";
+        return outcome;
+      }
+    }
+    const { room, sockets } = fixture(new WrongRejection());
+    const actor = room.snapshot.firstPlayer === 0 ? 1 : 0;
+    room.enqueueCommand(actor, room.players[actor].connection!, command(room, actor, "wrong-reject", []));
+    await room.whenIdle();
+    const rejected = sockets[actor].take("COMMAND_REJECTED_V2");
+    expect(rejected).toMatchObject({ commandId: "wrong-reject", code: "PERSISTENCE_CONFLICT" });
+    expect(rejected.message).not.toContain("other-player-result");
+    expect(room.isFrozen).toBe(true);
+    room.surrender(actor, room.players[actor].connection!);
+    await room.whenIdle();
+    expect(room.isEnded).toBe(false);
+  });
+
+  it("投降终局已保存但回执丢失时，以同一份终局事实重试且只广播一次", async () => {
+    const { room, store, sockets } = fixture();
+    await room.sendInitial();
+    const save = store.finalizeMatch.bind(store);
+    const commit = vi.spyOn(store, "finalizeMatch").mockImplementationOnce(async record => {
+      await save(record);
+      throw new Error("ack lost");
+    });
+    room.surrender(0, room.players[0].connection!);
+    await room.whenIdle();
+    expect(commit).toHaveBeenCalledTimes(2);
+    expect(commit.mock.calls[1][0]).toEqual(commit.mock.calls[0][0]);
+    expect(room.isEnded).toBe(true);
+    expect(store.outbox.size).toBe(1);
+    for (const socket of sockets) {
+      expect(socket.messages.filter(message => message.type === "MATCH_ENDED_V2")).toMatchObject([{ winner: 1, reason: "surrender" }]);
+    }
+  });
+
+  it("终局持久化连续失败时冻结，后续命令和投降不会继续修改结果", async () => {
+    const { room, store, sockets } = fixture();
+    await room.sendInitial();
+    const commit = vi.spyOn(store, "finalizeMatch").mockRejectedValue(new Error("offline"));
+    room.surrender(1, room.players[1].connection!);
+    await room.whenIdle();
+    expect(room.isFrozen).toBe(true);
+    expect(room.isEnded).toBe(false);
+    for (const socket of sockets) {
+      expect(socket.take("ERROR_V2")).toMatchObject({ code: "PERSISTENCE_FAILED", clock: { running: null } });
+      expect(socket.messages.some(message => message.type === "MATCH_ENDED_V2")).toBe(false);
+    }
+    const actor = room.snapshot.firstPlayer;
+    room.enqueueCommand(actor, room.players[actor].connection!, command(room, actor, "late", []));
+    room.surrender(0, room.players[0].connection!);
+    await room.whenIdle();
+    expect(sockets[actor].take("COMMAND_REJECTED_V2")).toMatchObject({ code: "MATCH_FROZEN" });
+    expect(commit).toHaveBeenCalledTimes(2);
+    expect(room.currentRevision).toBe(0);
+    expect(store.outbox.size).toBe(0);
   });
 
   it("拒绝结果写入失败时同样冻结房间", async () => {
@@ -500,7 +710,7 @@ describe("MatchRoomV2 M1 联机纵向切片", () => {
     const actor = room.snapshot.firstPlayer;
     const oldConnection = room.players[actor].connection!;
     const replacement = new FakeSocket();
-    const activeConnection = connections.attach(actor, replacement);
+    const activeConnection = connections.attachSeat(actor, replacement);
     await room.resume(actor, activeConnection, "takeover");
     replacement.take("RESUME_OK_V2");
 
@@ -510,10 +720,82 @@ describe("MatchRoomV2 M1 联机纵向切片", () => {
     expect(store.events.get(room.id)).toEqual([]);
 
     room.disconnect(actor, oldConnection);
+    room.surrender(actor, oldConnection);
     room.enqueueCommand(actor, activeConnection, command(room, actor, "active-command", []));
     await room.whenIdle();
     expect(room.currentRevision).toBe(1);
     expect(store.events.get(room.id)).toHaveLength(1);
+    expect(room.isEnded).toBe(false);
+  });
+
+  it("对手重连不重置已断线席位的宽限截止时间", async () => {
+    vi.useFakeTimers();
+    try {
+      const { room, sockets, connections, store } = fixture(undefined, { disconnectGraceMs: 1000 });
+      await room.sendInitial();
+      room.disconnect(0, room.players[0].connection!);
+      const deadline = sockets[1].take("OPPONENT_CONNECTION_V2").graceDeadline;
+      vi.advanceTimersByTime(800);
+      const resumed = new FakeSocket();
+      await room.resume(1, connections.attachSeat(1, resumed), "resume-opponent");
+      expect(resumed.take("OPPONENT_CONNECTION_V2")).toMatchObject({ connected: false, graceDeadline: deadline, graceRemainingMs: 200 });
+      vi.advanceTimersByTime(200);
+      await room.whenIdle();
+      expect(store.finished.get(room.id)).toMatchObject({ reason: "disconnect_timeout", winnerSeat: 1 });
+      expect(resumed.take("MATCH_ENDED_V2").winner).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("重连先入队，随后到期的断线计时不会在恢复成功后判负", async () => {
+    vi.useFakeTimers();
+    try {
+      const { room, connections, store } = fixture(undefined, { disconnectGraceMs: 1000 });
+      await room.sendInitial();
+      room.disconnect(0, room.players[0].connection!);
+      vi.advanceTimersByTime(999);
+      const resumed = new FakeSocket();
+      const pending = room.resume(0, connections.attachSeat(0, resumed), "just-in-time");
+      vi.advanceTimersByTime(1);
+      await pending;
+      await room.whenIdle();
+      expect(resumed.take("RESUME_OK_V2").seat).toBe(0);
+      expect(room.isEnded).toBe(false);
+      expect(store.finished.has(room.id)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("排队中的接管连接已关闭时保留原在线席位，原席位仍可操作", async () => {
+    const { room, sockets, connections } = fixture();
+    await room.sendInitial();
+    const actor = room.snapshot.firstPlayer;
+    const original = room.players[actor].connection!;
+    const incoming = new FakeSocket();
+    const candidate = connections.attachSeat(actor, incoming);
+    const pending = room.resume(actor, candidate, "cancelled-takeover");
+    incoming.close();
+    room.disconnect(actor, candidate);
+    await pending;
+    expect(room.players[actor].connection).toEqual(original);
+    expect(sockets[actor].readyState).toBe(WebSocket.OPEN);
+    room.enqueueCommand(actor, original, command(room, actor, "still-playing", []));
+    await room.whenIdle();
+    expect(room.currentRevision).toBe(1);
+  });
+
+  it("投降先入队时，随后排队的重连不能取代已结束的席位", async () => {
+    const { room, connections } = fixture();
+    await room.sendInitial();
+    const original = room.players[0].connection!;
+    room.surrender(0, original);
+    const incoming = new FakeSocket();
+    await room.resume(0, connections.attachSeat(0, incoming), "already-ended");
+    expect(room.isEnded).toBe(true);
+    expect(incoming.messages).toMatchObject([{ type: "ERROR_V2", code: "RESUME_DENIED", requestId: "already-ended" }]);
+    expect(room.players[0].connection).toEqual(original);
   });
 
   it("同一房间严格串行，不同房间可并行等待持久化", async () => {

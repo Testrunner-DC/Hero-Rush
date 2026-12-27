@@ -95,6 +95,18 @@ export interface PendingMatchOutboxV2 {
   attempts: number;
 }
 
+export interface PersistenceOperationalSnapshotV2 {
+  pendingOutbox: number;
+  quarantinedMatches: number;
+  oldestPendingOutboxAgeMs: number | null;
+}
+
+export interface MatchFactPageQueryV2 {
+  userId?: string;
+  limit: number;
+  before?: { finishedAt: string; matchId?: string };
+}
+
 export interface MatchPersistencePortV2 {
   createMatch(record: MatchCreationRecordV2): Promise<void>;
   appendEvent(record: MatchEventRecordV2): Promise<CommandPersistenceOutcomeV2>;
@@ -103,7 +115,8 @@ export interface MatchPersistencePortV2 {
   quarantineMatch(matchId: string, reason: string): Promise<void>;
   finalizeMatch(record: FinalizeMatchRecordV2): Promise<"stored" | "duplicate">;
   loadReplay(matchId: string): Promise<MatchReplayArchiveV2 | null>;
-  loadMatchFacts(): Promise<MatchFactV2[]>;
+  loadMatchFacts(page?: MatchFactPageQueryV2): Promise<MatchFactV2[]>;
   loadPendingOutbox(limit: number): Promise<PendingMatchOutboxV2[]>;
   markOutboxProcessed(eventId: string): Promise<void>;
+  inspectOperationalState(): Promise<PersistenceOperationalSnapshotV2>;
 }

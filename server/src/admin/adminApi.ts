@@ -5,16 +5,27 @@ import {
   ENGINE_VERSION_V2,
   RULESET_VERSION_V2,
   effectRegistrySnapshotV2,
+  type CardDatabase,
 } from "@hero-rush/game-core";
 import type { MatchCoordinatorV2 } from "../matchmaking/MatchCoordinatorV2.js";
 import { AdminAuthService } from "./adminAuth.js";
 import type { ReleaseIdentityV2 } from "../release/releaseIdentityV2.js";
+import type { OperationalTelemetryV2 } from "../operations/telemetryV2.js";
+import type { IdentityVerifierV2 } from "../auth/supabaseAuth.js";
+import type { MatchPersistencePortV2 } from "../ports/matchPersistencePortV2.js";
+import { ReplayAccessErrorV2, ReplayServiceV2 } from "../replay/ReplayServiceV2.js";
+import { ReceiverAccessPolicyV2 } from "../access/receiverPolicyV2.js";
 
 interface AdminApiOptions {
   coordinatorV2: MatchCoordinatorV2;
   battleV2Enabled: boolean;
   allowedOrigins: ReadonlySet<string>;
   releaseIdentity: ReleaseIdentityV2;
+  telemetry: OperationalTelemetryV2;
+  identityVerifier: IdentityVerifierV2;
+  persistence: MatchPersistencePortV2;
+  catalog: CardDatabase;
+  receiverPolicy?: ReceiverAccessPolicyV2;
 }
 
 const attempts = new Map<string, { count: number; resetAt: number }>();
@@ -49,6 +60,8 @@ function allowOrigin(request: IncomingMessage, response: ServerResponse, allowed
 
 export function createAdminRequestHandler(options: AdminApiOptions) {
   const auth = new AdminAuthService();
+  const replay = new ReplayServiceV2(options.persistence, options.catalog);
+  const receiverPolicy = options.receiverPolicy ?? new ReceiverAccessPolicyV2();
   return async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     if (!allowOrigin(request, response, options.allowedOrigins)) {
       json(response, 403, { error: "不允许的来源" });
@@ -68,6 +81,37 @@ export function createAdminRequestHandler(options: AdminApiOptions) {
         release: options.releaseIdentity,
         adminConfigured: auth.configured,
       });
+      return;
+    }
+    if (request.method === "GET" && url.pathname === "/api/replays") {
+      const identity = await authenticatePlayer(request, options.identityVerifier);
+      if (!identity) {
+        json(response, 401, { error: "需要登录后查看对局记录" });
+        return;
+      }
+      const viewer = receiverPolicy.replayViewer(identity.userId);
+      const limit = Number.parseInt(url.searchParams.get("limit") ?? "20", 10);
+      const before = url.searchParams.get("before") ?? undefined;
+      try {
+        json(response, 200, await replay.list(viewer!, Number.isFinite(limit) ? limit : 20, before));
+      } catch (error) {
+        respondReplayError(response, error);
+      }
+      return;
+    }
+    const replayMatch = request.method === "GET" ? url.pathname.match(/^\/api\/replays\/([^/]+)$/) : null;
+    if (replayMatch) {
+      const identity = await authenticatePlayer(request, options.identityVerifier);
+      if (!identity) {
+        json(response, 401, { error: "需要登录后查看对局录像" });
+        return;
+      }
+      const viewer = receiverPolicy.replayViewer(identity.userId);
+      try {
+        json(response, 200, await replay.load(decodeURIComponent(replayMatch[1]), viewer!));
+      } catch (error) {
+        respondReplayError(response, error);
+      }
       return;
     }
     if (request.method === "POST" && url.pathname === "/api/admin/login") {
@@ -130,6 +174,48 @@ export function createAdminRequestHandler(options: AdminApiOptions) {
       });
       return;
     }
+    if (request.method === "GET" && url.pathname === "/api/admin/operations") {
+      const persistence = await options.persistence.inspectOperationalState();
+      options.telemetry.setGauge("persistence.pending_outbox", persistence.pendingOutbox);
+      options.telemetry.setGauge("persistence.quarantined_matches", persistence.quarantinedMatches);
+      if (persistence.oldestPendingOutboxAgeMs !== null) options.telemetry.setGauge("persistence.oldest_pending_outbox_age_ms", persistence.oldestPendingOutboxAgeMs);
+      json(response, 200, {
+        service: options.coordinatorV2.getStats(),
+        persistence,
+        telemetry: options.telemetry.snapshot(),
+      });
+      return;
+    }
+    const adminReplayMatch = request.method === "GET" ? url.pathname.match(/^\/api\/admin\/replays\/([^/]+)$/) : null;
+    if (adminReplayMatch) {
+      try {
+        json(response, 200, await replay.load(decodeURIComponent(adminReplayMatch[1]), { kind: "admin" }));
+      } catch (error) {
+        respondReplayError(response, error);
+      }
+      return;
+    }
     json(response, 404, { error: "管理接口不存在" });
   };
+}
+
+async function authenticatePlayer(request: IncomingMessage, verifier: IdentityVerifierV2) {
+  const token = request.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+  if (!token) return null;
+  try {
+    const identity = await verifier.verify(token, "http-replay");
+    return identity.authenticated ? identity : null;
+  } catch {
+    return null;
+  }
+}
+
+function respondReplayError(response: ServerResponse, error: unknown): void {
+  if (error instanceof ReplayAccessErrorV2) {
+    const status = error.code === "INVALID_REPLAY_CURSOR" ? 400
+      : error.code === "REPLAY_FORBIDDEN" ? 403 : error.code === "REPLAY_NOT_FOUND" ? 404 : 409;
+    json(response, status, { error: error.message, code: error.code });
+    return;
+  }
+  throw error;
 }

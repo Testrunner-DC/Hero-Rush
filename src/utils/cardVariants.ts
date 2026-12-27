@@ -1,4 +1,4 @@
-import type { Card } from "../types/card";
+import type { Card, CardDatabase } from "../types/card";
 
 export interface CardVariantGroup {
   cardNo: string;
@@ -9,6 +9,28 @@ export interface CardVariantGroup {
 /** Canonical display/deck order: lowest rarity first, then stable definition id. */
 export function sortCardVariantsLowestFirst(cards: readonly Card[]): Card[] {
   return [...cards].sort((left, right) => left.rarity - right.rarity || left.id.localeCompare(right.id));
+}
+
+const printIndexes = new WeakMap<readonly Card[], Map<string, Card>>();
+
+export function detailVariants(db: CardDatabase, card: Card): Card[] {
+  const ids = db.card_groups[card.card_no];
+  if (!ids?.length) return [card];
+  let index = printIndexes.get(db.cards);
+  if (!index) {
+    index = new Map(db.cards.map(print => [print.id, print]));
+    printIndexes.set(db.cards, index);
+  }
+  const variants = new Map([[card.id, card]]);
+  for (const id of ids) {
+    const variant = index.get(id);
+    if (variant?.card_no === card.card_no && id !== card.id) variants.set(id, variant);
+  }
+  return sortCardVariantsLowestFirst([...variants.values()]);
+}
+
+export function displayedVariant(group: CardVariantGroup, selected: Card | null): Card {
+  return (selected?.card_no === group.cardNo && group.variants.find(print => print.id === selected.id)) || group.lowest;
 }
 
 export function groupCardVariants(cards: readonly Card[]): CardVariantGroup[] {

@@ -1,42 +1,41 @@
-import type { AtomicOperationV2, FieldZoneV2, GameEventV2, GameStateV2, PlayerIndex } from "../model";
+import { battleRoles, eventOf, faceUpRoles, fieldZoneOf, hasFeature, openFieldZones, opponentOf, parseFieldZone as parseZone, useKey, zoneChoice } from "../effects/selectors";
+import { turnModifier } from "../effects/combinations";
+import type { AtomicOperationV2, FieldZoneV2, GameStateV2, PlayerIndex } from "../model";
 import { effectiveValueV2 } from "../effects/atomicOps";
-import { registerEffectV2, type EffectContextV2, type EffectDefinitionV2 } from "../effects/registry";
+import { registerEffectV2, type EffectDefinitionV2 } from "../effects/registry";
 
-const fieldZones: readonly FieldZoneV2[] = ["vanguard", "flankLeft", "flankRight", "rear"];
-const opponentOf = (actor: PlayerIndex): PlayerIndex => actor === 0 ? 1 : 0;
-const battleRoles = (state: GameStateV2, actor: PlayerIndex): string[] => fieldZones.flatMap((zone) => state.players[actor].field[zone]);
-const hasFeature = (state: GameStateV2, cardId: string, feature: string): boolean => state.cards[cardId]?.features.some((value) => value.includes(feature)) ?? false;
-const eventOf = <T extends GameEventV2["type"]>(context: EffectContextV2 | undefined, type: T): Extract<GameEventV2, { type: T }> | null => context?.triggerEvent?.type === type ? context.triggerEvent as Extract<GameEventV2, { type: T }> : null;
-const useKey = (source: string, effectId: string): string => `${source}:${effectId}`;
 const unused = (state: GameStateV2, source: string, effectId: string): boolean => !state.usage.effectUseKeysThisTurn.includes(useKey(source, effectId));
 const markUse = (source: string, effectId: string, requiresPreviousSuccess = false): AtomicOperationV2 => ({ kind: "MARK_EFFECT_USED", key: useKey(source, effectId), ...(requiresPreviousSuccess ? { requiresPreviousSuccess: true } : {}) });
-const zoneChoice = (zone: FieldZoneV2): string => `zone:${zone}`;
-const parseZone = (choice: string): FieldZoneV2 => choice.replace(/^zone:/, "") as FieldZoneV2;
-
-function fieldZoneOf(state: GameStateV2, actor: PlayerIndex, cardId: string): FieldZoneV2 | null {
-  return fieldZones.find((zone) => state.players[actor].field[zone].includes(cardId)) ?? null;
-}
 
 function levelThreeAvengers(state: GameStateV2, cardIds: readonly string[]): string[] {
   return cardIds.filter((id) => effectiveValueV2(state, id, "level") === 3 && hasFeature(state, id, "复仇者联盟"));
 }
 
+function mindResonanceCosts(state: GameStateV2, actor: PlayerIndex) {
+  return levelThreeAvengers(state, faceUpRoles(state, actor));
+}
+
+function mindResonanceDestinations(state: GameStateV2, actor: PlayerIndex, costs: readonly string[]) {
+  const vacated = costs.map((id) => fieldZoneOf(state, actor, id)).filter((zone): zone is FieldZoneV2 => zone !== null);
+  return [...openFieldZones(state, actor), ...vacated].map(zoneChoice);
+}
+
 function mindResonanceTargeting(state: GameStateV2, actor: PlayerIndex) {
-  const costs = levelThreeAvengers(state, battleRoles(state, actor));
+  const costs = mindResonanceCosts(state, actor);
   const hand = levelThreeAvengers(state, state.players[actor].hand);
-  const openZones = fieldZones.filter((zone) => state.players[actor].field[zone].length === 0);
-  const vacatableZones = costs.map((id) => fieldZoneOf(state, actor, id)).filter((zone): zone is FieldZoneV2 => zone !== null);
+  const destinations = mindResonanceDestinations(state, actor, costs);
+  const canPlace = hand.length > 0 && destinations.length > 0;
   return {
-    choices: [...costs, ...hand, ...[...new Set([...openZones, ...vacatableZones])].map(zoneChoice)],
+    choices: canPlace ? [...costs, ...hand, ...destinations] : costs,
     min: 1,
-    max: hand.length > 0 ? 3 : 1,
-    prompt: "选择 1 张己方场上 Lv3【复仇者联盟】角色撤退；也可同时选择 1 张合法手牌及放置战区",
+    max: canPlace ? 3 : 1,
+    prompt: canPlace ? "选择 1 张己方场上 Lv3【复仇者联盟】角色撤退；也可同时选择 1 张合法手牌及放置战区" : "选择 1 张己方场上 Lv3【复仇者联盟】角色撤退",
     choiceKind: "mixed" as const,
   };
 }
 
 function validateMindResonance(state: GameStateV2, actor: PlayerIndex, selected: readonly string[]): string | null {
-  const costs = levelThreeAvengers(state, battleRoles(state, actor));
+  const costs = mindResonanceCosts(state, actor);
   const hand = levelThreeAvengers(state, state.players[actor].hand);
   const selectedCosts = selected.filter((id) => costs.includes(id));
   const selectedHand = selected.filter((id) => hand.includes(id));
@@ -44,30 +43,19 @@ function validateMindResonance(state: GameStateV2, actor: PlayerIndex, selected:
   if (selectedCosts.length !== 1) return "必须选择 1 张己方场上 Lv3【复仇者联盟】角色撤退";
   if (selected.length === 1) return null;
   if (selected.length !== 3 || selectedHand.length !== 1 || selectedZones.length !== 1) return "可选放置必须同时选择 1 张合法手牌和 1 个战区";
-  const destination = parseZone(selectedZones[0]);
-  const occupant = state.players[actor].field[destination][0];
-  return !occupant || occupant === selectedCosts[0] ? null : "所选战区不会因本次费用撤退而腾空";
+  return mindResonanceDestinations(state, actor, selectedCosts).includes(selectedZones[0]) ? null : "必须选择空战区或本次撤退腾出的战区";
 }
 
-function modifier(source: string, target: string, value: number, suffix: string): AtomicOperationV2 {
-  return {
-    kind: "ADD_MODIFIER",
-    modifier: {
-      id: `promo:${source}:${suffix}:${target}`,
-      sourceCardId: source,
-      targetCardId: target,
-      type: "power",
-      value,
-      mode: "delta",
-      duration: "turn",
-    },
-  };
-}
+const modifier = turnModifier("promo", "delta");
 
 const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "EB01-006",
     effectId: "suppressive-strike",
+    contract: {
+      cost: "none", target: "source-and-newly-placed-enemy-lv6-character",
+      resolution: "reduce-both-characters-power-by-1000", duration: "turn",
+    },
     label: "压制打击",
     trigger: "CHARACTER_PLACED",
     sourceZones: ["field"],
@@ -79,24 +67,30 @@ const definitions: EffectDefinitionV2[] = [
     buildOperations: (_state, _actor, source, _targets, context) => {
       const placed = eventOf(context, "CHARACTER_PLACED")!.cardId;
       return [
-        modifier(source, source, -1000, "suppressive-strike-self"),
-        modifier(source, placed, -1000, "suppressive-strike-enemy"),
+        modifier(source, source, "power", -1000, "suppressive-strike-self"),
+        modifier(source, placed, "power", -1000, "suppressive-strike-enemy"),
       ];
     },
   },
   {
     cardNo: "EB01-007",
     effectId: "mind-resonance",
+    contract: {
+      cost: "resolution-first:retreat-one-own-face-up-lv3-avenger", target: "optional-lv3-avenger-from-hand-and-open-or-vacated-battle-zone",
+      resolution: "optionally-place-from-hand-after-retreat", duration: "instant",
+    },
     label: "心灵共鸣",
     activation: "action",
     usage: "turn_once",
     sourceZones: ["field"],
     ruleRefs: ["301.12", "301.14", "301.32", "304.2"],
-    canActivate: (state, actor, source) => unused(state, source, "mind-resonance") && levelThreeAvengers(state, battleRoles(state, actor)).length > 0,
+    canActivate: (state, actor, source) => unused(state, source, "mind-resonance") && mindResonanceCosts(state, actor).length > 0,
     targeting: (state, actor) => mindResonanceTargeting(state, actor),
+    destinationHint: "cost-hand-zone",
     validateTargets: (state, actor, _source, selected) => validateMindResonance(state, actor, selected),
     buildOperations: (state, actor, source, selected) => {
-      const cost = selected.find((id) => battleRoles(state, actor).includes(id))!;
+      const costs = mindResonanceCosts(state, actor);
+      const cost = selected.find((id) => costs.includes(id))!;
       const hand = selected.find((id) => state.players[actor].hand.includes(id));
       const zone = selected.find((id) => id.startsWith("zone:"));
       return [
@@ -109,6 +103,10 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "EB01-008",
     effectId: "chaos-origin",
+    contract: {
+      cost: "none", target: "source-moving-between-battle-zone-and-base",
+      resolution: "increase-power-by-1000-per-own-character-in-void", duration: "turn",
+    },
     label: "混沌本源",
     trigger: "BATTLE_BASE_MOVED",
     sourceZones: ["field", "base"],
@@ -118,12 +116,16 @@ const definitions: EffectDefinitionV2[] = [
     condition: (state, _actor, source) => unused(state, source, "chaos-origin"),
     buildOperations: (state, actor, source) => {
       const roleCount = state.players[actor].void.filter((id) => state.cards[id]?.deckKind === "main").length;
-      return [modifier(source, source, roleCount * 1000, "chaos-origin"), markUse(source, "chaos-origin")];
+      return [modifier(source, source, "power", roleCount * 1000, "chaos-origin"), markUse(source, "chaos-origin")];
     },
   },
   {
     cardNo: "EB01-009",
     effectId: "one-against-two",
+    contract: {
+      cost: "none", target: "source-and-one-enemy-battle-character-lv3-or-less",
+      resolution: "retreat-both-together", duration: "instant",
+    },
     label: "以一敌二",
     trigger: "CHARACTER_BATTLE_RESOLVED",
     sourceZones: ["field"],

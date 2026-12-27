@@ -7,10 +7,12 @@ export interface ClientSession {
   userId: string | null;
   authenticated: boolean;
   helloComplete: boolean;
+  supportsRematch?: boolean;
   protocolVersion?: 2;
   matchId?: string;
   seat?: 0 | 1;
   matchGeneration?: number;
+  observedMatchId?: string;
 }
 
 export interface MatchParticipant {

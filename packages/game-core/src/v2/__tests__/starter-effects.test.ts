@@ -116,6 +116,19 @@ describe("SD01/SD02 规则 1.02 卡效", () => {
       "SD02-017": ["anti-tank"],
     } as const;
     const snapshot = effectRegistrySnapshotV2();
+    for (const { identity, semanticContract } of snapshot) {
+      expect(semanticContract.sources, identity).toMatchObject({
+        cost: "declared", target: "declared", duration: "declared", resolution: "declared",
+      });
+    }
+    expect(snapshot.filter(row => row.semanticContract.cost.startsWith("resolution-first:")).map(row => row.effectId)).toEqual([
+      "attachment-self-destruct", "full-call", "widows-bite", "fire-support",
+      "pulse-specialization-attach", "tear-everything", "machine-tide",
+    ]);
+    expect(snapshot.filter(row => row.semanticContract.duration === "turn").map(row => row.effectId)).toEqual([
+      "coordinated-fire", "fire-support", "equal-strike", "machine-load", "machine-detonation",
+      "underdog", "hunting-instinct", "anti-tank",
+    ]);
     expect(CARD_IMPLEMENTATIONS_V2.filter((item) => /^SD0[12]-/.test(item.cardNo)).map((item) => item.cardNo).sort()).toEqual([
       ...Array.from({ length: 18 }, (_, index) => `SD01-${String(index + 1).padStart(3, "0")}`),
       ...Array.from({ length: 18 }, (_, index) => `SD02-${String(index + 1).padStart(3, "0")}`),
@@ -282,6 +295,88 @@ describe("SD01/SD02 规则 1.02 卡效", () => {
     expect(result.state.players[actor].hand).toHaveLength(oldHand + 1);
     expect(result.state.players[actor].baseCovered).toContain(source);
     expect(result.state.usage.effectUseKeysThisTurn).toContain(`${source}:machine-tide`);
+  });
+
+  it.each([
+    ["SD02-008", "machine-load", "range", 1, "own"],
+    ["SD02-009", "machine-detonation", "power", -1000, "enemy"],
+  ] as const)("%s 只能选择对应一方的战区角色，成功修正后才盖伏并记录次数", (cardNo, effectId, type, value, side) => {
+    const state = actionState();
+    const actor = state.activePlayer;
+    const enemy = actor === 0 ? 1 : 0;
+    const source = place(state, actor, "base", cardNo);
+    const invalid = place(state, side === "own" ? enemy : actor, "vanguard", "WRONG-SIDE");
+    const command = { type: "ACTIVATE_EFFECT", sourceCardId: source, effectId } as const;
+    expect(submit(state, actor, command)).toMatchObject({ ok: false, code: "EFFECT_NOT_AVAILABLE" });
+    const target = place(state, side === "own" ? actor : enemy, "rear", "TARGET", { power: 2500 });
+    const activated = submit(state, actor, command);
+    if (!activated.ok || activated.state.decision?.kind !== "EFFECT_TARGETS") throw new Error("缺少战区选择");
+    const decision = activated.state.decision;
+    expect(decision.choices).toEqual([target]);
+    const answer = (id: string) => submit(activated.state, actor, { type: "ANSWER_DECISION", decisionId: decision.id, cardIds: [id] });
+    expect(answer(invalid).ok).toBe(false);
+    const result = answer(target);
+    if (!result.ok) throw new Error(result.message);
+    expect(result.state.modifiers).toContainEqual({
+      id: `starter:${source}:${effectId}:${target}`, sourceCardId: source, targetCardId: target, type, value, duration: "turn",
+    });
+    expect(result.state.players[actor].baseCovered).toContain(source);
+    expect(result.state.usage.effectUseKeysThisTurn).toContain(`${source}:${effectId}`);
+    const effect = getEffectV2(cardNo, effectId)!;
+    expect(effect.canActivate?.(result.state, actor, source)).toBe(false);
+    const ops = effect.buildOperations(state, actor, source, ["missing"]);
+    const failed = applyAtomicOperationsV2(state, ops);
+    expect(failed.trace.map(step => [step.kind, step.succeeded])).toEqual([
+      ["ADD_MODIFIER", false], ["COVER", false], ["MARK_EFFECT_USED", false],
+    ]);
+    expect(failed.state.players[actor].baseCards).toContain(source);
+    expect(failed.state.usage.effectUseKeysThisTurn).toEqual([]);
+  });
+
+  it.each([
+    ["SD02-010", "machine-recycle"],
+    ["SD02-015", "machine-remains-assembly"],
+  ] as const)("%s 仅在自身号召且基地有空位时回收一张 Lv1 机械", (cardNo, effectId) => {
+    const state = actionState();
+    const actor = state.activePlayer;
+    const source = place(state, actor, "vanguard", cardNo);
+    const summon = (cardId = source) => collectTriggeredEffectsV2(state, [{
+      type: "CHARACTER_SUMMONED", actor, cardId, destination: "vanguard", paymentCardIds: [], summonKind: "action",
+    }]);
+    const tooHigh = place(state, actor, "retreat", "LV2", { level: 2, features: ["机械"] });
+    place(state, actor, "retreat", "HUMAN", { level: 1, features: ["人类"] });
+    expect(summon()).toEqual([]);
+    const target = place(state, actor, "retreat", "MACHINE", { level: 1, features: ["复仇者联盟", "机械"] });
+    const other = place(state, actor, "rear", "OTHER");
+    expect(summon(other)).toEqual([]);
+    const candidates = summon();
+    expect(candidates).toMatchObject([{ effectId, targeting: { choices: [target], min: 1, max: 1 } }]);
+    const pending = prepareEffectResolutionV2(state, candidates).state;
+    if (pending.decision?.kind !== "EFFECT_TARGETS") throw new Error("缺少回收目标选择");
+    const decisionId = pending.decision.id;
+    expect(submit(pending, actor, { type: "ANSWER_DECISION", decisionId, cardIds: [tooHigh] }).ok).toBe(false);
+    const result = submit(pending, actor, { type: "ANSWER_DECISION", decisionId, cardIds: [target] });
+    if (!result.ok) throw new Error(result.message);
+    expect(result.state.players[actor].baseCards).toEqual([target]);
+    expect(result.state.players[actor].retreat).not.toContain(target);
+    for (let i = 0; i < 6; i++) place(state, actor, "covered", `BASE-${i}`);
+    expect(summon()).toEqual([]);
+  });
+
+  it.each([
+    ["SD02-010", "machine-recycle", ["field"]],
+    ["SD02-015", "machine-remains-assembly", ["field", "base"]],
+  ] as const)("%s 号召到基地时按 BATTLE 与 FIELD 限制区分回收触发", (cardNo, effectId, zones) => {
+    const state = actionState();
+    const actor = state.activePlayer;
+    const source = place(state, actor, "base", cardNo);
+    const machine = place(state, actor, "retreat", "MACHINE", { features: ["机械"] });
+    const candidates = collectTriggeredEffectsV2(state, [{
+      type: "CHARACTER_SUMMONED", actor, cardId: source, destination: "base", paymentCardIds: [], summonKind: "action",
+    }]);
+    expect(getEffectV2(cardNo, effectId)?.sourceZones).toEqual(zones);
+    if (cardNo === "SD02-010") expect(candidates).toEqual([]);
+    else expect(candidates).toMatchObject([{ effectId, targeting: { choices: [machine] } }]);
   });
 
   it("展示与翻开是不同原子；盖卡展示不会自行变为正面角色", () => {

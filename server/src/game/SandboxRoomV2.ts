@@ -1,19 +1,22 @@
 import { randomUUID } from "node:crypto";
 import { WebSocket } from "ws";
 import {
+  allowedCommandTypesV2,
+  projectBattleViewV2,
   applyAtomicOperationsV2,
-  createGameV2,
+  createSandboxGameV2,
   executeAuthoritativeCommandV2,
   hashStateV2,
-  projectBattleViewV2,
+  projectSandboxBattleViewV2,
   validateAtomicOperationsV2,
   validateStateInvariantsV2,
   type AtomicOperationV2,
   type CardDatabase,
   type GameEventV2,
   type GameStateV2,
-  type PlayerIndex,
 } from "@hero-rush/game-core";
+import { playerEventsV2 } from "../facts/matchFactsV2.js";
+import { choosePracticeCommand, type PracticeLevel } from "./practiceOpponentV2.js";
 import { MATCH_RECOVERY_CONTRACT_V2 } from "../recovery/recoveryContractV2.js";
 import {
   EVENT_SCHEMA_VERSION_V2,
@@ -28,7 +31,7 @@ type SandboxCommandMessage = Extract<ClientMessageV2, { type: "SANDBOX_COMMAND_V
 export interface SandboxJournalEntryV2 {
   revision: number;
   commandId: string;
-  kind: SandboxCommandMessage["payload"]["kind"];
+  kind: "GAME" | "ATOMIC" | "FINISH_MULLIGAN";
   label: string;
   accepted: boolean;
   code?: string;
@@ -37,32 +40,47 @@ export interface SandboxJournalEntryV2 {
   timestamp: number;
 }
 
+const HISTORY_LIMIT = 16;
+const JOURNAL_LIMIT = 50;
+interface PracticePosition {
+  state: GameStateV2;
+  journal: SandboxJournalEntryV2[];
+}
+
 interface SandboxPlayerInput {
   name: string;
   deck: string[];
   rushDeck: string[];
 }
 
-/** One-owner, omniscient V2 room. All mutations happen in this server object. */
+/** One-owner practice room with either seat-limited or manual projection. All mutations happen in this server object. */
 export class SandboxRoomV2 {
   readonly id = randomUUID();
   readonly ownerUserId: string;
+  private opponent?: PracticeLevel;
+  private readonly practiceSeed: string;
   private ws: WebSocket | null;
   private state: GameStateV2;
   private readonly processedCommands = new Set<string>();
-  private readonly journal: SandboxJournalEntryV2[] = [];
+  private journal: SandboxJournalEntryV2[] = [];
+  private readonly undo: PracticePosition[] = [];
+  private readonly redo: PracticePosition[] = [];
+  private checkpoints: (PracticePosition | null)[] = [null, null, null];
   private processing: Promise<void> = Promise.resolve();
 
   constructor(options: {
     ownerUserId: string;
     ws: WebSocket;
     catalog: CardDatabase;
+    opponent?: PracticeLevel;
     seed: string;
     players: [SandboxPlayerInput, SandboxPlayerInput];
   }) {
     this.ownerUserId = options.ownerUserId;
+    this.opponent = options.opponent;
+    this.practiceSeed = options.seed;
     this.ws = options.ws;
-    this.state = createGameV2({
+    this.state = createSandboxGameV2({
       matchId: this.id,
       seed: options.seed,
       cardDefinitions: options.catalog.cards,
@@ -76,27 +94,58 @@ export class SandboxRoomV2 {
     });
   }
 
+  private presentation(state: GameStateV2, hash: string, manual = false) {
+    if (!this.opponent || manual) return { view: projectSandboxBattleViewV2(state, hash), opponent: undefined };
+    return {
+      view: projectBattleViewV2(state, 0, hash),
+      opponent: { level: this.opponent, acting: allowedCommandTypesV2(state, 1).length > 0 },
+    };
+  }
+
+  private checkpointInfo(positions = this.checkpoints) {
+    return {
+      checkpointTurn: positions[0]?.state.turnNumber,
+      checkpointTurns: positions.map(position => position?.state.turnNumber ?? null),
+    };
+  }
+
   sendCreated(requestId: string, recovered = false): void {
-    const stateHash = hashStateV2(this.state);
+    this.sendPosition(requestId, recovered, this.state, this.journal, this.undo.length, this.redo.length);
+  }
+
+  private sendPosition(requestId: string, recovered: boolean, state: GameStateV2,
+    journal: SandboxJournalEntryV2[], undo: number, redo: number, manual = false): void {
+    const stateHash = hashStateV2(state);
+    const { view, opponent } = this.presentation(state, stateHash, manual);
     this.send({
       type: "SANDBOX_CREATED_V2",
+      practiceSeed: this.practiceSeed,
       protocolVersion: PROTOCOL_VERSION_V2,
       requestId,
       matchId: this.id,
-      revision: this.state.revision,
+      revision: state.revision,
       stateHash,
       stateSchemaVersion: STATE_SCHEMA_VERSION_V2,
       eventSchemaVersion: EVENT_SCHEMA_VERSION_V2,
-      state: this.projectOmniscient(stateHash),
-      invariantIssues: validateStateInvariantsV2(this.state),
+      state: view,
+      invariantIssues: validateStateInvariantsV2(state),
       recovered,
-      journal: structuredClone(this.journal),
+      sandboxHistory: { opponent, undo, redo, ...this.checkpointInfo() },
+      journal,
     });
   }
 
   enqueue(message: SandboxCommandMessage): void {
-    this.processing = this.processing.then(() => this.execute(message)).catch((error) => {
-      console.error(`[SandboxV2 ${this.id}] 命令队列异常`, error);
+    this.processing = this.processing.then(() => {
+      try {
+        this.execute(message);
+      } catch (error) {
+        console.error(`[SandboxV2 ${this.id}] 命令执行异常`, error);
+        this.reject(message, "SANDBOX_COMMAND_FAILED", "本次沙盒操作未提交，可按当前状态重试");
+      }
+    }).catch((error) => {
+      // A failed transport must not leave the queue rejected for a reconnecting owner.
+      console.error(`[SandboxV2 ${this.id}] 发送命令拒绝消息失败`, error);
     });
   }
 
@@ -126,7 +175,7 @@ export class SandboxRoomV2 {
       return;
     }
     if (this.processedCommands.has(message.commandId)) {
-      this.accept(message, [], []);
+      this.accept(message, this.state, [], []);
       return;
     }
     if (message.expectedRevision !== this.state.revision) {
@@ -134,117 +183,190 @@ export class SandboxRoomV2 {
       return;
     }
 
+    if (message.payload.kind === "HISTORY") {
+      const { direction, slot = 0 } = message.payload;
+      if (direction === "save") {
+        // Every subsequent mutation starts on a clone. Pin references only,
+        // independently of the bounded undo stack and without changing the board.
+        const positions = this.checkpoints.slice();
+        positions[slot] = { state: this.state, journal: this.journal };
+        this.accept(message, this.state, [], [], undefined, positions);
+        this.checkpoints = positions;
+        this.processedCommands.add(message.commandId);
+        return;
+      }
+      const restore = direction === "restore";
+      const back = direction === "undo";
+      const source = back ? this.undo : this.redo;
+      const destination = back ? this.redo : this.undo;
+      const position = restore ? this.checkpoints[slot] : source[source.length - 1];
+      if (!position) {
+        this.reject(message, "HISTORY_UNAVAILABLE", "当前没有可恢复的练习步骤");
+        return;
+      }
+      // Never reuse a revision. Commands still in flight from the abandoned
+      // position must fail, even after navigating to the same step twice.
+      const next = { ...position.state, revision: this.state.revision + 1 };
+      const delta = back ? -1 : 1;
+      this.sendPosition(message.requestId, true, next, position.journal,
+        Math.min(HISTORY_LIMIT, this.undo.length + delta), restore ? 0 : this.redo.length - delta);
+      if (restore) this.recordBranch();
+      else {
+        source.pop();
+        destination.push({ state: this.state, journal: this.journal });
+      }
+      this.state = next;
+      this.journal = position.journal;
+      this.processedCommands.add(message.commandId);
+      return;
+    }
+
+    if (message.payload.kind === "TAKE_OVER") {
+      if (!this.opponent) return this.reject(message, "NO_OPPONENT", "当前已为手动练习");
+      const next = { ...this.state, revision: this.state.revision + 1 };
+      this.sendPosition(message.requestId, true, next, this.journal, this.undo.length, this.redo.length, true);
+      this.opponent = undefined;
+      this.state = next;
+      this.processedCommands.add(message.commandId);
+      return;
+    }
+    let payload = message.payload;
+    if (payload.kind === "OPPONENT_STEP") {
+      if (!this.opponent || !allowedCommandTypesV2(this.state, 1).length) {
+        return this.reject(message, "NOT_OPPONENT_TURN", "当前不能由陪练行动");
+      }
+      const seat = projectBattleViewV2(this.state, 1, hashStateV2(this.state));
+      const command = choosePracticeCommand(seat, this.opponent);
+      if (!command) return this.reject(message, "OPPONENT_PAUSED", "请接管练习");
+      payload = { kind: "GAME", actor: 1, command };
+    } else if (this.opponent && (payload.kind !== "GAME" || payload.actor !== 0)) {
+      return this.reject(message, "MANUAL_ONLY", "接管后可操作双方");
+    }
+
+    // Stage even multi-command setup transitions on a private copy. Projection
+    // evaluates legal actions and can fail after an otherwise successful command.
+    let candidate = structuredClone(this.state);
     let events: GameEventV2[] = [];
     let trace: unknown[] = [];
-    if (message.payload.kind === "GAME") {
-      const result = executeAuthoritativeCommandV2(this.state, {
-        actor: message.payload.actor,
+    if (payload.kind === "GAME") {
+      const result = executeAuthoritativeCommandV2(candidate, {
+        actor: payload.actor,
         commandId: message.commandId,
         expectedRevision: message.expectedRevision,
-        command: message.payload.command,
+        command: payload.command,
       });
       if (!result.ok) {
+        if (this.opponent && payload.actor === 1) return this.reject(message, "OPPONENT_PAUSED", "请接管练习");
         this.reject(message, result.code, result.message);
         return;
       }
-      this.state = result.state;
+      candidate = result.state;
       events = result.events;
-    } else if (message.payload.kind === "ATOMIC") {
-      const operations = message.payload.operations as AtomicOperationV2[];
-      const issues = validateAtomicOperationsV2(this.state, operations);
+    } else if (payload.kind === "ATOMIC") {
+      const operations = payload.operations as AtomicOperationV2[];
+      const issues = validateAtomicOperationsV2(candidate, operations);
       if (issues.length > 0) {
         this.reject(message, "INVALID_ATOMIC_OPERATION", issues.join("；"));
         return;
       }
-      const result = applyAtomicOperationsV2(this.state, operations);
-      this.state = { ...result.state, revision: this.state.revision + 1 };
+      const result = applyAtomicOperationsV2(candidate, operations);
+      // Exhausting a deck can end the game before the requested count is reached.
+      const failed = result.trace.find(step => !step.succeeded && !step.emittedEvents.includes("GAME_WON"));
+      if (failed) {
+        const reason = failed.validationIssues.join("；") || "操作条件不满足";
+        this.reject(message, "INVALID_ATOMIC_OPERATION", `原子 ${failed.index + 1}（${failed.kind}）失败，整批未提交。原因为${reason}`);
+        return;
+      }
+      candidate = { ...result.state, revision: this.state.revision + 1 };
       events = result.events;
       trace = result.trace;
     } else {
-      const combinedEvents: GameEventV2[] = [];
-      while (this.state.decision?.kind === "MULLIGAN") {
-        const actor = this.state.decision.actor;
-        const result = executeAuthoritativeCommandV2(this.state, {
+      if (candidate.decision?.kind !== "MULLIGAN") {
+        this.reject(message, "HISTORY_UNAVAILABLE", "当前不在调度阶段");
+        return;
+      }
+      while (candidate.decision?.kind === "MULLIGAN") {
+        const actor = candidate.decision.actor;
+        const result = executeAuthoritativeCommandV2(candidate, {
           actor,
-          commandId: `${message.commandId}:${actor}:${this.state.revision}`,
-          expectedRevision: this.state.revision,
+          commandId: `${message.commandId}:${actor}:${candidate.revision}`,
+          expectedRevision: candidate.revision,
           command: { type: "SUBMIT_MULLIGAN", cardIds: [] },
         });
         if (!result.ok) {
           this.reject(message, result.code, result.message);
           return;
         }
-        this.state = result.state;
-        combinedEvents.push(...result.events);
+        candidate = result.state;
+        events.push(...result.events);
       }
-      events = combinedEvents;
     }
 
-    this.processedCommands.add(message.commandId);
-    this.journal.push({
-      revision: this.state.revision,
+    const invariantIssues = validateStateInvariantsV2(candidate);
+    if (invariantIssues.length) {
+      this.reject(message, "STATE_INVARIANT_VIOLATION", invariantIssues.join("；"));
+      return;
+    }
+    // Store the same filtered events that the owner saw at the time. Replaying
+    // the journal after a reconnect must not re-expose previous private choices.
+    const delivered = this.opponent ? playerEventsV2(events, 0, candidate) : events;
+    const entry: SandboxJournalEntryV2 = {
+      revision: candidate.revision,
       commandId: message.commandId,
-      kind: message.payload.kind,
-      label: this.commandLabel(message),
+      kind: payload.kind,
+      label: this.commandLabel(payload),
       accepted: true,
-      events: structuredClone(events),
+      events: structuredClone(delivered),
       trace: trace.length ? structuredClone(trace) : undefined,
       timestamp: Date.now(),
-    });
-    this.accept(message, events, trace);
+    };
+    // The socket queues its reply synchronously. Nothing asynchronous can see a
+    // partially committed state, and a projection or encoding error rolls back.
+    this.accept(message, candidate, delivered, trace, { undo: Math.min(HISTORY_LIMIT, this.undo.length + 1), redo: 0 });
+    // Candidate execution only mutates a clone, so retained states and recent
+    // journal entries can be shared without cloning the full deck again.
+    this.recordBranch();
+    this.state = candidate;
+    this.processedCommands.add(message.commandId);
+    this.journal = [...this.journal.slice(1 - JOURNAL_LIMIT), entry];
   }
 
-  private commandLabel(message: SandboxCommandMessage): string {
-    if (message.payload.kind === "GAME") return `规则命令 · ${message.payload.command.type}`;
-    if (message.payload.kind === "ATOMIC") return `GM 原子 · ${message.payload.operations.map((item) => item.kind).join(" + ")}`;
+  private recordBranch(): void {
+    this.undo.push({ state: this.state, journal: this.journal });
+    if (this.undo.length > HISTORY_LIMIT) this.undo.shift();
+    this.redo.length = 0;
+  }
+
+  private commandLabel(payload: SandboxCommandMessage["payload"]): string {
+    if (payload.kind === "GAME") return `规则命令 · ${payload.command.type}`;
+    if (payload.kind === "ATOMIC") return `GM 原子 · ${payload.operations.map((item) => item.kind).join(" + ")}`.slice(0, 160);
     return "GM · 完成双方调度";
   }
 
-  private projectOmniscient(stateHash: string) {
-    const responsePriority = this.state.flow.kind === "BATTLE_RESPONSE" || this.state.flow.kind === "TURN_RESPONSE"
-      ? this.state.flow.priority
-      : undefined;
-    const viewer = (this.state.decision?.actor ?? responsePriority ?? this.state.flow.actor ?? this.state.activePlayer) as PlayerIndex;
-    const view = projectBattleViewV2(this.state, viewer, stateHash);
-    return {
-      ...view,
-      players: [
-        projectBattleViewV2(this.state, 0, stateHash).players[0],
-        projectBattleViewV2(this.state, 1, stateHash).players[1],
-      ] as typeof view.players,
-    };
-  }
-
-  private accept(message: SandboxCommandMessage, events: GameEventV2[], trace: unknown[]): void {
-    const stateHash = hashStateV2(this.state);
+  private accept(message: SandboxCommandMessage, state: GameStateV2, events: ReturnType<typeof playerEventsV2>, trace: unknown[],
+    sandboxHistory = { undo: this.undo.length, redo: this.redo.length },
+    positions = this.checkpoints): void {
+    const stateHash = hashStateV2(state);
+    const { view, opponent } = this.presentation(state, stateHash);
     this.send({
       type: "COMMAND_ACCEPTED_V2",
       protocolVersion: PROTOCOL_VERSION_V2,
       requestId: message.requestId,
       matchId: this.id,
       commandId: message.commandId,
-      revision: this.state.revision,
+      revision: state.revision,
       stateHash,
       stateSchemaVersion: STATE_SCHEMA_VERSION_V2,
       eventSchemaVersion: EVENT_SCHEMA_VERSION_V2,
       events,
-      state: this.projectOmniscient(stateHash),
+      state: view,
       trace,
-      invariantIssues: validateStateInvariantsV2(this.state),
+      invariantIssues: [],
+      sandboxHistory: { opponent, ...sandboxHistory, ...this.checkpointInfo(positions) },
     });
   }
 
   private reject(message: SandboxCommandMessage, code: string, text: string): void {
-    this.journal.push({
-      revision: this.state.revision,
-      commandId: message.commandId,
-      kind: message.payload.kind,
-      label: this.commandLabel(message),
-      accepted: false,
-      code,
-      events: [],
-      timestamp: Date.now(),
-    });
     this.send({
       type: "COMMAND_REJECTED_V2",
       protocolVersion: PROTOCOL_VERSION_V2,
@@ -254,8 +376,14 @@ export class SandboxRoomV2 {
       currentRevision: this.state.revision,
       stateHash: hashStateV2(this.state),
       code,
-      message: text,
+      message: text.slice(0, 500),
     });
+    if (!this.opponent && (message.payload.kind === "ATOMIC" || message.payload.kind === "GAME" || message.payload.kind === "FINISH_MULLIGAN")) {
+      this.journal = [...this.journal.slice(1 - JOURNAL_LIMIT), {
+        revision: this.state.revision, commandId: message.commandId, kind: message.payload.kind,
+        label: this.commandLabel(message.payload), accepted: false, code, events: [], timestamp: Date.now(),
+      }];
+    }
   }
 
   private send(message: ServerMessageV2): void {

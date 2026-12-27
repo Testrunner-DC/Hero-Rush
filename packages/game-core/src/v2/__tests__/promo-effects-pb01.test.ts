@@ -59,7 +59,16 @@ describe("PB01 第二批 1.02 卡效", () => {
     expect(records).toHaveLength(11);
     expect(records.every((item) => item.tests.includes("promo-effects-pb01.test.ts"))).toBe(true);
     expect(PROMO_EFFECT_DEFINITIONS_PB01_V2).toHaveLength(9);
-    expect(effectRegistrySnapshotV2().filter((item) => /^PB01-/.test(item.cardNo))).toHaveLength(9);
+    const rows = effectRegistrySnapshotV2().filter((item) => /^PB01-/.test(item.cardNo));
+    expect(rows).toHaveLength(9);
+    expect(rows.filter(row => row.semanticContract.cost !== "none").map(row => row.semanticContract.cost)).toEqual([
+      "resolution-first:banish-self-from-base", "resolution-first:retreat-all-six-own-base-cards",
+      "resolution-first:banish-one-level-4-or-higher-from-own-retreat",
+    ]);
+    expect(rows.filter(row => row.semanticContract.duration === "turn").map(row => row.effectId)).toEqual([
+      "destroyer-victory-range", "preemptive-strike",
+    ]);
+    expect(rows.every(row => Object.values(row.semanticContract.sources).every(source => source !== "embedded"))).toBe(true);
   });
 
   it("「毁灭者」战胜后只令己方其他银河护卫队角色本回合 R+1", () => {
@@ -87,7 +96,7 @@ describe("PB01 第二批 1.02 卡效", () => {
     const enemy = (actor === 0 ? 1 : 0) as PlayerIndex;
     const source = place(game, actor, "vanguard", "ATTACKER", { range: 1, power: 3000 });
     const target = place(game, enemy, "vanguard", "TARGET", { power: 3000 });
-    game.flow = { kind: "BATTLE_ATTACK", actor, attackerId: source };
+    game.flow = { kind: "BATTLE_ATTACK", actor, zone: "vanguard", attackerId: source };
     game.battle = { order: ["vanguard", "flankLeft", "flankRight", "rear"], cursor: 0, flankOrderChosen: false, attackerId: source, target: null, attackedCardIds: [], priorityPlayer: null, consecutivePasses: 0, responseSummoned: [false, false] };
     const declared = executeCommandV2(game, { actor, commandId: "record-target", expectedRevision: game.revision, command: { type: "DECLARE_ATTACK", attackerId: source, target: { kind: "character", cardId: target } } });
     expect(declared.ok).toBe(true);
@@ -96,7 +105,7 @@ describe("PB01 第二批 1.02 卡效", () => {
     const passState = state();
     const passActor = passState.activePlayer;
     const passer = place(passState, passActor, "vanguard", "PASSER");
-    passState.flow = { kind: "BATTLE_ATTACK", actor: passActor, attackerId: passer };
+    passState.flow = { kind: "BATTLE_ATTACK", actor: passActor, zone: "vanguard", attackerId: passer };
     passState.battle = { order: ["vanguard", "flankLeft", "flankRight", "rear"], cursor: 0, flankOrderChosen: false, attackerId: passer, target: null, attackedCardIds: [], priorityPlayer: null, consecutivePasses: 0, responseSummoned: [false, false] };
     const passed = executeCommandV2(passState, { actor: passActor, commandId: "pass-no-target", expectedRevision: passState.revision, command: { type: "PASS_ATTACK_OPPORTUNITY", attackerId: passer } });
     expect(passed.ok).toBe(true);
@@ -190,6 +199,7 @@ describe("PB01 第二批 1.02 卡效", () => {
     const source = place(game, actor, "hand", "PB01-005");
     const effect = PROMO_EFFECT_DEFINITIONS_PB01_V2.find((item) => item.effectId === "dangerous-sisters-gamora-deploy")!;
     expect(effect.canActivate?.(game, actor, source)).toBe(true);
+    expect(effect.targeting?.(game, actor, source).choices).toEqual(["zone:flankRight", "zone:rear", "zone:base"]);
     expect(effect.validateTargets?.(game, actor, source, ["zone:rear"])).toBeNull();
     const resolved = applyAtomicOperationsV2(game, effect.buildOperations(game, actor, source, ["zone:rear"])).state;
     expect(resolved.players[actor].field.rear).toEqual([source]);
@@ -223,12 +233,79 @@ describe("PB01 第二批 1.02 卡效", () => {
     const effect = PROMO_EFFECT_DEFINITIONS_PB01_V2.find((item) => item.effectId === "divine-descent-hulk")!;
     expect(effect.canActivate?.(game, actor, source)).toBe(true);
     const selected = [...base, "zone:vanguard"];
+    expect(effect.targeting?.(game, actor, source).choices).toEqual([...base, "zone:vanguard", "zone:flankLeft", "zone:flankRight", "zone:rear", "zone:base"]);
     expect(effect.validateTargets?.(game, actor, source, selected)).toBeNull();
+    expect(effect.validateTargets?.(game, actor, source, selected.slice(1))).toBeTruthy();
+    expect(effect.validateTargets?.(game, actor, source, [...base, "zone:base"])).toBeNull();
     const resolved = applyAtomicOperationsV2(game, effect.buildOperations(game, actor, source, selected)).state;
     expect(resolved.players[actor].baseCards).toEqual([]);
     expect(resolved.players[actor].baseCovered).toEqual([]);
     expect(resolved.players[actor].retreat).toEqual(expect.arrayContaining(base));
     expect(resolved.players[actor].field.vanguard).toEqual([source]);
+  });
+
+  it.each([
+    ["PB01-005", "dangerous-sisters-gamora-deploy", "hand"],
+    ["PB01-009", "divine-descent-hulk", "hand"],
+    ["PB01-011", "astral-visitor", "void"],
+  ] as const)("%s 战区全满仍可明置进基地，重新验证选择后才执行前段", (cardNo, effectId, zone) => {
+    const game = state();
+    const actor = game.activePlayer;
+    const source = place(game, actor, zone, cardNo);
+    for (const location of ["vanguard", "flankLeft", "flankRight", "rear"] as const) {
+      place(game, actor, location, location, { features: ["银河护卫队"] });
+    }
+    const base = Array.from({ length: cardNo === "PB01-009" ? 6 : 5 }, (_, i) =>
+      place(game, actor, i % 2 === 0 ? "base" : "covered", `BASE-${i}`));
+    const beforePlacement = cardNo === "PB01-009" ? base : cardNo === "PB01-011"
+      ? [place(game, actor, "retreat", "ASTRAL-COST", { level: 4 })] : [];
+    const activate = (input: GameStateV2) => executeCommandV2(input, {
+      actor, commandId: "activate-field", expectedRevision: input.revision,
+      command: { type: "ACTIVATE_EFFECT", sourceCardId: source, effectId },
+    });
+    const activated = activate(game);
+    if (!activated.ok || activated.state.decision?.kind !== "EFFECT_TARGETS") throw new Error("应可选择明置基地");
+    const decision = activated.state.decision;
+    const selected = [...beforePlacement, "zone:base"];
+    expect(decision).toMatchObject({ min: selected.length, max: selected.length });
+    expect(decision.choices).toHaveLength(selected.length);
+    expect(decision.choices).toEqual(expect.arrayContaining(selected));
+    const answer = (input: GameStateV2, cardIds = selected) => executeCommandV2(input, {
+      actor, commandId: "place-in-base", expectedRevision: input.revision,
+      command: { type: "ANSWER_DECISION", decisionId: decision.id, cardIds },
+    });
+    expect(answer(activated.state, [...beforePlacement, "zone:rear"])).toMatchObject({ ok: false, code: "CHOICE_NOT_AVAILABLE" });
+
+    const stale = structuredClone(activated.state);
+    if (cardNo === "PB01-009") {
+      stale.players[actor].retreat.push(stale.players[actor].baseCards.shift()!);
+    } else {
+      place(stale, actor, "covered", "BASE-FULL");
+    }
+    expect(activate({ ...stale, decision: null })).toMatchObject({ ok: false, code: "EFFECT_NOT_AVAILABLE" });
+    expect(answer(stale)).toMatchObject({ ok: false, code: "INVALID_TARGET" });
+    expect(stale.players[actor][zone]).toContain(source);
+    if (cardNo === "PB01-011") expect(stale.players[actor].retreat).toContain(beforePlacement[0]);
+
+    const result = answer(activated.state);
+    if (!result.ok) throw new Error(result.message);
+    const player = result.state.players[actor];
+    expect(player[zone]).not.toContain(source);
+    expect(player.baseCards).toContain(source);
+    expect(player.baseCards.length + player.baseCovered.length).toBe(cardNo === "PB01-009" ? 1 : 6);
+    expect(result.state.usage.enteredThisTurn).toContain(source);
+    expect(result.events).toContainEqual({ type: "CHARACTER_PLACED", actor, cardId: source, destination: "base", placementKind: "effect" });
+    expect(result.events.some(event => event.type === "CHARACTER_SUMMONED")).toBe(false);
+    if (cardNo === "PB01-009") {
+      expect(player.retreat).toEqual(base);
+      expect(result.events.filter(event => event.type === "CARDS_RETREATED" || event.type === "CARDS_PLACED_IN_BASE")
+        .map(event => event.type)).toEqual(["CARDS_RETREATED", "CARDS_PLACED_IN_BASE"]);
+    }
+    if (cardNo === "PB01-011") {
+      expect(player.void).toContain(beforePlacement[0]);
+      expect(result.state.usage.effectUseKeysThisTurn).toContain(`${source}:astral-visitor`);
+    }
+    expect(validateStateInvariantsV2(result.state)).toEqual([]);
   });
 
   it("「深入敌后」按所在场地转移控制权，触发由敌方控制并选择其战区角色", () => {
@@ -242,6 +319,8 @@ describe("PB01 第二批 1.02 卡效", () => {
     const controlledTarget = place(game, controller, "flankLeft", "CONTROLLED-TARGET", { power: 4000 });
     const deploy = PROMO_EFFECT_DEFINITIONS_PB01_V2.find((item) => item.effectId === "behind-enemy-lines-deploy")!;
     expect(deploy.canActivate?.(game, owner, source)).toBe(true);
+    expect(deploy.targeting?.(game, owner, source).choices).not.toContain("zone:base");
+    expect(deploy.validateTargets?.(game, owner, source, ["zone:base"])).toBeTruthy();
     const placed = applyAtomicOperationsV2(game, deploy.buildOperations(game, owner, source, ["zone:rear"]));
     expect(placed.state.players[controller].field.rear).toEqual([source]);
     expect(placed.state.cards[source].owner).toBe(owner);
@@ -267,6 +346,7 @@ describe("PB01 第二批 1.02 卡效", () => {
     if (!activated.ok || activated.state.decision?.kind !== "EFFECT_TARGETS") return;
     expect(activated.state.decision.choices).toContain(cost);
     expect(activated.state.decision.choices).toContain("zone:rear");
+    expect(activated.state.decision.choices).toContain("zone:base");
     const resolved = executeCommandV2(activated.state, { actor, commandId: "astral-resolve", expectedRevision: activated.state.revision, command: { type: "ANSWER_DECISION", decisionId: activated.state.decision.id, cardIds: [cost, "zone:rear"] } });
     expect(resolved.ok).toBe(true);
     if (!resolved.ok) return;

@@ -73,17 +73,17 @@ sudo bash server/setup-deploy-workflow.sh /root/hero-deploy.pub
 
 `hero-deploy` 的专用 SSH 公钥使用 forced-command，只能提交一个 40 位 SHA 给发布器，不能获得 shell、SFTP 或端口转发能力。
 
-### P3—P6 数据库前置条件
+### P3—P8 数据库前置条件
 
 首次发布包含 P3—P6 架构能力的版本前，必须先完成：
 
 1. 通过受控 Supabase 迁移流程应用 `supabase/migrations/003_match_recovery_v2.sql`；
-2. 按顺序应用 `supabase/migrations/004_match_facts_replay_outbox_v2.sql` 和 `supabase/migrations/005_platform_write_governance_v1.sql`；
-3. 确认恢复命令结果、终局事实/outbox、平台命令回执/审计表及对应 RPC 均存在；
+2. 按顺序应用 `supabase/migrations/004_match_facts_replay_outbox_v2.sql`、`supabase/migrations/005_platform_write_governance_v1.sql` 和只读预检函数 `supabase/migrations/006_production_readiness_v2.sql`；
+3. 配置目标环境变量后运行 `npm run database:preflight`，确认恢复命令结果、终局事实/outbox、平台命令回执/审计表及对应 RPC 均存在；
 4. 在 `/etc/hero-rush-v2/server.env` 配置至少 32 字节的稳定 `BATTLE_RESUME_TOKEN_SECRET`；
 5. 运行 `npm run verify:release`；正式服务器会在构建后再绑定当前卡图版本生成并验证发布清单。
 
-迁移必须按编号顺序应用；004 依赖 003 的恢复结构，005 引入用户/牌库版本字段和受治理平台写入口。该密钥必须在 release 之间保持不变且不得进入前端环境。缺少迁移或密钥时停止发布；不要降级到仅内存恢复，也不要把旧活动记录或旧版本回放强行改算为当前版本。
+迁移必须按编号顺序应用；004 依赖 003 的恢复结构，005 引入用户/牌库版本字段和受治理平台写入口，006 提供只读 Schema 预检。该密钥必须在 release 之间保持不变且不得进入前端环境。缺少迁移或密钥时停止发布；不要降级到仅内存恢复，也不要把旧活动记录或旧版本回放强行改算为当前版本。
 
 ### 配置 GitHub
 

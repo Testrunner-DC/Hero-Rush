@@ -152,7 +152,9 @@ describe("V2 M1 权威开局与调度", () => {
       expect.arrayContaining(selected),
     );
     expect(result.state.flow.kind).toBe("SETUP_MULLIGAN");
-    expect(result.state.decision?.continuation.nextActor).toBeNull();
+    const decision = result.state.decision;
+    if (decision?.kind !== "MULLIGAN") throw new Error("换牌后应进入另一位玩家的换牌决策");
+    expect(decision.continuation.nextActor).toBeNull();
     expect(validateStateInvariantsV2(result.state)).toEqual([]);
   });
 

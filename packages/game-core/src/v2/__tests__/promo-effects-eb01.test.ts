@@ -101,7 +101,13 @@ describe("EB01 赛事包 1.02 卡效", () => {
     expect(records).toHaveLength(4);
     expect(records.every((item) => item.tests.includes("promo-effects-eb01.test.ts"))).toBe(true);
     expect(PROMO_EFFECT_DEFINITIONS_EB01_V2).toHaveLength(4);
-    expect(effectRegistrySnapshotV2().filter((item) => /^EB01-00[6-9]$/.test(item.cardNo))).toHaveLength(4);
+    const rows = effectRegistrySnapshotV2().filter((item) => /^EB01-00[6-9]$/.test(item.cardNo));
+    expect(rows).toHaveLength(4);
+    expect(rows.map(({ semanticContract: { cost, duration } }) => [cost, duration])).toEqual([
+      ["none", "turn"], ["resolution-first:retreat-one-own-face-up-lv3-avenger", "instant"],
+      ["none", "turn"], ["none", "instant"],
+    ]);
+    expect(rows.every(row => row.semanticContract.sources.target === "declared")).toBe(true);
   });
 
   it("「压制打击」只响应敌方 Lv6 放置，并同时降低双方角色战力", () => {
@@ -176,6 +182,79 @@ describe("EB01 赛事包 1.02 卡效", () => {
     expect(resolved.players[actor].retreat).toContain(cost);
     expect(resolved.players[actor].hand).toContain(hand);
     expect(resolved.usage.effectUseKeysThisTurn).toContain(`${source}:mind-resonance`);
+  });
+
+  it("「心灵共鸣」战区全满且仅明置基地可撤退时仍能单选，不能使用盖卡或从基地起动", () => {
+    const game = state();
+    const actor = game.activePlayer;
+    const source = place(game, actor, "rear", "EB01-007", { level: 4, features: ["复仇者联盟"] });
+    for (const zone of ["vanguard", "flankLeft", "flankRight"] as const) place(game, actor, zone, zone);
+    const eligible = { level: 3, features: ["复仇者联盟"] };
+    const hand = place(game, actor, "hand", "HAND", eligible);
+    const covered = place(game, actor, "base", "COVERED", eligible);
+    game.players[actor].baseCards = [];
+    game.players[actor].baseCovered.push(covered);
+    const activate = (sourceCardId: string) => executeCommandV2(game, {
+      actor, commandId: "mind-activate", expectedRevision: game.revision,
+      command: { type: "ACTIVATE_EFFECT", sourceCardId, effectId: "mind-resonance" },
+    });
+    expect(activate(source)).toMatchObject({ ok: false, code: "EFFECT_NOT_AVAILABLE" });
+    const base = place(game, actor, "base", "EB01-007", eligible);
+    expect(activate(base)).toMatchObject({ ok: false, code: "EFFECT_NOT_AVAILABLE" });
+    const pending = activate(source);
+    if (!pending.ok || pending.state.decision?.kind !== "EFFECT_TARGETS") throw new Error("应可单选明置基地角色");
+    const decision = pending.state.decision;
+    expect(decision).toMatchObject({ choices: [base], min: 1, max: 1 });
+    const answer = (id: string) => executeCommandV2(pending.state, {
+      actor, commandId: "mind-resolve", expectedRevision: pending.state.revision,
+      command: { type: "ANSWER_DECISION", decisionId: decision.id, cardIds: [id] },
+    });
+    expect(answer(covered)).toMatchObject({ ok: false, code: "CHOICE_NOT_AVAILABLE" });
+    const result = answer(base);
+    if (!result.ok) throw new Error(result.message);
+    expect(result.state.players[actor].retreat).toContain(base);
+    expect(result.state.players[actor].baseCovered).toEqual([covered]);
+    expect(result.state.players[actor].hand).toContain(hand);
+    expect(result.state.usage.effectUseKeysThisTurn).toContain(`${source}:mind-resonance`);
+  });
+
+  it("「心灵共鸣」基地撤退可放空战区，战区满时只能放入本次撤退腾出的位置", () => {
+    const game = state();
+    const actor = game.activePlayer;
+    const eligible = { level: 3, features: ["复仇者联盟"] };
+    const source = place(game, actor, "rear", "EB01-007", eligible);
+    const base = place(game, actor, "base", "BASE", eligible);
+    const effect = PROMO_EFFECT_DEFINITIONS_EB01_V2.find(item => item.effectId === "mind-resonance")!;
+    expect(effect.targeting?.(game, actor, source)).toMatchObject({ choices: [source, base], min: 1, max: 1 });
+    const hand = place(game, actor, "hand", "HAND", eligible);
+    expect(effect.validateTargets?.(game, actor, source, [base, hand, "zone:base"])).toBeTruthy();
+    expect(effect.validateTargets?.(game, actor, source, [base, hand, "zone:invalid"])).toBeTruthy();
+    expect(effect.validateTargets?.(game, actor, source, [base, hand, "zone:vanguard"])).toBeNull();
+    const placed = applyAtomicOperationsV2(game, effect.buildOperations(game, actor, source, [base, hand, "zone:vanguard"]));
+    expect(placed.state.players[actor].retreat).toContain(base);
+    expect(placed.state.players[actor].field.vanguard).toEqual([hand]);
+
+    for (const zone of ["vanguard", "flankLeft", "flankRight"] as const) place(game, actor, zone, zone);
+    const pending = executeCommandV2(game, {
+      actor, commandId: "mind-activate", expectedRevision: game.revision,
+      command: { type: "ACTIVATE_EFFECT", sourceCardId: source, effectId: "mind-resonance" },
+    });
+    if (!pending.ok || pending.state.decision?.kind !== "EFFECT_TARGETS") throw new Error("应可撤退己方战区角色腾出位置");
+    const decision = pending.state.decision;
+    expect(decision).toMatchObject({ choices: [source, base, hand, "zone:rear"], min: 1, max: 3 });
+    const answer = (cardIds: string[]) => executeCommandV2(pending.state, {
+      actor, commandId: "mind-resolve", expectedRevision: pending.state.revision,
+      command: { type: "ANSWER_DECISION", decisionId: decision.id, cardIds },
+    });
+    for (const ids of [[base, hand, "zone:rear"], [base, source, "zone:rear"], [base, hand], [hand]]) {
+      expect(answer(ids)).toMatchObject({ ok: false, code: "INVALID_TARGET" });
+    }
+    expect(answer([base, hand, "zone:base"])).toMatchObject({ ok: false, code: "CHOICE_NOT_AVAILABLE" });
+    const result = answer([hand, source, "zone:rear"]);
+    if (!result.ok) throw new Error(result.message);
+    expect(result.state.players[actor].retreat).toEqual([source]);
+    expect(result.state.players[actor].field.rear).toEqual([hand]);
+    expect(result.state.players[actor].baseCards).toEqual([base]);
   });
 
   it("「混沌本源」按己方虚空区角色数增幅，并在同回合只触发一次", () => {

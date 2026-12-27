@@ -1,0 +1,218 @@
+import type { BattleBaseLocationV2, BattleViewV2, Card, VisibleCardV2 } from "@hero-rush/game-core";
+import type { GameCommandV2Message } from "@hero-rush/protocol";
+import { battleLabel } from "../../../i18n/battle";
+import type { useCardText } from "../../../i18n/cardText";
+import type { Translate } from "../../../i18n/locale";
+
+type TriggerDecision = Extract<NonNullable<BattleViewV2["pendingDecision"]>, { kind: "ORDER_TRIGGERS" | "OPTIONAL_EFFECT" }>;
+
+// Stable across retransmissions and translations. Only the identity uses a
+// sorted copy. A fresh panel always starts in the server's original order.
+export function triggerPanelKey(matchId: string, decision: TriggerDecision): string {
+  const candidates = decision.kind === "ORDER_TRIGGERS" ? [...decision.choices].sort() : decision.continuation.effect.id;
+  return JSON.stringify([matchId, decision.actor, decision.kind, decision.id, candidates]);
+}
+
+export function moveTrigger(order: string[], index: number, delta: -1 | 1): string[] {
+  const destination = index + delta;
+  if (index < 0 || index >= order.length || destination < 0 || destination >= order.length) return order;
+  const next = [...order];
+  [next[index], next[destination]] = [next[destination], next[index]];
+  return next;
+}
+
+// All inputs are recipient projections. Decision-only choices are never added to the match log.
+export function visibleCards(view: BattleViewV2): VisibleCardV2[] {
+  return view.players.flatMap((player) => [
+    ...player.hand,
+    ...player.baseCards,
+    ...player.baseCovered,
+    ...Object.values(player.field).flat(),
+    ...player.timeline,
+    ...player.retreat,
+    ...player.void,
+    ...player.attached,
+  ]);
+}
+
+export interface ZoneEffectAction {
+  cardId: string;
+  effectIds: readonly string[];
+  effectLabel?: string;
+  onActivateEffect: (effectId: string) => void;
+}
+
+// Piles are public, but only the viewer's legal actions can enable their buttons.
+export function zoneEffectActions(view: BattleViewV2, submitting: boolean, submit: (command: GameCommandV2Message) => void) {
+  const actions = new Map<string, ZoneEffectAction>();
+  const { flow, viewer } = view;
+  const response = flow.kind === "BATTLE_RESPONSE" || flow.kind === "TURN_RESPONSE";
+  const canAct = response ? flow.priority === viewer : flow.kind === "ACTION" && flow.actor === viewer;
+  if (!canAct || submitting || view.pendingDecision || view.status !== "playing" || !view.legalActions.length) return actions;
+  const { retreat, void: voidCards } = view.players[viewer];
+  if (!retreat.length && !voidCards.length) return actions;
+  const sources = new Set([...retreat, ...voidCards].map(card => card.instanceId));
+  for (const action of view.legalActions) {
+    if (action.type !== "ACTIVATE_EFFECT" || !action.effectIds.length || !sources.has(action.sourceCardId)) continue;
+    const { sourceCardId, effectIds } = action;
+    actions.set(sourceCardId, {
+      cardId: sourceCardId,
+      effectIds,
+      effectLabel: response ? "应对·起动" : "起动效果",
+      onActivateEffect: effectId => {
+        if (effectIds.includes(effectId)) submit({ type: "ACTIVATE_EFFECT", sourceCardId, effectId });
+      },
+    });
+  }
+  return actions;
+}
+
+export type EffectChoiceZoneV2 = "手牌" | "基地区" | "战区" | "时间线" | "撤退区" | "虚空区" | "结附区" | "卡组顶";
+
+interface EffectChoiceCardV2 {
+  card: VisibleCardV2;
+  zone: EffectChoiceZoneV2;
+  covered: boolean;
+}
+
+export function locateEffectChoiceCards(view: BattleViewV2, choices: readonly string[]): EffectChoiceCardV2[] {
+  const wanted = new Set(choices);
+  const located = new Map<string, EffectChoiceCardV2>();
+  const add = (cards: readonly VisibleCardV2[], zone: EffectChoiceZoneV2, covered = false) => {
+    for (const card of cards) if (wanted.has(card.instanceId) && !located.has(card.instanceId)) located.set(card.instanceId, { card, zone, covered });
+  };
+  for (const player of view.players) {
+    add(player.hand, "手牌");
+    add(player.baseCards, "基地区");
+    add(player.baseCovered, "基地区", true);
+    add(Object.values(player.field).flat(), "战区");
+    add(player.timeline, "时间线");
+    add(player.retreat, "撤退区");
+    add(player.void, "虚空区");
+    add(player.attached, "结附区");
+  }
+  add(view.decisionCards, "卡组顶");
+  return choices.flatMap((id) => located.get(id) ?? []);
+}
+
+export function effectPresentation(view: BattleViewV2, cardByDefinitionId: ReadonlyMap<string, Card>, sourceCardId: string, cardText: ReturnType<typeof useCardText>, t: Translate) {
+  const source = visibleCards(view).find((card) => card.instanceId === sourceCardId);
+  const definition = source ? cardByDefinitionId.get(source.definitionId) : undefined;
+  const copy = definition && cardText(definition);
+  return {
+    name: copy?.name ?? t("Unknown card", "未知来源卡牌", "ไม่ทราบการ์ด"),
+    text: copy?.effect || t("Effect text unavailable", "该卡效果文本尚未收录", "ยังไม่มีข้อความเอฟเฟกต์"),
+  };
+}
+
+type EffectSelectionView = Pick<BattleViewV2, "pendingDecision" | "decisionCards">;
+
+// The ordinal is for display only. Keep the opaque choice from this decision
+// for selection and submission, even when only a subset of the Base is offered.
+export function hiddenBaseChoices(choices: Iterable<string>) {
+  const result: { id: string; position: number }[] = [];
+  for (const id of choices) {
+    const match = /^hidden:base:([1-6])$/.exec(id);
+    if (match) result.push({ id, position: Number(match[1]) });
+  }
+  return result.sort((a, b) => a.position - b.position);
+}
+
+/** Translate only the choices offered by the server. The original IDs stay in the answer. */
+export function effectOptionLabels(
+  decision: Extract<NonNullable<BattleViewV2["pendingDecision"]>, { kind: "EFFECT_TARGETS" }>,
+  cards: readonly EffectChoiceCardV2[],
+  t: Translate,
+) {
+  if (decision.choiceKind !== "mixed") return [];
+  const cardIds = new Set(cards.map(({ card }) => card.instanceId));
+  return decision.choices.filter(id => !cardIds.has(id) && !id.startsWith("zone:") && !id.startsWith("hidden:")).map((id, index) => {
+    let label: string;
+    if (id === "mode:banish-retreat") {
+      label = t("PRUNE all Web characters in Retreat", "裁剪撤退区全部蛛网角色", "PRUNE ตัวละครใยแมงมุมทั้งหมดในกองถอยทัพ");
+    } else if (id === "mode:return-void") {
+      label = t("Return all Web characters from Void to Retreat", "虚空区全部蛛网角色移回撤退区", "ย้ายตัวละครใยแมงมุมทั้งหมดจากวอยด์เข้ากองถอยทัพ");
+    } else if (/^breach:(vanguard|flankLeft|flankRight|rear)$/.test(id)) {
+      label = `${t("Breach", "破绽", "ช่องว่าง")} · ${battleLabel(id.slice(7), t)}`;
+    } else {
+      label = `${t("Option", "选项", "ตัวเลือก")} ${index + 1}`;
+    }
+    return { id, label };
+  });
+}
+
+// Only a projected destination list (including an empty one) identifies a
+// standalone payment. Other variable mixed decisions can start with a zone.
+function hasOptionalPlacement(view: EffectSelectionView): boolean {
+  const decision = view.pendingDecision;
+  return decision?.kind === "EFFECT_TARGETS" && decision.choiceKind === "mixed"
+    && decision.min === 1 && decision.max === 3 && view.decisionCards.some(card => card.destinationChoices !== undefined);
+}
+
+function requiresPairedDestination(view: EffectSelectionView): boolean {
+  const decision = view.pendingDecision;
+  return decision?.kind === "EFFECT_TARGETS" && decision.choiceKind === "mixed"
+    && decision.min === 2 && decision.max === 2 && view.decisionCards.some(card => card.destinationChoices !== undefined);
+}
+
+export function effectDestinations(view: EffectSelectionView, selection: ReadonlySet<string>): BattleBaseLocationV2[] {
+  const decision = view.pendingDecision;
+  if (decision?.kind !== "EFFECT_TARGETS") return [];
+  const zones = decision.choices.filter(choice => choice.startsWith("zone:"));
+  if (!zones.length) return [];
+  if (decision.choiceKind !== "field_location") {
+    // Each mixed placement has one destination. Let the user finish selecting
+    // the required cards before the destination becomes a click target.
+    const cards = [...selection].filter(choice => !choice.startsWith("zone:"));
+    if (cards.length + 1 < decision.min || cards.length >= decision.max) return [];
+    if (cards.some(id => !decision.choices.includes(id))) return [];
+    let pairedChoices = view.decisionCards.find(card => card.instanceId === cards[0])?.destinationChoices;
+    if (hasOptionalPlacement(view)) {
+      if (cards.length !== 2) return [];
+      const otherChoices = view.decisionCards.find(card => card.instanceId === cards[1])?.destinationChoices;
+      if (Boolean(pairedChoices) === Boolean(otherChoices)) return [];
+      pairedChoices ??= otherChoices;
+    }
+    if (pairedChoices) return zones.filter(zone => pairedChoices.includes(zone)).map(zone => zone.slice(5) as BattleBaseLocationV2);
+  }
+  return zones.map(zone => zone.slice(5) as BattleBaseLocationV2);
+}
+
+export function effectSelectionReady(view: EffectSelectionView, selection: ReadonlySet<string>): boolean {
+  const decision = view.pendingDecision;
+  if (decision?.kind !== "EFFECT_TARGETS" || selection.size < decision.min || selection.size > decision.max
+    || [...selection].some(id => !decision.choices.includes(id))) return false;
+  if (requiresPairedDestination(view)) {
+    const [card, zone] = [...selection];
+    return Boolean(view.decisionCards.find(option => option.instanceId === card)?.destinationChoices?.includes(zone));
+  }
+  if (!hasOptionalPlacement(view)) return true;
+  if (selection.size === 1) return view.decisionCards.some(card => selection.has(card.instanceId) && card.destinationChoices !== undefined);
+  return selection.size === 3 && effectDestinations(view, selection).some(zone => selection.has(`zone:${zone}`));
+}
+
+export function effectSelectionAnswer(view: EffectSelectionView, selection: ReadonlySet<string>) {
+  if (!view.pendingDecision || !effectSelectionReady(view, selection)) return null;
+  return { type: "ANSWER_DECISION" as const, decisionId: view.pendingDecision.id, cardIds: [...selection] };
+}
+
+export function toggleEffectSelection(view: EffectSelectionView, current: ReadonlySet<string>, choice: string): Set<string> {
+  const next = new Set(current);
+  const decision = view.pendingDecision;
+  if (decision?.kind !== "EFFECT_TARGETS" || !decision.choices.includes(choice)) return next;
+  const isLocation = choice.startsWith("zone:");
+  const removing = next.delete(choice);
+  if (!isLocation && !removing && requiresPairedDestination(view)) {
+    // Switching the card also clears its old destination, even when both cards can use it.
+    return new Set([choice]);
+  }
+  if (isLocation && !removing && !effectDestinations(view, current).some(zone => choice === `zone:${zone}`)) return next;
+  if (!removing && decision.max === 1 && (decision.choiceKind === "mixed" || decision.choices.some(id => id.startsWith("hidden:base:")))) return new Set([choice]);
+  // Changing the destination preserves every card and its selection order.
+  // Deselecting a card invalidates the previous destination pairing.
+  if (isLocation || removing) {
+    for (const id of next) if (id.startsWith("zone:")) next.delete(id);
+  }
+  if (!removing && next.size < decision.max) next.add(choice);
+  return next;
+}

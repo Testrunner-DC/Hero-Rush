@@ -1,9 +1,16 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CARD_IMAGE_PLACEHOLDER,
+  cachedCardAssets,
   fallbackCardAssets,
+  faceLanguageFor,
+  loadCardAssetManifest,
+  markCardAssetFailed,
+  markCardAssetLoaded,
+  nextCardAssets,
   resetCardAssetManifestForTests,
   resolveCardAssets,
+  resolveCardAssetsForDisplay,
 } from "../lib/cardAssets";
 
 const manifest = {
@@ -26,15 +33,233 @@ const manifest = {
 };
 
 describe("card asset resolver", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
   beforeEach(() => {
     resetCardAssetManifestForTests();
     vi.restoreAllMocks();
   });
 
-  it("uses the legacy image immediately before the manifest is available", () => {
+  it("routes Thai and English to one English print with Chinese art as fallback", async () => {
+    const entry = manifest.cards["SP01-001-MR"];
+    const fetchManifest = vi.fn(async () => ({ ok: true, json: async () => ({
+      ...manifest, cards: { [entry.cardId]: { ...entry, localized: { en: { detailWebp: "objects/en/face.webp" } } } },
+    }) }));
+    vi.stubGlobal("fetch", fetchManifest);
+    const [zh, en, th] = await Promise.all((["zh", "en", "th"] as const).map(locale =>
+      resolveCardAssets(entry.cardId, undefined, "detail", faceLanguageFor(locale))));
+    expect(zh[0].faceLanguage).toBe("zh");
+    expect(zh[zh.length - 2]).toEqual(en[0]);
+    expect(th).toEqual(en);
+    expect(en[0]).toMatchObject({ faceLanguage: "en", url: "/card-assets/objects/en/face.webp" });
+    expect(en.slice(1, -1)).toEqual(zh.slice(0, -2));
+    for (const item of zh.slice(0, -2)) markCardAssetFailed(item);
+    expect(cachedCardAssets(entry.cardId, undefined, "detail", "zh")?.[0]).toEqual(en[0]);
+    expect(fetchManifest).toHaveBeenCalledOnce();
+  });
+
+  it.each(["thumb", "board", "detail"] as const)("selects an exact print before falling back to any Chinese size for %s", async intent => {
+    const print = manifest.cards["SP01-001-MR"];
+    const id = "SP01-001-SR";
+    const cards = {
+      [print.cardId]: { ...print, localized: { en: { boardWebp: "english/board.webp", detailWebp: "english/detail.webp" } } },
+      [id]: { ...print, cardId: id },
+    };
+    vi.stubGlobal("fetch", async () => ({ ok: true, json: async () => ({ ...manifest, cards, cdnBaseUrl: "https://cdn.test" }) }));
+    const list = await resolveCardAssets(print.cardId, undefined, intent, "en");
+    expect(list.slice(0, 4).map(x => x.faceLanguage)).toEqual(["en", "en", "en", "en"]);
+    expect(list[0].url).toBe("https://cdn.test/english/" + (intent === "detail" ? "detail" : "board") + ".webp");
+    expect(list[4].faceLanguage).toBe("zh");
+    expect((await resolveCardAssets(id, undefined, intent, "en")).some(x => x.faceLanguage === "en")).toBe(false);
+  });
+
+  it("uses local preview on this origin as a last resort for Chinese lookups", async () => {
+    const base = manifest.cards["SP01-001-MR"];
+    const id = "TB01-001（金）-TR";
+    const path = "local-en/" + encodeURIComponent(id) + ".JpEg";
+    const cards = {
+      [id]: { ...base, cardId: id, localEnglishOriginal: path },
+      [base.cardId]: { ...base, localEnglishOriginal: path },
+    };
+    vi.stubGlobal("fetch", async () => ({ ok: true, json: async () => ({ ...manifest, cards, cdnBaseUrl: "https://cdn.test" }) }));
+    const candidates = await resolveCardAssets(id, undefined, "detail", "en");
+    expect(candidates[0]).toEqual({ kind: "same-origin", url: "/card-assets/" + path, faceLanguage: "en" });
+    const zh = await resolveCardAssets(id, undefined, "detail", "zh");
+    expect(candidates.slice(1, -1)).toEqual(zh.slice(0, -2));
+    expect(zh[zh.length - 2]).toEqual(candidates[0]);
+    expect((await resolveCardAssets(base.cardId, undefined, "detail", "en"))[0].faceLanguage).toBe("zh");
+  });
+
+  it("preserves legacy and placeholder candidates if the manifest is unavailable", () => {
     expect(fallbackCardAssets("/cards/SP01-001-MR.png")).toEqual([
       { kind: "legacy", url: "/cards/SP01-001-MR.png" },
       { kind: "placeholder", url: CARD_IMAGE_PLACEHOLDER },
+    ]);
+  });
+
+  it("does not send local preview variants to a CDN or label them as Chinese", async () => {
+    const entry = manifest.cards["SP01-001-MR"];
+    const path = "local-en/" + entry.cardId + ".png";
+    const cards = {
+      [entry.cardId]: { ...entry, localized: { en: { thumbWebp: path }, zh: { thumbWebp: path } } },
+    };
+    vi.stubGlobal("fetch", async () => ({ ok: true, json: async () => ({ ...manifest, cards, cdnBaseUrl: "https://cdn.test" }) }));
+    const en = await resolveCardAssets(entry.cardId, undefined, "thumb", "en");
+    const zh = await resolveCardAssets(entry.cardId, undefined, "thumb", "zh");
+    expect(en.filter(item => item.url.includes("local-en/"))).toEqual([
+      { kind: "same-origin", faceLanguage: "en", url: "/card-assets/" + path },
+    ]);
+    expect(zh.filter(item => item.url.includes("local-en/"))).toEqual([en[0]]);
+    expect(zh[0].url).toBe("https://cdn.test/" + entry.variants.thumbWebp);
+  });
+
+  it("does not cache an offline fallback beyond the manifest retry cooldown", async () => {
+    vi.useFakeTimers();
+    const request = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ ok: true, json: async () => manifest });
+    vi.stubGlobal("fetch", request);
+    const resolve = () => resolveCardAssets("SP01-001-MR", "/legacy.png", "thumb");
+    expect(await resolve()).toEqual(fallbackCardAssets("/legacy.png"));
+    await resolve();
+    expect(request).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(15_001);
+    const recovered = await Promise.all([resolve(), resolve()]);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(recovered[0]).toBe(recovered[1]);
+    expect(recovered[0][0].url).toContain("thumb-240.webp");
+  });
+
+  it("recovers mounted legacy images with one delayed manifest request and detaches old prints", async () => {
+    vi.useFakeTimers();
+    const request = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ ok: true, json: async () => manifest });
+    vi.stubGlobal("fetch", request);
+    await loadCardAssetManifest(); // Catalog preload failed before the images mounted.
+    const viewers = Array.from({ length: 24 }, () => vi.fn());
+    const stop = viewers.map(publish => resolveCardAssetsForDisplay("SP01-001-MR", "/legacy.png", "board", "en", publish));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(viewers[0]).toHaveBeenCalledWith(fallbackCardAssets("/legacy.png"));
+    expect(vi.getTimerCount()).toBe(1);
+    stop[0]();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(viewers[0]).toHaveBeenCalledOnce();
+    const recovered = cachedCardAssets("SP01-001-MR", "/legacy.png", "board", "en");
+    expect(recovered?.[0].url).toContain("board-480.webp");
+    for (const viewer of viewers.slice(1)) expect(viewer.mock.lastCall?.[0]).toBe(recovered);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("backs off repeated failures and stops retrying when the last image unmounts", async () => {
+    vi.useFakeTimers();
+    const request = vi.fn().mockResolvedValue({ ok: false, status: 404 });
+    vi.stubGlobal("fetch", request);
+    const publish = vi.fn();
+    const stop = resolveCardAssetsForDisplay("A", undefined, "board", "zh", publish);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(request).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(request).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(publish).toHaveBeenCalledOnce();
+    stop();
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(request).toHaveBeenCalledTimes(3);
+  });
+
+  it("aborts a stalled manifest before the catalog timeout and permits a later retry", async () => {
+    vi.useFakeTimers();
+    const request = vi.fn().mockImplementationOnce((_path: string, { signal }: { signal: AbortSignal }) =>
+      new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason))))
+      .mockResolvedValue({ ok: true, json: async () => manifest });
+    vi.stubGlobal("fetch", request);
+    const stalled = loadCardAssetManifest();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(request.mock.calls[0][1].signal.aborted).toBe(true);
+    expect(await stalled).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(await loadCardAssetManifest()).toEqual(manifest);
+  });
+
+  it("skips failed URLs briefly across languages and intents without suppressing other English sizes", async () => {
+    vi.useFakeTimers();
+    const entry = manifest.cards["SP01-001-MR"];
+    const cards = { [entry.cardId]: { ...entry, localized: { en: { thumbWebp: "en-thumb.webp", boardWebp: "en-board.webp" } } } };
+    vi.stubGlobal("fetch", async () => ({ ok: true, json: async () => ({ ...manifest, cards }) }));
+    const resolve = (intent: "thumb" | "board", locale: "en" | "th") => resolveCardAssets(entry.cardId, undefined, intent, faceLanguageFor(locale));
+    const initial = await resolve("thumb", "en");
+    markCardAssetFailed(initial[0]);
+    expect((await resolve("thumb", "th"))[0].url).toBe("/card-assets/en-board.webp");
+    expect((await resolve("board", "en")).some(image => image.url === initial[0].url)).toBe(false);
+    markCardAssetFailed(initial[1]);
+    expect((await resolve("thumb", "en"))[0].faceLanguage).toBe("zh");
+    markCardAssetLoaded(initial[0]);
+    expect((await resolve("thumb", "en"))[0]).toBe(initial[0]);
+    vi.advanceTimersByTime(15_000);
+    expect(await resolve("thumb", "th")).toBe(initial);
+  });
+
+  it("bounds the failure cache and always preserves the final placeholder", () => {
+    vi.useFakeTimers();
+    const [legacy, placeholder] = fallbackCardAssets("/first.png");
+    markCardAssetFailed(placeholder);
+    markCardAssetFailed(legacy);
+    expect(fallbackCardAssets("/first.png")).toEqual([placeholder]);
+    for (let i = 0; i < 256; i++) markCardAssetFailed({ kind: "legacy", url: "/" + i + ".png" });
+    expect(fallbackCardAssets("/first.png")[0]).toEqual(legacy);
+    expect(fallbackCardAssets("/255.png")).toEqual([placeholder]);
+  });
+
+  it("keeps the second short-card slice from retrying a broken fallback from an older list", async () => {
+    vi.stubGlobal("fetch", async () => ({ ok: true, json: async () => manifest }));
+    const slices = await resolveCardAssets("SP01-001-MR", "/legacy.png", "board");
+    const first = nextCardAssets(nextCardAssets(slices));
+    const second = nextCardAssets(slices);
+    expect(first[0].url).toContain("detail-960.webp");
+    expect(second).toEqual(first);
+    expect(slices[0].url).toContain("board-480.webp");
+    const placeholder = nextCardAssets(nextCardAssets(first));
+    expect(placeholder[0].kind).toBe("placeholder");
+    expect(nextCardAssets(placeholder)).toBe(placeholder);
+  });
+
+  it("rejects the other rarity's local English preview even in a legacy localized variant", async () => {
+    const entry = manifest.cards["SP01-001-MR"];
+    const cards = { [entry.cardId]: { ...entry, localized: { en: { thumbWebp: "local-en/SP01-001-SR.png" } } } };
+    vi.stubGlobal("fetch", async () => ({ ok: true, json: async () => ({ ...manifest, cards }) }));
+    expect(await resolveCardAssets(entry.cardId, undefined, "thumb", "en")).toEqual(await resolveCardAssets(entry.cardId, undefined, "thumb", "zh"));
+  });
+
+  it("shares recent lists by exact face and size while bounding retained URL metadata", async () => {
+    const cards = Object.fromEntries(Array.from({ length: 128 }, (_, i) => [
+      String(i), { cardId: String(i), variants: { boardWebp: i + ".webp" } },
+    ]));
+    vi.stubGlobal("fetch", async () => ({ ok: true, json: async () => ({ ...manifest, cards }) }));
+    const initial = await resolveCardAssets("0", undefined, "board", "en");
+    expect(cachedCardAssets("0", undefined, "board", faceLanguageFor("th"))).toBe(initial);
+    expect(cachedCardAssets("0", undefined, "board", "zh")).not.toBe(initial);
+    expect(cachedCardAssets("0", "/legacy.png", "board", "en")).not.toBe(initial);
+    expect(cachedCardAssets("0", undefined, "thumb", "en")).not.toBe(initial);
+    for (let i = 1; i < 128; i++) cachedCardAssets(String(i), undefined, "board", "en");
+    const rebuilt = cachedCardAssets("0", undefined, "board", "en");
+    expect(rebuilt).not.toBe(initial);
+    expect(rebuilt).toEqual(initial);
+    resetCardAssetManifestForTests();
+    expect(cachedCardAssets("0", undefined, "board", "en")).toBeUndefined();
+  });
+
+  it("rejects a mismatched manifest entry and falls through invalid sizes without borrowing another print", async () => {
+    const cards = {
+      A: { cardId: "B", variants: { thumbWebp: "B.webp" } },
+      B: { cardId: "B", legacyUrl: "/B.png", variants: { thumbWebp: "B.webp" }, localized: { en: { thumbWebp: 7 } } },
+    };
+    vi.stubGlobal("fetch", async () => ({ ok: true, json: async () => ({ ...manifest, cards }) }));
+    expect(await resolveCardAssets("A", "/A.png", "thumb", "en")).toEqual(fallbackCardAssets("/A.png"));
+    expect(await resolveCardAssets("B", undefined, "thumb", "en")).toEqual([
+      { kind: "same-origin", faceLanguage: "zh", url: "/card-assets/B.webp" }, ...fallbackCardAssets("/B.png"),
     ]);
   });
 
