@@ -116,7 +116,12 @@ describe("SD03/SD04 规则 1.02 卡效", () => {
     const enemy = place(s, actor === 0 ? 1 : 0, "rear", "ENEMY");
     const pending = collectTriggeredEffectsV2(s, [{ type: "CARDS_RETREATED", reason: "battle", cardIds: [source] }]);
     expect(pending).toHaveLength(1);
-    expect(prepareEffectResolutionV2(s, pending).state.decision).toMatchObject({ kind: "EFFECT_TARGETS", min: 2 });
+    const waiting = prepareEffectResolutionV2(s, pending).state;
+    expect(waiting.decision).toMatchObject({ kind: "EFFECT_TARGETS", min: 2 });
+    const choices = projectBattleViewV2(waiting, actor, "test").decisionCards;
+    expect(choices).toHaveLength(3);
+    expect(choices.filter(c => c.instanceId !== enemy).map(c => c.partnerChoices)).toEqual([[enemy], [enemy]]);
+    expect(projectBattleViewV2(waiting, actor === 0 ? 1 : 0, "test").decisionCards).toEqual([]);
     const changed = applyAtomicOperationsV2(s, [{ kind: "RETREAT", cardIds: [enemy] }]).state;
     const resolved = prepareEffectResolutionV2(changed, JSON.parse(JSON.stringify(pending)));
     expect(resolved.state.decision).toBeNull();

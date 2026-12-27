@@ -12,15 +12,16 @@ import { loadOfficialBattleDecksV2, localBattleDecksV2, lobbyDeckOptions, type B
 import type { SandboxLaunchStateV2 } from "../battle-v2/sandboxLaunchV2";
 import { useAuth } from "../hooks/useAuth";
 
+import RankedPanel from "../components/battle-v2/RankedPanel";
 import RoomInvite from "../components/battle-v2/RoomInvite";
 import { pastedRoomCode, roomCodeFromHash } from "../features/battle/presentation/roomInvite";
 
-type LobbyMode = "casual" | "friend" | "sandbox";
+type LobbyMode = "ranked" | "casual" | "friend" | "sandbox";
 
 export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardDatabase; savedDecks: Deck[]; cardMap: Map<string, Card> }) {
   const { t } = useLocale();
-  const { user, isLoading: authLoading } = useAuth();
-  const online = useOnlineBattleV2(db);
+  const { user, session, isLoading: authLoading } = useAuth();
+  const online = useOnlineBattleV2(db, session?.user.id);
   const navigate = useNavigate();
   const [customPlayerName, setPlayerName] = useState<string | null>(null);
   const playerName = customPlayerName ?? user?.username ?? (authLoading ? "" : "Player 1");
@@ -128,7 +129,7 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
     );
   }
 
-  const joinCasual = () => { if (selectedDeck) online.joinQueue(selectedDeck.mainDeck, selectedDeck.rushDeck, playerName); };
+  const joinQueue = () => { if (selectedDeck) online.joinQueue(selectedDeck.mainDeck, selectedDeck.rushDeck, playerName, mode === "ranked" ? "ranked" : "casual"); };
   const createRoom = () => { if (selectedDeck) online.createPrivateRoom(selectedDeck.mainDeck, selectedDeck.rushDeck, playerName); };
   const hasRoomCode = /^[A-F0-9]{6}$/.test(roomCode);
   const joinRoom = () => { if (selectedDeck && hasRoomCode) online.joinPrivateRoom(roomCode, selectedDeck.mainDeck, selectedDeck.rushDeck, playerName); };
@@ -151,6 +152,7 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
   const primary = "min-h-11 rounded-md bg-[#d83c30] px-6 py-2 text-sm font-semibold text-white transition hover:bg-[#bd3027] disabled:cursor-not-allowed disabled:opacity-45";
   const modes = [
     { key: "casual", label: t("Casual", "休闲匹配", "จับคู่") },
+    { key: "ranked", label: t("Ranked", "排位", "จัดอันดับ") },
     { key: "friend", label: t("Friend room", "好友房", "ห้องเพื่อน") },
     { key: "sandbox", label: t("Practice", "自由练习", "ฝึกเล่น") },
   ] as const;
@@ -190,7 +192,7 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
             <Link to="/" className="text-sm font-medium text-slate-600 hover:text-red-700">{t("← Home", "← 返回主页", "← หน้าหลัก")}</Link>
           </div>
         </header>
-        <nav className="mt-7 flex gap-5 border-b border-slate-200 sm:gap-9" aria-label={t("Game mode", "对战模式", "โหมดการเล่น")}>
+        <nav className="mt-7 flex flex-wrap justify-between gap-x-2 border-b sm:justify-start border-slate-200 sm:gap-9" aria-label={t("Game mode", "对战模式", "โหมดการเล่น")}>
           {modes.map((item) => (
             <button key={item.key} aria-pressed={mode === item.key} disabled={online.status === "queuing" || online.submitting} onClick={() => setMode(item.key)}
               className={`-mb-px border-b-2 py-3 text-sm font-semibold transition ${mode === item.key ? "border-[#d83c30] text-[#c73327]" : "border-transparent text-slate-500 hover:text-slate-900"}`}>
@@ -199,6 +201,7 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
           ))}
         </nav>
 
+        {mode === "ranked" && <RankedPanel key={session?.user.id ?? "guest"} token={session?.access_token} />}
         {online.status === "queuing" ? (
           <section className="space-y-5 py-12 text-center">
             <p role="status" className="text-sm text-slate-600">{online.privateRoomCode
@@ -222,6 +225,8 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
               ? t("Play the bottom seat against a bot. Hands stay hidden from each other. Practice is unranked.", "你操作下方，陪练操作上方。双方手牌互不可见，练习不计入战绩。", "คุณเล่นฝั่งล่างกับบอต ทั้งสองฝ่ายไม่เห็นไพ่ในมืออีกฝ่าย เกมฝึกไม่นับผล")
               : practice
               ? t("Play both sides with both hands visible. Practice games stay out of your match history.", "你可以操作双方并查看两边的手牌。练习不计入对战记录。", "เล่นได้ทั้งสองฝ่ายและเห็นไพ่ทั้งสองมือ เกมฝึกจะไม่บันทึกในประวัติ")
+              : mode === "ranked"
+                ? t("Play at a similar rating. Your display name will appear in the standings.", "优先匹配积分接近的对手。对战昵称将显示在赛季排行榜。", "จับคู่ตามคะแนนใกล้เคียง ชื่อในเกมจะแสดงบนตารางอันดับ")
               : mode === "friend" && hasRoomCode
                 ? t("Check your name and deck, then join the room.", "确认昵称和卡组后，点击加入房间。", "ตรวจสอบชื่อและเด็คแล้วกดเข้าห้อง")
               : mode === "friend"
@@ -274,8 +279,8 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
                 </div>
               </div>
             ) : (
-              <button disabled={practice ? !canEnterSandbox : !canEnter || waitingForConnection} onClick={practice ? enterSandbox : joinCasual} className={`${primary} mt-8 w-full sm:w-auto sm:min-w-48`}>
-                {practice ? t("Start practice", "开始练习", "เริ่มฝึก") : t("Find a match", "进入休闲匹配", "ค้นหาคู่แข่ง")}
+              <button disabled={practice ? !canEnterSandbox : !canEnter || waitingForConnection || (mode === "ranked" && (!session || !playerName.trim()))} onClick={practice ? enterSandbox : joinQueue} className={`${primary} mt-8 w-full sm:w-auto sm:min-w-48`}>
+                {practice ? t("Start practice", "开始练习", "เริ่มฝึก") : mode === "ranked" ? t("Find ranked match", "开始排位", "เริ่มจัดอันดับ") : t("Find a match", "进入休闲匹配", "ค้นหาคู่แข่ง")}
               </button>
             )}
             {mode === "friend" && (invalidInvite || (roomCode.length === 6 && !hasRoomCode)) &&

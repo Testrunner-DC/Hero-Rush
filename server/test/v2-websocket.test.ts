@@ -281,6 +281,68 @@ describe("V2 WebSocket M1 端到端", () => {
     return { a, b, ready, selection, connect, payload, matchId };
   }
 
+  it("切换账号与退出登录后，旧恢复令牌不能恢复上个账号的排位身份", async () => {
+    await server.close();
+    server = await createGameServer({ port: 0, host: "127.0.0.1", storeV2, enableBattleV2: true,
+      identityVerifier: { async verify(token?: string) {
+        return { userId: token ? "account-" + token : "guest:local", authenticated: Boolean(token) };
+      } } });
+    const ready = async (accessToken?: string, resumeToken?: string) => {
+      const client = await V2Client.connect("ws://127.0.0.1:" + server.port);
+      clients.push(client);
+      client.send({ type: "HELLO_V2", protocolVersion: PROTOCOL_VERSION_V2, accessToken, resumeToken });
+      return client.waitFor("READY_V2");
+    };
+    const first = await ready("one");
+    expect(await ready("two", first.resumeToken)).toMatchObject({ authenticated: true, userId: "account-two" });
+    expect(await ready(undefined, first.resumeToken)).toMatchObject({ authenticated: false, userId: "guest:local" });
+    expect(await ready("one", first.resumeToken)).toMatchObject({ authenticated: true, userId: "account-one" });
+  });
+
+  it("排位仅限登录账号，排除重复排队，终局结算和重启重建一致", async () => {
+    await server.close();
+    const options = { port: 0, host: "127.0.0.1", storeV2, enableBattleV2: true,
+      identityVerifier: { async verify(token?: string) {
+        return { userId: token ? "account-" + token : "guest:local", authenticated: Boolean(token) };
+      } } };
+    server = await createGameServer(options);
+    const standings = (token?: string) => fetch("http://127.0.0.1:" + server.port + "/api/ranked",
+      { headers: token ? { Authorization: "Bearer " + token } : {} });
+    expect((await standings()).status).toBe(401);
+    const catalog = await loadCardCatalog();
+    const starter = JSON.parse(await readFile(new URL("../../public/precon_sd01.json", import.meta.url), "utf8"));
+    const rush = catalog.cards.find(card => card.card_type === 2 && card.card_no.startsWith("SD01"))!;
+    const protocolVersion = PROTOCOL_VERSION_V2;
+    const join = async (accessToken: string | undefined, playerName: string) => {
+      const client = await V2Client.connect("ws://127.0.0.1:" + server.port);
+      clients.push(client);
+      client.send({ type: "HELLO_V2", protocolVersion, accessToken });
+      await client.waitFor("READY_V2");
+      client.send({ type: "QUEUE_JOIN_V2", protocolVersion, mode: "ranked", requestId: "join-" + playerName,
+        playerName, deckSelection: { deck: starter.cards, rushDeck: Array(9).fill(rush.id) } });
+      return client;
+    };
+    const guest = await join(undefined, "Guest");
+    expect((await guest.waitFor("ERROR_V2")).code).toBe("AUTH_REQUIRED");
+    const a = await join("one", "Alice");
+    expect((await a.waitFor("QUEUE_STATUS_V2")).mode).toBe("ranked");
+    const twin = await join("one", "Twin");
+    expect((await twin.waitFor("ERROR_V2")).code).toBe("RANKED_ACTIVE");
+    const b = await join("two", "Bob");
+    const { matchId } = await a.waitFor("MATCH_FOUND_V2");
+    await b.waitFor("MATCH_FOUND_V2");
+    a.send({ type: "SURRENDER_V2", matchId, protocolVersion, requestId: "concede" });
+    await b.waitFor("MATCH_ENDED_V2");
+    const board = await (await standings("two")).json();
+    expect(board.me).toMatchObject({ rank: 1, points: 1516, wins: 1, delta: 16 });
+    expect(board.leaders[1]).toMatchObject({ name: "Alice", losses: 1, points: 1484 });
+    expect(JSON.stringify(board)).not.toMatch(/account-|userId|deck|matchId/);
+    clients.forEach(c => c.close());
+    await server.close();
+    server = await createGameServer(options);
+    expect(await (await standings("two")).json()).toEqual(board);
+  });
+
   it("私人房只接受两名原玩家各一次确认，换牌后开独立新局，旧消息无法再开局", async () => {
     const { a, b, ready, selection, connect, matchId } = await finishedRoom();
     const status = "REMATCH_STATUS_V2";

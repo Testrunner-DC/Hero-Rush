@@ -3,7 +3,7 @@ import CardDetailModal from "../components/CardDetailModal";
 import { useLocale } from "../i18n/locale";
 import { useCardText } from "../i18n/cardText";
 import { attributeLabel, matchesCardSearch } from "../i18n/deck";
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import type { Card, CardDatabase } from "../types/card";
 import CardDetailSidebar from "../components/CardDetailSidebar";
 import CardVariantImage from "../components/CardVariantImage";
@@ -19,6 +19,8 @@ interface Props {
 
 type SortMode = "card_no" | "cost" | "power" | "name";
 const selectClass = "min-w-0 rounded-lg border border-[var(--msa-border-strong)] bg-[var(--msa-bg)] px-2.5 py-2 text-xs text-[var(--msa-text-secondary)] focus:border-red-400 focus:outline-none";
+
+const ReferenceResults = lazy(() => import("../features/catalog/ReferenceResults"));
 
 export default function CardSearchPage({ db, cardMap }: Props) {
   const { locale, t } = useLocale();
@@ -71,6 +73,9 @@ export default function CardSearchPage({ db, cardMap }: Props) {
   const detailCard = selectedGroup ? displayedVariant(selectedGroup, selectedCard) : cardGroups[0]?.lowest ?? null;
   useEffect(() => { setPage(1); }, [query, type, attribute, cardPackage, cost, rarity, distance, powerMin, sort, locale]);
 
+  const lookup = /^[a-z]+\d{2}(?:[- ]?\d{0,3})?$/i.test(query.normalize("NFKC").trim()) &&
+    [type, attribute, cardPackage, cost, rarity, distance].every(v => v === "all") && !powerMin &&
+    (cardGroups.length === 0 || !/\d{3}$/.test(query.trim()));
   const reset = () => {
     setQuery(""); setType("all"); setAttribute("all"); setCardPackage("all");
     setCost("all"); setRarity("all"); setDistance("all"); setPowerMin(""); setSort(settings.defaultSort);
@@ -102,7 +107,10 @@ export default function CardSearchPage({ db, cardMap }: Props) {
             {pagination.items.map((group) => { const card = displayedVariant(group, selectedCard); return <article key={group.cardNo} role="listitem" onClick={() => { setSelectedCard(card); if (window.matchMedia("(max-width: 650px)").matches) setMobileDetail(card); }} className={`min-w-0 cursor-pointer overflow-hidden rounded-lg border bg-[var(--msa-surface)] text-left transition ${detailCard?.card_no === group.cardNo ? "border-red-400 shadow-md" : "border-[var(--msa-border)] hover:border-red-300 hover:shadow-md"}`}>
               {settings.showCardImages && <div className="relative overflow-hidden bg-stone-100 aspect-[746/1041]"><CardVariantImage variants={group.variants} selectedId={card.id} onVariantChange={setSelectedCard} /></div>}<div className="p-2"><b className="block truncate text-xs text-[var(--msa-text-primary)]">{cardText(card).name}</b><span className="mt-0.5 block truncate text-[9px] text-[var(--msa-text-muted)]">{card.card_no} · {card.card_type === 1 ? t("Character", "角色卡", "การ์ดตัวละคร") : t("Rush Point", "冲击卡", "การ์ดรัชพอยต์")}</span></div>
             </article>; })}
-          </div><PaginationControls page={pagination.page} pageCount={pagination.pageCount} total={pagination.total} pageSize={CARD_PAGE_SIZE} onPageChange={setPage} /></> : <div className="py-24 text-center text-sm text-[var(--msa-text-muted)]">{t("No cards match your filters.", "没有符合条件的卡牌。", "ไม่พบการ์ดที่ตรงกับตัวกรอง")}</div>}
+          </div><PaginationControls page={pagination.page} pageCount={pagination.pageCount} total={pagination.total} pageSize={CARD_PAGE_SIZE} onPageChange={setPage} /></> : lookup ? null : <div className="py-24 text-center text-sm text-[var(--msa-text-muted)]">{t("No cards match your filters.", "没有符合条件的卡牌。", "ไม่พบการ์ดที่ตรงกับตัวกรอง")}</div>}
+          {lookup && <Suspense fallback={<div className="h-8 animate-pulse bg-slate-100" />}>
+            <ReferenceResults query={query} empty={cardGroups.length === 0} />
+          </Suspense>}
         </main>
         <aside className="flex w-[320px] flex-shrink-0 flex-col overflow-hidden border-l border-[var(--msa-border)] bg-[var(--msa-surface)] max-[900px]:w-[260px] max-[650px]:hidden 2xl:w-[360px]"><div className="border-b border-[var(--msa-border)] px-3 py-2"><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--msa-text-muted)]">{t("Card Detail", "选中卡牌", "การ์ดที่เลือก")}</p><h2 className="text-sm font-bold text-[var(--msa-text-primary)]">{t("Card details", "卡牌详情", "รายละเอียดการ์ด")}</h2></div><CardDetailSidebar card={detailCard} db={db} showAddButton={false} /></aside>
       </div>

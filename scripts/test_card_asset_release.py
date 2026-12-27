@@ -54,6 +54,30 @@ class CardAssetReleaseTests(unittest.TestCase):
     def build(self, budget=release.MAX_TOTAL_BYTES):
         return release.build_release(self.assets, budget, 2)
 
+    def test_import_english_batch_preview_repeat_and_change_detection(self):
+        from scripts.import_english_faces import import_faces
+        folder = self.root / "incoming"
+        image = folder / (self.print_id + ".png")
+        self.image(image, "green")
+        self.assertEqual(import_faces(folder, self.assets)["written"], 0)
+        self.assertFalse(self.en.exists())
+        self.assertEqual(import_faces(folder, self.assets, True)["written"], 1)
+        self.assertEqual(import_faces(folder, self.assets, True)["unchanged"], 1)
+        self.assertIn("en", self.build()["cards"][self.print_id]["localized"])
+        self.image(image, "blue")
+        with self.assertRaisesRegex(RuntimeError, "changed artwork"):
+            import_faces(folder, self.assets, True)
+        self.assertNotEqual(image.read_bytes(), (self.en / image.name).read_bytes())
+
+    def test_import_rejects_invalid_batch_before_writing(self):
+        from scripts.import_english_faces import import_faces
+        folder = self.root / "incoming"
+        self.image(folder / (self.print_id + ".jpg"), "green")
+        self.image(folder / "UNKNOWN.png", "white")
+        with self.assertRaisesRegex(RuntimeError, "Unknown"):
+            import_faces(folder, self.assets, True)
+        self.assertFalse(self.en.exists())
+
     def test_legacy_version_partial_coverage_and_exact_unicode_id(self):
         legacy = self.build()
         self.assertTrue(all("localized" not in card for card in legacy["cards"].values()))

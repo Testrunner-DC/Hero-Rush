@@ -20,7 +20,11 @@ import { validateDeckSelectionV2 } from "./deckValidationV2.js";
 import type { OperationalContextV2, OperationalLevelV2 } from "../operations/telemetryV2.js";
 import { ReceiverAccessPolicyV2 } from "../access/receiverPolicyV2.js";
 
+import { RankedSeasonV2 } from "./RankedSeasonV2.js";
+
 interface WaitingEntryV2 {
+  rating?: number;
+  since?: number;
   session: ClientSession;
   name: string;
   deck: string[];
@@ -41,6 +45,9 @@ export class MatchCoordinatorV2 {
   private readonly disconnectGraceMs: number;
   private readonly onOperationalEvent?: (level: OperationalLevelV2, event: string, context?: OperationalContextV2) => void;
   private readonly receiverPolicy: ReceiverAccessPolicyV2;
+  readonly rankings: RankedSeasonV2;
+  private readonly pendingRanked = new Map<ClientSession, WaitingEntryV2>();
+  private rankedTimer?: ReturnType<typeof setInterval>;
   private readonly queue: WaitingEntryV2[] = [];
   private readonly privateRooms = new Map<string, PrivateRoomEntryV2>();
   private readonly rematches = new PrivateRematchesV2(
@@ -66,6 +73,7 @@ export class MatchCoordinatorV2 {
   }) {
     this.catalog = options.catalog;
     this.store = options.store;
+    this.rankings = new RankedSeasonV2(options.store);
     this.connections = options.connections;
     this.disconnectGraceMs = options.disconnectGraceMs ?? 90_000;
     this.onOperationalEvent = options.onOperationalEvent;
@@ -226,7 +234,7 @@ export class MatchCoordinatorV2 {
           disconnectGraceMs: this.disconnectGraceMs,
           recoveryGraceMs: Math.max(0, record.recoveryDeadline - Date.now()),
           recovery,
-          onFinished: (finishedMatchId) => this.handleMatchFinished(finishedMatchId),
+          onFinished: (id, fact) => { this.rankings.finished(fact); this.handleMatchFinished(id); },
           onOperationalEvent: (level, event, context) => this.onOperationalEvent?.(level, event, context),
         });
         this.matches.set(matchId, room);
@@ -248,6 +256,8 @@ export class MatchCoordinatorV2 {
   async prepareForShutdown(): Promise<void> {
     await Promise.all([...this.matches.values()].map((room) => room.prepareForShutdown()));
     this.rematches.dispose();
+    this.pendingRanked.clear();
+    clearInterval(this.rankedTimer);
   }
 
   private joinQueue(
@@ -258,17 +268,13 @@ export class MatchCoordinatorV2 {
       this.error(session.ws, "AUTH_REQUIRED", "排位赛需要登录", message.requestId);
       return;
     }
-    const deck = this.resolveDeck(message.deckSelection);
+    const deck = message.mode === "ranked"
+      ? validateDeckSelectionV2(message.deckSelection, this.catalog, true) : this.resolveDeck(message.deckSelection);
     if ("error" in deck) {
       this.error(session.ws, "INVALID_DECK", deck.error, message.requestId);
       return;
     }
     this.removeWaiting(session);
-    const opponentIndex = this.queue.findIndex(
-      (entry) => entry.mode === message.mode
-        && entry.session.userId !== session.userId
-        && entry.session.ws.readyState === WebSocket.OPEN,
-    );
     const entry: WaitingEntryV2 = {
       session,
       name: message.playerName,
@@ -276,18 +282,81 @@ export class MatchCoordinatorV2 {
       rushDeck: deck.rushDeck,
       mode: message.mode,
     };
+    if (message.mode === "casual") return this.pair(entry, message.requestId);
+    const userId = session.userId;
+    if (!userId) return;
+    const duplicate = [...this.pendingRanked.keys()].some(client => client.userId === userId)
+      || this.queue.some(other => other.mode === "ranked" && other.session.userId === userId)
+      || [...this.matches.values()].some(room => room.mode === "ranked" && room.findSeat(userId) !== null);
+    if (duplicate) return this.error(session.ws, "RANKED_ACTIVE", "该账号已有排位或正在排队", message.requestId);
+    // Cancellation, room creation and disconnect all invalidate this entry.
+    this.pendingRanked.set(session, entry);
+    void this.rankings.standings().then(standings => {
+      if (this.pendingRanked.get(session) !== entry) return;
+      this.pendingRanked.delete(session);
+      if (session.matchId || session.ws.readyState !== WebSocket.OPEN) return;
+      entry.rating = standings.rating(userId);
+      entry.since = Date.now();
+      this.pair(entry, message.requestId);
+    }, () => {
+      if (this.pendingRanked.get(session) !== entry) return;
+      this.pendingRanked.delete(session);
+      this.error(session.ws, "RANKED_UNAVAILABLE", "排位暂不可用", message.requestId);
+    });
+  }
+
+  private nearest(entry: WaitingEntryV2, now: number) {
+    let opponentIndex = -1;
+    let nearest = Infinity;
+    for (const [index, other] of this.queue.entries()) {
+      if (other.mode !== entry.mode || other.session.userId === entry.session.userId
+        || other.session.matchId || other.session.ws.readyState !== WebSocket.OPEN) continue;
+      const distance = Math.abs((other.rating ?? 0) - (entry.rating ?? 0));
+      const waited = now - Math.min(other.since ?? now, entry.since ?? now);
+      if (entry.mode === "ranked" && waited < 60_000 && distance > 150 + 100 * Math.floor(waited / 10_000)) continue;
+      if (distance < nearest) {
+        opponentIndex = index;
+        nearest = distance;
+        if (distance === 0) break;
+      }
+    }
+    return opponentIndex;
+  }
+
+  private reconsiderRanked() {
+    const now = Date.now();
+    for (const entry of [...this.queue]) {
+      if (entry.mode !== "ranked" || entry.session.matchId || entry.session.ws.readyState !== WebSocket.OPEN) continue;
+      const opponent = this.nearest(entry, now);
+      if (opponent < 0) continue;
+      const other = this.queue.splice(opponent, 1)[0];
+      this.queue.splice(this.queue.indexOf(entry), 1);
+      this.startMatch(other, entry, "ranked");
+    }
+    if (this.queue.filter(other => other.mode === "ranked").length < 2) {
+      clearInterval(this.rankedTimer);
+      this.rankedTimer = undefined;
+    }
+  }
+
+  private pair(entry: WaitingEntryV2, requestId: string) {
+    const opponentIndex = this.nearest(entry, Date.now());
     if (opponentIndex >= 0) {
       const opponent = this.queue.splice(opponentIndex, 1)[0];
-      this.startMatch(opponent, entry, message.mode);
+      this.startMatch(opponent, entry, entry.mode);
       return;
     }
     this.queue.push(entry);
-    this.send(session.ws, {
+    if (entry.mode === "ranked" && !this.rankedTimer && this.queue.some(other => other !== entry && other.mode === "ranked")) {
+      this.rankedTimer = setInterval(() => this.reconsiderRanked(), 2000);
+      this.rankedTimer.unref();
+    }
+    this.send(entry.session.ws, {
       type: "QUEUE_STATUS_V2",
       protocolVersion: PROTOCOL_VERSION_V2,
-      requestId: message.requestId,
-      position: this.queue.length,
-      mode: message.mode,
+      requestId,
+      position: this.queue.filter(other => other.mode === entry.mode).length,
+      mode: entry.mode,
     });
   }
 
@@ -380,7 +449,7 @@ export class MatchCoordinatorV2 {
       persistence: this.store,
       connections: this.connections,
       disconnectGraceMs: this.disconnectGraceMs,
-      onFinished: (matchId) => this.handleMatchFinished(matchId),
+      onFinished: (id, fact) => { this.rankings.finished(fact); this.handleMatchFinished(id); },
       onOperationalEvent: (level, event, context) => this.onOperationalEvent?.(level, event, context),
     });
     this.matches.set(room.id, room);
@@ -547,6 +616,7 @@ export class MatchCoordinatorV2 {
   }
 
   private removeWaiting(session: ClientSession): void {
+    this.pendingRanked.delete(session);
     this.rematches.leave(session);
     for (let index = this.queue.length - 1; index >= 0; index -= 1) {
       if (this.queue[index].session === session) this.queue.splice(index, 1);

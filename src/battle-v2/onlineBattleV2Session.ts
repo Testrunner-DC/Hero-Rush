@@ -244,7 +244,8 @@ export function startOnlineSessionV2(
       if (socket !== ws) return;
       try {
         const accessToken = await getAccessToken();
-        if (socket === ws) send({ type: "HELLO_V2", protocolVersion, accessToken, resumeToken, supportsRematch: true });
+        if (socket === ws) send({ type: "HELLO_V2", protocolVersion, accessToken,
+          resumeToken: activeMatch ? resumeToken : undefined, supportsRematch: true });
       } catch { if (socket === ws) reconnect(); }
     };
     ws.onmessage = event => {
@@ -297,8 +298,8 @@ export function startOnlineSessionV2(
   connect();
   return {
     submit,
-    joinQueue: (deck: string[], rushDeck: string[], playerName: string) =>
-      enter({ type: "QUEUE_JOIN_V2", protocolVersion, requestId: id(), mode: "casual", playerName, deckSelection: { deck, rushDeck } }),
+    joinQueue: (deck: string[], rushDeck: string[], playerName: string, mode: "ranked" | "casual" = "casual") =>
+      enter({ type: "QUEUE_JOIN_V2", protocolVersion, requestId: id(), mode, playerName, deckSelection: { deck, rushDeck } }),
     createPrivateRoom: (deck: string[], rushDeck: string[], playerName: string) =>
       enter({ type: "PRIVATE_ROOM_CREATE_V2", protocolVersion, requestId: id(), playerName, deckSelection: { deck, rushDeck } }),
     joinPrivateRoom: (roomCode: string, deck: string[], rushDeck: string[], playerName: string) =>

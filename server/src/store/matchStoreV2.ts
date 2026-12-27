@@ -152,11 +152,16 @@ export class InMemoryMatchStoreV2 implements MatchPersistencePortV2 {
   async loadMatchFacts(page?: MatchFactPageQueryV2): Promise<MatchFactV2[]> {
     if (!page) return structuredClone([...this.facts.values()]);
     const { before, userId, limit } = page;
+    const after = page.rankedSeason?.after;
     const rows = [...this.facts.values()]
+      .filter(f => !page.rankedSeason || (f.mode === "ranked" && f.finishedAt >= page.rankedSeason.start && f.finishedAt < page.rankedSeason.end))
+      .filter(f => !after || f.finishedAt > after.finishedAt
+        || (f.finishedAt === after.finishedAt && f.matchId > after.matchId))
       .filter(f => userId === undefined || f.players.some(p => p.userId === userId))
       .filter(f => !before || f.finishedAt < before.finishedAt
         || (f.finishedAt === before.finishedAt && before.matchId && f.matchId < before.matchId))
       .sort((a, b) => b.finishedAt.localeCompare(a.finishedAt) || (a.matchId < b.matchId ? 1 : a.matchId > b.matchId ? -1 : 0));
+    if (page.rankedSeason) rows.reverse();
     return structuredClone(rows.slice(0, limit));
   }
 

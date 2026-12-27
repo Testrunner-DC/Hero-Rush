@@ -377,6 +377,19 @@ describe("authoritative effect presentation", () => {
     expect([...toggleEffectSelection(attack, new Set(["breach:flankLeft"]), "cost")]).toEqual(["cost"]);
   });
 
+  it("replaces an incompatible partner and blocks a same-side answer", () => {
+    const view = {
+      pendingDecision: { ...decision, choices: ["a", "b", "c"], min: 2, max: 2, choiceKind: "card" as const },
+      decisionCards: ["a", "b", "c"].map(instanceId => ({
+        ...card, instanceId, partnerChoices: instanceId === "c" ? ["a", "b"] : ["c"],
+      })),
+    };
+    expect(effectSelectionAnswer(view, new Set(["a", "b"]))).toBeNull();
+    const changed = toggleEffectSelection(view, new Set(["a"]), "b");
+    expect([...changed]).toEqual(["b"]);
+    expect(effectSelectionAnswer(view, toggleEffectSelection(view, changed, "c"))?.cardIds).toEqual(["b", "c"]);
+  });
+
   it("uses the server's exact card and position pairs, including an empty result", () => {
     for (const choices of [["zone:rear", "zone:flankLeft"], ["zone:base"], []]) {
       const view = { pendingDecision: decision, decisionCards: [{ ...card, destinationChoices: choices }] };

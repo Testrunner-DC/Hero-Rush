@@ -4,6 +4,7 @@ import { battleLabel } from "../../i18n/battle";
 import { useEffect, useRef, useState } from "react";
 import { type CardDatabase, type GameEventV2 } from "@hero-rush/game-core";
 import LocalizedCardFace from "../LocalizedCardFace";
+import { newBattleEvents } from "../../features/battle/presentation/newBattleEvents";
 
 type EffectPresentedEventV2 = Extract<GameEventV2, { type: "EFFECT_PRESENTED" }>;
 
@@ -20,20 +21,14 @@ function isEffectPresentedEvent(event: unknown): event is EffectPresentedEventV2
 export default function EffectPresentationV2({ events, db }: { events: readonly unknown[]; db: CardDatabase }) {
   const { locale, t } = useLocale();
   const cardText = useCardText();
-  const cursorRef = useRef(events.length);
+  const cursorRef = useRef(events);
   const [queue, setQueue] = useState<EffectPresentedEventV2[]>([]);
   const [active, setActive] = useState<EffectPresentedEventV2 | null>(null);
 
   useEffect(() => {
-    if (events.length < cursorRef.current) {
-      cursorRef.current = events.length;
-      setQueue([]);
-      setActive(null);
-      return;
-    }
-    const incoming = events.slice(cursorRef.current).filter(isEffectPresentedEvent);
-    cursorRef.current = events.length;
-    if (incoming.length > 0) setQueue((current) => [...current, ...incoming]);
+    const incoming = newBattleEvents(cursorRef.current, events).filter(isEffectPresentedEvent);
+    cursorRef.current = events;
+    if (incoming.length > 0) setQueue(current => [...current, ...incoming].slice(-4));
   }, [events]);
 
   useEffect(() => {
@@ -42,11 +37,12 @@ export default function EffectPresentationV2({ events, db }: { events: readonly 
     setQueue((current) => current.slice(1));
   }, [active, queue]);
 
+  const duration = queue.length ? 1200 : 3000;
   useEffect(() => {
     if (!active) return;
-    const timer = window.setTimeout(() => setActive(null), 3000);
+    const timer = window.setTimeout(() => setActive(null), duration);
     return () => window.clearTimeout(timer);
-  }, [active]);
+  }, [active, duration]);
 
   if (!active) return null;
   const card = db.cards.find((item) => item.id === active.definitionId);
@@ -56,6 +52,7 @@ export default function EffectPresentationV2({ events, db }: { events: readonly 
   return (
     <div
       key={`${active.sourceCardId}:${active.effectId}`}
+      style={{ animationDuration: duration + "ms" }}
       className="hero-effect-presentation pointer-events-none absolute inset-x-1 top-1 z-10 overflow-hidden rounded-lg border border-amber-300/75 bg-stone-950/95 p-2 text-white shadow-[0_8px_24px_rgba(55,35,18,.35)]"
       data-ui-contract="hero-rush-v2-effect-presentation"
       aria-live="polite"
@@ -72,7 +69,7 @@ export default function EffectPresentationV2({ events, db }: { events: readonly 
           <p className="mt-1 text-[11px] leading-4 text-white/65" style={{ display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{effectText}</p>
         </div>
       </div>
-      <div className="hero-effect-presentation-progress absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-red-500 via-amber-300 to-blue-500" />
+      <div style={{ animationDuration: duration + "ms" }} className="hero-effect-presentation-progress absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-red-500 via-amber-300 to-blue-500" />
     </div>
   );
 }

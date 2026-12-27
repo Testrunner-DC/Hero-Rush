@@ -201,12 +201,21 @@ export class SupabaseMatchStoreV2 implements MatchStoreV2 {
     let query = this.client.from("match_facts_v2").select("fact");
     if (page) {
       const { before, limit, userId } = page;
+      if (page.rankedSeason) query = query.eq("fact->>mode", "ranked")
+        .gte("finished_at", page.rankedSeason.start).lt("finished_at", page.rankedSeason.end);
+      if (page.rankedSeason?.after) {
+        const { finishedAt, matchId } = page.rankedSeason.after;
+        query = query.or(`finished_at.gt.${finishedAt},and(finished_at.eq.${finishedAt},match_id.gt.${matchId})`);
+      }
       if (userId !== undefined) query = query.contains("fact", { players: [{ userId }] });
       if (before?.matchId) {
         const { finishedAt, matchId } = before;
         query = query.or(`finished_at.lt.${finishedAt},and(finished_at.eq.${finishedAt},match_id.lt.${matchId})`);
       } else if (before) query = query.lt("finished_at", before.finishedAt);
-      query = query.order("finished_at", { ascending: false }).order("match_id", { ascending: false }).limit(limit);
+      // Ratings are folded in chronological order. Replay pages always start with the newest match.
+      query = page.rankedSeason
+        ? query.order("finished_at", { ascending: true }).order("match_id", { ascending: true }).limit(limit)
+        : query.order("finished_at", { ascending: false }).order("match_id", { ascending: false }).limit(limit);
     } else query = query.order("finished_at");
     const { data, error } = await query;
     if (error) throw error;

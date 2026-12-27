@@ -41,6 +41,25 @@ function start(level: PracticeLevel, series: string[], seed: string) {
 }
 
 describe("practice opponent", () => {
+  it("uses free counter calls only at standard level and avoids a needless losing attack", () => {
+    const view: BattleViewV2 = start("standard", ["SD01", "SD02"], "demo1").current.state;
+    view.pendingDecision = null;
+    const card = view.players[0].hand[0];
+    view.availableActions = ["PASS_PRIORITY", "SUMMON_CHARACTER"];
+    view.legalActions = [{ type: "SUMMON_CHARACTER", cardId: card.instanceId, destinations: ["base", "rear"] }];
+    expect(choosePracticeCommand(view, "easy")?.type).toBe("PASS_PRIORITY");
+    expect(choosePracticeCommand(view, "standard")).toMatchObject({ type: "SUMMON_CHARACTER", destination: "rear" });
+    view.flow = { kind: "BATTLE_ATTACK", actor: 0, zone: "rear", attackerId: "attacker" };
+    view.combat = { attacker: { cardId: "attacker", power: 1500, zone: "rear", seat: 0, range: 1 },
+      distance: null, priorityPlayer: null, consecutivePasses: 0, target: null };
+    view.players[1].field.vanguard = [{ ...card, instanceId: "enemy", effectivePower: 3000 }];
+    view.availableActions = ["PASS_ATTACK_OPPORTUNITY", "DECLARE_ATTACK"];
+    view.legalActions = [{ type: "DECLARE_ATTACK", attackerId: "attacker", targets: [{ kind: "character", cardId: "enemy" }] }];
+    expect(choosePracticeCommand(view, "standard")?.type).toBe("PASS_ATTACK_OPPORTUNITY");
+    view.availableActions = ["DECLARE_ATTACK"];
+    expect(choosePracticeCommand(view, "standard")?.type).toBe("DECLARE_ATTACK");
+  });
+
   it("distinguishes the two levels on the same hand and targets without changing the projection", () => {
     const view: BattleViewV2 = start("standard", ["SD01", "SD02"], "demo1").current.state;
     const [first, second] = view.players[0].hand;

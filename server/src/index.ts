@@ -208,10 +208,12 @@ export async function createGameServer(options: GameServerOptions = {}) {
           }
           authenticating = true;
           try {
-            const recoveredIdentity = message.resumeToken
+            // A previous session must never override a new sign-in or restore login after logout.
+            const recoveredIdentity = !message.accessToken && message.resumeToken
               ? resumeTokens.verify(message.resumeToken) ?? undefined
               : undefined;
-            const identity = recoveredIdentity ?? await auth.verify(message.accessToken, session.connectionId);
+            const identity = recoveredIdentity && !recoveredIdentity.authenticated
+              ? recoveredIdentity : await auth.verify(message.accessToken, session.connectionId);
             const resumeToken = resumeTokens.issue(identity);
             session.userId = identity.userId;
             session.authenticated = identity.authenticated;

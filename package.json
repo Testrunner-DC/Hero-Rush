@@ -36,6 +36,8 @@
     "cards:catalog:check": "node scripts/check_english_catalog.mjs && node scripts/generate_card_catalog_contract.mjs",
     "cards:english:audit": "node scripts/check_english_catalog.mjs --online",
     "cards:english:gaps": "node scripts/english_catalog_gaps.mjs",
+    "cards:reference": "node scripts/reference_index.mjs",
+    "practice:soak": "node scripts/practice_soak.mjs",
     "cards:compare": "node scripts/compare_official_catalogs.mjs",
     "cards:review": "node scripts/catalog_effect_review.mjs",
     "cards:prints:audit": "node scripts/audit_print_metadata.mjs",

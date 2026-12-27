@@ -42,6 +42,15 @@ objects/<哈希前两位>/<64位SHA-256>/detail-960.webp
 
 ## 英泰共用一张英文卡图
 
+### 批量导入本地英文原图
+
+将本地素材目录作为参数传给 `scripts/import_english_faces.py`。脚本默认预检，添加 `--apply` 才写入外置归档。仅扫描目录第一层的受支持图片。按印刷 ID 核对竖版、扩展名、实际解码及哈希。图片内容与语言仍须人工确认。重复编号、未知编号、同名内容变化均需先处理。原图导入完成后按下文构建和审计。
+
+```powershell
+.venv\Scripts\python.exe -B scripts/import_english_faces.py "D:\HRA-inbox\en"
+.venv\Scripts\python.exe -B scripts/import_english_faces.py "D:\HRA-inbox\en" --apply
+```
+
 1. 用户提供的英文图片置于 `F:\Projects\Hero-Rush\assets\original\en\`，例如 `BP01-050-R.png`。文件名主体须与 `public/cards.json` 的 `id` 完全一致，包含罕贵度和全角标记。支持 PNG、JPG、JPEG、WebP。仅提供某一印次即可，无需改动目录或其他语言。未知 ID、同一印次多文件或链接路径会阻止离线构建。
 2. 本机 Vite 开发模式下刷新页面即可检查缺图补入结果。仅回环连接可读取清单登记的预览文件。已发布的英文分档优先，替换已发布版本时须重建清单。本机临时资源不会传给 CDN、写入 Git 或打包进前端。
 3. 运行 `npm run cards:assets:build` 和 `npm run cards:assets:audit` 生成并检查外置资源。测试可运行 `.venv\Scripts\python.exe -B -m unittest scripts.test_card_asset_release`。清单中的 `variants` 保留中文，`localized.en` 给出三档路径，`localizedMetadata.en` 记录来源哈希、尺寸和派生字节数。版本计算纳入英文来源，旧中文清单仍有效。

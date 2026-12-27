@@ -102,6 +102,7 @@ export interface PersistenceOperationalSnapshotV2 {
 }
 
 export interface MatchFactPageQueryV2 {
+  rankedSeason?: { start: string; end: string; after?: { finishedAt: string; matchId: string } };
   userId?: string;
   limit: number;
   before?: { finishedAt: string; matchId?: string };

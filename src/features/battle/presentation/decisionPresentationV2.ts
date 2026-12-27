@@ -182,6 +182,9 @@ export function effectSelectionReady(view: EffectSelectionView, selection: Reado
   const decision = view.pendingDecision;
   if (decision?.kind !== "EFFECT_TARGETS" || selection.size < decision.min || selection.size > decision.max
     || [...selection].some(id => !decision.choices.includes(id))) return false;
+  const [first, second] = selection;
+  const partners = view.decisionCards.find(card => card.instanceId === first)?.partnerChoices;
+  if (partners) return partners.includes(second);
   if (requiresPairedDestination(view)) {
     const [card, zone] = [...selection];
     return Boolean(view.decisionCards.find(option => option.instanceId === card)?.destinationChoices?.includes(zone));
@@ -202,6 +205,10 @@ export function toggleEffectSelection(view: EffectSelectionView, current: Readon
   if (decision?.kind !== "EFFECT_TARGETS" || !decision.choices.includes(choice)) return next;
   const isLocation = choice.startsWith("zone:");
   const removing = next.delete(choice);
+  if (!removing && next.size === 1) {
+    const partners = view.decisionCards.find(card => next.has(card.instanceId))?.partnerChoices;
+    if (partners && !partners.includes(choice)) return new Set([choice]);
+  }
   if (!isLocation && !removing && requiresPairedDestination(view)) {
     // Switching the card also clears its old destination, even when both cards can use it.
     return new Set([choice]);

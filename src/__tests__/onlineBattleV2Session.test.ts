@@ -63,6 +63,18 @@ afterEach(() => {
 });
 
 describe("online session lifecycle", () => {
+  it("uses the signed-in identity instead of a stale guest for ranked matchmaking", async () => {
+    sessionStorage.setItem("hero-rush:v2:resume-token", resumeToken);
+    const { first, session } = setup(async () => "signed-in");
+    await first.open();
+    expect(first.last().accessToken).toBe("signed-in");
+    expect(first.last()).not.toHaveProperty("resumeToken");
+    first.message({ ...ready, authenticated: true, userId: "profile" });
+    session.joinQueue(Array(50).fill("x"), Array(9).fill("y"), "Player", "ranked");
+    expect(first.last()).toMatchObject({ type: "QUEUE_JOIN_V2", mode: "ranked" });
+    session.close();
+  });
+
   it("ignores late authentication, READY and close callbacks after a StrictMode remount", async () => {
     const old = setup(async () => "old-token");
     const auth = old.first.open();

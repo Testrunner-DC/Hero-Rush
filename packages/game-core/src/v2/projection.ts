@@ -114,6 +114,7 @@ export interface BattleViewV2 {
   decisionCards: Array<VisibleCardV2 & {
     paymentValue?: number;
     destinationChoices?: string[];
+    partnerChoices?: string[];
   }>;
   battle: BattleContextV2 | null;
   turnResponse: TurnResponseContextV2 | null;
@@ -322,7 +323,9 @@ function projectDecisionCards(state: GameStateV2, decision: PendingDecisionV2): 
   }
   // Use the same pure predicate as ANSWER_DECISION. Variable mixed decisions
   // require an explicit strategy, since the number of choices cannot tell us their roles.
-  if (decision.kind !== "EFFECT_TARGETS" || decision.choiceKind !== "mixed") return cards;
+  if (decision.kind !== "EFFECT_TARGETS") return cards;
+  const cardPair = decision.min === 2 && decision.max === 2 && cards.length === decision.choices.length;
+  if (!cardPair && decision.choiceKind !== "mixed") return cards;
   const optionalPlacement = decision.min === 1 && decision.max === 3;
   if (!optionalPlacement && (decision.min !== 2 || decision.max !== 2)) return cards;
   const resume = decision.continuation;
@@ -332,10 +335,13 @@ function projectDecisionCards(state: GameStateV2, decision: PendingDecisionV2): 
   const validate = definition?.validateTargets;
   if (!validate) return cards;
   const zones = decision.choices.filter(id => id.startsWith("zone:"));
-  if (!zones.length) return cards;
   const context = resume.kind === "RESUME_TRIGGER_EFFECT_TARGETS" ? { triggerEvent: resume.effect.triggerEvent } : undefined;
   const controller = resume.kind === "RESUME_TRIGGER_EFFECT_TARGETS" ? resume.effect.controller : decision.actor;
   const accepts = (ids: string[]) => !validate(state, controller, effect.sourceCardId, ids, context);
+  if (cardPair) return cards.map(card => ({
+    ...card, partnerChoices: decision.choices.filter(id => id !== card.instanceId && accepts([card.instanceId, id])),
+  }));
+  if (!zones.length) return cards;
   if (!optionalPlacement) return cards.map(card => ({
     ...card, destinationChoices: zones.filter(zone => accepts([card.instanceId, zone])),
   }));

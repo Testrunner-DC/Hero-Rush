@@ -83,6 +83,16 @@ export function createAdminRequestHandler(options: AdminApiOptions) {
       });
       return;
     }
+    if (request.method === "GET" && url.pathname === "/api/ranked") {
+      const identity = await authenticatePlayer(request, options.identityVerifier);
+      if (!identity) return json(response, 401, { error: "AUTH_REQUIRED" });
+      try {
+        const standings = await options.coordinatorV2.rankings.standings();
+        return json(response, 200, standings.board(identity.userId));
+      } catch {
+        return json(response, 503, { error: "RANKED_UNAVAILABLE" });
+      }
+    }
     if (request.method === "GET" && url.pathname === "/api/replays") {
       const identity = await authenticatePlayer(request, options.identityVerifier);
       if (!identity) {

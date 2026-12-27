@@ -73,7 +73,7 @@ export class MatchRoomV2 {
   private readonly disconnectGraceMs: number;
   private readonly disconnectGrace: [DisconnectGrace | null, DisconnectGrace | null] = [null, null];
   private recoveryTimer: ReturnType<typeof setTimeout> | null = null;
-  private readonly onFinished?: (matchId: string) => void;
+  private readonly onFinished?: (matchId: string, fact: FinalizeMatchRecordV2["fact"]) => void;
   private readonly onTransactionPhase?: (phase: MatchTransactionPhaseV2, commandId: string) => void;
   private readonly onOperationalEvent?: (level: OperationalLevelV2, event: string, context?: OperationalContextV2) => void;
   private state: GameStateV2;
@@ -98,7 +98,7 @@ export class MatchRoomV2 {
     cardDataVersion?: string;
     engineVersion?: string;
     disconnectGraceMs?: number;
-    onFinished?: (matchId: string) => void;
+    onFinished?: (matchId: string, fact: FinalizeMatchRecordV2["fact"]) => void;
     onTransactionPhase?: (phase: MatchTransactionPhaseV2, commandId: string) => void;
     onOperationalEvent?: (level: OperationalLevelV2, event: string, context?: OperationalContextV2) => void;
     recovery?: RecoveredMatchV2;
@@ -833,6 +833,6 @@ export class MatchRoomV2 {
       });
     }
     this.observers.clear();
-    this.onFinished?.(this.id);
+    this.onFinished?.(this.id, record.fact);
   }
 }
