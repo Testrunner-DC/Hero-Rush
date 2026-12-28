@@ -10,7 +10,7 @@ export default {
   ],
   "EB01-008": [
     "[Source of Chaos] Scarlet Witch", "TRIG [FIELD, once per turn] When this card moves between BASE and BATTLE ZONE, it gets +1000 Power this turn per character in your Void.",
-    "[ต้นกำเนิดกลียุค] สการ์เล็ตวิทช์", "TRIG [สนาม เทิร์นละครั้ง] เมื่อใบนี้ย้ายระหว่างฐานกับสนามรบ ใบนี้พลัง +1000 เทิร์นนี้ต่อตัวละครในวอยด์ของคุณ 1 ใบ",
+    "[ต้นกำเนิดกลียุค] สการ์เล็ตวิตช์", "TRIG [สนาม เทิร์นละครั้ง] เมื่อใบนี้ย้ายระหว่างฐานกับสนามรบ ใบนี้พลัง +1000 เทิร์นนี้ต่อตัวละครในวอยด์ของคุณ 1 ใบ",
   ],
   "EB01-009": [
     "[Two Against One] Winter Soldier", "TRIG [BATTLE ZONE] When this card wins a battle, you may retreat it and one enemy Lv3 or lower in a BATTLE ZONE.",
@@ -225,7 +225,7 @@ export default {
     "[เทพจอมลวง] โลกิ", "COUNTER · ACTI [มือ] แนบการ์ดนี้จากมือกับตัวละครมนุษย์ 1 ใบในสนามฝ่ายใดก็ได้\nAUTO [สนาม] เปลี่ยนค่า R ของตัวละครที่การ์ดนี้แนบอยู่เป็น 0 และให้ตัวละครนั้นได้พลัง +1000",
   ],
   "SD04-002": [
-    "[Cluster Arrow] Hawkeye", "TRIG [FIELD] On entry, discard the top 2 cards of your deck. If you do, one enemy BATTLE ZONE character gets −1000 Power this turn per point of combined Lv on those discarded cards.",
+    "[Clustered Arrow] Hawkeye", "TRIG [FIELD] On entry, discard the top 2 cards of your deck. If you do, one enemy BATTLE ZONE character gets −1000 Power this turn per point of combined Lv on those discarded cards.",
     "[ลูกธนูกระจาย] ฮอว์คอาย", "TRIG [สนาม] เมื่อลงสนาม ทิ้งการ์ดบนสุดของเด็คคุณ 2 ใบ หากทำเช่นนั้น ตัวละครศัตรูในสนามรบ 1 ใบพลังลดลงเท่าผลรวม Lv ของการ์ดที่ทิ้งด้วยวิธีนี้ × 1000 ในเทิร์นนี้",
   ],
   "SD04-003": [

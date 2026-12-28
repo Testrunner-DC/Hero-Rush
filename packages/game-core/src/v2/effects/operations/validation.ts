@@ -6,11 +6,16 @@ import { legalAttackTargetsV2 } from "../../battleTargetRules";
 import { cardControllerV2, controlledFaceUpCardsV2 } from "../../control";
 import type { AtomicOperationV2, CardInstanceIdV2, GameStateV2, PlayerStateV2 } from "../../model";
 
-export const uniqueConflict = "违反【唯一】限制，场上已存在同名卡牌";
+import { attachmentIssueV2 } from "../attachmentRules";
 
 export function validateAtomicOperationV2(state: GameStateV2, operation: AtomicOperationV2): string[] {
   const issues: string[] = [];
-  if (operation.kind === "DRAW") {
+  if (operation.kind === "GRANT_ACTIVATION" || operation.kind === "GRANT_EXTRA_ATTACK" || operation.kind === "AMPLIFY_POWER_LOSS" || operation.kind === "LOSE_KEYWORD") {
+    if (!state.cards[operation.cardId]) issues.push("效果目标不存在");
+    if (operation.kind === "AMPLIFY_POWER_LOSS" && (!Number.isInteger(operation.amount) || operation.amount <= 0)) issues.push("减幅必须为正整数");
+  } else if (operation.kind === "BANISH_RANDOM_COVERED") {
+    if (!state.cards[operation.sourceCardId] || !state.players[operation.actor]?.baseCovered.length) issues.push("随机裁剪需要来源和基地盖卡");
+  } else if (operation.kind === "DRAW") {
     if (!Number.isInteger(operation.count) || operation.count <= 0) issues.push("抽牌数量必须是正整数");
   } else if (operation.kind === "DISCARD" || operation.kind === "BANISH") {
     if (operation.cardIds.length === 0) issues.push(`${operation.kind === "DISCARD" ? "舍弃" : "裁剪"}原子至少需要一张卡`);
@@ -70,8 +75,8 @@ export function validateAtomicOperationV2(state: GameStateV2, operation: AtomicO
     if (!operation.grantId.trim()) issues.push("关键词授予标识不能为空");
     if ((state.keywordGrants ?? []).find((grant) => grant.id === operation.grantId)?.keyword === "unique") issues.push("【唯一】能力不能失去");
   } else if (operation.kind === "ATTACH") {
-    if (!state.cards[operation.cardId] || !state.cards[operation.hostCardId]) issues.push("结附卡或宿主不存在");
-    if (operation.cardId === operation.hostCardId) issues.push("卡牌不能结附到自身");
+    const issue = attachmentIssueV2(state, operation.cardId, operation.hostCardId);
+    if (issue) issues.push(issue);
   } else if (operation.kind === "DETACH") {
     if (!state.cards[operation.cardId]) issues.push("解除结附目标不存在");
     if (!Object.values(state.attachments).some((ids) => ids.includes(operation.cardId))) issues.push("解除目标当前不是结附卡");
@@ -141,6 +146,7 @@ export function filterCharacterEffectImmuneTargetsV2(
     const target = state.modifiers.find((item) => item.id === operation.modifierId)?.targetCardId;
     return target && protectedTarget(target) ? null : operation;
   }
+  if (operation.kind === "GRANT_ACTIVATION" || operation.kind === "GRANT_EXTRA_ATTACK" || operation.kind === "AMPLIFY_POWER_LOSS" || operation.kind === "LOSE_KEYWORD") return protectedTarget(operation.cardId) ? null : operation;
   if (operation.kind === "GRANT_KEYWORD") return protectedTarget(operation.grant.targetCardId) ? null : operation;
   if (operation.kind === "GRANT_COPIED_EFFECTS") return protectedTarget(operation.grant.targetCardId) ? null : operation;
   if (operation.kind === "REMOVE_KEYWORD") {

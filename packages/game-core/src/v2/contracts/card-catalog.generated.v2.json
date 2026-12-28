@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "source": "public/cards.json",
-  "sourceHash": "0be04b93424c0d001258e26e2a12af591738f1f5f90eca63c2827b5ad9c32c57",
+  "sourceHash": "3fdc35a555382847055fa0244c39f5afa5a87e183a0d2e00f7d93b800e56b62f",
   "rulesetVersion": "1.04",
   "counts": {
-    "ruleCards": 527,
-    "prints": 637,
-    "capabilities": 495
+    "ruleCards": 645,
+    "prints": 755,
+    "capabilities": 742
   },
   "ruleCards": [
     {
@@ -1708,6 +1708,402 @@
       ]
     },
     {
+      "ruleCardId": "BP02-001",
+      "canonicalPrintId": "BP02-001-UR",
+      "ruleContentHash": "70f1fe3922dcb657af14a6016b23225ae728e9fcd56e99be3eec13d9f7edc291",
+      "printIds": [
+        "BP02-001-UR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-002",
+      "canonicalPrintId": "BP02-002-UR",
+      "ruleContentHash": "f8124c81c97f79aba12b1000d0c5537f3cf1414b4d23d7b1da6c8eb1e07e13ed",
+      "printIds": [
+        "BP02-002-UR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-003",
+      "canonicalPrintId": "BP02-003-GR",
+      "ruleContentHash": "50ce796790b338e1dfd971239ced2bc49e5fee0594e41a4386e01cc8a5c57401",
+      "printIds": [
+        "BP02-003-GR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-004",
+      "canonicalPrintId": "BP02-004-GR",
+      "ruleContentHash": "ffac979e8b9895df7b8a5781223d55f51c46f76ff9e8499c62d3087dae005c63",
+      "printIds": [
+        "BP02-004-GR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-005",
+      "canonicalPrintId": "BP02-005-SR",
+      "ruleContentHash": "e834eb2b237229c137bce5604bb4e7dddf8f77adc971e61f2520457836a2e29b",
+      "printIds": [
+        "BP02-005-SR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-006",
+      "canonicalPrintId": "BP02-006-SR",
+      "ruleContentHash": "c08df0ad7affc6c2d64388fd2fca9375c7a25b0e8683e1e61c2f7f8f8ae2851c",
+      "printIds": [
+        "BP02-006-SR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-007",
+      "canonicalPrintId": "BP02-007-SR",
+      "ruleContentHash": "41c7dd0019870bbe1fb7ff6fb7a68cdc76c9110ea16442566802ef64f0aeb7b4",
+      "printIds": [
+        "BP02-007-SR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-008",
+      "canonicalPrintId": "BP02-008-R",
+      "ruleContentHash": "9899d459a2e8ae97ebc61750a0d15d55d08fcf125c90080ed93cfd2d6b61b30e",
+      "printIds": [
+        "BP02-008-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-009",
+      "canonicalPrintId": "BP02-009-R",
+      "ruleContentHash": "0ca0d4237adbc9123df1b01b7f79764e6393e6d4a35dce64eee6749c0ad2f220",
+      "printIds": [
+        "BP02-009-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-010",
+      "canonicalPrintId": "BP02-010-R",
+      "ruleContentHash": "52e2e14523f2ad516f9104d0d88176b0304069fc7b1a930609df2c940d0fa0ee",
+      "printIds": [
+        "BP02-010-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-011",
+      "canonicalPrintId": "BP02-011-UR",
+      "ruleContentHash": "ff0005ff516f075e95dc1479dc3552ee017ed8abde17801ec153b146be7b7124",
+      "printIds": [
+        "BP02-011-UR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-012",
+      "canonicalPrintId": "BP02-012-UR",
+      "ruleContentHash": "af9d8c07032cb024689f1f4b4892ee7bf29f61e9a2e27ff067addbbef561ed36",
+      "printIds": [
+        "BP02-012-UR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-013",
+      "canonicalPrintId": "BP02-013-GR",
+      "ruleContentHash": "46b4fecdafcad0b8cb07b256d9bc660fc0a4236cfc5cf332f3d6e2c7ea9f7fd5",
+      "printIds": [
+        "BP02-013-GR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-014",
+      "canonicalPrintId": "BP02-014-GR",
+      "ruleContentHash": "e8dd262abca549d773116246720aa9a3506dec82ddfe79abc7ec097f59f7995f",
+      "printIds": [
+        "BP02-014-GR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-015",
+      "canonicalPrintId": "BP02-015-SR",
+      "ruleContentHash": "9e39d1d82a42d84d472605ef7b3fc3bf02e696a1e40c2836f043a9278fa8a74f",
+      "printIds": [
+        "BP02-015-SR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-016",
+      "canonicalPrintId": "BP02-016-SR",
+      "ruleContentHash": "253db6b9f23ed66fc6392cfcf6d286afd4447c0ec06c78124f1389619823cf33",
+      "printIds": [
+        "BP02-016-SR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-017",
+      "canonicalPrintId": "BP02-017-SR",
+      "ruleContentHash": "8b6bac2f79d3e8dbc87323d64c507d1a77ed73cd9883cc71dfced26507a3010f",
+      "printIds": [
+        "BP02-017-SR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-018",
+      "canonicalPrintId": "BP02-018-R",
+      "ruleContentHash": "73fdb3fba20234a5dac3559c57ff55e9ebf142341387c86eb08d8a4e7a075bea",
+      "printIds": [
+        "BP02-018-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-019",
+      "canonicalPrintId": "BP02-019-R",
+      "ruleContentHash": "5ffc4921fc157f483b2e2b226c5af85e1f5cda0a5fc858a7d939f097f461dc1d",
+      "printIds": [
+        "BP02-019-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-020",
+      "canonicalPrintId": "BP02-020-R",
+      "ruleContentHash": "09d3f921bdf57d27659a0215386a786618df39c0a90aea881863909334a2163b",
+      "printIds": [
+        "BP02-020-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-021",
+      "canonicalPrintId": "BP02-021-UR",
+      "ruleContentHash": "f33d43a3eec3110ca77c43491ba14bff4c77f79f5a1279151079398fe247a36d",
+      "printIds": [
+        "BP02-021-UR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-022",
+      "canonicalPrintId": "BP02-022-UR",
+      "ruleContentHash": "681453c4d2489df26ff6ae214a618f74462ec48c23243d8a0f700f60766a7cf2",
+      "printIds": [
+        "BP02-022-UR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-023",
+      "canonicalPrintId": "BP02-023-GR",
+      "ruleContentHash": "27162277173c662e961ca20831ff473c9a2323faf5a201ffc04c8d11248cfce2",
+      "printIds": [
+        "BP02-023-GR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-024",
+      "canonicalPrintId": "BP02-024-GR",
+      "ruleContentHash": "349d7dd677113d16de24e1f70a63376f178a8f84f3555cc8a6e0dd7d6b707b9e",
+      "printIds": [
+        "BP02-024-GR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-025",
+      "canonicalPrintId": "BP02-025-SR",
+      "ruleContentHash": "ca6e3b738fec609bdc8ca48c4eb1159a5b697db95fc0d195f7e93e403457989e",
+      "printIds": [
+        "BP02-025-SR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-026",
+      "canonicalPrintId": "BP02-026-SR",
+      "ruleContentHash": "0de6cb907f0b37d28b1376b3bb7b9df842f30c388d14c4f8e27ed3247d72df5c",
+      "printIds": [
+        "BP02-026-SR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-027",
+      "canonicalPrintId": "BP02-027-SR",
+      "ruleContentHash": "c47dc09d66631260b87df1bfdfebfb7e0ab0b5f1ebcca31c1f586fd8bdccdc1b",
+      "printIds": [
+        "BP02-027-SR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-028",
+      "canonicalPrintId": "BP02-028-R",
+      "ruleContentHash": "58c0817941feb59c70b0bdadc5fdb1110bb47b01f94c911d4aad284126260826",
+      "printIds": [
+        "BP02-028-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-029",
+      "canonicalPrintId": "BP02-029-R",
+      "ruleContentHash": "aedb30f7b2f17a06e0eb29c0a6ddde8db57fa197580c25913264c3cfa97a0a9a",
+      "printIds": [
+        "BP02-029-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-030",
+      "canonicalPrintId": "BP02-030-R",
+      "ruleContentHash": "f513287557485455c6cd6964133d6664e2a5c897f0024be744ba043b623e9f48",
+      "printIds": [
+        "BP02-030-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-031",
+      "canonicalPrintId": "BP02-031-UR",
+      "ruleContentHash": "6ff07d1729b86c3a1e02f16c6b1e8fbf2280aa6fc75dc06161a38031e682afce",
+      "printIds": [
+        "BP02-031-UR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-032",
+      "canonicalPrintId": "BP02-032-UR",
+      "ruleContentHash": "813b6af0184443b7706bd61597467ba596ee3f0c6f4a2ea9d6b344b648f17950",
+      "printIds": [
+        "BP02-032-UR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-033",
+      "canonicalPrintId": "BP02-033-GR",
+      "ruleContentHash": "4a91d1117129508673e71525cc7042b2740846583eda9ded2b98d4173938a798",
+      "printIds": [
+        "BP02-033-GR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-034",
+      "canonicalPrintId": "BP02-034-GR",
+      "ruleContentHash": "8e00c93b37a440f35f4da4aa5fd5b2f3657d96a7fa7b7887967378f5020d114c",
+      "printIds": [
+        "BP02-034-GR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-035",
+      "canonicalPrintId": "BP02-035-SR",
+      "ruleContentHash": "94178100c6102944c92586b9d787e3a09d6fed169521d9dfd357a83a4950add3",
+      "printIds": [
+        "BP02-035-SR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-036",
+      "canonicalPrintId": "BP02-036-SR",
+      "ruleContentHash": "be9f5cac10e0276fec105dac2de5a985fe79497218a7502c989043264c70133a",
+      "printIds": [
+        "BP02-036-SR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
       "ruleCardId": "BP02-037",
       "canonicalPrintId": "BP02-037-SR",
       "ruleContentHash": "20461ba5934b96d25c0bea1c292c771efe71b8ecc5c3019d6f61b22746d91690",
@@ -1719,11 +2115,682 @@
       ]
     },
     {
+      "ruleCardId": "BP02-038",
+      "canonicalPrintId": "BP02-038-R",
+      "ruleContentHash": "8ce7adb9fadab0e9b39ad9539a9937bd80b76c2b376ddb3e4010e10ce759398d",
+      "printIds": [
+        "BP02-038-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-039",
+      "canonicalPrintId": "BP02-039-R",
+      "ruleContentHash": "cd61947e530b14a116c5912ed9e430f85ba4ab8d046dcec87d8efd4a111ea3ba",
+      "printIds": [
+        "BP02-039-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-040",
+      "canonicalPrintId": "BP02-040-R",
+      "ruleContentHash": "02f0bd5739838b588f5eba586bc0dd152f710cd97f0a8fa9fb127da8ca4aaba5",
+      "printIds": [
+        "BP02-040-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-041",
+      "canonicalPrintId": "BP02-041-UR",
+      "ruleContentHash": "22a7ac89bc6bcad6766fae00b0e9fdf14c5841798648babd0aeb8f7be04ec9c2",
+      "printIds": [
+        "BP02-041-UR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-042",
+      "canonicalPrintId": "BP02-042-UR",
+      "ruleContentHash": "bbf72e1290effa551b02a9b7a29880b536bfa7aab853314f0cdd76a7ddc73ea9",
+      "printIds": [
+        "BP02-042-UR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-043",
+      "canonicalPrintId": "BP02-043-GR",
+      "ruleContentHash": "4538f24b1fcae28e0f82125abc0a53a093d49974b67044820b41d06e86ad4d21",
+      "printIds": [
+        "BP02-043-GR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-044",
+      "canonicalPrintId": "BP02-044-GR",
+      "ruleContentHash": "6fb27f8a9238ff599d1f967e3655a6d83bb390b9bdb2621262e0c2becc0fc971",
+      "printIds": [
+        "BP02-044-GR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-045",
+      "canonicalPrintId": "BP02-045-GR",
+      "ruleContentHash": "c4dc3cd1e5f59b9974f5242ae5655be5a1c98bb45b43b50d3ea8df419164d215",
+      "printIds": [
+        "BP02-045-GR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-046",
+      "canonicalPrintId": "BP02-046-GR",
+      "ruleContentHash": "7181103997db390b63b21df71ca9acd09a3ecf0166172dcfee93609581986573",
+      "printIds": [
+        "BP02-046-GR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-047",
+      "canonicalPrintId": "BP02-047-GR",
+      "ruleContentHash": "13864d8ea691935d41f9a3856b56f5fecb78d845b306172c7e722c42f2f8a0df",
+      "printIds": [
+        "BP02-047-GR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-048",
+      "canonicalPrintId": "BP02-048-GR",
+      "ruleContentHash": "1fdfb23710c4898d43a1bfb8a79ed0bddac20dcfe16ee0963d90b2e3c53cff9f",
+      "printIds": [
+        "BP02-048-GR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-049",
+      "canonicalPrintId": "BP02-049-SR",
+      "ruleContentHash": "12f00bb6c9582556acac5dc3db2cfc4b926500cf92df03006e63284233281edb",
+      "printIds": [
+        "BP02-049-SR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-050",
+      "canonicalPrintId": "BP02-050-SR",
+      "ruleContentHash": "140306244a06ca1872388a657fbe0113cfd61bc187f5732181e5373db9878ed7",
+      "printIds": [
+        "BP02-050-SR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-051",
+      "canonicalPrintId": "BP02-051-SR",
+      "ruleContentHash": "74b813b99602052d469fa68d69b67d45eb1f95a782955c7f085ab53f8d7d7ce1",
+      "printIds": [
+        "BP02-051-SR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-052",
+      "canonicalPrintId": "BP02-052-SR",
+      "ruleContentHash": "478cf8f849cd7020c7f5a08fbd80e62693aaec136414eafb22b909d1f3cceedf",
+      "printIds": [
+        "BP02-052-SR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-053",
+      "canonicalPrintId": "BP02-053-SR",
+      "ruleContentHash": "622bc2964b5740f1207c5f72b3b60bb1bf4dc9777544b8773471798f785212f1",
+      "printIds": [
+        "BP02-053-SR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-054",
+      "canonicalPrintId": "BP02-054-SR",
+      "ruleContentHash": "038550c9123140885e24c92c1f4d5975b53f2a4329be9dec6167b80a63adbbe2",
+      "printIds": [
+        "BP02-054-SR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-055",
+      "canonicalPrintId": "BP02-055-SR",
+      "ruleContentHash": "9661a7b6380e476cab4102d769068d0be2087ca8b725b947e46f147981652863",
+      "printIds": [
+        "BP02-055-SR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-056",
+      "canonicalPrintId": "BP02-056-SR",
+      "ruleContentHash": "ec83a6e37494e638e2035e9116de396cb85ba52c23f22318a3f2b23d7073e5de",
+      "printIds": [
+        "BP02-056-SR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-057",
+      "canonicalPrintId": "BP02-057-R",
+      "ruleContentHash": "f11cedd47a0860cdd0b13a6f3cd00160884c4ed5e44aa42c30c12c5588400b17",
+      "printIds": [
+        "BP02-057-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-058",
+      "canonicalPrintId": "BP02-058-R",
+      "ruleContentHash": "ab13a8fc44cf70e2436d414c40561a632ec74037c5e1ada0569b31dd07ea4553",
+      "printIds": [
+        "BP02-058-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-059",
+      "canonicalPrintId": "BP02-059-R",
+      "ruleContentHash": "74624cf79a03b8fa442de5e3893a00ed6868143bc4699137b8399a0e760f8a32",
+      "printIds": [
+        "BP02-059-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-060",
+      "canonicalPrintId": "BP02-060-R",
+      "ruleContentHash": "a7ea6dc441fced9c77aeca427246a872f5448bd8e684bcc1b1e0e69ce5c17d4c",
+      "printIds": [
+        "BP02-060-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-061",
+      "canonicalPrintId": "BP02-061-R",
+      "ruleContentHash": "dff9e6621d91233a0d3063b4151b3b0cb7fa0597560101af652116c0f0921448",
+      "printIds": [
+        "BP02-061-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-062",
+      "canonicalPrintId": "BP02-062-R",
+      "ruleContentHash": "f1e1b646a2953cfeda93ddf207140da1f6d69931bc079cf1e0e611f7c37cb793",
+      "printIds": [
+        "BP02-062-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-063",
+      "canonicalPrintId": "BP02-063-R",
+      "ruleContentHash": "d031a190c5d390fd3acd9e69f26d4fd6f9d184a16045ae99acf92445a80f7b92",
+      "printIds": [
+        "BP02-063-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-064",
+      "canonicalPrintId": "BP02-064-R",
+      "ruleContentHash": "81f3da69369a50e14ed14da78f96a0f7efe4cc4d28036dc40933f3f3a0d5caff",
+      "printIds": [
+        "BP02-064-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-065",
+      "canonicalPrintId": "BP02-065-R",
+      "ruleContentHash": "8975165108f44b6805bca1bb59ab4dae832770100b7d715080fafe1c7919f79d",
+      "printIds": [
+        "BP02-065-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-066",
+      "canonicalPrintId": "BP02-066-R",
+      "ruleContentHash": "e9544122bf70f883887bade89e4d55de281d1e1b850e38bc1e395ba302afad3d",
+      "printIds": [
+        "BP02-066-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
       "ruleCardId": "BP02-067",
       "canonicalPrintId": "BP02-067-R",
       "ruleContentHash": "b17909565bb64f6a3f8229c932cf9246b8d809dd14d70effc77974e2cf80f397",
       "printIds": [
         "BP02-067-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-068",
+      "canonicalPrintId": "BP02-068-R",
+      "ruleContentHash": "bab7a0691dc4caa12fde089b28b31b4329a915989394d3fb7955479363f6e3b6",
+      "printIds": [
+        "BP02-068-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-069",
+      "canonicalPrintId": "BP02-069-R",
+      "ruleContentHash": "06ee97bc0d59868ccbb8eecfd0a40a7e89d6b72b759cba84f737deeb6d0afe96",
+      "printIds": [
+        "BP02-069-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-070",
+      "canonicalPrintId": "BP02-070-R",
+      "ruleContentHash": "9c1868eeb1ed90c5fc4b802ec96672c37bb7873864bf89d88e5aa639b234d6c6",
+      "printIds": [
+        "BP02-070-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-071",
+      "canonicalPrintId": "BP02-071-UR",
+      "ruleContentHash": "7cedd9a33bd4bb9b4e6ba216151a6a804496b66cd2172350d364b1fd09da89ea",
+      "printIds": [
+        "BP02-071-UR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-072",
+      "canonicalPrintId": "BP02-072-UR",
+      "ruleContentHash": "5afef911f04e46b2ec81236de6cde11c0c4c156f3a47dc0d89a0cd0676a3e6c4",
+      "printIds": [
+        "BP02-072-UR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-073",
+      "canonicalPrintId": "BP02-073-GR",
+      "ruleContentHash": "9cb220d5ce6273dea921f25c8ac6f1fcb40d49aa442935906cf67a53801f9217",
+      "printIds": [
+        "BP02-073-GR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-074",
+      "canonicalPrintId": "BP02-074-GR",
+      "ruleContentHash": "e698d098d843a9a16e42baeb1b2d2f93e1a46f7e95e79fb373ff9ea1f6de6eba",
+      "printIds": [
+        "BP02-074-GR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-075",
+      "canonicalPrintId": "BP02-075-GR",
+      "ruleContentHash": "eeed1bc3092254956b54f07706a81d7cb96142a9e72836ae96b6067cde94a581",
+      "printIds": [
+        "BP02-075-GR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-076",
+      "canonicalPrintId": "BP02-076-GR",
+      "ruleContentHash": "12a15666f58ed2bcfea8e67bff3787fbc59a7dff76bee6aa012d9c41f5ac9ad3",
+      "printIds": [
+        "BP02-076-GR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-077",
+      "canonicalPrintId": "BP02-077-GR",
+      "ruleContentHash": "cf66c05c6efb6065a596ba469b014569e68fcf7424573ccd343ecfc23fccb2c0",
+      "printIds": [
+        "BP02-077-GR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-078",
+      "canonicalPrintId": "BP02-078-GR",
+      "ruleContentHash": "998745a3baf9add68ad953f9f9537518a9a286b1a9d246fb165a2868e1de1866",
+      "printIds": [
+        "BP02-078-GR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-079",
+      "canonicalPrintId": "BP02-079-SR",
+      "ruleContentHash": "79523eaf019bb1e1c685bde37b55e3de2a6b5dc3546eb960aeeecdfd6e2b64e8",
+      "printIds": [
+        "BP02-079-SR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-080",
+      "canonicalPrintId": "BP02-080-SR",
+      "ruleContentHash": "b81c034638f4e7231be0de2695fea13bab63f4139baa2739c69d1700788b473f",
+      "printIds": [
+        "BP02-080-SR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-081",
+      "canonicalPrintId": "BP02-081-SR",
+      "ruleContentHash": "b73f0935535cec660d1f76bf535907e4bb3e850919b07a6619228f32e6c29ec8",
+      "printIds": [
+        "BP02-081-SR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-082",
+      "canonicalPrintId": "BP02-082-SR",
+      "ruleContentHash": "f908f335d202c8dc7fe9ee268a03020ad6c79fe6949859602fdd521c9df9b9ed",
+      "printIds": [
+        "BP02-082-SR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-083",
+      "canonicalPrintId": "BP02-083-SR",
+      "ruleContentHash": "15a4d34e5f04ed582b787dcceec2153dc23a35ca20ae7d7c844c6686e1396ebf",
+      "printIds": [
+        "BP02-083-SR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-084",
+      "canonicalPrintId": "BP02-084-SR",
+      "ruleContentHash": "f775a2676829846c976739aeecf5787092564b0c96cb10a649d04d62d588272c",
+      "printIds": [
+        "BP02-084-SR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-085",
+      "canonicalPrintId": "BP02-085-SR",
+      "ruleContentHash": "3e44bdb99ed0ed7d1a09b2915e89a3fe6a799363355fee057c3ab146a8f4625f",
+      "printIds": [
+        "BP02-085-SR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-086",
+      "canonicalPrintId": "BP02-086-SR",
+      "ruleContentHash": "ef7fe21af6753a7f0adb5fb25f223865161ea5335bbe41fc43cc894d266ac57b",
+      "printIds": [
+        "BP02-086-SR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-087",
+      "canonicalPrintId": "BP02-087-R",
+      "ruleContentHash": "b904b9cf93ec9ea568f783c0e0d48fdc2f655d547478bfa893c7b58417a1e34a",
+      "printIds": [
+        "BP02-087-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-088",
+      "canonicalPrintId": "BP02-088-R",
+      "ruleContentHash": "a67fd2c9573e71964e807468c10966cf78b5117da81c0d54786742af02f7f789",
+      "printIds": [
+        "BP02-088-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-089",
+      "canonicalPrintId": "BP02-089-R",
+      "ruleContentHash": "716551081c7444b1fd2952cad1f8137f48367f7758a21d7dacc17757cf1505ff",
+      "printIds": [
+        "BP02-089-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-090",
+      "canonicalPrintId": "BP02-090-R",
+      "ruleContentHash": "ebb441b1566d0c6af1f1651b79f2bd5cfe7f0ac2efacab28bcb55919fd5942b8",
+      "printIds": [
+        "BP02-090-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-091",
+      "canonicalPrintId": "BP02-091-R",
+      "ruleContentHash": "bf0a6db79f01e797d64839221c8cd31ed8a27cb81e493b0820b9725cfdfea15d",
+      "printIds": [
+        "BP02-091-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-092",
+      "canonicalPrintId": "BP02-092-R",
+      "ruleContentHash": "7b0fd5994f3c2eef50af9dc25b4cc94f647bde3c07cf47576a26533fb9d67cfc",
+      "printIds": [
+        "BP02-092-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-093",
+      "canonicalPrintId": "BP02-093-R",
+      "ruleContentHash": "6e699c28dcf6b71f28f937bb126b5cb7d66006d5943aaac192380f2ff8137a35",
+      "printIds": [
+        "BP02-093-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-094",
+      "canonicalPrintId": "BP02-094-R",
+      "ruleContentHash": "54fef4fa85b85d3bd3ecaf032b1634f00a495b1218bfb351c95ec60b75b3c418",
+      "printIds": [
+        "BP02-094-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-095",
+      "canonicalPrintId": "BP02-095-R",
+      "ruleContentHash": "26ce3137cb594244d9ac515424bce229ab14a348fc0448b0e438982f7d476aa1",
+      "printIds": [
+        "BP02-095-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-096",
+      "canonicalPrintId": "BP02-096-R",
+      "ruleContentHash": "52f713f779001e6f50793311dd781ca28de0520ee97407510c7d0cb32d3e021f",
+      "printIds": [
+        "BP02-096-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-097",
+      "canonicalPrintId": "BP02-097-R",
+      "ruleContentHash": "8e33a14d89e350ac6cec40ef0869592a84b6102e3025d20154b3ce4dc9653447",
+      "printIds": [
+        "BP02-097-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-098",
+      "canonicalPrintId": "BP02-098-R",
+      "ruleContentHash": "1cd6c7e6156eace076f9be999a256fb02751c360d18a68b3b4bae4a4b0e8e617",
+      "printIds": [
+        "BP02-098-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-099",
+      "canonicalPrintId": "BP02-099-R",
+      "ruleContentHash": "5f6e647af7cd77b322852eec07d9a4ad68c3be8d9beef47fb0f6102f7f4bb112",
+      "printIds": [
+        "BP02-099-R"
       ],
       "productIds": [
         "BP02 末日"
@@ -2186,6 +3253,17 @@
       "ruleContentHash": "b59a757b89aea00bd076aa99146331fa86bbc45afcbf10cc0c594fd113f49ba0",
       "printIds": [
         "EB01-013-ER"
+      ],
+      "productIds": [
+        "EB01 赛事包"
+      ]
+    },
+    {
+      "ruleCardId": "EB01-014",
+      "canonicalPrintId": "EB01-014-ER-v1",
+      "ruleContentHash": "689a742090b093ffeb521db6fb5c4bc112671597d608483ec83b1b93bd4fe92a",
+      "printIds": [
+        "EB01-014-ER-v1"
       ],
       "productIds": [
         "EB01 赛事包"
@@ -2846,6 +3924,17 @@
       "ruleContentHash": "6d8cdd2dcf1ca802c752f4159f4b6c3a1317b2462302874cac850613c729f222",
       "printIds": [
         "LP01-055-UR"
+      ],
+      "productIds": [
+        "LP01 轻量包"
+      ]
+    },
+    {
+      "ruleCardId": "LP01-056",
+      "canonicalPrintId": "LP01-056-GR",
+      "ruleContentHash": "65a10cc94faafab9460e97841eb9cf4b662a4617bbe1fbb26177d8dab0558e85",
+      "printIds": [
+        "LP01-056-GR"
       ],
       "productIds": [
         "LP01 轻量包"
@@ -3525,6 +4614,215 @@
       ],
       "productIds": [
         "PB01 推广包"
+      ]
+    },
+    {
+      "ruleCardId": "PB02-001",
+      "canonicalPrintId": "PB02-001-PR",
+      "ruleContentHash": "13a6560a4ca0c49e9b07391c4158b7dae755734a624a9f635c5aac131b671d82",
+      "printIds": [
+        "PB02-001-PR"
+      ],
+      "productIds": [
+        "PB02 推广包"
+      ]
+    },
+    {
+      "ruleCardId": "PB02-002",
+      "canonicalPrintId": "PB02-002-PR",
+      "ruleContentHash": "a6468e9590ff0e234d2c030d98e7242352e48fa98f66496990139c644c8238a6",
+      "printIds": [
+        "PB02-002-PR"
+      ],
+      "productIds": [
+        "PB02 推广包"
+      ]
+    },
+    {
+      "ruleCardId": "PB02-003",
+      "canonicalPrintId": "PB02-003-PR",
+      "ruleContentHash": "8f4f24c5d6b40e53cc890aa02a80581ae1eedc32302b427225a1bccd0f706233",
+      "printIds": [
+        "PB02-003-PR"
+      ],
+      "productIds": [
+        "PB02 推广包"
+      ]
+    },
+    {
+      "ruleCardId": "PB02-004",
+      "canonicalPrintId": "PB02-004-PR",
+      "ruleContentHash": "9cb28041f477814c56fca99bc53369283bec5aceac995dca59eceb1a273f21c0",
+      "printIds": [
+        "PB02-004-PR"
+      ],
+      "productIds": [
+        "PB02 推广包"
+      ]
+    },
+    {
+      "ruleCardId": "PB02-005",
+      "canonicalPrintId": "PB02-005-PR",
+      "ruleContentHash": "efd5b49d2336566e41f2de08832a9cd06187ee22c42fb1298ce12579c7160dde",
+      "printIds": [
+        "PB02-005-PR"
+      ],
+      "productIds": [
+        "PB02 推广包"
+      ]
+    },
+    {
+      "ruleCardId": "PB02-006",
+      "canonicalPrintId": "PB02-006-PR",
+      "ruleContentHash": "5c09f8ef6d0b2783d97e74c07d74524eef8dc39890959f13d46d99ec880f273e",
+      "printIds": [
+        "PB02-006-PR"
+      ],
+      "productIds": [
+        "PB02 推广包"
+      ]
+    },
+    {
+      "ruleCardId": "PB02-007",
+      "canonicalPrintId": "PB02-007-PR",
+      "ruleContentHash": "5b13057e5fe25bd1ba477efbbc6f02c5f28f6b4d13b9950d06bbe4c6a31ecd94",
+      "printIds": [
+        "PB02-007-PR"
+      ],
+      "productIds": [
+        "PB02 推广包"
+      ]
+    },
+    {
+      "ruleCardId": "PB02-008",
+      "canonicalPrintId": "PB02-008-PR",
+      "ruleContentHash": "fbbe050f79875df25287e195a03d65b65b7e7a0b9881af2df9e36822c4a4d99e",
+      "printIds": [
+        "PB02-008-PR"
+      ],
+      "productIds": [
+        "PB02 推广包"
+      ]
+    },
+    {
+      "ruleCardId": "PB02-009",
+      "canonicalPrintId": "PB02-009-PR",
+      "ruleContentHash": "ff257c3f214da36865d6ecc081c423fc1fa0bd0982507de8e129f843fa5ed6be",
+      "printIds": [
+        "PB02-009-PR"
+      ],
+      "productIds": [
+        "PB02 推广包"
+      ]
+    },
+    {
+      "ruleCardId": "PB02-010",
+      "canonicalPrintId": "PB02-010-PR",
+      "ruleContentHash": "ec6ed7c156d3fadcf7607d7ec5c87e2bcd7056a532f546268ac1c6ba61536a85",
+      "printIds": [
+        "PB02-010-PR"
+      ],
+      "productIds": [
+        "PB02 推广包"
+      ]
+    },
+    {
+      "ruleCardId": "PB02-011",
+      "canonicalPrintId": "PB02-011-PR",
+      "ruleContentHash": "885761462a0f304030ba63481ad5f96e24fcd9bafcb266e343aaa9c850625b3e",
+      "printIds": [
+        "PB02-011-PR"
+      ],
+      "productIds": [
+        "PB02 推广包"
+      ]
+    },
+    {
+      "ruleCardId": "PB02-012",
+      "canonicalPrintId": "PB02-012-PR",
+      "ruleContentHash": "3b10b0a123897f7687776c297c565ac91e2691bad51bd919d66d55ad2d860439",
+      "printIds": [
+        "PB02-012-PR"
+      ],
+      "productIds": [
+        "PB02 推广包"
+      ]
+    },
+    {
+      "ruleCardId": "PB02-013",
+      "canonicalPrintId": "PB02-013-PR",
+      "ruleContentHash": "2c1f8bc561055404e91a2487d0b77dd4569a09a6bec6e60ddbe01d2bfb999efb",
+      "printIds": [
+        "PB02-013-PR"
+      ],
+      "productIds": [
+        "PB02 推广包"
+      ]
+    },
+    {
+      "ruleCardId": "PB02-014",
+      "canonicalPrintId": "PB02-014-PR",
+      "ruleContentHash": "28c719f9f42a4ae420bdb51924e8d28f4953119c91c8e5fc875517bfac8261c1",
+      "printIds": [
+        "PB02-014-PR"
+      ],
+      "productIds": [
+        "PB02 推广包"
+      ]
+    },
+    {
+      "ruleCardId": "PB02-015",
+      "canonicalPrintId": "PB02-015-PR",
+      "ruleContentHash": "3ac0036db0ac0fffb28af7c983adc5cf3450e264ba8e7a2fcdc791568810f1b9",
+      "printIds": [
+        "PB02-015-PR"
+      ],
+      "productIds": [
+        "PB02 推广包"
+      ]
+    },
+    {
+      "ruleCardId": "PB02-016",
+      "canonicalPrintId": "PB02-016-PR",
+      "ruleContentHash": "16d8ea2c090d81a47d87466f4f289631879d2ec6a8f3a3e9a17435af32420c6c",
+      "printIds": [
+        "PB02-016-PR"
+      ],
+      "productIds": [
+        "PB02 推广包"
+      ]
+    },
+    {
+      "ruleCardId": "PB02-017",
+      "canonicalPrintId": "PB02-017-PR",
+      "ruleContentHash": "9aa57eea63361b8b6476a88e35c783ba372f5d9237946bde6e7d0cfd645341ee",
+      "printIds": [
+        "PB02-017-PR"
+      ],
+      "productIds": [
+        "PB02 推广包"
+      ]
+    },
+    {
+      "ruleCardId": "PB02-018",
+      "canonicalPrintId": "PB02-018-PR",
+      "ruleContentHash": "27424424a32fe8a4b2fa253ccd1ef4363861de056fd252610884689f73f4502b",
+      "printIds": [
+        "PB02-018-PR"
+      ],
+      "productIds": [
+        "PB02 推广包"
+      ]
+    },
+    {
+      "ruleCardId": "PB02-019",
+      "canonicalPrintId": "PB02-019-PR",
+      "ruleContentHash": "7bdf7f2a8a81755aad1e2e9a5234361ab6d51c0f775b1ca3cc046e05ba3f1ef8",
+      "printIds": [
+        "PB02-019-PR"
+      ],
+      "productIds": [
+        "PB02 推广包"
       ]
     },
     {
@@ -7585,6 +8883,294 @@
       "legacyImageRef": "/cards/BP01-150-U.png"
     },
     {
+      "printId": "BP02-001-UR",
+      "ruleCardId": "BP02-001",
+      "assetId": "BP02-001-UR",
+      "productId": "BP02 末日",
+      "rarityCode": "UR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-002-UR",
+      "ruleCardId": "BP02-002",
+      "assetId": "BP02-002-UR",
+      "productId": "BP02 末日",
+      "rarityCode": "UR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-003-GR",
+      "ruleCardId": "BP02-003",
+      "assetId": "BP02-003-GR",
+      "productId": "BP02 末日",
+      "rarityCode": "GR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-004-GR",
+      "ruleCardId": "BP02-004",
+      "assetId": "BP02-004-GR",
+      "productId": "BP02 末日",
+      "rarityCode": "GR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-005-SR",
+      "ruleCardId": "BP02-005",
+      "assetId": "BP02-005-SR",
+      "productId": "BP02 末日",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-006-SR",
+      "ruleCardId": "BP02-006",
+      "assetId": "BP02-006-SR",
+      "productId": "BP02 末日",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-007-SR",
+      "ruleCardId": "BP02-007",
+      "assetId": "BP02-007-SR",
+      "productId": "BP02 末日",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-008-R",
+      "ruleCardId": "BP02-008",
+      "assetId": "BP02-008-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-009-R",
+      "ruleCardId": "BP02-009",
+      "assetId": "BP02-009-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-010-R",
+      "ruleCardId": "BP02-010",
+      "assetId": "BP02-010-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-011-UR",
+      "ruleCardId": "BP02-011",
+      "assetId": "BP02-011-UR",
+      "productId": "BP02 末日",
+      "rarityCode": "UR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-012-UR",
+      "ruleCardId": "BP02-012",
+      "assetId": "BP02-012-UR",
+      "productId": "BP02 末日",
+      "rarityCode": "UR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-013-GR",
+      "ruleCardId": "BP02-013",
+      "assetId": "BP02-013-GR",
+      "productId": "BP02 末日",
+      "rarityCode": "GR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-014-GR",
+      "ruleCardId": "BP02-014",
+      "assetId": "BP02-014-GR",
+      "productId": "BP02 末日",
+      "rarityCode": "GR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-015-SR",
+      "ruleCardId": "BP02-015",
+      "assetId": "BP02-015-SR",
+      "productId": "BP02 末日",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-016-SR",
+      "ruleCardId": "BP02-016",
+      "assetId": "BP02-016-SR",
+      "productId": "BP02 末日",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-017-SR",
+      "ruleCardId": "BP02-017",
+      "assetId": "BP02-017-SR",
+      "productId": "BP02 末日",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-018-R",
+      "ruleCardId": "BP02-018",
+      "assetId": "BP02-018-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-019-R",
+      "ruleCardId": "BP02-019",
+      "assetId": "BP02-019-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-020-R",
+      "ruleCardId": "BP02-020",
+      "assetId": "BP02-020-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-021-UR",
+      "ruleCardId": "BP02-021",
+      "assetId": "BP02-021-UR",
+      "productId": "BP02 末日",
+      "rarityCode": "UR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-022-UR",
+      "ruleCardId": "BP02-022",
+      "assetId": "BP02-022-UR",
+      "productId": "BP02 末日",
+      "rarityCode": "UR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-023-GR",
+      "ruleCardId": "BP02-023",
+      "assetId": "BP02-023-GR",
+      "productId": "BP02 末日",
+      "rarityCode": "GR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-024-GR",
+      "ruleCardId": "BP02-024",
+      "assetId": "BP02-024-GR",
+      "productId": "BP02 末日",
+      "rarityCode": "GR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-025-SR",
+      "ruleCardId": "BP02-025",
+      "assetId": "BP02-025-SR",
+      "productId": "BP02 末日",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-026-SR",
+      "ruleCardId": "BP02-026",
+      "assetId": "BP02-026-SR",
+      "productId": "BP02 末日",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-027-SR",
+      "ruleCardId": "BP02-027",
+      "assetId": "BP02-027-SR",
+      "productId": "BP02 末日",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-028-R",
+      "ruleCardId": "BP02-028",
+      "assetId": "BP02-028-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-029-R",
+      "ruleCardId": "BP02-029",
+      "assetId": "BP02-029-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-030-R",
+      "ruleCardId": "BP02-030",
+      "assetId": "BP02-030-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-031-UR",
+      "ruleCardId": "BP02-031",
+      "assetId": "BP02-031-UR",
+      "productId": "BP02 末日",
+      "rarityCode": "UR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-032-UR",
+      "ruleCardId": "BP02-032",
+      "assetId": "BP02-032-UR",
+      "productId": "BP02 末日",
+      "rarityCode": "UR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-033-GR",
+      "ruleCardId": "BP02-033",
+      "assetId": "BP02-033-GR",
+      "productId": "BP02 末日",
+      "rarityCode": "GR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-034-GR",
+      "ruleCardId": "BP02-034",
+      "assetId": "BP02-034-GR",
+      "productId": "BP02 末日",
+      "rarityCode": "GR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-035-SR",
+      "ruleCardId": "BP02-035",
+      "assetId": "BP02-035-SR",
+      "productId": "BP02 末日",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-036-SR",
+      "ruleCardId": "BP02-036",
+      "assetId": "BP02-036-SR",
+      "productId": "BP02 末日",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
       "printId": "BP02-037-SR",
       "ruleCardId": "BP02-037",
       "assetId": "BP02-037-SR",
@@ -7593,9 +9179,497 @@
       "legacyImageRef": ""
     },
     {
+      "printId": "BP02-038-R",
+      "ruleCardId": "BP02-038",
+      "assetId": "BP02-038-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-039-R",
+      "ruleCardId": "BP02-039",
+      "assetId": "BP02-039-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-040-R",
+      "ruleCardId": "BP02-040",
+      "assetId": "BP02-040-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-041-UR",
+      "ruleCardId": "BP02-041",
+      "assetId": "BP02-041-UR",
+      "productId": "BP02 末日",
+      "rarityCode": "UR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-042-UR",
+      "ruleCardId": "BP02-042",
+      "assetId": "BP02-042-UR",
+      "productId": "BP02 末日",
+      "rarityCode": "UR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-043-GR",
+      "ruleCardId": "BP02-043",
+      "assetId": "BP02-043-GR",
+      "productId": "BP02 末日",
+      "rarityCode": "GR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-044-GR",
+      "ruleCardId": "BP02-044",
+      "assetId": "BP02-044-GR",
+      "productId": "BP02 末日",
+      "rarityCode": "GR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-045-GR",
+      "ruleCardId": "BP02-045",
+      "assetId": "BP02-045-GR",
+      "productId": "BP02 末日",
+      "rarityCode": "GR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-046-GR",
+      "ruleCardId": "BP02-046",
+      "assetId": "BP02-046-GR",
+      "productId": "BP02 末日",
+      "rarityCode": "GR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-047-GR",
+      "ruleCardId": "BP02-047",
+      "assetId": "BP02-047-GR",
+      "productId": "BP02 末日",
+      "rarityCode": "GR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-048-GR",
+      "ruleCardId": "BP02-048",
+      "assetId": "BP02-048-GR",
+      "productId": "BP02 末日",
+      "rarityCode": "GR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-049-SR",
+      "ruleCardId": "BP02-049",
+      "assetId": "BP02-049-SR",
+      "productId": "BP02 末日",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-050-SR",
+      "ruleCardId": "BP02-050",
+      "assetId": "BP02-050-SR",
+      "productId": "BP02 末日",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-051-SR",
+      "ruleCardId": "BP02-051",
+      "assetId": "BP02-051-SR",
+      "productId": "BP02 末日",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-052-SR",
+      "ruleCardId": "BP02-052",
+      "assetId": "BP02-052-SR",
+      "productId": "BP02 末日",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-053-SR",
+      "ruleCardId": "BP02-053",
+      "assetId": "BP02-053-SR",
+      "productId": "BP02 末日",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-054-SR",
+      "ruleCardId": "BP02-054",
+      "assetId": "BP02-054-SR",
+      "productId": "BP02 末日",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-055-SR",
+      "ruleCardId": "BP02-055",
+      "assetId": "BP02-055-SR",
+      "productId": "BP02 末日",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-056-SR",
+      "ruleCardId": "BP02-056",
+      "assetId": "BP02-056-SR",
+      "productId": "BP02 末日",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-057-R",
+      "ruleCardId": "BP02-057",
+      "assetId": "BP02-057-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-058-R",
+      "ruleCardId": "BP02-058",
+      "assetId": "BP02-058-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-059-R",
+      "ruleCardId": "BP02-059",
+      "assetId": "BP02-059-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-060-R",
+      "ruleCardId": "BP02-060",
+      "assetId": "BP02-060-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-061-R",
+      "ruleCardId": "BP02-061",
+      "assetId": "BP02-061-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-062-R",
+      "ruleCardId": "BP02-062",
+      "assetId": "BP02-062-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-063-R",
+      "ruleCardId": "BP02-063",
+      "assetId": "BP02-063-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-064-R",
+      "ruleCardId": "BP02-064",
+      "assetId": "BP02-064-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-065-R",
+      "ruleCardId": "BP02-065",
+      "assetId": "BP02-065-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-066-R",
+      "ruleCardId": "BP02-066",
+      "assetId": "BP02-066-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
       "printId": "BP02-067-R",
       "ruleCardId": "BP02-067",
       "assetId": "BP02-067-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-068-R",
+      "ruleCardId": "BP02-068",
+      "assetId": "BP02-068-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-069-R",
+      "ruleCardId": "BP02-069",
+      "assetId": "BP02-069-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-070-R",
+      "ruleCardId": "BP02-070",
+      "assetId": "BP02-070-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-071-UR",
+      "ruleCardId": "BP02-071",
+      "assetId": "BP02-071-UR",
+      "productId": "BP02 末日",
+      "rarityCode": "UR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-072-UR",
+      "ruleCardId": "BP02-072",
+      "assetId": "BP02-072-UR",
+      "productId": "BP02 末日",
+      "rarityCode": "UR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-073-GR",
+      "ruleCardId": "BP02-073",
+      "assetId": "BP02-073-GR",
+      "productId": "BP02 末日",
+      "rarityCode": "GR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-074-GR",
+      "ruleCardId": "BP02-074",
+      "assetId": "BP02-074-GR",
+      "productId": "BP02 末日",
+      "rarityCode": "GR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-075-GR",
+      "ruleCardId": "BP02-075",
+      "assetId": "BP02-075-GR",
+      "productId": "BP02 末日",
+      "rarityCode": "GR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-076-GR",
+      "ruleCardId": "BP02-076",
+      "assetId": "BP02-076-GR",
+      "productId": "BP02 末日",
+      "rarityCode": "GR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-077-GR",
+      "ruleCardId": "BP02-077",
+      "assetId": "BP02-077-GR",
+      "productId": "BP02 末日",
+      "rarityCode": "GR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-078-GR",
+      "ruleCardId": "BP02-078",
+      "assetId": "BP02-078-GR",
+      "productId": "BP02 末日",
+      "rarityCode": "GR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-079-SR",
+      "ruleCardId": "BP02-079",
+      "assetId": "BP02-079-SR",
+      "productId": "BP02 末日",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-080-SR",
+      "ruleCardId": "BP02-080",
+      "assetId": "BP02-080-SR",
+      "productId": "BP02 末日",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-081-SR",
+      "ruleCardId": "BP02-081",
+      "assetId": "BP02-081-SR",
+      "productId": "BP02 末日",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-082-SR",
+      "ruleCardId": "BP02-082",
+      "assetId": "BP02-082-SR",
+      "productId": "BP02 末日",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-083-SR",
+      "ruleCardId": "BP02-083",
+      "assetId": "BP02-083-SR",
+      "productId": "BP02 末日",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-084-SR",
+      "ruleCardId": "BP02-084",
+      "assetId": "BP02-084-SR",
+      "productId": "BP02 末日",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-085-SR",
+      "ruleCardId": "BP02-085",
+      "assetId": "BP02-085-SR",
+      "productId": "BP02 末日",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-086-SR",
+      "ruleCardId": "BP02-086",
+      "assetId": "BP02-086-SR",
+      "productId": "BP02 末日",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-087-R",
+      "ruleCardId": "BP02-087",
+      "assetId": "BP02-087-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-088-R",
+      "ruleCardId": "BP02-088",
+      "assetId": "BP02-088-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-089-R",
+      "ruleCardId": "BP02-089",
+      "assetId": "BP02-089-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-090-R",
+      "ruleCardId": "BP02-090",
+      "assetId": "BP02-090-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-091-R",
+      "ruleCardId": "BP02-091",
+      "assetId": "BP02-091-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-092-R",
+      "ruleCardId": "BP02-092",
+      "assetId": "BP02-092-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-093-R",
+      "ruleCardId": "BP02-093",
+      "assetId": "BP02-093-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-094-R",
+      "ruleCardId": "BP02-094",
+      "assetId": "BP02-094-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-095-R",
+      "ruleCardId": "BP02-095",
+      "assetId": "BP02-095-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-096-R",
+      "ruleCardId": "BP02-096",
+      "assetId": "BP02-096-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-097-R",
+      "ruleCardId": "BP02-097",
+      "assetId": "BP02-097-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-098-R",
+      "ruleCardId": "BP02-098",
+      "assetId": "BP02-098-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-099-R",
+      "ruleCardId": "BP02-099",
+      "assetId": "BP02-099-R",
       "productId": "BP02 末日",
       "rarityCode": "R",
       "legacyImageRef": ""
@@ -7924,6 +9998,14 @@
       "printId": "EB01-013-ER",
       "ruleCardId": "EB01-013",
       "assetId": "EB01-013-ER",
+      "productId": "EB01 赛事包",
+      "rarityCode": "ER",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "EB01-014-ER-v1",
+      "ruleCardId": "EB01-014",
+      "assetId": "EB01-014-ER-v1",
       "productId": "EB01 赛事包",
       "rarityCode": "ER",
       "legacyImageRef": ""
@@ -8366,6 +10448,14 @@
       "assetId": "LP01-055-UR",
       "productId": "LP01 轻量包",
       "rarityCode": "UR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "LP01-056-GR",
+      "ruleCardId": "LP01-056",
+      "assetId": "LP01-056-GR",
+      "productId": "LP01 轻量包",
+      "rarityCode": "GR",
       "legacyImageRef": ""
     },
     {
@@ -8847,6 +10937,158 @@
       "productId": "PB01 推广包",
       "rarityCode": "PR",
       "legacyImageRef": "/cards/PB01-011-PR.png"
+    },
+    {
+      "printId": "PB02-001-PR",
+      "ruleCardId": "PB02-001",
+      "assetId": "PB02-001-PR",
+      "productId": "PB02 推广包",
+      "rarityCode": "PR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "PB02-002-PR",
+      "ruleCardId": "PB02-002",
+      "assetId": "PB02-002-PR",
+      "productId": "PB02 推广包",
+      "rarityCode": "PR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "PB02-003-PR",
+      "ruleCardId": "PB02-003",
+      "assetId": "PB02-003-PR",
+      "productId": "PB02 推广包",
+      "rarityCode": "PR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "PB02-004-PR",
+      "ruleCardId": "PB02-004",
+      "assetId": "PB02-004-PR",
+      "productId": "PB02 推广包",
+      "rarityCode": "PR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "PB02-005-PR",
+      "ruleCardId": "PB02-005",
+      "assetId": "PB02-005-PR",
+      "productId": "PB02 推广包",
+      "rarityCode": "PR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "PB02-006-PR",
+      "ruleCardId": "PB02-006",
+      "assetId": "PB02-006-PR",
+      "productId": "PB02 推广包",
+      "rarityCode": "PR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "PB02-007-PR",
+      "ruleCardId": "PB02-007",
+      "assetId": "PB02-007-PR",
+      "productId": "PB02 推广包",
+      "rarityCode": "PR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "PB02-008-PR",
+      "ruleCardId": "PB02-008",
+      "assetId": "PB02-008-PR",
+      "productId": "PB02 推广包",
+      "rarityCode": "PR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "PB02-009-PR",
+      "ruleCardId": "PB02-009",
+      "assetId": "PB02-009-PR",
+      "productId": "PB02 推广包",
+      "rarityCode": "PR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "PB02-010-PR",
+      "ruleCardId": "PB02-010",
+      "assetId": "PB02-010-PR",
+      "productId": "PB02 推广包",
+      "rarityCode": "PR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "PB02-011-PR",
+      "ruleCardId": "PB02-011",
+      "assetId": "PB02-011-PR",
+      "productId": "PB02 推广包",
+      "rarityCode": "PR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "PB02-012-PR",
+      "ruleCardId": "PB02-012",
+      "assetId": "PB02-012-PR",
+      "productId": "PB02 推广包",
+      "rarityCode": "PR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "PB02-013-PR",
+      "ruleCardId": "PB02-013",
+      "assetId": "PB02-013-PR",
+      "productId": "PB02 推广包",
+      "rarityCode": "PR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "PB02-014-PR",
+      "ruleCardId": "PB02-014",
+      "assetId": "PB02-014-PR",
+      "productId": "PB02 推广包",
+      "rarityCode": "PR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "PB02-015-PR",
+      "ruleCardId": "PB02-015",
+      "assetId": "PB02-015-PR",
+      "productId": "PB02 推广包",
+      "rarityCode": "PR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "PB02-016-PR",
+      "ruleCardId": "PB02-016",
+      "assetId": "PB02-016-PR",
+      "productId": "PB02 推广包",
+      "rarityCode": "PR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "PB02-017-PR",
+      "ruleCardId": "PB02-017",
+      "assetId": "PB02-017-PR",
+      "productId": "PB02 推广包",
+      "rarityCode": "PR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "PB02-018-PR",
+      "ruleCardId": "PB02-018",
+      "assetId": "PB02-018-PR",
+      "productId": "PB02 推广包",
+      "rarityCode": "PR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "PB02-019-PR",
+      "ruleCardId": "PB02-019",
+      "assetId": "PB02-019-PR",
+      "productId": "PB02 推广包",
+      "rarityCode": "PR",
+      "legacyImageRef": ""
     },
     {
       "printId": "PB02-020-PR",
@@ -11251,16 +13493,228 @@
     "BP01-119:fair-justice-captain",
     "BP01-120:quantum-tunneling-banish",
     "BP01-120:quantum-tunneling-return",
+    "BP02-001:keyword-unique",
+    "BP02-001:storm-purge",
+    "BP02-002:asgard-legacy",
+    "BP02-002:keyword-unique",
+    "BP02-003:thunderbolts-command",
+    "BP02-004:mutant-rescue",
+    "BP02-004:wing-prune",
+    "BP02-005:convert-armor",
+    "BP02-006:ability-drain",
+    "BP02-007:continuous-ultron-host",
+    "BP02-007:keyword-unique",
+    "BP02-007:machine-link",
+    "BP02-008:dislodge-blocker",
+    "BP02-009:wing-support",
+    "BP02-010:continuous-rear-human",
+    "BP02-010:keyword-intercept",
+    "BP02-010:keyword-unique",
+    "BP02-010:victory-base",
+    "BP02-011:continuous-absorb-links",
+    "BP02-011:keyword-assault",
+    "BP02-011:victory-capture",
+    "BP02-012:genesis-awakening",
+    "BP02-012:keyword-unique",
+    "BP02-013:continuous-front-machines",
+    "BP02-013:keyword-unique",
+    "BP02-013:machine-recycle",
+    "BP02-014:web-counter",
+    "BP02-015:hulk-revival",
+    "BP02-015:keyword-unique",
+    "BP02-015:void-riposte",
+    "BP02-016:keyword-unique",
+    "BP02-016:mutant-recall",
+    "BP02-017:keyword-unique",
+    "BP02-017:machine-recruit",
+    "BP02-017:machine-recruit-retreat",
+    "BP02-018:continuous-hulk-assist",
+    "BP02-018:hulk-counter",
+    "BP02-018:hulk-counter-draw",
+    "BP02-019:continuous-ability-processor",
+    "BP02-020:continuous-duplicate-lock",
+    "BP02-020:timeline-reinforcement",
+    "BP02-020:timeline-reinforcement-place",
+    "BP02-021:base-conceal",
+    "BP02-021:keyword-unique",
+    "BP02-021:move-reinforcement",
+    "BP02-022:continuous-battle-host",
+    "BP02-022:level-four-link",
+    "BP02-023:ambush-discard",
+    "BP02-023:keyword-unique",
+    "BP02-023:wing-ambush",
+    "BP02-024:fantastic-counter",
+    "BP02-024:fantastic-counter-return",
+    "BP02-024:fantastic-impact",
+    "BP02-024:keyword-unique",
+    "BP02-025:front-vulnerability",
+    "BP02-025:keyword-unique",
+    "BP02-026:revealed-strike",
+    "BP02-026:shared-loss",
+    "BP02-027:four-base-place",
+    "BP02-027:four-base-reveal",
+    "BP02-028:keyword-intercept",
+    "BP02-028:quantum-shield",
+    "BP02-029:fantastic-redeploy",
+    "BP02-029:fantastic-return",
+    "BP02-029:keyword-unique",
+    "BP02-030:continuous-host-level",
+    "BP02-030:fantastic-attach",
+    "BP02-030:fantastic-reveal",
+    "BP02-031:asgard-assault",
+    "BP02-031:asgard-fallen",
+    "BP02-031:keyword-unique",
+    "BP02-032:continuous-sovereign",
+    "BP02-032:keyword-unique",
+    "BP02-032:sovereign-attach",
+    "BP02-033:end-of-time",
+    "BP02-033:end-of-time-return",
+    "BP02-033:keyword-unique",
+    "BP02-034:continuous-behind-lines",
+    "BP02-034:ghost-attach",
+    "BP02-035:grapple-arrow",
+    "BP02-035:keyword-unique",
+    "BP02-036:cluster-burst",
     "BP02-037:continuous-ancestral-rear",
     "BP02-037:continuous-ancestral-wing",
+    "BP02-038:base-dismantlement",
+    "BP02-039:base-evacuation",
+    "BP02-039:base-evacuation-return",
+    "BP02-040:wakanda-aid",
+    "BP02-041:keyword-unique",
+    "BP02-041:void-infiltration",
+    "BP02-041:void-judgment",
+    "BP02-042:long-shot",
+    "BP02-043:battle-relay",
+    "BP02-043:battle-relay-place",
+    "BP02-043:keyword-unique",
+    "BP02-044:continuous-absorb-links",
+    "BP02-044:human-assembly",
+    "BP02-044:human-assembly-attach",
+    "BP02-045:asgard-aid",
+    "BP02-046:continuous-mutant-sum",
+    "BP02-046:continuous-vision-flight",
+    "BP02-046:keyword-unique",
+    "BP02-047:base-discovery",
+    "BP02-047:keyword-unique",
+    "BP02-047:mutant-link",
+    "BP02-048:continuous-skip-counter",
+    "BP02-048:keyword-unique",
+    "BP02-049:human-swap",
+    "BP02-049:human-swap-place",
+    "BP02-050:asgard-sacrifice",
+    "BP02-050:asgard-sacrifice-prune",
+    "BP02-051:bifrost-crossing",
+    "BP02-051:bifrost-place",
+    "BP02-051:keyword-unique",
+    "BP02-052:awaken-einherjar",
+    "BP02-052:awaken-place",
+    "BP02-052:continuous-base-force",
+    "BP02-052:keyword-unique",
+    "BP02-053:continuous-host-stats",
+    "BP02-053:mind-takeover",
+    "BP02-054:continuous-front-distance",
+    "BP02-054:keyword-unique",
+    "BP02-054:veil-of-mind",
+    "BP02-055:sneak-card-steal",
+    "BP02-056:assisted-strike",
+    "BP02-056:continuous-zero-level",
+    "BP02-056:keyword-intercept",
+    "BP02-056:keyword-unique",
+    "BP02-057:continuous-hegemony",
+    "BP02-057:hegemony-counter",
+    "BP02-057:keyword-unique",
+    "BP02-058:continuous-front-distance",
+    "BP02-059:keyword-unique",
+    "BP02-059:mirror-dimension",
+    "BP02-060:sling-ring-escape",
+    "BP02-061:keyword-unique",
+    "BP02-061:sword-of-bone",
+    "BP02-061:sword-of-bone-retreat",
+    "BP02-062:through-the-storm",
+    "BP02-063:keyword-unique",
+    "BP02-063:undying-blessing",
+    "BP02-064:causality-control",
+    "BP02-065:barrier-annihilation",
+    "BP02-066:sleight-of-hand",
     "BP02-067:continuous-guerrilla",
     "BP02-067:keyword-combo",
     "BP02-067:keyword-unique",
+    "BP02-068:combat-mimicry",
+    "BP02-069:pack-hunt",
+    "BP02-070:keyword-unique",
+    "BP02-070:time-lover",
+    "BP02-071:continuous-armor-links",
+    "BP02-071:genius-burden",
+    "BP02-071:genius-discard",
+    "BP02-071:keyword-unique",
+    "BP02-072:continuous-base-level",
+    "BP02-072:hidden-strategist",
+    "BP02-072:keyword-unique",
+    "BP02-072:strategist-place",
+    "BP02-073:binary-form",
+    "BP02-073:binary-place",
+    "BP02-074:keyword-unique",
+    "BP02-074:legion-commander",
+    "BP02-074:legion-recall",
+    "BP02-075:conqueror-arrival",
+    "BP02-075:continuous-conqueror",
+    "BP02-075:keyword-unique",
+    "BP02-076:rend-retreat",
+    "BP02-076:rend-the-mind",
+    "BP02-077:wreckage-barrier",
+    "BP02-077:wreckage-next",
+    "BP02-077:wreckage-recycle",
+    "BP02-078:continuous-both-breaches",
+    "BP02-078:psychic-riposte",
+    "BP02-079:the-nightsword",
+    "BP02-080:heir-place",
+    "BP02-080:heir-to-death",
+    "BP02-081:conversion-draw",
+    "BP02-081:conversion-protocol",
+    "BP02-081:keyword-unique",
+    "BP02-082:continuous-host-power",
+    "BP02-082:hazareth-blast",
+    "BP02-083:continuous-link-immunity",
+    "BP02-083:dimensional-clone",
+    "BP02-084:tempest-unleashed",
+    "BP02-085:tempest-surge",
+    "BP02-086:continuous-call-lock",
+    "BP02-086:keyword-unique",
+    "BP02-086:limit-break",
+    "BP02-087:photon-missiles",
+    "BP02-088:flight-in-space",
+    "BP02-088:flight-in-space-loss",
+    "BP02-089:keyword-unique",
+    "BP02-089:photonic-relay",
+    "BP02-090:bot-clone",
+    "BP02-090:continuous-doom-force",
+    "BP02-091:mystic-absorption",
+    "BP02-092:clone-transfer",
+    "BP02-092:clone-transfer-return",
+    "BP02-093:continuous-prototype",
+    "BP02-094:mutant-recruit",
+    "BP02-095:continuous-heart-power",
+    "BP02-095:continuous-heart-range",
+    "BP02-095:keyword-intercept",
+    "BP02-096:shadow-prowl",
+    "BP02-096:shadow-prowl-loss",
+    "BP02-097:forbidden-specimen",
+    "BP02-097:keyword-unique",
+    "BP02-098:continuous-absolute-zero",
+    "BP02-099:dimensional-interference",
+    "BP02-099:dimensional-return",
     "BP02-100:continuous-wail-of-death",
     "EB01-006:suppressive-strike",
     "EB01-007:mind-resonance",
     "EB01-008:chaos-origin",
     "EB01-009:one-against-two",
+    "EB01-014:keyword-unique",
+    "EB01-014:web-reinforce",
+    "EB01-014:web-reinforce-place",
+    "EB01-014:web-reinforce-retreat",
+    "EB01-014:web-resonance",
+    "LP01-056:lasting-arrow",
     "PB01-001:destroyer-victory-range",
     "PB01-002:warm-bunny-finish",
     "PB01-003:galactic-dancer-bottom-deck",
@@ -11274,6 +13728,41 @@
     "PB01-010:behind-enemy-lines-deploy",
     "PB01-010:behind-enemy-lines-retreat",
     "PB01-011:astral-visitor",
+    "PB02-001:keyword-unique",
+    "PB02-001:root-detach",
+    "PB02-001:root-link",
+    "PB02-001:root-release",
+    "PB02-002:continuous-void-counter",
+    "PB02-002:keyword-unique",
+    "PB02-002:sweet-capture",
+    "PB02-003:ace-rescue",
+    "PB02-003:continuous-crew-levels",
+    "PB02-003:keyword-unique",
+    "PB02-004:continuous-call-lock",
+    "PB02-004:count-me-in",
+    "PB02-005:continuous-front-flight",
+    "PB02-006:galaxy-scout",
+    "PB02-007:continuous-dance-lock",
+    "PB02-007:continuous-rear-lock",
+    "PB02-007:keyword-unique",
+    "PB02-008:friend-return",
+    "PB02-008:lifelong-friend",
+    "PB02-009:soul-ambush",
+    "PB02-010:continuous-star-lord",
+    "PB02-011:keyword-unique",
+    "PB02-011:stone-power",
+    "PB02-011:stone-prune",
+    "PB02-012:photon-impact",
+    "PB02-013:binary-burst",
+    "PB02-013:continuous-captain-force",
+    "PB02-014:continuous-accuser",
+    "PB02-015:metabolic-reversal",
+    "PB02-016:energy-barrage",
+    "PB02-017:iron-rule",
+    "PB02-017:keyword-counter",
+    "PB02-017:keyword-unique",
+    "PB02-018:soul-resonance",
+    "PB02-019:minion-slayer",
     "PB02-020:hesitation",
     "PB02-021:continuous-fleeting-illusion",
     "PB02-021:fleeting-illusion",

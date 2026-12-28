@@ -50,18 +50,22 @@ function maskReferences(event: GameEventV2, hidden: Hidden): GameEventV2 {
     Object.fromEntries(Object.entries(map).filter(([id]) => !hidden(id)));
   switch (event.type) {
     case "CARDS_RETREATED": {
-      const { directTargetId, previousControllers, fromFieldZones, fromFieldCardIds, followedAttachmentCardIds, ...rest } = event;
+      const { directTargetId, fromFieldLevels: _levels, previousControllers, fromFieldZones, fromFieldCardIds, directAttachmentCardIds, followedAttachmentCardIds, ...rest } = event;
       return {
         ...rest, cardIds: event.cardIds.map(mask),
         ...(directTargetId && !hidden(directTargetId) ? { directTargetId } : {}),
         ...(previousControllers && { previousControllers: omitHiddenKeys(previousControllers) }),
         ...(fromFieldZones && { fromFieldZones: omitHiddenKeys(fromFieldZones) }),
         ...(fromFieldCardIds && { fromFieldCardIds: fromFieldCardIds.map(mask) }),
+        ...(directAttachmentCardIds && { directAttachmentCardIds: directAttachmentCardIds.map(mask) }),
         ...(followedAttachmentCardIds && { followedAttachmentCardIds: followedAttachmentCardIds.map(mask) }),
       };
     }
     case "CARDS_BANISHED":
       return { ...event, cardIds: event.cardIds.map(mask),
+        ...(event.nonCharacterCardIds && { nonCharacterCardIds: event.nonCharacterCardIds.map(mask) }),
+        ...(event.previousControllers && { previousControllers: omitHiddenKeys(event.previousControllers) }),
+        ...(event.fromFieldCardIds && { fromFieldCardIds: event.fromFieldCardIds.map(mask) }),
         ...(event.fromRetreatCardIds && { fromRetreatCardIds: event.fromRetreatCardIds.map(mask) }) };
     case "CARD_ATTACHED":
       return { ...event, cardId: mask(event.cardId), hostCardId: mask(event.hostCardId) };

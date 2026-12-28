@@ -16,8 +16,8 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("localized card text over one shared catalog", () => {
   it("covers all characters and prints without falling back to another language or changing the source", () => {
-    expect(byNumber.size).toBe(413);
-    expect(new Set(characters.map((card) => card.id)).size).toBe(493);
+    expect(byNumber.size).toBe(531);
+    expect(new Set(characters.map((card) => card.id)).size).toBe(611);
     for (const card of characters) {
       const en = cardTextFor("en", card);
       const zh = cardTextFor("zh", card);
@@ -42,6 +42,17 @@ describe("localized card text over one shared catalog", () => {
     }
     expect(catalog).toEqual(JSON.parse(raw));
   });
+
+  it.each([["SP01-065", "EB01-014"], ["SD04-002", "LP01-056"]])(
+    "shows the same printed name but distinct effects on %s and %s", (first, second) => {
+      for (const locale of locales) {
+        const a = cardTextFor(locale, byNumber.get(first)!);
+        const b = cardTextFor(locale, byNumber.get(second)!);
+        expect(a.name, locale).toBe(b.name);
+        expect(a.effect, locale).not.toBe(b.effect);
+      }
+    },
+  );
 
   it("only shares summaries between equivalent reprints and retains each print's identity", () => {
     for (const [reprintNo, originalNo] of Object.entries(summaryRefs)) {

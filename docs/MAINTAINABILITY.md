@@ -83,7 +83,7 @@
 
 ### 规则状态与服务端事件权限
 
-- [射程来源与先后](../packages/game-core/src/v2/effects/rangeLifecycle.ts)比较一次动作前后的来源，维护暂缓和结束记录。[排序决策](../packages/game-core/src/v2/effects/rangeOrder.ts)只组织候选与玩家选择。新增常驻条件优先扩展 [continuousRange](../packages/game-core/src/v2/cards/continuousRange.ts)，不要在房间、投影和页面重写一份。
+- [数值来源与先后](../packages/game-core/src/v2/effects/valueLifecycle.ts)比较一次动作前后的来源，维护暂缓和结束记录。[排序决策](../packages/game-core/src/v2/effects/valueOrder.ts)只组织候选与玩家选择。射程、等级和战力的常驻条件由卡效模块向 [continuousValues](../packages/game-core/src/v2/effects/continuousValues.ts) 提交来源和数值，不要在房间、投影和页面重写一份。
 - [事件过滤](../server/src/access/receiverEventsV2.ts)读取本次结算后的权威区域，按接收席位过滤引用。新事件若包含嵌套目标、数组、按实例编号索引的对象或内部标识，必须添加同批转入隐藏区的用例。公开录像没有逐批区域快照，因此只提供动作信息及允许展示的卡面。原始事件供持久化和授权裁判使用。
 - `npm run receiver:contract` 检查席位、观战及恢复消息，`npm run facts:contract` 检查实际写入、终局统计和回放。两项检查会运行部分相同的房间测试，验收总数以完整测试集为准。维护门禁禁止射程生命周期模块反向导入执行器，也禁止事件过滤模块运行时依赖房间、回放或统计模块。
 

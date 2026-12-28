@@ -43,7 +43,7 @@ describe("English printed ability headings", () => {
 
   it("agrees with the registered permanent abilities of every character and its alternate prints", () => {
     const implemented = new Map(CARD_IMPLEMENTATIONS_V2.map((record) => [record.cardNo, record.effectIds]));
-    expect(byNumber.size).toBe(413);
+    expect(byNumber.size).toBe(531);
     for (const card of characters) {
       const kinds = card.abilityKinds;
       if (kinds === undefined) throw new Error(`Missing abilityKinds for ${card.id}`);

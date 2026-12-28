@@ -1,4 +1,4 @@
-import { settleRangeTransitionV2 } from "../effects/rangeLifecycle";
+import { settleValueTransitionV2 } from "../effects/valueLifecycle";
 import type { CommandEnvelopeV2, CommandResultV2, GameStateV2, PlayerIndex, PlayerStateV2 } from "../model";
 import { resetFieldStateV2 } from "../effects/fieldState";
 import { baseDeploymentIssueV2 } from "../summonRules";
@@ -63,7 +63,7 @@ export function executeActionCommandV2(state: GameStateV2, envelope: CommandEnve
       players: replacePlayerV2(state.players, actor, nextPlayer),
       usage: { ...state.usage, movedCardIds: [...state.usage.movedCardIds, command.cardId] },
     };
-    return successV2(settleRangeTransitionV2(state, nextState), [{ type: "BATTLE_BASE_MOVED", actor, cardId: command.cardId, from: command.from, destination: command.destination }]);
+    return successV2(settleValueTransitionV2(state, nextState), [{ type: "BATTLE_BASE_MOVED", actor, cardId: command.cardId, from: command.from, destination: command.destination }]);
   }
 
   if (command.type === "END_ACTION_PHASE") {

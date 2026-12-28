@@ -5,6 +5,7 @@ import { effectRegistrySnapshotV2 } from "@hero-rush/game-core";
 import { createSandboxGameV2, executeAuthoritativeCommandV2, allowedCommandTypesV2,
   projectBattleViewV2, hashStateV2, validateStateInvariantsV2 } from "@hero-rush/game-core";
 import { practiceLineups } from "../src/features/decks/practiceLineups.ts";
+import { createChallengePolicy, decisionLabel } from "./practice_challenge.mjs";
 import { choosePracticeCommand } from "../server/src/game/practiceOpponentV2.ts";
 
 const rounds = Number(process.argv[2] ?? 4);
@@ -14,6 +15,12 @@ if (!Number.isSafeInteger(rounds) || rounds < 1 || rounds > 100) throw Error("Ex
 const read = file => JSON.parse(readFileSync(new URL("../public/" + file + ".json", import.meta.url)));
 const { cards } = read("cards");
 const expanded = process.argv.includes("--catalog");
+const challenge = process.argv.includes("--challenge");
+const shard = process.argv.find(arg => arg.startsWith("--shard="))?.slice(8) ?? "0/1";
+if (!/^\d+\/\d+$/.test(shard)) throw Error("Use --shard=0/4 through --shard=3/4");
+const [index, workers] = shard.split("/").map(Number);
+if (workers < 1 || workers > 64 || index >= workers) throw Error("Invalid shard");
+let ordinal = 0;
 // Compare two builds without keeping hands, board snapshots or replay files.
 const digest = process.argv.includes("--digest") ? createHash("sha256") : null;
 if (digest) digest.update(JSON.stringify(effectRegistrySnapshotV2()));
@@ -71,6 +78,9 @@ const failed = [];
 for (let round = offset; round < offset + rounds; round++) {
   const levels = matchups[round % matchups.length];
   for (const a of decks) for (const b of decks) {
+    if (ordinal++ % workers !== index) continue;
+    const policy = challenge ? createChallengePolicy(choosePracticeCommand) : choosePracticeCommand;
+    let decision, lastEffect;
     const seed = [a.name, b.name, round].join("-");
     let state = createSandboxGameV2({ matchId: "local", seed, players: [a,b], cardDefinitions: cards });
     for (const id of [...a.mainDeck, ...b.mainDeck]) seenDecks.add(byId.get(id).card_no);
@@ -83,7 +93,9 @@ for (let round = offset; round < offset + rounds; round++) {
         const view = projectBattleViewV2(state, actor, hash);
         if (expanded) for (const card of view.players[actor].hand) seenCards.add(byId.get(card.definitionId).card_no);
         const start = performance.now();
-        const command = choosePracticeCommand(view, levels[actor]);
+        const command = policy(view, levels[actor]);
+        decision = decisionLabel(view);
+        if (command?.type === "ACTIVATE_EFFECT") lastEffect = command.effectId;
         timings[Math.min(500, Math.floor((performance.now() - start) * 100))]++;
         if (!command) throw Error("no move");
         if (command.type === "ACTIVATE_EFFECT") activations++;
@@ -111,7 +123,7 @@ for (let round = offset; round < offset + rounds; round++) {
       maxMoves = Math.max(maxMoves, step);
       games++;
     } catch (error) {
-      const failure = { seed, step, phase: state.flow.kind, decision: state.decision?.kind, error: error.message };
+      const failure = { seed, step, phase: state.flow.kind, decision, lastEffect, error: error.message };
       console.error(failure);
       failed.push(failure);
     }
@@ -125,7 +137,9 @@ if (expanded) {
   const total = new Set(cards.filter(c => c.card_type === 1).map(c => c.card_no)).size;
   console.log({ total, inDecks: seenDecks.size, reachedHand: seenCards.size });
   console.log({ presentations, sourceNumbers: presentedNumbers.size, sourceEffectPairs: presentedEffects.size });
-  if (seenDecks.size !== total) throw Error("Catalog incomplete");
+  if (workers > 1) console.log("Coverage", JSON.stringify({ shard, total, expectedGames: rounds * decks.length ** 2,
+    games, commands, activations, resolves, targets, presentations, decks: [...seenDecks], hands: [...seenCards], effects: [...presentedEffects] }));
+  if (workers === 1 && seenDecks.size !== total) throw Error("Catalog incomplete");
 }
 if (failed.length) process.exitCode = 1;
 else if (digest) console.log("Behavior digest:", digest.digest("hex"));

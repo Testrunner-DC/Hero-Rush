@@ -1,8 +1,9 @@
+import { bonusOperations } from "./bonuses";
 import { nextRandom } from "../../random";
 import type { GameEventV2, GameStateV2, PlayerStateV2 } from "../../model";
 
 import type { OperationHandlers } from "./types";
-import { retreatCardsV2, moveCardsToOwnerZoneV2, coverCardV2 } from "./zones";
+import { pruneOrigin, retreatCardsV2, moveCardsToOwnerZoneV2, coverCardV2 } from "./zones";
 
 // Only explicit continuations carry a source. Never infer it from an unrelated discard.
 function discardedEvent(operation: { sourceCardId?: string; contextValue?: number }, cardIds: string[]): GameEventV2 {
@@ -11,6 +12,12 @@ function discardedEvent(operation: { sourceCardId?: string; contextValue?: numbe
     ...(operation.contextValue !== undefined ? { contextValue: operation.contextValue } : {}) };
 }
 
+
+// Snapshot at the reveal atom, before later moves or draws change the hand.
+function handOrigin(s: GameStateV2, ids: string[]) {
+  const fromHandCardIds = ids.filter(id => s.players.some(p => p.hand.includes(id)));
+  return fromHandCardIds.length ? { fromHandCardIds, handCounts: s.players.map(p => p.hand.length) as [number, number] } : {};
+}
 
 export const resourcesOperations = {
   DRAW({ state, events, effectSourceCardId }, operation) {
@@ -51,13 +58,28 @@ export const resourcesOperations = {
     operationSucceeded = discarded.length === operation.count;
     return { state, operationSucceeded };
   },
-  BANISH_DECK_TOP({ state, events }, operation) {
+  BANISH_RANDOM_COVERED(context, { actor, sourceCardId, bonusIfLevel }) {
+    const { state, events } = context;
+    const pool = state.players[actor].baseCovered;
+    if (!pool.length) return { state, operationSucceeded: false };
+    const next = nextRandom(state.randomState);
+    const cardId = pool[Math.floor(next.value * pool.length)];
+    const moved = { ...moveCardsToOwnerZoneV2(state, [cardId], "void"), randomState: next.state };
+    events.push({ type: "CARDS_BANISHED", cardIds: [cardId], nonCharacterCardIds: [cardId], ...pruneOrigin(context.input, sourceCardId) });
+    if (bonusIfLevel && moved.cards[cardId].level === bonusIfLevel.level) {
+      const bonus = bonusOperations.GRANT_ACTIVATION({ ...context, state: moved },
+        { kind: "GRANT_ACTIVATION", cardId: sourceCardId, effectId: bonusIfLevel.effectId });
+      return { state: bonus.state, operationSucceeded: true };
+    }
+    return { state: moved, operationSucceeded: true };
+  },
+  BANISH_DECK_TOP({ state, events, input, effectSourceCardId }, operation) {
     let operationSucceeded = true;
     const player = state.players[operation.actor];
     const banished = player.deck.slice(0, operation.count);
     const nextPlayer = { ...player, deck: player.deck.slice(banished.length), void: [...player.void, ...banished] };
     state = { ...state, players: operation.actor === 0 ? [nextPlayer, state.players[1]] : [state.players[0], nextPlayer] };
-    events.push({ type: "CARDS_BANISHED", cardIds: banished, ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) });
+    events.push({ type: "CARDS_BANISHED", cardIds: banished, ...pruneOrigin(input, operation.sourceCardId ?? effectSourceCardId) });
     operationSucceeded = banished.length === operation.count;
     return { state, operationSucceeded };
   },
@@ -72,7 +94,7 @@ export const resourcesOperations = {
       selected.push(...hand.splice(Math.floor(next.value * hand.length), 1));
     }
     state = { ...state, randomState };
-    events.push({ type: "CARDS_REVEALED", cards: selected.map((instanceId) => ({ instanceId, definitionId: state.cards[instanceId].definitionId })), ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) });
+    events.push({ type: "CARDS_REVEALED", ...handOrigin(state, selected), cards: selected.map((instanceId) => ({ instanceId, definitionId: state.cards[instanceId].definitionId })), ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) });
     operationSucceeded = selected.length === operation.count;
     return { state, operationSucceeded };
   },
@@ -108,7 +130,7 @@ export const resourcesOperations = {
     return { state, operationSucceeded };
   },
   REVEAL({ state, events }, operation) {
-    events.push({ type: "CARDS_REVEALED", cards: operation.cardIds.map((instanceId) => ({ instanceId, definitionId: state.cards[instanceId].definitionId })), ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) });
+    events.push({ type: "CARDS_REVEALED", ...handOrigin(state, operation.cardIds), cards: operation.cardIds.map((instanceId) => ({ instanceId, definitionId: state.cards[instanceId].definitionId })), ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) });
     return { state, operationSucceeded: true };
   },
   REORDER_DECK_CARDS({ state, events }, operation) {

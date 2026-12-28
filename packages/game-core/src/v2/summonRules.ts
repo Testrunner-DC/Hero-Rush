@@ -41,6 +41,8 @@ export function baseDeploymentIssueV2(state: GameStateV2, actor: PlayerIndex, ca
 function paymentCandidatesV2(state: GameStateV2, actor: PlayerIndex): string[] {
   const player = state.players[actor];
   const level = (id: string) => summonPaymentValueV2(state, actor, id);
+  const blockSix = controlledFaceUpCardsV2(state, actor === 0 ? 1 : 0)
+    .some(id => cardHasEffectIdentityV2(state, id, "BP02-086") && !isCardEffectSuppressedV2(state, id));
   const blockedAt = state.usage.minimumSummonPaymentLevelBlockedThisTurn[actor];
   return [
     ...player.baseCards,
@@ -51,6 +53,7 @@ function paymentCandidatesV2(state: GameStateV2, actor: PlayerIndex): string[] {
     ...player.field.rear,
   ].filter(id => !(state.usage.summonPaymentBlockedCardIds ?? []).includes(id)
     && !promoSummonPaymentForbiddenV2(state, id, level)
+    && (!blockSix || level(id) !== 6)
     && (blockedAt === null || level(id) < blockedAt));
 }
 
@@ -85,7 +88,7 @@ export function createSummonInspectorV2(state: GameStateV2, actor: PlayerIndex) 
         return commandRejectionV2("WRONG_ACTOR", "当前不由该玩家持有战斗应对优先权");
       }
       if (state.battle.responseSummoned[actor]) {
-        return commandRejectionV2("LIMIT_REACHED", "该玩家本次战斗应对已进行过应对号召");
+        return commandRejectionV2("LIMIT_REACHED", "该玩家本战斗阶段已进行过应对号召");
       }
     } else if (state.flow.kind === "TURN_RESPONSE") {
       if (!state.turnResponse || state.turnResponse.priorityPlayer !== actor || state.flow.priority !== actor) {
@@ -98,7 +101,7 @@ export function createSummonInspectorV2(state: GameStateV2, actor: PlayerIndex) 
     if (!player.hand.includes(cardId)) return commandRejectionV2("INVALID_SOURCE", "号召卡牌不在手牌中");
     const card = state.cards[cardId];
     if (!card || card.deckKind !== "main") return commandRejectionV2("INVALID_SOURCE", "只能号召角色卡");
-    if (cardHasEffectIdentityV2(state, cardId, "SD05-012") && !isCardEffectSuppressedV2(state, cardId)) {
+    if ((cardHasEffectIdentityV2(state, cardId, "SD05-012") || cardHasEffectIdentityV2(state, cardId, "PB02-004")) && !isCardEffectSuppressedV2(state, cardId)) {
       return commandRejectionV2("EFFECT_NOT_AVAILABLE", "此卡在手牌中不能被号召");
     }
     if (summonKind !== "action" && !hasKeywordV2(state, cardId, "counter")) {

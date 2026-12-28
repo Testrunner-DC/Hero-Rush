@@ -636,7 +636,7 @@ describe("SP01 结附/放置事件批次", () => {
       expect(submitDecision(pending, placed ? [red] : [red, "zone:rear"])).toMatchObject({ ok: false, code: "INVALID_TARGET" });
     }
     const result = answer(pending, placed ? [red, "zone:rear"] : [red]);
-    expect(result.events).toContainEqual({ type: "CARDS_REVEALED", sourceCardId: source, cards: [{ instanceId: red, definitionId: game.cards[red].definitionId }] });
+    expect(result.events).toContainEqual({ type: "CARDS_REVEALED", fromHandCardIds: [red], handCounts: pending.players.map(p => p.hand.length), sourceCardId: source, cards: [{ instanceId: red, definitionId: game.cards[red].definitionId }] });
     expect(result.state.decision).toBeNull();
     expect(result.state.players[actor].field.rear).toEqual(placed ? [red] : player.field.rear);
     expect(result.state.players[actor].hand).toEqual(placed ? player.hand.filter(id => id !== red) : player.hand);
@@ -1424,8 +1424,14 @@ describe("SP01 结附/放置事件批次", () => {
     game.attachments[host] = [attachedMentor];
     place(game, enemy, "vanguard", "ENEMY-A");
     place(game, enemy, "rear", "ENEMY-B");
-    expect(effectiveValueV2(game, host, "power")).toBe(4000);
-    expect(effectiveValueV2(game, host, "range")).toBe(3);
+    // 301.25.k: the attached copy grants both its FIELD bonus to the host
+    // and its BATTLE bonus to the two Web characters. It is not a third character.
+    expect(effectiveValueV2(game, host, "power")).toBe(5000);
+    expect(effectiveValueV2(game, host, "range")).toBe(4);
+    expect(effectiveValueV2(game, mentor, "power")).toBe(4000);
+    game.usage.suppressedCardIds = [attachedMentor];
+    expect(effectiveValueV2(game, host, "power")).toBe(3000);
+    expect(effectiveValueV2(game, host, "range")).toBe(2);
     expect(effectiveValueV2(game, mentor, "power")).toBe(3000);
   });
 

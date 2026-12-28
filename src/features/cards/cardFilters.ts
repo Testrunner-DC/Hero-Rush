@@ -96,7 +96,7 @@ export function compareCards(a: Card, b: Card, sort: SortBy, locale: Locale, tex
 // Filter individual prints before grouping so a rarity filter can expose a
 // specific print. The editor still resolves eligibility from the full catalog.
 export function filterCardGroups(cards: readonly Card[], f: FilterState, locale: Locale, text: Text) {
-  const keyword = f.search.trim().toLocaleLowerCase(locale);
+  const keyword = f.search.normalize("NFKC").trim().replace(/^([a-z]+\d{2})[- ]?(\d{3})$/i, "$1-$2").toLocaleLowerCase(locale);
   const matched = cards.filter(card =>
     (f.filterType === "all" || card.card_type === f.filterType)
     && (f.filterPackage === "all" || card.package_short === f.filterPackage)

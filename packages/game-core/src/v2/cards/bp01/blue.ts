@@ -1,6 +1,7 @@
+import { baseCardCount, cardsInBase } from "../../effects/baseCards";
 import { hasEffectMoveTarget } from "../../effects/battleBaseTargets";
-import { battleRoles, eventOf, faceUpRoles, fieldChoices as boardPlacementChoices, opponentOf, useKey } from "../../effects/selectors";
-import { coverableDeckCount, coverDeckTop } from "../../effects/combinations";
+import { battleRoles, combatLosses, hasFeature, eventOf, faceUpRoles, fieldChoices as boardPlacementChoices, opponentOf, useKey } from "../../effects/selectors";
+import { eventPlacement, ifSuccessful, coverableDeckCount, coverDeckTop } from "../../effects/combinations";
 import type { AtomicOperationV2, AttackTargetV2, FieldZoneV2, GameStateV2, PlayerIndex } from "../../model";
 import { cardControllerV2 } from "../../control";
 import { effectiveValueV2 } from "../../effects/effectiveValues";
@@ -27,14 +28,22 @@ const alternateAttackTargets = (state: GameStateV2): AttackTargetV2[] => {
     .filter((target) => JSON.stringify(target) !== JSON.stringify(current));
 };
 
+// 102.2: FIELD includes face-up BASE. Use the controller and Lv at departure.
+const tideReturn = eventPlacement((s, a, _source, context) => {
+  const event = eventOf(context, "CARDS_RETREATED");
+  return combatLosses(s, a, context).filter(id => event?.fromFieldZones?.[id]
+    && s.players[s.cards[id].owner].retreat.includes(id) && hasFeature(s, id, "人类")
+    && (event.fromFieldLevels?.[id] ?? s.cards[id].level) <= 4);
+}, "field");
+
 export const blueEffects: EffectDefinitionV2[] = [
   {
     cardNo: "BP01-061", effectId: "shadowing-panther", label: "如影随形·基地支付替换", activation: "response", sourceZones: ["hand"], ruleRefs: ["301.14", "301.23", "301.32", "304.2"],
     contract: { cost: "resolution-first:retreat-two-own-base-cards", duration: "instant" },
-    canActivate: (state, actor, source) => state.players[actor].baseCards.length + state.players[actor].baseCovered.length >= 2 && swappableBattleRoles(state, actor).some((id) => effectiveValueV2(state, id, "level") >= 4 && state.cards[id]?.attribute === 3 && state.cards[id]?.name !== state.cards[source]?.name),
-    targeting: (state, actor, source) => ({ choices: [...state.players[actor].baseCards, ...state.players[actor].baseCovered, ...swappableBattleRoles(state, actor).filter((id) => effectiveValueV2(state, id, "level") >= 4 && state.cards[id]?.attribute === 3 && state.cards[id]?.name !== state.cards[source]?.name)], min: 3, max: 3, prompt: "选择基地 2 张卡撤退，并选择战区 1 张 Lv4 或以上不同名蓝色角色与此卡互换", choiceKind: "mixed" as const }),
-    validateTargets: (state, actor, source, selected) => selected.filter((id) => state.players[actor].baseCards.includes(id) || state.players[actor].baseCovered.includes(id)).length === 2 && selected.filter((id) => swappableBattleRoles(state, actor).includes(id) && effectiveValueV2(state, id, "level") >= 4 && state.cards[id]?.attribute === 3 && state.cards[id]?.name !== state.cards[source]?.name).length === 1 ? null : "必须选择 2 张基地卡和 1 张合法蓝色角色",
-    buildOperations: (state, actor, source, selected) => { const costs = selected.filter((id) => state.players[actor].baseCards.includes(id) || state.players[actor].baseCovered.includes(id)); const target = selected.find((id) => swappableBattleRoles(state, actor).includes(id))!; return [{ kind: "RETREAT", cardIds: costs, sourceCardId: source }, { kind: "SWAP_POSITIONS", cardIds: [source, target], sourceCardId: source, requiresPreviousSuccess: true }]; },
+    canActivate: (state, actor, source) => baseCardCount(state, actor) >= 2 && swappableBattleRoles(state, actor).some((id) => effectiveValueV2(state, id, "level") >= 4 && state.cards[id]?.attribute === 3 && state.cards[id]?.name !== state.cards[source]?.name),
+    targeting: (state, actor, source) => ({ choices: [...cardsInBase(state, actor), ...swappableBattleRoles(state, actor).filter((id) => effectiveValueV2(state, id, "level") >= 4 && state.cards[id]?.attribute === 3 && state.cards[id]?.name !== state.cards[source]?.name)], min: 3, max: 3, prompt: "选择基地 2 张卡撤退，并选择战区 1 张 Lv4 或以上不同名蓝色角色与此卡互换", choiceKind: "mixed" as const }),
+    validateTargets: (state, actor, source, selected) => selected.filter(id => cardsInBase(state, actor).includes(id)).length === 2 && selected.filter((id) => swappableBattleRoles(state, actor).includes(id) && effectiveValueV2(state, id, "level") >= 4 && state.cards[id]?.attribute === 3 && state.cards[id]?.name !== state.cards[source]?.name).length === 1 ? null : "必须选择 2 张基地卡和 1 张合法蓝色角色",
+    buildOperations: (state, actor, source, selected) => { const costs = selected.filter(id => cardsInBase(state, actor).includes(id)); const target = selected.find((id) => swappableBattleRoles(state, actor).includes(id))!; return [{ kind: "RETREAT", cardIds: costs, sourceCardId: source }, { kind: "SWAP_POSITIONS", cardIds: [source, target], sourceCardId: source, requiresPreviousSuccess: true }]; },
   },
   {
     cardNo: "BP01-062", effectId: "free-will-captain", label: "自由意志·战基移动增幅", activation: "response", usage: "turn_once", sourceZones: ["field", "base"], ruleRefs: ["301.23", "301.32", "301.41", "304.2"],
@@ -61,10 +70,12 @@ export const blueEffects: EffectDefinitionV2[] = [
   },
   {
     cardNo: "BP01-066", effectId: "turn-the-tide-captain", label: "力挽狂澜·败退返场", trigger: "CARDS_RETREATED", sourceZones: ["hand"], optional: true, ruleRefs: ["301.12", "301.15", "301.32", "304.1"],
-    contract: { cost: "resolution-first:banish-self-from-hand", target: "first-eligible-retreated-level-4-or-lower-human-to-original-empty-zone", duration: "instant" },
-    eventFilter: (state, actor, _source, context) => { const event = eventOf(context, "CARDS_RETREATED"); if (!event || !["battle", "effect"].includes(event.reason)) return false; if (event.reason === "effect" && (!event.sourceCardId || state.cards[event.sourceCardId]?.owner === actor)) return false; return (event.fromFieldCardIds ?? event.cardIds).some((id) => event.cardIds.includes(id) && state.cards[id]?.owner === actor && effectiveValueV2(state, id, "level") <= 4 && state.cards[id]?.features.some((feature) => feature.includes("人类"))); },
-    condition: (state, actor, _source, context) => { const event = eventOf(context, "CARDS_RETREATED")!; return (event.fromFieldCardIds ?? event.cardIds).some((id) => { const zone = event.fromFieldZones?.[id]; return Boolean(zone && state.players[actor].retreat.includes(id) && state.players[actor].field[zone].length === 0 && state.cards[id]?.owner === actor && effectiveValueV2(state, id, "level") <= 4 && state.cards[id]?.features.some((feature) => feature.includes("人类"))); }); },
-    buildOperations: (state, actor, source, _selected, context) => { const event = eventOf(context, "CARDS_RETREATED")!; const target = (event.fromFieldCardIds ?? event.cardIds).find((id) => { const zone = event.fromFieldZones?.[id]; return Boolean(zone && state.players[actor].retreat.includes(id) && state.players[actor].field[zone].length === 0 && state.cards[id]?.owner === actor && effectiveValueV2(state, id, "level") <= 4 && state.cards[id]?.features.some((feature) => feature.includes("人类"))); })!; const zone = event.fromFieldZones![target]!; return [{ kind: "BANISH", cardIds: [source], sourceCardId: source }, { kind: "PLACE_FIELD", cardId: target, destination: zone, sourceCardId: source, requiresPreviousSuccess: true }]; },
+    contract: { cost: "resolution-first:banish-self-from-hand", target: "retreated-level-4-or-lower-human-and-field-position", duration: "instant" },
+    ...tideReturn,
+    buildOperations(s, a, id, choices, context) {
+      const [placement] = tideReturn.buildOperations(s, a, id, choices, context);
+      return placement ? ifSuccessful({ kind: "BANISH", cardIds: [id], sourceCardId: id }, placement) : [];
+    },
   },
   {
     cardNo: "BP01-067", effectId: "hostility-focus-winter-soldier", label: "敌意焦点·变更攻击目标", trigger: "ATTACK_DECLARED", sourceZones: ["field", "base"], optional: true, usage: "turn_once", ruleRefs: ["301.32", "304.1"],

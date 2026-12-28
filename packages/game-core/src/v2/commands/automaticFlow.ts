@@ -1,14 +1,12 @@
 import { otherPlayerV2 } from "../invariants";
 import type { CommandResultV2, GameEventV2, GameStateV2 } from "../model";
-import { attackBlockedV2 } from "../battleTargetRules";
+import { attackTargetsV2 } from "../battleAdmission";
 import {
   collectTriggeredEffectsV2,
   attackOpportunityLimitV2,
   applyVictoryConditionsV2,
   consumedAttackOpportunitiesV2,
   expireTurnEffectsV2,
-  effectiveValueV2,
-  hasKeywordV2,
 } from "../effects/index";
 
 import { rejectV2, replacePlayerV2, successV2 } from "./commandResult";
@@ -22,6 +20,8 @@ export function advanceAutomaticFlowV2(state: GameStateV2): CommandResultV2 {
     // 303.2.a.1–2: reset usage once, resolve start triggers (including choices),
     // then draw. Keep the one-step path and journal for turns without triggers.
     if (!state.flow.startProcessed) {
+      const other = otherPlayerV2(actor);
+      const previousPasses = state.usage.passedAttackCardIdsByPlayer?.[other];
       state = {
         ...state,
         usage: {
@@ -32,6 +32,7 @@ export function advanceAutomaticFlowV2(state: GameStateV2): CommandResultV2 {
           enteredThisTurn: [],
           interceptUsedCardIds: [],
           attackedCardIdsByPlayer: (state.usage.attackedCardIdsByPlayer ?? [[], []]).map((ids, seat) => seat === actor ? [] : [...ids]) as [string[], string[]],
+          ...(previousPasses?.length && { passedAttackCardIdsByPlayer: { [other]: previousPasses } }),
           attackedTargetCardIdsThisTurn: [],
           characterOnlyAdditionalAttackCardIds: [],
           summonPaymentBlockedCardIds: [],
@@ -90,20 +91,16 @@ export function advanceAutomaticFlowV2(state: GameStateV2): CommandResultV2 {
   if (state.flow.kind === "BATTLE_NEXT") {
     if (!state.battle) return rejectV2(state, "INVALID_FLOW", "缺少战斗上下文");
     const { pendingComboCardId, ...battle } = state.battle;
+    const mayAttack = (id: string) => Boolean(id)
+      && consumedAttackOpportunitiesV2(state, id) < attackOpportunityLimitV2(state, id)
+      && attackTargetsV2(state, actor, id).length > 0;
     let cursor = battle.cursor;
     if (pendingComboCardId && cursor > 0
       && state.players[actor].field[battle.order[cursor - 1]][0] === pendingComboCardId
-      && hasKeywordV2(state, pendingComboCardId, "combo")) cursor--;
+      && consumedAttackOpportunitiesV2(state, pendingComboCardId) < attackOpportunityLimitV2(state, pendingComboCardId)) cursor--;
     while (cursor < battle.order.length) {
       if (cursor === 1 && cursor >= battle.cursor && battle.flankOrderChosen !== true) {
-        const choices = (["flankLeft", "flankRight"] as const).filter((zone) => {
-          const candidateId = state.players[actor].field[zone][0];
-          return Boolean(candidateId)
-            && !attackBlockedV2(state, candidateId)
-            && consumedAttackOpportunitiesV2(state, candidateId) < attackOpportunityLimitV2(state, candidateId)
-            && effectiveValueV2(state, candidateId, "range") > 0;
-        });
-        if (choices.length === 2) {
+        if (mayAttack(state.players[actor].field.flankLeft[0]) && mayAttack(state.players[actor].field.flankRight[0])) {
           const nextState: GameStateV2 = {
             ...state,
             revision: state.revision + 1,
@@ -115,12 +112,7 @@ export function advanceAutomaticFlowV2(state: GameStateV2): CommandResultV2 {
       }
       const zone = battle.order[cursor];
       const attackerId = state.players[actor].field[zone][0];
-      if (
-        attackerId
-        && !attackBlockedV2(state, attackerId)
-        && consumedAttackOpportunitiesV2(state, attackerId) < attackOpportunityLimitV2(state, attackerId)
-        && effectiveValueV2(state, attackerId, "range") > 0
-      ) {
+      if (mayAttack(attackerId)) {
         const nextState: GameStateV2 = {
           ...state,
           revision: state.revision + 1,
@@ -131,10 +123,16 @@ export function advanceAutomaticFlowV2(state: GameStateV2): CommandResultV2 {
       }
       cursor += 1;
     }
+    // 301.50: spent opportunities include passes, attack history only contains declarations.
+    const declared = state.usage.attackedCardIdsByPlayer[actor];
+    const passes = [...new Set(battle.attackedCardIds)].filter(id => !declared.includes(id));
     const nextState: GameStateV2 = {
       ...state,
       revision: state.revision + 1,
       flow: { kind: "TURN_RESPONSE_START", actor },
+      usage: passes.length ? { ...state.usage,
+        passedAttackCardIdsByPlayer: { ...state.usage.passedAttackCardIdsByPlayer, [actor]: passes },
+      } : state.usage,
       battle: null,
     };
     return successV2(nextState, [{ type: "BATTLE_PHASE_ENDED", actor }]);
@@ -159,7 +157,7 @@ export function advanceAutomaticFlowV2(state: GameStateV2): CommandResultV2 {
   if (state.flow.kind === "END_EXPIRE") {
     const expired = expireTurnEffectsV2({
       ...state, revision: state.revision + 1, flow: { kind: "END_DISCARD", actor },
-    });
+    }, true);
     return successV2(expired.state, [{ type: "TURN_EFFECTS_EXPIRED", actor }, ...expired.events]);
   }
 

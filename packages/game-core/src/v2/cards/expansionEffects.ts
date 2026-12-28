@@ -1,3 +1,10 @@
+import { guardians } from "./pb02Guardians";
+import { cosmic } from "./pb02Cosmic";
+import { alternatePrints } from "./alternatePrints";
+import { bpFirst } from "./bp02/first";
+import { bpSecond } from "./bp02/second";
+import { bp02Placement, bp02Responses, bp02Control, bp02Recruitment } from "./bp02";
+import { doomsdayEffects } from "./doomsdayEffects";
 import { drawThenDiscard, ifSuccessful, pairedTargets, turnModifier } from "../effects/combinations";
 import { registerEffectV2, type EffectDefinitionV2 } from "../effects/registry";
 import { battleRoles, eventOf, hasFeature, opponentOf, prunedByOwnEffect, useKey } from "../effects/selectors";
@@ -9,6 +16,13 @@ const unused = (id: string) => (state: GameStateV2, _actor: PlayerIndex, source:
   !state.usage.effectUseKeysThisTurn.includes(useKey(source, id));
 
 const definitions: EffectDefinitionV2[] = [
+  ...guardians, ...cosmic, ...alternatePrints,
+  ...bpFirst, ...bpSecond,
+  ...doomsdayEffects,
+  ...bp02Placement,
+  ...bp02Responses,
+  ...bp02Control,
+  ...bp02Recruitment,
   {
     cardNo: "PB02-021", effectId: "fleeting-illusion", label: "转瞬幻象", sourceZones: ["base"],
     activation: "action", usage: "turn_once", ruleRefs: ["301.17", "304.2"],

@@ -14,6 +14,7 @@ const exists = async path => json(path).catch(error => {
   throw error;
 });
 const baseline = await exists(ref);
+const variants = await json("contracts/reviewed-english-variants.json");
 const local = await exists("../source-library/workbuddy-herorush-bundle/超英击战_卡牌数据.json");
 const legacy = new Map(local?.map(c => [c.card_no + ":" + c.rarity, c]));
 
@@ -103,8 +104,20 @@ for (const lang of ["zh", "en"]) {
   const review = {};
   for (const card of cards) {
     const key = lang === "zh" ? card.card_no + ":" + card.rarity : card.card_no.replace(/（[金银]）$/, "") + ":" + card.rarity_code;
-    const matches = index[key];
-    const prior = baseline?.[card.id]?.[lang] ?? (lang === "zh" ? fingerprint(legacy.get(key)?.image_path) : null);
+    let matches = index[key];
+    // An exact source digest and a unique reviewed path are both required.
+    // A catalog reorder, or two different variants with the same rarity, is insufficient.
+    const variant = lang === "en" && variants[card.id];
+    if (variant) {
+      const face = manifest.cards[card.id];
+      const source = face?.primaryLanguage === "en" ? face : face?.localizedMetadata?.en;
+      if (source?.sourceHash !== variant.sourceHash || matches?.filter(hash => hash === variant.path).length !== 1) {
+        entries.changed.push(card.id);
+        continue;
+      }
+      matches = [variant.path];
+    }
+    const prior = variant?.path ?? baseline?.[card.id]?.[lang] ?? (lang === "zh" ? fingerprint(legacy.get(key)?.image_path) : null);
     const status = !matches ? "missing" : matches.length !== 1 ? "ambiguous" : !matches[0] ? "noImage"
       : !prior ? "firstSeen" : matches[0] === prior ? "same" : "changed";
     entries[status].push(card.id);

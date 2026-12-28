@@ -1,3 +1,5 @@
+import { recordUse } from "./bonuses";
+import { recordAttackTargetV2 } from "../../battleTargetRules";
 import type { OperationHandlers } from "./types";
 
 export const turnRulesOperations = {
@@ -6,7 +8,7 @@ export const turnRulesOperations = {
       ? { suppressedCardIds: [...new Set([...(state.usage.suppressedCardIds ?? []), operation.suppressSelf])] }
       : {};
     state = { ...state, usage: { ...state.usage, ...suppression,
-      effectUseKeysThisTurn: [...new Set([...state.usage.effectUseKeysThisTurn, operation.key])] } };
+      ...recordUse(state, operation.key) } };
     events.push({ type: "EFFECT_USE_MARKED", key: operation.key });
     return { state, operationSucceeded: true };
   },
@@ -41,9 +43,7 @@ export const turnRulesOperations = {
       state = {
         ...state,
         battle: { ...state.battle!, target: operation.target, consecutivePasses: 0 },
-        usage: operation.target.kind === "character"
-          ? { ...state.usage, attackedTargetCardIdsThisTurn: [...(state.usage.attackedTargetCardIdsThisTurn ?? []), operation.target.cardId] }
-          : state.usage,
+        usage: recordAttackTargetV2(state.usage, operation.target),
       };
       events.push({ type: "ATTACK_TARGET_REDIRECTED", sourceCardId: operation.sourceCardId, attackerId, previousTarget, target: operation.target });
     }

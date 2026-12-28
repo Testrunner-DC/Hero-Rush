@@ -14,15 +14,18 @@ describe("P11 receiver access policy", () => {
       { type: "CARD_ATTACHED", cardId: id, hostCardId: "host" },
       { type: "CARD_MOVE_FORBIDDEN", cardId: id },
       { type: "CARDS_RETREATED", cardIds: ["visible", id], reason: "effect", directTargetId: id,
-        fromFieldCardIds: [id], previousControllers: { [id]: 1, visible: 0 }, fromFieldZones: { [id]: "rear" }, followedAttachmentCardIds: [id] },
-      { type: "CARDS_BANISHED", cardIds: [id], fromRetreatCardIds: [id] },
+        fromFieldCardIds: [id], previousControllers: { [id]: 1, visible: 0 }, fromFieldZones: { [id]: "rear" }, directAttachmentCardIds: [id], followedAttachmentCardIds: [id] },
+      { type: "CARDS_BANISHED", cardIds: [id], fromRetreatCardIds: [id], nonCharacterCardIds: [id], fromFieldCardIds: [id], previousControllers: { [id]: 1 } },
       { type: "CARDS_PLACED_IN_BASE", actor: 1, face: "up", cardIds: [id] },
       { type: "CARDS_RETURNED_TO_HAND", cardIds: [id] },
     ];
     const before = structuredClone(events);
     const projected = playerEventsV2(events, 0, state);
     expect(JSON.stringify(projected)).not.toContain(id);
-    expect(projected).toContainEqual(expect.objectContaining({ type: "CARDS_RETREATED", cardIds: ["visible", ""], previousControllers: { visible: 0 } }));
+    expect(projected).toContainEqual(expect.objectContaining({ type: "CARDS_RETREATED", cardIds: ["visible", ""], directAttachmentCardIds: [""], followedAttachmentCardIds: [""], previousControllers: { visible: 0 } }));
+    expect(projected).toContainEqual({ type: "CARDS_BANISHED", cardIds: [""], fromRetreatCardIds: [""], nonCharacterCardIds: [""], fromFieldCardIds: [""], previousControllers: {} });
+    const levelEvent = { type: "CARDS_RETREATED", reason: "effect", cardIds: [id], fromFieldLevels: { [id]: 4 } } as const;
+    expect(playerEventsV2([{ ...levelEvent, cardIds: [id] }], 0, state)).toEqual([{ type: "CARDS_RETREATED", reason: "effect", cardIds: [""] }]);
     expect(playerEventsV2(events, 1, state)).toEqual(before);
     expect(events).toEqual(before);
   });
@@ -99,7 +102,7 @@ describe("P11 receiver access policy", () => {
       { type: "CARDS_REVEALED", presentationOnly: true, cards: [{ instanceId: sourceCardId, definitionId: "hand-print" }] },
       { type: "EFFECT_PRESENTED", actor: 1, sourceCardId, definitionId: "hand-print", effectId: "play", effectLabel: "Play", activation: "action" },
       { type: "CARDS_REVEALED", cards: [{ instanceId: "hidden-cover", definitionId: "covered-print" }] },
-      { type: "CARDS_REVEALED", sourceCardId, cards: [
+      { type: "CARDS_REVEALED", sourceCardId, fromHandCardIds: ["hidden-hand"], handCounts: [0, 1], cards: [
         { instanceId: "hidden-hand", definitionId: "hand-print" }, { instanceId: "hidden-top", definitionId: "deck-print" },
       ] },
       { type: "TURN_CARDS_DRAWN", actor: 1, count: 1, sourceCardId },

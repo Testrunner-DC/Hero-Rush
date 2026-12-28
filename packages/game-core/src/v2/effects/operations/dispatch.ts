@@ -6,6 +6,7 @@ import { movementOperations } from "./movement";
 import { swapOperations } from "./swap";
 import { attachmentsOperations } from "./attachments";
 import { modifiersOperations } from "./modifiers";
+import { bonusOperations } from "./bonuses";
 import { turnRulesOperations } from "./turnRules";
 
 const handlers: OperationHandlers = {
@@ -16,6 +17,7 @@ const handlers: OperationHandlers = {
   ...attachmentsOperations,
   ...modifiersOperations,
   ...turnRulesOperations,
+  ...bonusOperations,
 };
 
 export function executeAtom<K extends AtomicOperationKindV2>(

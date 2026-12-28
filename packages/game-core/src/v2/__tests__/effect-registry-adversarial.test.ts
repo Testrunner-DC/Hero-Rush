@@ -1,3 +1,5 @@
+import { bpEvents, setupBpFixture } from "./adversarialBpFixture";
+import { pbEvents, setupPbFixture } from "./adversarialPbFixture";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { CardDatabase } from "../../types/card";
@@ -8,6 +10,8 @@ import {
 } from "../index";
 import { applyAtomicOperationsV2 } from "../effects/atomicOps";
 import type { AtomicOperationV2 } from "../model";
+import { isCardEffectSuppressedV2 } from "../effects/suppression";
+import { effectiveValueV2 } from "../effects/effectiveValues";
 import { inspectActivationV2 } from "../effects/activation";
 
 // Use real source definitions and neutral supporting roles so a fixture cannot
@@ -142,7 +146,10 @@ function fixture(def: EffectDefinitionV2, zone: string, variant = 0) {
       break;
     case "BP01-093": game.cards[side.field.flankRight[0]].power = 3000; break;
   }
-  return { game, actor, enemy, host, source, side, foe };
+  const ctx = { game, actor, enemy, host, source, side, foe };
+  if (def.cardNo.startsWith("BP02-")) setupBpFixture(def, ctx, zone);
+  if (/^(PB|EB|LP)/.test(def.cardNo)) setupPbFixture(def, ctx, zone);
+  return ctx;
 }
 
 // Construct individual examples of each timing without simulating an entire
@@ -173,6 +180,8 @@ function events({ game, source, host, actor, enemy }: ReturnType<typeof fixture>
         add({ type, actor: seat, attackerId: id, target: { kind: "breach", zone: "rear" } });
         break;
       case "CHARACTER_BATTLE_RESOLVED":
+        if (side.retreat.length) add({ type, attackerId: opponent, targetId: side.retreat[0], winnerCardId: opponent,
+          defeatedCardIds: [side.retreat[0]], tied: false });
         for (const winnerCardId of [id, target, null]) add({ type, attackerId: id, targetId: target, winnerCardId,
           defeatedCardIds: [id, target].filter(value => value !== winnerCardId), tied: !winnerCardId });
         break;
@@ -184,13 +193,16 @@ function events({ game, source, host, actor, enemy }: ReturnType<typeof fixture>
       case "CARD_PLACED_FIELD_BY_EFFECT":
         for (const fromZone of ["retreat", "hand"] as const) add({ type, cardId: id, actor: seat, destination: "rear", fromZone, sourceCardId: source });
         break;
-      case "CARDS_PLACED_IN_BASE": add({ type, actor: seat, cardIds: [id], face: "down", sourceCardId: source }); break;
+      case "CARDS_PLACED_IN_BASE":
+        for (const face of ["down", "up"] as const) add({ type, actor: seat, cardIds: [id], face, sourceCardId: source });
+        break;
       case "CARD_MOVED_TO_DECK_BOTTOM": add({ type, actor: seat, cardId: id }); break;
       case "TURN_STARTED":
       case "END_TRIGGERS_PROCESSED": add({ type, actor: seat }); break;
       case "BREACH_HIT": add({ type, attacker: seat, attackerCardId: id, defender: other(seat), rushCardId: game.players[seat].timeline[0] }); break;
       case "TURN_CARDS_DRAWN": add({ type, actor: seat, count: 2 }); add({ type, actor: seat, count: 1, sourceCardId: source, contextValue: 1 }); break;
       case "CARDS_DISCARDED":
+        if (side.retreat.includes(source)) add({ type, sourceCardId: source, cardIds: [source] });
         add({ type, cardIds: [...new Set([id, ...side.retreat.slice(0, 1)])] });
         add({ type, sourceCardId: source, cardIds: [side.retreat[0]] });
         add({ type, sourceCardId: source, cardIds: side.retreat.slice(0, 2), contextValue: 3 });
@@ -203,8 +215,10 @@ function events({ game, source, host, actor, enemy }: ReturnType<typeof fixture>
           fromFieldCardIds: [id], fromFieldZones: { [id]: "vanguard" }, followedAttachmentCardIds: [id], sourceCardId: source });
         break;
       case "CARDS_BANISHED":
+        if (side.void.length) add({ type, cardIds: [side.void[0]], sourceCardId: source });
         add({ type, cardIds: side.void.slice(0, 3), sourceCardId: source });
         add({ type, cardIds: [...new Set([id, ...side.void.slice(0, 1)])], fromRetreatCardIds: [id], sourceCardId: source }); break;
+      case "CARDS_RETURNED_TO_HAND": add({ type, sourceCardId: source, cardIds: [side.hand[0]] }); break;
       case "CARDS_REVEALED": add({ type, cards: game.players[seat].deck.slice(0, 3).map(instanceId => ({ instanceId,
         definitionId: game.cards[instanceId].definitionId })), sourceCardId: source }); break;
       default: throw new Error("Add event samples for " + type);
@@ -229,11 +243,12 @@ function failStep(step: AtomicOperationV2): AtomicOperationV2 {
   // Inject a missing entity or invalid quantity at the execution boundary.
   // Keep the remaining plan identical so an ungated later operation is visible.
   switch (step.kind) {
-    case "BANISH": case "RETREAT": case "DISCARD": case "RETURN_TO_HAND": case "REVEAL":
+    case "BANISH": case "RETREAT": case "DISCARD": case "RETURN_TO_HAND": case "MOVE_TO_HAND": case "REVEAL":
       return { ...step, cardIds: ["missing"] };
     case "ATTACH": return { ...step, hostCardId: step.cardId };
     case "SWAP_POSITIONS": return { ...step, cardIds: [step.cardIds[0], step.cardIds[0]] };
     case "ADD_MODIFIER": return { ...step, modifier: { ...step.modifier, targetCardId: "missing" } };
+    case "FLIP_BASE_FACE_UP": case "MOVE_TO_DECK_BOTTOM":
     case "MOVE_TO_BASE": case "MOVE_BATTLE_BASE": case "COVER": case "DETACH": case "PLACE_FIELD":
       return { ...step, cardId: "missing" };
     case "DRAW": case "REVEAL_RANDOM_HAND": case "DISCARD_DECK_TOP": case "BANISH_DECK_TOP":
@@ -251,6 +266,7 @@ function checkConditional(def: EffectDefinitionV2, context: ReturnType<typeof fi
   // Pick the affirmative branch of each optional follow-up and meet the
   // extra conditions (red pair, equal level, lethal modifier, etc.).
   const player = game.players[actor];
+  if (def.cardNo === "BP02-012") player.deck.push(...player.hand.splice(0));
   if (def.cardNo === "SD01-005") for (const id of ids) game.cards[id].attribute = 1;
   if (def.cardNo === "SD02-011" && triggerEvent?.type === "CHARACTER_BATTLE_RESOLVED") {
     const lost = triggerEvent.defeatedCardIds.find(id => game.cards[id].owner === actor && game.cards[id].level <= 3)!;
@@ -305,7 +321,10 @@ function checkConditional(def: EffectDefinitionV2, context: ReturnType<typeof fi
     expect(validateStateInvariantsV2(current)).toEqual([]);
   }
   // SP01-058 pays from both decks. Neither half alone grants range.
-  for (const index of def.cardNo === "SP01-058" ? [0, 1] : [0]) {
+  // Once-per-turn usage may be consumed before a conditional first step.
+  const firstStep = ops.findIndex(op => op.kind !== "MARK_EFFECT_USED");
+  expect(firstStep).toBeGreaterThanOrEqual(0);
+  for (const index of def.cardNo === "SP01-058" ? [0, 1] : [firstStep]) {
     const failed = run(ops.map((op, i) => i === index ? failStep(op) : op));
     expect(failed.trace[index].succeeded).toBe(false);
     expect(failed.trace.slice(index + 1).filter(t => t.succeeded || t.emittedEvents.length)).toEqual([]);
@@ -317,11 +336,58 @@ function checkConditional(def: EffectDefinitionV2, context: ReturnType<typeof fi
   }
 }
 
+// Run every successful fixture again with protection on opposing characters.
+// The original trigger and context are retained, including continuation events.
+function checkProtectedBoard(def: EffectDefinitionV2, context: ReturnType<typeof fixture>, event?: GameEventV2) {
+  const { actor, enemy, source } = context;
+  const board = structuredClone(context.game);
+  const foe = board.players[enemy];
+  const hosts = [...foe.baseCards, ...Object.values(foe.field).flat()];
+  // Preserve continuous Lv adjustments (e.g. BP02-071/072) when sizing each guard.
+  board.modifiers.push({ id: "probe-level", sourceCardId: source, targetCardId: source,
+    type: "level", mode: "replace", value: 3, duration: "turn" });
+  const count = effectiveValueV2(board, source, "level");
+  const guarded = new Set<string>();
+  for (const host of hosts) {
+    const ids = board.attachments[host] ??= [];
+    if (ids.length >= count || foe.deck.length <= count - ids.length) continue;
+    while (ids.length < count) ids.push(foe.deck.pop()!);
+    Object.assign(board.cards[ids[count - 1]], { cardNo: "BP02-083", level: 3, printedKeywords: [] });
+    for (const id of [host, ...ids]) guarded.add(id);
+  }
+  expect(validateStateInvariantsV2(board)).toEqual([]);
+  expect(guarded.size).toBeGreaterThan(0);
+  expect(effectiveValueV2(board, source, "level")).toBe(count);
+  const admission = def.activation && inspectActivationV2(board, actor, source, def.effectId);
+  const targets = event ? collectTriggeredEffectsV2(board, [event])
+    .find(t => t.sourceCardId === source && t.effectId === def.effectId)?.targeting
+    : admission && admission.ok ? admission.targeting : null;
+  if (targets && !def.referenceOnly) {
+    expect(targets.choices.filter(id => guarded.has(id))).toEqual([]);
+    const { choices, min, max } = targets;
+    const possible = selections(choices.length, min, max);
+    let ok = false;
+    for (const indices of possible) {
+      if (!def.validateTargets?.(board, actor, source, indices.map(i => choices[i]), { triggerEvent: event })) {
+        ok = true;
+        break;
+      }
+    }
+    expect(ok, "protection left a decision without a valid answer").toBe(true);
+  }
+  const blocked = applyAtomicOperationsV2(board, [...guarded].map(cardId => ({ kind: "FORBID_ATTACK", cardId })), source);
+  expect(blocked.trace.every(t => !t.succeeded)).toBe(true);
+  expect(blocked.events).toEqual([]);
+}
+
 function probe(def: EffectDefinitionV2, context: ReturnType<typeof fixture>) {
   const { game, actor, enemy, source } = context;
   const activate = { type: "ACTIVATE_EFFECT", sourceCardId: source, effectId: def.effectId } as const;
   expect(inspectActivationV2(game, enemy, source, def.effectId).ok).toBe(false);
-  if (def.trigger) expect(submit(game, actor, activate)).toMatchObject({ ok: false, code: "EFFECT_NOT_AVAILABLE" });
+  if (def.trigger) {
+    expect(inspectActivationV2(game, actor, source, def.effectId)).toMatchObject({ ok: false, code: "EFFECT_NOT_AVAILABLE" });
+    expect(submit(game, actor, activate)).toMatchObject({ ok: false, code: game.flow.kind === "ACTION" && actor !== game.flow.actor ? "WRONG_ACTOR" : "EFFECT_NOT_AVAILABLE" });
+  }
   if (def.activation === "action") {
     const response: GameStateV2 = { ...game, flow: { kind: "TURN_RESPONSE", actor, priority: actor },
       turnResponse: { priorityPlayer: actor, consecutivePasses: 0, responseSummoned: [false, false] } };
@@ -332,6 +398,12 @@ function probe(def: EffectDefinitionV2, context: ReturnType<typeof fixture>) {
     const inhibitor = suppressed.players[actor].deck.pop()!;
     suppressed.cards[inhibitor].cardNo = "SP01-067";
     (suppressed.attachments[source] ??= []).push(inhibitor);
+    // These hosts disable the attached inhibitor itself. Exercise both directions.
+    if (def.cardNo === "BP02-011" || def.cardNo === "BP02-044") {
+      expect(isCardEffectSuppressedV2(suppressed, inhibitor)).toBe(true);
+      expect(isCardEffectSuppressedV2(suppressed, source)).toBe(false);
+      suppressed.usage.suppressedCardIds = [source];
+    }
     expect(validateStateInvariantsV2(suppressed)).toEqual([]);
     return suppressed;
   };
@@ -342,7 +414,8 @@ function probe(def: EffectDefinitionV2, context: ReturnType<typeof fixture>) {
     const matching = (s: GameStateV2, e: GameEventV2[]) => collectTriggeredEffectsV2(s, e)
       .filter(item => item.effectId === def.effectId && item.sourceCardId === source);
     expect(matching(game, [{ type: "TURN_ENDED", actor, nextActor: enemy, turnNumber: 3 }])).toEqual([]);
-    const queued = matching(game, events(context, def.trigger))[0];
+    const extras = def.cardNo.startsWith("BP02-") ? bpEvents(def, context) : /^(PB|EB|LP)/.test(def.cardNo) ? pbEvents(def, context) : [];
+    const queued = matching(game, [...extras, ...events(context, def.trigger)])[0];
     if (!queued) return;
     expect(queued.controller).toBe(actor);
     event = queued.triggerEvent!;
@@ -371,6 +444,7 @@ function probe(def: EffectDefinitionV2, context: ReturnType<typeof fixture>) {
     emitted = result.events;
   }
   expect(validateStateInvariantsV2(state)).toEqual([]);
+  checkProtectedBoard(def, context, event);
   const decision = state.decision;
   const verify = (resolved: GameStateV2, log: GameEventV2[]) => {
     expect(log.some(e => e.type === "EFFECT_PRESENTED" && e.effectId === def.effectId && e.sourceCardId === source)).toBe(true);
@@ -503,9 +577,9 @@ describe("V2 impact card cross-check", () => {
 describe("V2 registry adversarial", () => {
   it("covers the entire registered set", () => {
     const identities = new Set(definitions.map(def => def.cardNo + ":" + def.effectId));
-    expect(Object.keys(conditionalChains)).toHaveLength(170);
+    expect(Object.keys(conditionalChains)).toHaveLength(254);
     expect(Object.keys(conditionalChains).filter(id => !identities.has(id))).toEqual([]);
-    expect(definitions.length).toBeGreaterThanOrEqual(285);
+    expect(definitions.length).toBeGreaterThanOrEqual(482);
     expect(definitions.filter(d => d.targeting).length).toBeGreaterThanOrEqual(201);
     expect(definitions.find(d => d.cardNo === "BP01-112")?.targeting).toBeUndefined();
   });

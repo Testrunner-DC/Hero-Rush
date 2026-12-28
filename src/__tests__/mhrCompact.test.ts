@@ -9,9 +9,9 @@ const read = (input: string) => decodeDeck(extractDeckCode(input));
 
 describe("MHR compact imports", () => {
   it("lists every unsupported main card once without importing the valid prefix", () => {
-    const input = "/builder?code=" + encodeURIComponent("1|Test|A0011M0011M001v121P0032B0191");
+    const input = "/builder?code=" + encodeURIComponent("1|Test|A0011M9991M999v121P9992B0191");
     const code = extractDeckCode(input);
-    expect(inspectDeckCode(code)).toEqual({ deck: null, unsupported: ["PB02-001", "BP02-003", "SD01-019"] });
+    expect(inspectDeckCode(code)).toEqual({ deck: null, unsupported: ["PB02-999", "BP02-999", "SD01-019"] });
     expect(decodeDeck(code)).toBeNull();
   });
 
@@ -19,6 +19,12 @@ describe("MHR compact imports", () => {
     for (const code of ["J0011A00", "J0011A0012A0012", "J0011J0013", "1|%xx|J0011"]) {
       expect(inspectDeckCode(code)).toEqual({ deck: null, unsupported: [] });
     }
+  });
+
+  it("accepts newly playable compact IDs with a variant", () => {
+    expect(read("M0011M001v121P0032")?.main_deck).toEqual([
+      { card_no: "PB02-001", count: 2 }, { card_no: "BP02-003", count: 2 },
+    ]);
   });
 
   it("merges art variants without treating variant digits as the quantity", () => {
@@ -58,7 +64,7 @@ describe("MHR compact imports", () => {
     for (const code of [
       "", "1|a|", "1|%xx|A0012", "1||A0011", "2|a|A0011", "A001", "A001v2", "A0010",
       "A0014", "A001a", "A0011.", "A0012,A0021", "A0011A002", "A0011?deck=bad",
-      "A0001", "A0011A9992", "B0191", "A1211", "I0811", "M0011", "P0013", "Z0011",
+      "A0001", "A0011A9992", "B0191", "A1211", "I0811", "M9991", "P9993", "Z0011",
       "A0012A0012", "A001v23A0011", "A0182B0142", "1|Test|B0143A0181",
     ]) expect(decodeDeck(code), code).toBeNull();
   });

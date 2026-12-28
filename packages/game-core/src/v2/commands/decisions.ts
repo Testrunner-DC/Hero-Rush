@@ -1,14 +1,15 @@
-import { applyRangeOrderV2 } from "../effects/rangeOrder";
+import { applyValueOrderV2 } from "../effects/valueOrder";
 import type { BattleBaseLocationV2, CommandEnvelopeV2, CommandResultV2, GameEventV2, GameStateV2, PlayerStateV2 } from "../model";
 import { availableSummonDestinationsV2, paymentLevelV2 } from "../summonRules";
 import { resolvePlayerChoices } from "../decisionVisibility";
 import {
+  applyStateBasedActionsV2,
   getEffectForCardInstanceV2,
   prepareEffectResolutionV2,
   prepareTriggerResolutionV2,
   retreatCardsV2,
   retreatClosureCardIdsV2,
-  resumeRangeEffectV2,
+  resumeValueEffectV2,
 } from "../effects/index";
 
 import { rejectV2, rejectTriggerLoopV2, replacePlayerV2, successV2 } from "./commandResult";
@@ -47,12 +48,15 @@ export function executeDecisionCommandV2(
     return rejectV2(state, "CHOICE_NOT_AVAILABLE", "选择包含当前候选之外的卡牌");
   }
   if (decision.kind === "ORDER_CONTINUOUS") {
-    const result = applyRangeOrderV2(state, selected);
-    const ordering = state.rangeOrdering!;
-    if (!ordering.resume || result.state.rangeOrdering) return successV2(result.state, result.events);
-    const tail = resumeRangeEffectV2(result.state, ordering.resume, [...ordering.events, ...result.events]);
+    const result = applyValueOrderV2(state, selected);
+    const ordering = state.valueOrdering!;
+    if (result.state.valueOrdering) return successV2(result.state, result.events);
+    const checked = applyStateBasedActionsV2(result.state, ordering.resume?.effect.sourceCardId);
+    const events = [...result.events, ...checked.events];
+    if (!ordering.resume || checked.state.status === "finished") return successV2(checked.state, events);
+    const tail = resumeValueEffectV2(checked.state, ordering.resume, [...ordering.events, ...events]);
     if (tail.limitExceeded) return rejectTriggerLoopV2(state);
-    return successV2(tail.state, [...result.events, ...tail.events]);
+    return successV2(tail.state, [...events, ...tail.events]);
   }
   if (decision.kind === "SUMMON_PAYMENT") {
     const expectedFlow = decision.continuation.summonKind === "action"

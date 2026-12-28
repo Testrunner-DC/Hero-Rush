@@ -1,11 +1,16 @@
 import { cardHasEffectIdentityV2 } from "./effects/copying";
-import { isCardEffectSuppressedV2 } from "./effects/suppression";
-import type { AttackTargetV2, FieldZoneV2, GameStateV2, PlayerIndex, PlayerStateV2 } from "./model";
+import { isCardEffectSuppressedV2, isCardProtectedFromCharacterEffectV2 } from "./effects/suppression";
+import type { AttackTargetV2, FieldZoneV2, GameStateV2, PlayerIndex } from "./model";
 
-export const battleFieldZonesV2: readonly FieldZoneV2[] = ["vanguard", "flankLeft", "flankRight", "rear"];
+import { effectiveValueV2 } from "./effects/effectiveValues";
+import { battleFieldZonesV2, locateBattleFieldCardV2, zoneCardsV2 } from "./fieldSelectors";
+export { battleFieldZonesV2, locateBattleFieldCardV2 } from "./fieldSelectors";
 
-export function locateBattleFieldCardV2(player: PlayerStateV2, cardId: string): FieldZoneV2 | null {
-  return battleFieldZonesV2.find((zone) => player.field[zone].includes(cardId)) ?? null;
+// 301.51 records becoming a target, regardless of how the target was chosen.
+export function recordAttackTargetV2(usage: GameStateV2["usage"], target: AttackTargetV2) {
+  return target.kind === "character"
+    ? { ...usage, attackedTargetCardIdsThisTurn: [...usage.attackedTargetCardIdsThisTurn, target.cardId] }
+    : usage;
 }
 
 function battleRankV2(owner: PlayerIndex, zone: FieldZoneV2, activePlayer: PlayerIndex): number {
@@ -37,12 +42,44 @@ export function attackDistanceV2(
   const defender = actor === 0 ? 1 : 0;
   if (state.activePlayer === actor && target.kind === "character" && targetZone === "rear"
     && cardHasEffectIdentityV2(state, attackerId, "BP01-049") && !isCardEffectSuppressedV2(state, attackerId)) return 1;
+  if (state.battle && state.activePlayer === actor && target.kind === "character" && attackerZone === "vanguard"
+    && active(state, target.cardId, "BP02-058")) return 3;
   return battleDistanceV2(actor, attackerZone, defender, targetZone);
+}
+
+export function effectiveBattleDistanceV2(state: GameStateV2, attackerId: string, defenderId: string): number {
+  const actor = state.activePlayer;
+  const enemy = actor === 0 ? 1 : 0;
+  if (locateBattleFieldCardV2(state.players[enemy], attackerId)) [attackerId, defenderId] = [defenderId, attackerId];
+  const from = locateBattleFieldCardV2(state.players[actor], attackerId);
+  const to = locateBattleFieldCardV2(state.players[enemy], defenderId);
+  return from && to ? attackDistanceV2(state, actor, attackerId, from, { kind: "character", cardId: defenderId }, to) : Infinity;
+}
+
+function active(state: GameStateV2, id: string, no: string) {
+  return cardHasEffectIdentityV2(state, id, no) && !isCardEffectSuppressedV2(state, id);
+}
+
+function rearLocked(state: GameStateV2, id: string) {
+  return state.players.some((side, seat) => {
+    if (!side.field.rear.includes(id)) return false;
+    const enemies = Object.values(state.players[seat === 0 ? 1 : 0].field).flat();
+    return zoneCardsV2(state, enemies).some(source => active(state, source, "PB02-007")
+      && !isCardProtectedFromCharacterEffectV2(state, id, source, c => effectiveValueV2(state, c, "level"))
+      && enemies.some(other => other !== source && state.cards[other].features.some(f => f.includes("银河护卫队"))));
+  });
+}
+
+export function movementBlockedV2(state: GameStateV2, id: string) {
+  return state.usage.movementBlockedCardIds.includes(id) || rearLocked(state, id)
+    || (active(state, id, "PB02-007") && state.players.some(p => zoneCardsV2(state, Object.values(p.field).flat()).includes(id)));
 }
 
 /** Check both entry into the attack sequence and the current target window. */
 export function attackBlockedV2(state: GameStateV2, id: string): boolean {
-  return state.usage.attackBlockedCardIds.includes(id)
+  return state.usage.attackBlockedCardIds.includes(id) || rearLocked(state, id)
+    || (active(state, id, "BP02-020") && state.players.some(p => locateBattleFieldCardV2(p, id)
+      && Object.values(p.field).flat().some(other => other !== id && state.cards[other].name === state.cards[id].name)))
     || (cardHasEffectIdentityV2(state, id, "SD05-007") && !isCardEffectSuppressedV2(state, id));
 }
 

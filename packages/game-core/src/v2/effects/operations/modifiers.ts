@@ -1,4 +1,4 @@
-import { addModifierV2 } from "../rangeLifecycle";
+import { addModifierV2 } from "../valueLifecycle";
 
 import type { OperationHandlers } from "./types";
 

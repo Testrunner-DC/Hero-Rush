@@ -1,14 +1,12 @@
-import { battleControllerV2 } from "../control";
+import { attachmentIssueV2 } from "../effects/attachmentRules";
+import { baseCardCount, cardsInBase, occupiedBaseSlots } from "../effects/baseCards";
+import { battleControllerV2, battleRetreatV2 } from "../control";
 import { battleRoles, eventOf, faceUpRoles, fieldZones, hasFeature, opponentOf, useKey } from "../effects/selectors";
 import { turnModifier } from "../effects/combinations";
 import type { AtomicOperationV2, FieldZoneV2, GameStateV2, PlayerIndex } from "../model";
 import { effectiveValueV2 } from "../effects/effectiveValues";
 import { effectTargetFilter } from "../effects/targeting";
 import { registerEffectV2, type EffectContextV2, type EffectDefinitionV2 } from "../effects/registry";
-
-function baseCards(state: GameStateV2, actor: PlayerIndex): string[] {
-  return [...state.players[actor].baseCards, ...state.players[actor].baseCovered];
-}
 
 function unusedThisTurn(state: GameStateV2, sourceCardId: string, effectId: string): boolean {
   return !(state.usage.effectUseKeysThisTurn ?? []).includes(useKey(sourceCardId, effectId));
@@ -44,7 +42,7 @@ function recoverMachineToBase(cardNo: string, effectId: string, label: string, s
       const summon = eventOf(context, "CHARACTER_SUMMONED");
       return summon?.cardId === source && (scope === "field" || summon.destination !== "base");
     },
-    condition: (state, actor) => baseCards(state, actor).length < 6 && levelOneMachines(state, actor).length > 0,
+    condition: (state, actor) => occupiedBaseSlots(state, actor) < 6 && levelOneMachines(state, actor).length > 0,
     targeting: (state, actor) => ({ choices: levelOneMachines(state, actor), min: 1, max: 1, prompt: "选择己方撤退区 1 张 Lv1【机械】角色放置进基地" }),
     buildOperations: (_state, _actor, _source, targets) => [{ kind: "MOVE_TO_BASE", cardId: targets[0], face: "up" }],
   };
@@ -119,7 +117,7 @@ const definitions: EffectDefinitionV2[] = [
     usage: "turn_once",
     sourceZones: ["field", "base"],
     ruleRefs: ["301.25", "301.32", "304.2"],
-    canActivate: (state, actor, source) => unusedThisTurn(state, source, "remote-specialization-attach") && faceUpRoles(state, actor).some((id) => id !== source),
+    canActivate: (state, actor, source) => unusedThisTurn(state, source, "remote-specialization-attach") && faceUpRoles(state, actor).some((id) => !attachmentIssueV2(state, source, id)),
     targeting: (state, actor, source) => {
       const hosts = faceUpRoles(state, actor).filter((id) => id !== source);
       const attached = hosts.flatMap((id) => state.attachments[id] ?? []);
@@ -171,7 +169,7 @@ const definitions: EffectDefinitionV2[] = [
     cardNo: "SD01-005",
     effectId: "full-call",
     contract: {
-      cost: "resolution-first:retreat-two-own-base-cards", target: "two-own-base-cards-face-up-or-down",
+      cost: "resolution-first:retreat-two-own-base-cards", target: "two-own-base-cards",
       resolution: "draw-two-only-if-both-retreated-cards-are-red", duration: "instant",
     },
     label: "充盈呼唤",
@@ -180,8 +178,8 @@ const definitions: EffectDefinitionV2[] = [
     optional: true,
     ruleRefs: ["301.18", "301.32", "304.1"],
     eventFilter: (_state, _actor, source, context) => selfSummoned(context, source),
-    condition: (state, actor) => baseCards(state, actor).length >= 2,
-    targeting: (state, actor) => ({ choices: baseCards(state, actor), min: 2, max: 2, prompt: "选择己方基地 2 张卡撤退" }),
+    condition: (state, actor) => baseCardCount(state, actor) >= 2,
+    targeting: (state, actor) => ({ choices: cardsInBase(state, actor), min: 2, max: 2, prompt: "选择己方基地 2 张卡撤退" }),
     buildOperations: (state, actor, _source, targets) => [
       { kind: "RETREAT", cardIds: [...targets] },
       ...(targets.every((id) => state.cards[id]?.attribute === 1) ? [{ kind: "DRAW" as const, actor, count: 2, requiresPreviousSuccess: true }] : []),
@@ -198,11 +196,11 @@ const definitions: EffectDefinitionV2[] = [
     activation: "action",
     sourceZones: ["hand"],
     ruleRefs: ["301.18", "301.32", "304.2"],
-    canActivate: (state, actor) => battleRoles(state, actor).length > 0 && baseCards(state, actor).length > 0 && battleRoles(state, opponentOf(actor)).some((id) => effectiveValueV2(state, id, "level") <= 5),
-    targeting: (state, actor) => ({ choices: [...battleRoles(state, actor), ...baseCards(state, actor), ...battleRoles(state, opponentOf(actor)).filter((id) => effectiveValueV2(state, id, "level") <= 5)], min: 3, max: 3, prompt: "依次选择己方战区角色、己方基地卡、敌方战区 Lv5 或以下角色各 1 张" }),
+    canActivate: (state, actor) => battleRoles(state, actor).length > 0 && baseCardCount(state, actor) > 0 && battleRoles(state, opponentOf(actor)).some((id) => effectiveValueV2(state, id, "level") <= 5),
+    targeting: (state, actor) => ({ choices: [...battleRoles(state, actor), ...cardsInBase(state, actor), ...battleRoles(state, opponentOf(actor)).filter((id) => effectiveValueV2(state, id, "level") <= 5)], min: 3, max: 3, prompt: "依次选择己方战区角色、己方基地卡、敌方战区 Lv5 或以下角色各 1 张" }),
     validateTargets: (state, actor, _source, selected) => {
       const ownBattle = battleRoles(state, actor);
-      const ownBase = baseCards(state, actor);
+      const ownBase = cardsInBase(state, actor);
       const enemy = battleRoles(state, opponentOf(actor)).filter((id) => effectiveValueV2(state, id, "level") <= 5);
       return exactlyOneFrom(selected, ownBattle) && exactlyOneFrom(selected, ownBase) && exactlyOneFrom(selected, enemy) ? null : "必须从三个指定区域各选择 1 张合法卡牌";
     },
@@ -279,7 +277,7 @@ const definitions: EffectDefinitionV2[] = [
     ruleRefs: ["301.13", "301.18", "301.20", "301.27", "301.32", "304.1"],
     eventFilter: (_state, _actor, source, context) => eventOf(context, "CARDS_RETREATED")?.cardIds.includes(source) ?? false,
     condition: (state, actor) => {
-      if (baseCards(state, actor).length > 4) return false;
+      if (occupiedBaseSlots(state, actor) > 4) return false;
       return state.players[actor].baseCovered.some((covered) => state.players[actor].retreat.filter((id) => state.cards[id]?.deckKind === "main" && effectiveValueV2(state, id, "level") === effectiveValueV2(state, covered, "level")).length >= 2);
     },
     targeting: (state, actor) => ({ choices: state.players[actor].baseCovered.filter((covered) => state.players[actor].retreat.filter((id) => state.cards[id]?.deckKind === "main" && effectiveValueV2(state, id, "level") === effectiveValueV2(state, covered, "level")).length >= 2), min: 1, max: 1, prompt: "选择己方基地 1 张盖卡展示" }),
@@ -299,7 +297,7 @@ const definitions: EffectDefinitionV2[] = [
     eventFilter: (_state, _actor, source, context) => eventOf(context, "CARDS_REVEALED")?.sourceCardId === source,
     condition: (state, actor, _source, context) => {
       const covered = eventOf(context, "CARDS_REVEALED")?.cards[0]?.instanceId;
-      return Boolean(covered && state.players[actor].retreat.filter((id) => state.cards[id]?.deckKind === "main" && effectiveValueV2(state, id, "level") === effectiveValueV2(state, covered, "level")).length >= 2 && baseCards(state, actor).length <= 4);
+      return Boolean(covered && state.players[actor].retreat.filter((id) => state.cards[id]?.deckKind === "main" && effectiveValueV2(state, id, "level") === effectiveValueV2(state, covered, "level")).length >= 2 && occupiedBaseSlots(state, actor) <= 4);
     },
     targeting: (state, actor, _source, context) => {
       const covered = eventOf(context, "CARDS_REVEALED")!.cards[0].instanceId;
@@ -370,7 +368,7 @@ const definitions: EffectDefinitionV2[] = [
     usage: "turn_once",
     sourceZones: ["field", "base"],
     ruleRefs: ["301.25", "301.32", "304.2"],
-    canActivate: (state, actor, source) => unusedThisTurn(state, source, "melee-specialization-attach") && faceUpRoles(state, actor).some((id) => id !== source),
+    canActivate: (state, actor, source) => unusedThisTurn(state, source, "melee-specialization-attach") && faceUpRoles(state, actor).some((id) => !attachmentIssueV2(state, source, id)),
     targeting: (state, actor, source) => ({ choices: faceUpRoles(state, actor).filter((id) => id !== source), min: 1, max: 1, prompt: "选择 1 张己方场上角色作为宿主" }),
     buildOperations: (state, _actor, source, targets) => {
       const old = [...(state.attachments[targets[0]] ?? [])];
@@ -393,7 +391,7 @@ const definitions: EffectDefinitionV2[] = [
       const event = eventOf(context, "CARDS_RETREATED");
       return Boolean(event?.reason === "summon_payment" && event.cardIds.includes(source));
     },
-    condition: (state, actor) => state.players[actor].deck.length > 0 && baseCards(state, actor).length < 6,
+    condition: (state, actor) => state.players[actor].deck.length > 0 && occupiedBaseSlots(state, actor) < 6,
     buildOperations: (state, actor, source) => [{ kind: "MOVE_TO_BASE", cardId: state.players[actor].deck[0], face: "down" }, { kind: "MOVE_TO_DECK_BOTTOM", cardId: source, requiresPreviousSuccess: true }],
   },
   {
@@ -409,12 +407,12 @@ const definitions: EffectDefinitionV2[] = [
     ruleRefs: ["301.20", "303.2.a.4", "304.1"],
     eventFilter: (state, actor, _source, context) => {
       const event = eventOf(context, "CHARACTER_BATTLE_RESOLVED");
-      return Boolean(event && event.defeatedCardIds.some((id) => battleControllerV2(state, event, id) === actor && hasFeature(state, id, "机械")));
+      return Boolean(event && event.defeatedCardIds.some((id) => battleControllerV2(state, event, id) === actor && battleRetreatV2(state, event, id) && hasFeature(state, id, "机械")));
     },
-    condition: (state, actor) => baseCards(state, actor).length < 6,
+    condition: (state, actor) => occupiedBaseSlots(state, actor) < 6,
     buildOperations: (state, actor, _source, _targets, context) => {
       const event = eventOf(context, "CHARACTER_BATTLE_RESOLVED");
-      const defeated = event?.defeatedCardIds.find((id) => battleControllerV2(state, event, id) === actor && hasFeature(state, id, "机械"));
+      const defeated = event?.defeatedCardIds.find((id) => battleControllerV2(state, event, id) === actor && battleRetreatV2(state, event, id) && hasFeature(state, id, "机械"));
       return defeated ? [{ kind: "MOVE_TO_BASE", cardId: defeated, face: "down", controller: actor }] : [];
     },
   },
@@ -467,7 +465,7 @@ const definitions: EffectDefinitionV2[] = [
     usage: "turn_once",
     sourceZones: ["field"],
     ruleRefs: ["301.26", "304.2"],
-    canActivate: (state, actor, source) => unusedThisTurn(state, source, "equivalent-exchange-detach") && baseCards(state, actor).length < 6 && (state.attachments[source] ?? []).some((id) => effectiveValueV2(state, id, "level") === 1),
+    canActivate: (state, actor, source) => unusedThisTurn(state, source, "equivalent-exchange-detach") && occupiedBaseSlots(state, actor) < 6 && (state.attachments[source] ?? []).some((id) => effectiveValueV2(state, id, "level") === 1),
     targeting: (state, _actor, source) => ({ choices: (state.attachments[source] ?? []).filter((id) => effectiveValueV2(state, id, "level") === 1), min: 1, max: 1, prompt: "选择此卡 1 张 Lv1 结附卡解除至己方基地" }),
     buildOperations: (_state, _actor, source, targets) => [{ kind: "DETACH", cardId: targets[0], destination: "base" }, markUsed(source, "equivalent-exchange-detach")],
   },
@@ -484,10 +482,10 @@ const definitions: EffectDefinitionV2[] = [
     ruleRefs: ["301.12", "304.2"],
     canActivate: (state, actor) => {
       const roles = state.players[actor].retreat.filter((id) => state.cards[id]?.deckKind === "main");
-      return roles.length >= 9 && roles.every((id) => state.cards[id]?.attribute === 2) && (fieldZones.some((zone) => state.players[actor].field[zone].length === 0) || baseCards(state, actor).length < 6);
+      return roles.length >= 9 && roles.every((id) => state.cards[id]?.attribute === 2) && (fieldZones.some((zone) => state.players[actor].field[zone].length === 0) || occupiedBaseSlots(state, actor) < 6);
     },
     targeting: (state, actor) => ({
-      choices: [...fieldZones.filter((zone) => state.players[actor].field[zone].length === 0).map((zone) => `zone:${zone}`), ...(baseCards(state, actor).length < 6 ? ["zone:base"] : [])],
+      choices: [...fieldZones.filter((zone) => state.players[actor].field[zone].length === 0).map((zone) => `zone:${zone}`), ...(occupiedBaseSlots(state, actor) < 6 ? ["zone:base"] : [])],
       min: 1,
       max: 1,
       prompt: "选择此卡放置进己方场上的位置",

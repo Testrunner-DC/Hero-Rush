@@ -180,9 +180,22 @@ try {
       await confirm.click();
       assert.deepEqual(await page.evaluate(() => window.commands.splice(0)), [initial]);
     }
+    // Preserve the same target and choice IDs across stats, never the old draft.
+    for (const valueType of ["level", "power"]) {
+      const changed = structuredClone(otherTarget);
+      changed.pendingDecision.continuation.valueType = valueType;
+      await page.getByRole("button", { name: /^(下移|Down|ลง)$/ }).first().click();
+      await rerender(changed);
+      const unit = valueType === "level" ? "Lv" : ({ zh: "战力", th: "พลัง", en: "Power" })[locale];
+      const rows = await labels();
+      assert.equal(rows.length, 2);
+      assert.ok(rows.every(label => label.includes(" · " + unit + " ")));
+      await confirm.click();
+      assert.deepEqual(await page.evaluate(() => window.commands.splice(0)), [initial]);
+    }
     assert.deepEqual(errors, []);
     await context.close();
-    console.log(locale, "movement hint, selection and continuous R order passed");
+    console.log(locale, "movement hint, selection and continuous R/Lv/Power order passed");
   }
 } finally {
   await browser.close();

@@ -1,3 +1,4 @@
+import { attachmentIssueV2 } from "../../effects/attachmentRules";
 import { eventOf, faceUpRoles, hasFeature, useKey } from "../../effects/selectors";
 import { turnModifier } from "../../effects/combinations";
 import type { GameStateV2, PlayerIndex } from "../../model";
@@ -33,6 +34,18 @@ export const ownWebPlaced: TriggerFilter = (state, actor, _source, context) => {
   const event = eventOf(context, "CHARACTER_PLACED");
   return Boolean(event?.actor === actor && hasFeature(state, event.cardId, "蛛网"));
 };
+
+// SP01-021 reads "card"; SP01-063 reads "character" and uses ownWebPlaced only.
+export const ownWebCardPlaced: TriggerFilter = (state, actor, source, context) => {
+  const attached = eventOf(context, "CARD_ATTACHED");
+  return attached ? attached.enteredFor === actor && hasFeature(state, attached.cardId, "蛛网")
+    : ownWebPlaced(state, actor, source, context);
+};
+
+export function machineTargets(state: GameStateV2, actor: PlayerIndex, source: string) {
+  return state.players[actor].retreat.filter(id =>
+    hasFeature(state, id, "机械") && !attachmentIssueV2(state, id, source));
+}
 
 export const stateRetreatBySource: TriggerFilter = (_state, _actor, source, context) => {
   const event = eventOf(context, "CARDS_RETREATED");

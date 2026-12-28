@@ -10,6 +10,14 @@ export function battleControllerV2(
   return null;
 }
 
+/** An ability requiring entry into RETREAT also checks the card's actual destination. */
+export function battleRetreatV2(
+  state: GameStateV2, event: Extract<GameEventV2, { type: "CHARACTER_BATTLE_RESOLVED" }>, id: string,
+) {
+  return event.defeatedCardIds.includes(id) && !!state.cards[id]
+    && state.players[state.cards[id].owner].retreat.includes(id);
+}
+
 export type EffectSourceZoneV2 = "hand" | "field" | "base" | "retreat" | "void" | "timeline" | "attachment";
 
 /**

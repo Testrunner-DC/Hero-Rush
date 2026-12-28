@@ -44,10 +44,10 @@ const labels: Readonly<Record<string, Copy> & Record<GameEventV2["type"], Copy>>
   ],
   "选择己方空战区或基地明置此卡": ["Place face up in an empty Battle zone or in your Base.", "选择己方空战区或基地明置此卡", "วางการ์ดหงายในเขตต่อสู้ที่ว่างหรือฐานของคุณ"],
   "选择己方空战区或基地明置角色": ["Place the character face up in an empty Battle zone or in your Base.", "选择己方空战区或基地明置角色", "วางตัวละครหงายในเขตต่อสู้ที่ว่างหรือฐานของคุณ"],
-  "选择基地全部 6 张卡撤退，再选择己方空战区或腾出的基地明置此卡": [
-    "Select all 6 Base cards to retreat, then choose an empty Battle zone or your cleared Base.",
-    "选择基地全部 6 张卡撤退，再选择空战区或腾出的基地。",
-    "เลือกการ์ดในฐานทั้ง 6 ใบให้ถอยทัพ แล้วเลือกเขตต่อสู้ที่ว่างหรือฐานที่เพิ่งว่าง",
+  "选择基地 6 张卡撤退，再选择己方空战区或腾出的基地明置此卡": [
+    "Select 6 cards in your Base to retreat, then choose an empty Battle zone or a free Base slot.",
+    "选择基地 6 张卡撤退，再选择空战区或腾出的基地。",
+    "เลือกการ์ดในฐาน 6 ใบให้ถอยทัพ แล้วเลือกช่องว่างในเขตต่อสู้หรือฐาน",
   ],
   "选择我方战区 1 张人类角色撤退，并选择莫比亚斯的放置战区": [
     "Retreat 1 Human from your Battle zone. Place this card in that zone or an empty one.",
@@ -445,6 +445,8 @@ const operationNames: Readonly<Record<string, string>> = {
   ATTACH: "แนบ", DETACH: "แยก", MARK_EFFECT_USED: "บันทึกการใช้เอฟเฟกต์", FORBID_SUMMON_PAYMENT: "ห้ามใช้จ่ายค่าร่าย",
   FORBID_HIGH_LEVEL_SUMMON_PAYMENT: "ห้ามใช้จ่ายค่าร่ายระดับสูง", FORBID_MOVE: "ห้ามย้าย", REORDER_DECK_CARDS: "เรียงเด็คใหม่",
   GRANT_COPIED_EFFECTS: "คัดลอกเอฟเฟกต์", GRANT_ADDITIONAL_CHARACTER_ATTACK: "ให้โจมตีตัวละครเพิ่ม", REDIRECT_ATTACK_TARGET: "เปลี่ยนเป้าโจมตี",
+  BANISH_RANDOM_COVERED: "สุ่มตัดการ์ดคว่ำไปวอยด์", GRANT_EXTRA_ATTACK: "เพิ่มโอกาสโจมตี",
+  GRANT_ACTIVATION: "เพิ่มจำนวนครั้งที่ใช้เอฟเฟกต์", LOSE_KEYWORD: "สูญเสียการสกัดกั้น", AMPLIFY_POWER_LOSS: "เพิ่มค่าพลังที่ลดลง",
   SKIP_BATTLE_PHASE: "ข้ามช่วงต่อสู้", FORBID_ATTACK: "ห้ามโจมตี",
 };
 

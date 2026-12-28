@@ -142,7 +142,8 @@ async function check(browser, [locale, width, practice, start, keep, activate, c
       assert.equal(last.players[1].handCount, count + 1);
       const atoms = sent.filter(m => m.type === "SANDBOX_COMMAND_V2" && m.payload.kind === "ATOMIC");
       assert.deepEqual(atoms.map(m => m.payload.operations), [[{ kind: "DRAW", actor: 1, count: 1 }]]);
-      await panel.locator("header button").click();
+      await press(button(panel, "关闭 · T"));
+      await panel.waitFor({ state: "hidden" });
     }
     await press(page.locator('a[href="/battle"]:visible').first());
     await page.locator(".hra-lobby").waitFor();

@@ -167,8 +167,8 @@ describe("V2 M3 战斗主流程", () => {
     const actor = state.activePlayer;
     const left = placeFromHand(state, actor, "flankLeft");
     const right = placeFromHand(state, actor, "flankRight");
-    state.cards[left].range = 1;
-    state.cards[right].range = 1;
+    state.cards[left].range = 2;
+    state.cards[right].range = 2;
     const entered = enterBattleAdjust(state);
     if (!entered.ok) throw new Error(entered.message);
     const layout = command(entered.state, actor, { type: "SUBMIT_BATTLE_LAYOUT", layout: currentLayout(entered.state, actor) });
@@ -190,6 +190,7 @@ describe("V2 M3 战斗主流程", () => {
     const responseSummonId = state.players[actor].hand[0];
     state.cards[attackerId].power = 2000;
     state.cards[attackerId].range = 3;
+    state.cards[responseSummonId].range = 2;
     state.cards[responseSummonId].printedKeywords = ["counter"];
 
     const entered = enterBattleAdjust(state);

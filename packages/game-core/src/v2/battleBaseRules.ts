@@ -1,4 +1,4 @@
-import { battleFieldZonesV2, locateBattleFieldCardV2 } from "./battleTargetRules";
+import { battleFieldZonesV2, movementBlockedV2, locateBattleFieldCardV2 } from "./battleTargetRules";
 import type { BattleBaseLocationV2, CommandErrorCodeV2, GameStateV2, PlayerIndex, PlayerStateV2 } from "./model";
 
 type Movement = { cardId: string; from: BattleBaseLocationV2; destination: BattleBaseLocationV2 };
@@ -14,7 +14,7 @@ export function battleBaseMoveIssue(
   const player = state.players[actor];
   const fromBase = from === "base";
   if (fromBase === (destination === "base")) return { code: "INVALID_TARGET", message: "战基移动必须发生在战区与基地之间" };
-  if (state.usage.movementBlockedCardIds.includes(cardId)) return { code: "CARD_MOVE_FORBIDDEN", message: "该角色本回合不能战基移动" };
+  if (movementBlockedV2(state, cardId)) return { code: "CARD_MOVE_FORBIDDEN", message: "该角色本回合不能战基移动" };
   if (origin === "action" && state.usage.movedCardIds.includes(cardId)) return { code: "CARD_ALREADY_MOVED", message: "该角色本回合已经战基移动" };
   const covered = origin === "action" && fromBase && player.baseCovered.includes(cardId);
   const present = from === "base" ? player.baseCards.includes(cardId) || covered : player.field[from].includes(cardId);

@@ -87,11 +87,11 @@
       "server/src/game/",
       "server/src/replay/"
     ],
-    "packages/game-core/src/v2/effects/rangeLifecycle": [
+    "packages/game-core/src/v2/effects/valueLifecycle": [
       "packages/game-core/src/v2/kernel",
       "packages/game-core/src/v2/projection",
       "packages/game-core/src/v2/effects/atomicOps",
-      "packages/game-core/src/v2/effects/rangeOrder",
+      "packages/game-core/src/v2/effects/valueOrder",
       "packages/game-core/src/v2/effects/runtime"
     ],
     "server/src/ports/": [

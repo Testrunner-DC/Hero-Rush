@@ -293,7 +293,7 @@ export default {
     "[เสริมพลังมหัศจรรย์] ฮิวแมนทอร์ช", "TRIG [สนาม เทิร์นละครั้ง] เมื่อการ์ดคุณกลับไปใต้เด็ค ในเทิร์นนี้ใบนี้ได้รับ R +1 และได้รับพลัง +1000 ต่อการ์ดแฟนแทสติกโฟร์แต่ละใบในสนามคุณ",
   ],
   "BP01-074": [
-    "[Curse of Knowledge] Mister Fantastic", "COUNTER · ACTI [REAR, once per turn] If you have exactly 4 cards in hand, place 1 Lv4 character from hand onto your FIELD. Otherwise return 1 character from your RETREAT to the bottom of your deck.",
+    "[Genius Burden] Mr.Fantastic", "COUNTER · ACTI [REAR, once per turn] If you have exactly 4 cards in hand, place 1 Lv4 character from hand onto your FIELD. Otherwise return 1 character from your RETREAT to the bottom of your deck.",
     "[คำสาปแห่งปัญญา] มิสเตอร์แฟนตาสติก", "COUNTER · ACTI [แนวหลัง เทิร์นละครั้ง] หากคุณมีการ์ดในมือ 4 ใบพอดี วางตัวละคร Lv4 จากมือ 1 ใบลงสนามคุณ มิฉะนั้น คืนตัวละคร 1 ใบจากกองถอยทัพคุณไปใต้เด็ค",
   ],
   "BP01-075": [

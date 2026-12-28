@@ -1,6 +1,6 @@
 import type { AtomicOperationV2, GameStateV2, PlayerIndex } from "../model";
 import { effectiveValueV2 } from "../effects/effectiveValues";
-import { fieldPlacement, ifSuccessful, pairedTargets, turnModifier } from "../effects/combinations";
+import { discardTop, fieldPlacement, ifSuccessful, pairedTargets, turnModifier } from "../effects/combinations";
 import { samePrintedNameV2 } from "../effects/keywords";
 import { registerEffectV2, type EffectDefinitionV2 } from "../effects/registry";
 import { battleBaseDestinations, battleRoles, eventOf, hasFeature, opponentOf, prunedByOwnEffect, useKey } from "../effects/selectors";
@@ -63,24 +63,6 @@ function prune(cardNo: string, effectId: string, label: string, first: PickCards
   };
 }
 
-function discardTop(cardNo: string, effectId: string, label: string, pick: PickCards, prompt: string, then: Then): EffectDefinitionV2 {
-  const field = cardNo === "SD06-018";
-  return {
-    cardNo, effectId, label, sourceZones: field ? ["field", "base"] : ["field"],
-    trigger: "CHARACTER_PLACED", optional: true, allowNoTargets: true, eventFilter: entered,
-    ruleRefs: ["301.15", "301.38", "304.1"],
-    contract: { cost: "discard-top-one", target: "one-enemy-on-battle", resolution: effectId, duration: cardNo === "SD06-011" ? "turn" : "instant" },
-    condition: (s, a) => s.players[a].deck.length > 0,
-    targeting(s, a, id) {
-      const choices = pick(s, a, id);
-      const count = choices.length ? 1 : 0;
-      return { choices, min: count, max: count, prompt };
-    },
-    buildOperations: (s, a, id, ids) => ifSuccessful({ kind: "DISCARD_DECK_TOP", actor: a, count: 1, sourceCardId: id },
-      ...(ids.length ? [then(s, a, id, ids[0])] : [])),
-  };
-}
-
 const definitions: EffectDefinitionV2[] = [
   prune("SD06-001", "genius-burden", "天才的重负", purple,
     (s, a, id) => enemyBattle(s, a, id).filter(t => effectiveValueV2(s, t, "level") <= 4),
@@ -115,7 +97,7 @@ const definitions: EffectDefinitionV2[] = [
     (s, a, id) => s.players[a].retreat.filter(t => !samePrintedNameV2(s, id, t) && hasFeature(s, t, "黑暗教团")),
     "我方撤退区1张与此卡名称不同的黑暗教团角色", "recover-black-order", recover),
   discardTop("SD06-011", "swarming-assault", "蜂拥突袭", enemyBattle, "选择敌方战区1张角色",
-    (s, _a, id, t) => modifier(s)(id, t, "power", -1000, "swarming-assault")),
+    (s, _a, id, t) => modifier(s)(id, t, "power", -1000, "swarming-assault"), "battle", "turn"),
   discardTop("SD06-012", "giant-crash", "巨兽冲撞",
     (s, a, id) => enemyBattle(s, a, id).filter(t => effectiveValueV2(s, t, "level") <= 3
       && battleBaseDestinations(s, opponentOf(a), t).includes("base")), "选择敌方战区1张Lv3或以下角色移入基地",
@@ -156,7 +138,7 @@ const definitions: EffectDefinitionV2[] = [
     (s, a, id) => enemyBattle(s, a, id).filter(t => effectiveValueV2(s, t, "level") <= 3
       && !isCardEffectSuppressedV2(s, t) && [t, ...(s.effectCopies ?? []).filter(copy => copy.targetCardId === t).map(copy => copy.copiedFromCardId)]
         .some(role => /(?:^|,)(?:COUNTER·)?ACTI(?:,|$)/.test(s.cards[role]?.effectText ?? ""))),
-    "选择敌方战区1张Lv3或以下且拥有起动效果的角色", retreat),
+    "选择敌方战区1张Lv3或以下且拥有起动效果的角色", retreat, "field"),
 ];
 
 export function registerPowerEffectsV2() {

@@ -92,7 +92,7 @@ describe("301.41.e/j 地下之声的限时 R 变更", () => {
     expect(range(changed)).toBe(2);
     const restored = JSON.parse(JSON.stringify(changed));
     expect(hashStateV2(restored)).toBe(hashStateV2(changed));
-    expect(JSON.stringify(projectBattleViewV2(changed, actor, hashStateV2(changed)))).not.toContain("pausedRangeSources");
+    expect(JSON.stringify(projectBattleViewV2(changed, actor, hashStateV2(changed)))).not.toContain("pausedValueSources");
     const next = applyAtomicOperationsV2(restored, [
       { kind: "ATTACH", hostCardId: target, cardId: later },
       { kind: "RETREAT", cardIds: [first] },
@@ -185,13 +185,13 @@ describe("301.41.o/p 同时生效的常驻 R 变更", () => {
     expect(values[1]).not.toBe(3);
     const view = projectBattleViewV2(state, actor, hashStateV2(state));
     expect(view.pendingDecision).toEqual(decision);
-    expect(JSON.stringify(view)).not.toContain("rangeOrdering");
+    expect(JSON.stringify(view)).not.toContain("valueOrdering");
     expect(projectBattleViewV2(state, actor === 0 ? 1 : 0, hashStateV2(state)).pendingDecision).toBeFalsy();
     for (const cardIds of [decision.choices, [...decision.choices].reverse()]) {
       const command = { type: "ANSWER_DECISION" as const, decisionId: decision.id, cardIds };
       const result = submit(state, command);
       expect(range(result.state)).toBe(values[decision.choices.indexOf(cardIds[1])]);
-      expect(result.state.rangeOrdering).toBeUndefined();
+      expect(result.state.valueOrdering).toBeUndefined();
       expect(submit(JSON.parse(JSON.stringify(state)), command)).toEqual(result);
     }
   });
@@ -202,7 +202,7 @@ describe("301.41.o/p 同时生效的常驻 R 变更", () => {
     const next = submit(result.state, { type: "MOVE_BATTLE_BASE", cardId: source, from: "flankLeft", destination: "base" });
     expect(range(next.state)).toBe(3);
     const cleared = submit(next.state, { type: "MOVE_BATTLE_BASE", cardId: namor, from: "flankRight", destination: "base" });
-    expect(cleared.state.rangeOrders).toBeUndefined();
+    expect(cleared.state.valueOrders).toBeUndefined();
     expect(range(cleared.state)).toBe(cleared.state.cards[target].range + 1);
   });
 
@@ -219,7 +219,7 @@ describe("301.41.o/p 同时生效的常驻 R 变更", () => {
     const resolved = submit(after.state, { type: "ANSWER_DECISION", decisionId: after.state.decision!.id, cardIds: ["resolve"] });
     expect(resolved.state.players[state.activePlayer].deck.length).toBe(own.deck.length - 1);
     expect(resolved.state.decision).toBeNull();
-    expect(applyAtomicOperationsV2(resolved.state, [{ kind: "RETREAT", cardIds: [target] }]).state.rangeOrders).toBeUndefined();
+    expect(applyAtomicOperationsV2(resolved.state, [{ kind: "RETREAT", cardIds: [target] }]).state.valueOrders).toBeUndefined();
   });
 
   it("拒绝对手代排、少选、重复及伪造候选", () => {
@@ -268,7 +268,7 @@ describe("301.41.b/d/g 常驻射程变更与增减的先后", () => {
     expect(range(second.state)).toBe(1);
     const last = applyAtomicOperationsV2(second.state, [{ kind: "RETREAT", cardIds: [loki] }]);
     expect(range(last.state)).toBe(4);
-    expect(last.state.rangeOrders).toBeUndefined();
+    expect(last.state.valueOrders).toBeUndefined();
   });
 
   it("已有 R=0 的角色进入纳摩的先锋，后生效的 R=3 优先且不触发协同作战", () => {
@@ -318,7 +318,7 @@ describe("301.41.b/d/g 常驻射程变更与增减的先后", () => {
     expect(range(applyAtomicOperationsV2(applied.state, [{ kind: "RETREAT", cardIds: [ant] }]).state)).toBe(2);
     const lost = applyAtomicOperationsV2(applied.state, [{ kind: "RETREAT", cardIds: [source] }, { kind: "RETREAT", cardIds: [ant] }]);
     expect(range(lost.state)).toBe(0);
-    expect(lost.state.rangeOrders).toBeUndefined();
+    expect(lost.state.valueOrders).toBeUndefined();
   });
 
   it("同一个常驻来源一直生效，后续的加成不会因无关动作重复清除", () => {
@@ -354,10 +354,10 @@ describe("301.41.o/p 与 304.1.h 效果中途排序", () => {
     expect(pending.state.players[actor].hand).toHaveLength(1);
     expect(pending.state.effects.resolvedEffectIds).toEqual([]);
     expect(pending.events.map(event => event.type)).toEqual(["EFFECT_PRESENTED", "TURN_CARDS_DRAWN", "BATTLE_BASE_MOVED"]);
-    expect(pending.state.rangeOrdering?.resume?.effect.operations).toEqual(effect.operations.slice(2));
+    expect(pending.state.valueOrdering?.resume?.effect.operations).toEqual(effect.operations.slice(2));
     for (const seat of [0, 1] as const) {
       const view = projectBattleViewV2(pending.state, seat, hashStateV2(pending.state));
-      expect(JSON.stringify(view)).not.toMatch(/rangeOrdering|previousSucceeded|requiresPreviousSuccess/);
+      expect(JSON.stringify(view)).not.toMatch(/valueOrdering|previousSucceeded|requiresPreviousSuccess/);
     }
     const answer = { type: "ANSWER_DECISION" as const, decisionId: decision.id, cardIds: decision.choices };
     expect(() => submit(pending.state, { ...answer, cardIds: ["forged", decision.choices[0]] })).toThrow();
@@ -366,7 +366,7 @@ describe("301.41.o/p 与 304.1.h 效果中途排序", () => {
       expect(range(done.state)).toBe(decision.continuation.currentEffects.find(e => e.id === cardIds[1])!.value);
       expect(done.state.players[actor].hand).toHaveLength(4);
       expect(done.state.effects.resolvedEffectIds).toEqual(["first", "second"]);
-      expect(done.state.rangeOrdering).toBeUndefined();
+      expect(done.state.valueOrdering).toBeUndefined();
       expect(done.events.filter(e => e.type === "EFFECT_PRESENTED")).toHaveLength(1);
       expect(done.events.filter(e => e.type === "BATTLE_BASE_MOVED")).toHaveLength(0);
       expect(submit(JSON.parse(JSON.stringify(pending.state)), { ...answer, cardIds })).toEqual(done);

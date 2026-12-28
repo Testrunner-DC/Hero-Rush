@@ -182,6 +182,7 @@ describe("attack opportunity after victory triggers", () => {
     const start = fixture();
     responding(start);
     start.state.cards[start.a].power = 3000;
+    start.state.cards[start.b].range = 3; // The rear must reach the opposing vanguard.
     return start;
   }
 
@@ -232,7 +233,10 @@ describe("attack opportunity after victory triggers", () => {
     state.battle!.attackedCardIds.push(a);
     state.cards[a].printedKeywords = ["combo"];
     const second = passBoth(state).state;
-    expect(second.battle).not.toHaveProperty("pendingComboCardId");
+    // A post-win trigger can now grant a genuine third attack. Combo alone cannot.
+    expect(second.battle?.pendingComboCardId).toBe(a);
+    const bonus = applyAtomicOperationsV2(second, [{ kind: "GRANT_EXTRA_ATTACK", cardId: a }]).state;
+    expect(advance(bonus).flow).toMatchObject({ kind: "BATTLE_ATTACK", attackerId: a });
     expect(advance(second).flow).toMatchObject({ kind: "BATTLE_ATTACK", attackerId: b, zone: "rear" });
   });
 

@@ -1,16 +1,16 @@
-import { requestRangeOrderV2 } from "./rangeOrder";
-import { settleRangeTransitionV2 } from "./rangeLifecycle";
-import { conflictsWithUniqueV2 } from "./keywords";
+import { requestValueOrderV2 } from "./valueOrder";
+import { settleValueTransitionV2 } from "./valueLifecycle";
+import { uniqueConflict, conflictsWithUniqueV2 } from "./keywords";
 import type { AtomicOperationV2, AtomicOperationKindV2, CardInstanceIdV2, GameEventV2, GameStateV2 } from "../model";
 
 import { executeAtom } from "./operations/dispatch";
-import { filterCharacterEffectImmuneTargetsV2, uniqueConflict, validateAtomicOperationV2 } from "./operations/validation";
+import { filterCharacterEffectImmuneTargetsV2, validateAtomicOperationV2 } from "./operations/validation";
 import { applyStateBasedActionsV2, valueChangeEventsV2 } from "./operations/stateChecks";
 
 export { validateAtomicOperationV2, validateAtomicOperationsV2 } from "./operations/validation";
 export { retreatCardsV2 } from "./operations/zones";
 export { applyStateBasedActionsV2, applyVictoryConditionsV2, expireTurnEffectsV2, detectValueChangeEventsV2 } from "./operations/stateChecks";
-export { refreshRangeSourcesV2 } from "./rangeLifecycle";
+export { refreshValueSourcesV2 } from "./valueLifecycle";
 export { ATOMIC_OPERATION_CATALOG_V2, type AtomicOperationDescriptorV2 } from "./operationCatalog";
 
 export interface AtomicExecutionTraceV2 {
@@ -82,21 +82,24 @@ export function applyAtomicOperationsV2(
       && requestedOperation.cardIds.length !== operation.cardIds.length;
     if (operationSucceeded) {
       // Swaps transfer the whole field state, including received modifiers.
-      if (operation.kind !== "SWAP_POSITIONS") state = settleRangeTransitionV2(valuesBefore, state);
+      if (operation.kind !== "SWAP_POSITIONS") state = settleValueTransitionV2(valuesBefore, state);
       events.push(...valueChangeEventsV2(valuesBefore, state, operationSourceCardIdV2(operation), adjustmentOnly));
     }
-    const checked = applyStateBasedActionsV2(state, operationSourceCardIdV2(operation),
-      operation.kind === "ADD_MODIFIER" && operation.modifier.type === "power" ? operation.modifier.targetCardId : undefined);
-    state = checked.state;
-    events.push(...checked.events);
     // Only the effect queue owns a continuation. Stop before the next atom
     // can observe a provisional replacement or move its target away.
-    if (progress && operationSucceeded && valuesBefore.rangeOrders !== state.rangeOrders) {
-      const request = requestRangeOrderV2(valuesBefore, state, events.slice(eventOffset));
+    if (progress && operationSucceeded && valuesBefore.valueOrders !== state.valueOrders) {
+      const request = requestValueOrderV2(valuesBefore, state, events.slice(eventOffset));
       if (request) {
         state = request.state;
         events.splice(eventOffset, events.length - eventOffset, ...request.events);
       }
+    }
+    // A provisional zero must not cause a retreat before the controller chooses.
+    if (!state.valueOrdering) {
+      const checked = applyStateBasedActionsV2(state, operationSourceCardIdV2(operation),
+        operation.kind === "ADD_MODIFIER" && operation.modifier.type === "power" ? operation.modifier.targetCardId : undefined);
+      state = checked.state;
+      events.push(...checked.events);
     }
     trace.push({
       index,
@@ -108,7 +111,7 @@ export function applyAtomicOperationsV2(
       ...(partial && operationSucceeded ? { partial: true } : {}),
     });
     previousSucceeded = operationSucceeded && !partial;
-    if (state.status === "finished" || state.rangeOrdering) break;
+    if (state.status === "finished" || state.valueOrdering) break;
   }
   return { state, events, trace };
 }

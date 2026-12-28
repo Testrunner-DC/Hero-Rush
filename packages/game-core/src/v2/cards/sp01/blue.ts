@@ -1,3 +1,4 @@
+import { conflictsWithUniqueV2 } from "../../effects/keywords";
 import { sourcePlaced } from "../../effects/sourceEvents";
 import { movableToBase } from "../../effects/battleBaseTargets";
 import {
@@ -11,11 +12,11 @@ import {
   useKey,
   zoneChoice,
 } from "../../effects/selectors";
-import type { AtomicOperationV2, PlayerIndex } from "../../model";
+import type { AtomicOperationV2, GameStateV2, PlayerIndex } from "../../model";
 import { effectiveValueV2 } from "../../effects/effectiveValues";
 import { type EffectDefinitionV2 } from "../../effects/registry";
 
-import { allFaceUpCards, modifier, type TriggerFilter, sourceSummoned, stateRetreatBySource, retreatThenDrawOne } from "./mechanisms";
+import { machineTargets, allFaceUpCards, modifier, type TriggerFilter, sourceSummoned, stateRetreatBySource, retreatThenDrawOne } from "./mechanisms";
 
 const sourceMoved: TriggerFilter = (_state, _actor, source, context) =>
   eventOf(context, "BATTLE_BASE_MOVED")?.cardId === source;
@@ -25,6 +26,11 @@ function boostSelfAfterSuccess(source: string, amount: number, prefix: "electro"
     { ...modifier(source, source, "range", amount, `${prefix}-range`), requiresPreviousSuccess: true },
     { ...modifier(source, source, "power", amount * 1000, `${prefix}-power`), requiresPreviousSuccess: true },
   ];
+}
+
+function devourTargets(state: GameStateV2, actor: PlayerIndex) {
+  return state.players[opponentOf(actor)].retreat.filter(id =>
+    effectiveValueV2(state, id, "level") === 3 && hasFeature(state, id, "人类") && !conflictsWithUniqueV2(state, actor, id));
 }
 
 export const blueEffects: EffectDefinitionV2[] = [
@@ -163,9 +169,9 @@ export const blueEffects: EffectDefinitionV2[] = [
     activation: "action",
     sourceZones: ["hand"],
     ruleRefs: ["301.12", "301.13", "301.25", "301.32", "304.2", "305.6"],
-    canActivate: (state, actor) => openFieldZones(state, actor).length > 0 && state.players[actor].retreat.filter((id) => hasFeature(state, id, "共生体")).length >= 4,
+    canActivate: (state, actor, source) => openFieldZones(state, actor).length > 0 && !conflictsWithUniqueV2(state, actor, source) && state.players[actor].retreat.filter((id) => hasFeature(state, id, "共生体")).length >= 4,
     targeting: (state, actor) => {
-      const symbiotes = state.players[actor].retreat.filter((id) => hasFeature(state, id, "共生体"));
+      const symbiotes = state.players[actor].retreat.filter(id => hasFeature(state, id, "共生体") && !conflictsWithUniqueV2(state, actor, id));
       return { choices: [...openFieldZones(state, actor).map(zoneChoice), ...symbiotes], min: 1, max: 1 + symbiotes.length, prompt: "选择纳尔的放置战区，并可选择任意张名称互不相同的撤退区【共生体】角色结附", choiceKind: "mixed" as const };
     },
     validateTargets: (state, actor, _source, selected) => {
@@ -245,8 +251,8 @@ export const blueEffects: EffectDefinitionV2[] = [
     optional: true,
     ruleRefs: ["301.12", "301.13", "301.25", "301.32", "304.1"],
     eventFilter: sourceSummoned,
-    condition: (state, actor) => openFieldZones(state, actor).length > 0 && state.players[opponentOf(actor)].retreat.some((id) => effectiveValueV2(state, id, "level") === 3 && hasFeature(state, id, "人类")),
-    targeting: (state, actor) => ({ choices: [...state.players[opponentOf(actor)].retreat.filter((id) => effectiveValueV2(state, id, "level") === 3 && hasFeature(state, id, "人类")), ...openFieldZones(state, actor).map(zoneChoice)], min: 2, max: 2, prompt: "选择敌方撤退区 1 张 Lv3【人类】角色和我方 1 个空战区；放置后吞噬结附于该角色", choiceKind: "mixed" as const }),
+    condition: (state, actor) => openFieldZones(state, actor).length > 0 && devourTargets(state, actor).length > 0,
+    targeting: (state, actor) => ({ choices: [...devourTargets(state, actor), ...openFieldZones(state, actor).map(zoneChoice)], min: 2, max: 2, prompt: "选择敌方撤退区 1 张 Lv3【人类】角色和我方 1 个空战区；放置后吞噬结附于该角色", choiceKind: "mixed" as const }),
     validateTargets: (state, actor, _source, selected) => selected.filter((id) => state.players[opponentOf(actor)].retreat.includes(id) && effectiveValueV2(state, id, "level") === 3 && hasFeature(state, id, "人类")).length === 1 && selected.filter((id) => id.startsWith("zone:") && openFieldZones(state, actor).includes(parseZone(id))).length === 1 ? null : "必须选择敌方撤退区 1 张 Lv3 人类和我方 1 个空战区",
     buildOperations: (state, actor, source, selected) => {
       const target = selected.find((id) => state.players[opponentOf(actor)].retreat.includes(id))!;
@@ -325,8 +331,8 @@ export const blueEffects: EffectDefinitionV2[] = [
     usage: "turn_once",
     ruleRefs: ["301.13", "301.23", "301.25", "301.32", "304.1", "305.6"],
     eventFilter: sourceMoved,
-    condition: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-nemesis-vulture-move")) && state.players[actor].hand.length >= 3 && state.players[actor].retreat.some((id) => hasFeature(state, id, "机械")),
-    targeting: (state, actor) => ({ choices: [...state.players[actor].hand, ...state.players[actor].retreat.filter((id) => hasFeature(state, id, "机械"))], min: 4, max: 4, prompt: "选择 3 张手牌舍弃，并选择撤退区 1 张【机械】角色结附于此卡", choiceKind: "mixed" as const }),
+    condition: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-nemesis-vulture-move")) && state.players[actor].hand.length >= 3 && machineTargets(state, actor, source).length > 0,
+    targeting: (state, actor, source) => ({ choices: [...state.players[actor].hand, ...machineTargets(state, actor, source)], min: 4, max: 4, prompt: "选择 3 张手牌舍弃，并选择撤退区 1 张【机械】角色结附于此卡", choiceKind: "mixed" as const }),
     validateTargets: (state, actor, _source, selected) => selected.filter((id) => state.players[actor].hand.includes(id)).length === 3 && selected.filter((id) => state.players[actor].retreat.includes(id) && hasFeature(state, id, "机械")).length === 1 ? null : "必须选择 3 张手牌和 1 张撤退区【机械】角色",
     buildOperations: (state, actor, source, selected) => {
       const hand = selected.filter((id) => state.players[actor].hand.includes(id));

@@ -217,9 +217,9 @@ async function checkPreferences(browser) {
     const remove = page.locator("aside article").getByRole("button", { name: /^减少 / }).last();
     await remove.waitFor();
     stage = "组牌器列出不支持的卡号";
-    const unsupported = "A0011M0011P0032";
+    const unsupported = "A0011M9991P9992";
     const dialog = page.getByRole("dialog", { name: "导入卡组" });
-    const warning = dialog.getByRole("alert").filter({ hasText: "PB02-001, BP02-003" });
+    const warning = dialog.getByRole("alert").filter({ hasText: "PB02-999, BP02-999" });
     await button(page, "导入").click();
     await dialog.getByRole("textbox").fill(unsupported);
     await button(dialog, "导入").click();
@@ -247,7 +247,7 @@ async function checkPreferences(browser) {
     await page.getByRole("button", { name: /^我的卡组 \(/ }).click();
     await page.getByPlaceholder("粘贴卡组码或分享链接").fill(unsupported);
     await button(page, "导入卡组码").click();
-    const alert = page.getByRole("alert").filter({ hasText: "PB02-001, BP02-003" });
+    const alert = page.getByRole("alert").filter({ hasText: "PB02-999, BP02-999" });
     await alert.filter({ hasText: "主卡组" }).waitFor();
     for (const [lang, label] of [["en", "Unsupported main-deck"], ["th", "เด็คหลัก"]]) {
       await page.locator("header select").first().selectOption(lang);

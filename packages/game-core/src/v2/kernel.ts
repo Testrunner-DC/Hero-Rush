@@ -1,4 +1,7 @@
-import { requestRangeOrderV2 } from "./effects/rangeOrder";
+import { finishBattleResponseV2 } from "./commands/combat";
+import { cardHasEffectIdentityV2 } from "./effects/copying";
+import { isCardEffectSuppressedV2 } from "./effects/suppression";
+import { requestValueOrderV2 } from "./effects/valueOrder";
 import type { CommandEnvelopeV2, CommandResultV2, GameEventV2, GameStateV2 } from "./model";
 import { collectTriggeredEffectsV2, detectValueChangeEventsV2, prepareTriggerResolutionV2 } from "./effects/index";
 
@@ -21,7 +24,7 @@ export function executeAuthoritativeCommandV2(
   if (!commandResult.ok) return commandResult;
 
   let nextState = commandResult.state;
-  const initialValueEvents = state.rangeOrdering || nextState.rangeOrdering || commandResult.events.some((event) => event.type === "CARD_VALUE_CHANGED")
+  const initialValueEvents = state.valueOrdering || nextState.valueOrdering || commandResult.events.some((event) => event.type === "CARD_VALUE_CHANGED")
     ? []
     : detectValueChangeEventsV2(state, nextState);
   const events: GameEventV2[] = [...commandResult.events, ...initialValueEvents];
@@ -32,13 +35,13 @@ export function executeAuthoritativeCommandV2(
     resume === "RESUME_TRIGGER_ORDER" || resume === "RESUME_TRIGGER_EFFECT_TARGETS" || resume === "RESUME_OPTIONAL_EFFECT"
   );
   let newEvents = resumedTriggers ? [...commandResult.events.slice(0, 1), ...initialValueEvents] : [...events];
-  if (state.rangeOrdering) {
-    if (state.rangeOrdering.resume?.trigger) newEvents = [];
-    else if (!nextState.rangeOrdering) newEvents = [...state.rangeOrdering.events, ...events];
+  if (state.valueOrdering) {
+    if (state.valueOrdering.resume?.trigger) newEvents = [];
+    else if (!nextState.valueOrdering) newEvents = [...state.valueOrdering.events, ...events];
   } else if (!resumedTriggers && (envelope.command.type === "MOVE_BATTLE_BASE" ||
       envelope.command.type === "SUBMIT_BATTLE_LAYOUT" || envelope.command.type === "SUMMON_CHARACTER" ||
       state.decision?.kind === "SUMMON_PAYMENT" || state.decision?.kind === "SUMMON_DESTINATION")) {
-    const requested = requestRangeOrderV2(state, nextState, events);
+    const requested = requestValueOrderV2(state, nextState, events);
     if (requested) return successV2(requested.state, requested.events);
   }
   const automaticFlows = new Set([
@@ -64,9 +67,13 @@ export function executeAuthoritativeCommandV2(
       continue;
     }
 
-    if (automaticFlows.has(nextState.flow.kind)) {
+    // Only skip after all attack triggers and their decisions have settled.
+    const attacker = nextState.battle?.attackerId;
+    const skipCounter = nextState.flow.kind === "BATTLE_RESPONSE" && attacker
+      && cardHasEffectIdentityV2(nextState, attacker, "BP02-048") && !isCardEffectSuppressedV2(nextState, attacker);
+    if (skipCounter || automaticFlows.has(nextState.flow.kind)) {
       const beforeAutomatic = nextState;
-      const automaticResult = advanceAutomaticFlowV2(nextState);
+      const automaticResult = skipCounter ? finishBattleResponseV2(nextState) : advanceAutomaticFlowV2(nextState);
       if (!automaticResult.ok) return automaticResult;
       nextState = automaticResult.state;
       const automaticValueEvents = beforeAutomatic.flow.kind === "END_EXPIRE" || beforeAutomatic.flow.kind === "END_DISCARD"

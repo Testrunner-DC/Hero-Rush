@@ -24,6 +24,9 @@ const reprints: Record<string, number[]> = {
   SD04: [119, 111, 115, 114, 118],
 };
 
+// 201.7: same full name limits copies even when the printed effects differ.
+const sharedNames: Record<string, string> = { "EB01-014": "SP01-065", "LP01-056": "SD04-002" };
+
 export function decodeMhrCompact(input: string): Deck | null {
   const result = inspectMhrCompact(input);
   return result && "main_deck" in result ? result : null;
@@ -62,7 +65,7 @@ export function inspectMhrCompact(input: string): Deck | { unsupported: string[]
     const cardNo = `${set}-${part[2]}`;
     const equivalent = (equivalents as Record<string, string>)[cardNo];
     if (!equivalent && !expansionNumbers.includes(cardNo) && (!range || number < range[0] || number > range[1])) unsupported.add(cardNo);
-    const identity = equivalent ?? cardNo;
+    const identity = sharedNames[cardNo] ?? equivalent ?? cardNo;
     const shared = reprints[identity.slice(0, 4)]?.[Number(identity.slice(5)) - 14];
     const nameId = shared ? `BP01-${String(shared).padStart(3, "0")}` : identity;
     const count = Number(part[3]);

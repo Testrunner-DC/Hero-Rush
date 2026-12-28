@@ -1,4 +1,4 @@
-import { conflictsWithUniqueV2 } from "../keywords";
+import { uniqueConflict, conflictsWithUniqueV2 } from "../keywords";
 import { cardControllerV2, controlledFaceUpCardsV2 } from "../../control";
 import { canMoveByEffect } from "../selectors";
 import { swapFieldStateV2 } from "../fieldState";
@@ -6,7 +6,6 @@ import type { GameStateV2 } from "../../model";
 
 import type { OperationHandlers } from "./types";
 import { fieldLocationV2 } from "./zones";
-import { uniqueConflict } from "./validation";
 
 export const swapOperations = {
   SWAP_POSITIONS({ state, events, validationIssues, eventOffset }, operation) {
@@ -30,6 +29,20 @@ export const swapOperations = {
     if (firstId === secondId || (!firstHand && !firstRetreat && !canMoveByEffect(state, firstId))
       || (!secondHand && !secondRetreat && !canMoveByEffect(state, secondId))) {
       operationSucceeded = false;
+    } else if ((firstHand && secondHost) || (secondHand && firstHost)) {
+      const incoming = firstHand ? firstId : secondId;
+      const outgoing = firstHand ? secondId : firstId;
+      const hostCardId = (firstHand ? secondHost : firstHost)!;
+      const actor = state.cards[incoming].owner;
+      if (cardControllerV2(state, hostCardId) !== actor) operationSucceeded = false;
+      else {
+        entering = incoming;
+        state = { ...state, players: state.players.map((p, seat) => ({
+          ...p, hand: [...p.hand.filter(id => id !== incoming), ...(seat === state.cards[outgoing].owner ? [outgoing] : [])],
+        })) as GameStateV2["players"] };
+        events.push({ type: "CARDS_RETURNED_TO_HAND", cardIds: [outgoing] },
+          { type: "CARD_ATTACHED", enteredFor: actor, cardId: incoming, hostCardId, sourceCardId: operation.sourceCardId });
+      }
     } else if (firstHost === secondId || secondHost === firstId) {
       const attachedId = firstHost === secondId ? firstId : secondId;
       const hostId = attachedId === firstId ? secondId : firstId;

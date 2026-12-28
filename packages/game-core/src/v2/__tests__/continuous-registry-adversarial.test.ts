@@ -142,11 +142,19 @@ describe("V2 continuous and printed ability boundaries", () => {
       expect(others.map(target => values(state, target))).toEqual(others.map(target => values(neutral, target)));
     };
     state.attachments[id] = own.hand.splice(0, 1);
+    // These hosts disable the attached silencer itself. Exercise explicit suppression instead.
+    const absorbs = card.card_no === "BP02-011" || card.card_no === "BP02-044";
+    if (absorbs) {
+      expect(isCardEffectSuppressedV2(state, blocker)).toBe(true);
+      expect(isCardEffectSuppressedV2(state, id)).toBe(false);
+      state.usage.suppressedCardIds = [id];
+    }
     expect(isCardEffectSuppressedV2(state, id)).toBe(true);
     state.keywordGrants.push({ id: "probe", sourceCardId: blocker, targetCardId: id, keyword: "combo", duration: "turn" });
     expect(values(state, id)).toEqual({ level: card.cost, power: Number(card.power), range: card.r ?? 1,
       keywords: keywords.includes("unique") ? ["unique"] : [], attacks: 1 });
     checkOthers();
+    if (absorbs) delete state.usage.suppressedCardIds;
     own.hand.push(...state.attachments[id]);
     delete state.attachments[id];
     expect(attackOpportunityLimitV2(state, id)).toBe(2);

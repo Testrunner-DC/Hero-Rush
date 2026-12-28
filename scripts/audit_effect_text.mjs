@@ -53,9 +53,9 @@ const stats = { impacts: impactNos.size, cards: admittedCardNos.length, register
 // One English line can produce two stages. Skip only these precise follow-up
 // identities when matching printed timing; still check their manifest links.
 const continuations = new Set([
-  "to-the-rescue-discard", "seek-alliances-return", "nine-realms-bonus", "guardian-of-earth-place",
-  "astral-return-place", "einherjar-rebirth-place", "executioner-attach",
-  "thunder-call-select", "wisdom-curse-select", "shadow-dance-discard", "unload-rearm-place", "leave-cover-swap",
+  ...registered.filter(d => getEffectV2(d.cardNo, d.effectId)?.continuation).map(d => d.effectId),
+  // Separate triggers sharing a printed line without a reserved scheduling priority.
+  "to-the-rescue-discard", "thunder-call-select", "wisdom-curse-select", "shadow-dance-discard", "unload-rearm-place", "leave-cover-swap",
   "agent-foresight-reorder", "void-exile-witch-move", "quantum-superposition-place", "split-arrow-place",
   "quantum-collapse-enemy-base", "quantum-gate-move", "rear-guard-evacuation-move", "run-search-discard",
   "quantum-tunneling-return", "pulse-specialization-recover-pair", "void-exile-move", "run-and-search-discard",
@@ -78,6 +78,7 @@ const timing = { TRIG: null, ACTI: "action", "COUNTER·ACTI": "response" };
 function sourceZones(zone, line) {
   if (["FIELD", "BATTLE"].includes(zone) && !/turn starts/i.test(line)
       && /When (?:you attach this card to|this card attaches to)|character this card is attached to/i.test(line)) return ["attachment"];
+  if (zone === "FIELD" && /remove this card from the field to your BATTLE/i.test(line)) return ["attachment"];
   if (zone === "FIELD") return ["field", "base"];
   if (["FRONT", "WING", "BACK", "BATTLE"].includes(zone)) return ["field"];
   return [zone.toLowerCase()];
@@ -131,8 +132,14 @@ for (const no of admittedCardNos) {
     stats.optionalTrigger += Number(optional);
     stats.numeric += Number(/\b(?:Lv|Power|R)\s*\d/i.test(line));
     check(!limit || once || twice, no, "unknown limit " + limit);
-    // SD05-009 has two TRIGs in FIELD. Match timing, not registry order.
-    const candidates = pending.filter(d => d.activation === timing[heading]
+    // Match independent clauses by event or payment, never by registration order.
+    const discriminator = {
+      "BP02-015": /enters VOID/i.test(line) ? "void-riposte" : "hulk-revival",
+      "BP02-031": /TIMELINE/i.test(line) ? "asgard-assault" : "asgard-fallen",
+      "BP02-047": /set cards/i.test(line) ? "base-discovery" : "mutant-link",
+      "BP02-077": /turn ends/i.test(line) ? "wreckage-recycle" : "wreckage-barrier",
+    }[no];
+    const candidates = pending.filter(d => d.activation === timing[heading] && (!discriminator || d.effectId === discriminator)
       && (no !== "SD05-009" || d.trigger === (/enters the field/i.test(line) ? "CHARACTER_PLACED" : "END_TRIGGERS_PROCESSED")));
     const exact = candidates.filter(d => zones.every(z => d.sourceZones.includes(z))
       && (zones[0] !== "attachment" || d.sourceZones.length === 1));
@@ -142,7 +149,7 @@ for (const no of admittedCardNos) {
     check(exact.length === 1, match.identity, "source " + zone + " -> " + match.sourceZones.join(","));
     check(match.optional === optional, match.identity, "check optional first clause");
     check((match.usage === "turn_once") === once, match.identity, "once-per-turn metadata");
-    check(!twice || (match.cardNo === "SD03-008" && match.hasActivationGuard), match.identity, "twice-per-turn guard");
+    check(!twice || (["SD03-008", "BP02-009", "BP02-013"].includes(match.cardNo) && match.hasActivationGuard), match.identity, "twice-per-turn guard");
     const opponentChooses = /chosen by your opponent|your opponent places 1 of their cards/i.test(line);
     check((match.targetingActor === "opponent") === opponentChooses, match.identity, "check player choosing targets");
     segments.push({ no, line, match, conditional });
@@ -162,6 +169,7 @@ check(JSON.stringify(conditionalIds) === JSON.stringify(Object.keys(expectedChai
 // Independent target probes. Use only lines where the final literal Lv/Power
 // threshold applies to the selected character, not the trigger or a payment.
 const probes = {
+  "BP02-015": ["enemy", "battle"], "PB02-002": ["enemy", "battle"], "BP02-064": ["enemy", "field"],
   "BP01-013": ["enemy", "battle"], "BP01-014": ["enemy", "battle"],
   "BP01-015": ["enemy", "battle"], "BP01-016": ["enemy", "battle"],
   "BP01-018": ["enemy", "battle"], "BP01-028": ["ally", "base"],
@@ -196,10 +204,11 @@ function auditRandom(no, line, match) {
   const hidden = new Set([...opponent.baseCovered, ...opponent.hand]);
   check(!targets?.choices.some(id => hidden.has(id) || id.startsWith("hidden:")), match.identity, "random pick exposed");
   const variable = /randomly retreat X/i.test(line);
-  const choice = variable ? "mode:random-base:2" : player.hand[0];
+  if (no === "PB02-018") player.retreat.push(player.deck.shift());
+  const choice = no === "PB02-018" ? player.retreat[0] : variable ? "mode:random-base:2" : player.hand[0];
   if (targets) check(targets.choices.includes(choice), match.identity, "missing mode or cost");
   const ops = effect.buildOperations(state, actor, source, targets ? [choice] : []);
-  const kind = /set cards? in BASE/i.test(line) ? "RETREAT_RANDOM_BASE_COVERED"
+  const kind = /prune .*set cards? in BASE/i.test(line) ? "BANISH_RANDOM_COVERED" : /set cards? in BASE/i.test(line) ? "RETREAT_RANDOM_BASE_COVERED"
     : /reveal/i.test(line) ? "REVEAL_RANDOM_HAND" : /face down/i.test(line) ? "COVER_RANDOM_HAND" : null;
   const count = variable ? 2 : Number(/(\d+) of your opponent/i.exec(line)?.[1]);
   const random = ops.filter(op => op.kind === kind);

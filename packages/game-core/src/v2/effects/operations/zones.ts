@@ -4,6 +4,14 @@ import { fieldZoneOf } from "../selectors";
 import { resetFieldStateV2 } from "../fieldState";
 import type { GameStateV2, PlayerIndex, PlayerStateV2 } from "../../model";
 
+// 301.47. A borrowed source may already be back with its owner when triggers run.
+export function pruneOrigin(input: GameStateV2, sourceCardId?: string) {
+  if (!sourceCardId) return {};
+  const controller = cardControllerV2(input, sourceCardId);
+  return controller !== null && controller !== input.cards[sourceCardId]?.owner
+    ? { sourceCardId, effectController: controller } : { sourceCardId };
+}
+
 export function removeFromFieldAndBase(player: PlayerStateV2, cardIds: ReadonlySet<string>): PlayerStateV2 {
   return {
     ...player,

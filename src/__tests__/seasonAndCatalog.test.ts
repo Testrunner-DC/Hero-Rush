@@ -1,21 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { referenceMatches } from "../features/catalog/ReferenceResults";
 import { newBattleEvents } from "../features/battle/presentation/newBattleEvents";
-import index from "../features/catalog/referenceIndex.json";
 import { readFileSync } from "node:fs";
 
-describe("catalog-only entries", () => {
-  it("separates all reference rows from playable identities", () => {
+describe("playable catalog", () => {
+  it("includes every official card number in the shared database", () => {
     const { cards } = JSON.parse(readFileSync("public/cards.json", "utf8"));
-    const active = new Set(cards.map((c: { card_no: string }) => c.card_no));
-    expect(Object.keys(index).filter(id => active.has(id))).toEqual([]);
-    expect(Object.keys(index)).toHaveLength(118);
-    expect(referenceMatches(" cb01 ")).toHaveLength(0);
-    expect(referenceMatches("ＢＰ０２－００１")[0][0]).toBe("BP02-001");
-    expect(referenceMatches("SD05")).toEqual([]);
-    expect(referenceMatches("SD06")).toEqual([]);
-    expect(referenceMatches("SD06-019")).toEqual([]);
-    expect(referenceMatches("BP01-001")).toHaveLength(0);
+    const active = new Set(cards.map((c: { card_no: string }) => c.card_no.replace(/（[金银]）$/, "")));
+    expect(active.size).toBe(643);
+    for (const id of ["BP02-001", "PB02-014", "EB01-014", "LP01-056", "SD06-019"]) expect(active.has(id)).toBe(true);
   });
 });
 

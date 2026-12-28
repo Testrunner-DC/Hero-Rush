@@ -1,21 +1,16 @@
+import { baseCardCount } from "../effects/baseCards";
+import { hasDoom } from "./bp02/names";
+import type { ContinuousSink } from "../effects/continuousValues";
 import { cardControllerV2, controlledFaceUpCardsV2 } from "../control";
-import { fieldZoneOf, fieldZones } from "../effects/selectors";
+import { fieldZoneOf, zoneCardsV2, battleFieldZonesV2 as fieldZones } from "../fieldSelectors";
 import type { GameStateV2 } from "../model";
-import { isCardEffectSuppressedV2, isCardProtectedFromLevelOneEffectV2 } from "../effects/suppression";
+import { isCardEffectSuppressedV2, isCardProtectedFromCharacterEffectV2 } from "../effects/suppression";
 import { cardHasEffectIdentityV2 } from "../effects/copying";
 
 type Resolve = (id: string, type: "power" | "level") => number;
 
-// Keep the identity of each active effect, never its computed amount. For
-// example, a varying number of covered cards is still the same SD02-002 AUTO.
-export interface RangeTraceV2 {
-  replacements: { sourceCardId: string; key: string; value: number }[];
-  additions: string[];
-}
-
 export function continuousRangeV2(
-  state: GameStateV2, id: string, resolve: Resolve,
-  paused?: readonly string[], collect?: Set<string>, trace?: RangeTraceV2,
+  state: GameStateV2, id: string, resolve: Resolve, { add, replace }: ContinuousSink,
 ) {
   const target = state.cards[id];
   const actor = cardControllerV2(state, id) ?? target.owner;
@@ -23,50 +18,8 @@ export function continuousRangeV2(
   const opponent = state.players[actor === 0 ? 1 : 0];
   const zone = fieldZoneOf(state, actor, id);
   const attached = state.attachments[id] ?? [];
-  const result = { replacement: null as number | null, delta: 0 };
   const active = (source: string, no: string) => cardHasEffectIdentityV2(state, source, no)
-    && !isCardEffectSuppressedV2(state, source) && !isCardProtectedFromLevelOneEffectV2(state, id, source);
-  const ordered = state.rangeOrders?.[id];
-  let priority = -1;
-  let heldDelta = 0;
-  const allowed = (source: string, effect: string) => {
-    if (!collect && !paused?.length) return true;
-    const key = source + "/" + effect;
-    collect?.add(key);
-    return !paused?.includes(key);
-  };
-  const add = (source: string, effect: string, value: number) => {
-    if (!value || !allowed(source, effect)) return;
-    if (ordered || trace) {
-      const key = source + "/" + effect;
-      trace?.additions.push(key);
-      if (ordered?.paused.includes(key)) {
-        heldDelta += value;
-        return;
-      }
-    }
-    result.delta += value;
-  };
-  const replace = (source: string, effect: string, value: number) => {
-    if (!allowed(source, effect)) return;
-    if (!ordered && !trace) {
-      result.replacement ??= value;
-      return;
-    }
-    const key = source + "/" + effect;
-    trace?.replacements.push({ sourceCardId: source, key, value });
-    const rank = ordered?.order.indexOf(key) ?? -1;
-    const current = rank < 0 ? (ordered?.order.length ?? 0) : rank;
-    if (current > priority) {
-      result.replacement = value;
-      priority = current;
-    }
-  };
-
-  function finish() {
-    if (result.replacement === null) result.delta += heldDelta;
-    return result;
-  }
+    && !isCardEffectSuppressedV2(state, source) && !isCardProtectedFromCharacterEffectV2(state, id, source, c => resolve(c, "level"));
 
   // 301.25.m/301.41.d: latest attachment first. Record older sources too so
   // removing the top effect does not expose an even earlier R through a later set.
@@ -81,13 +34,12 @@ export function continuousRangeV2(
   if (active(id, "SD02-002") && (zone || Object.values(own.field).flat().some(host => state.attachments[host]?.includes(id)))) {
     add(id, "SD02-002", own.baseCovered.length);
   }
-  if (zone === "rear" && active(id, "SD03-004")) add(id, "SD03-004", 2);
-  if (!zone && !own.baseCards.includes(id)) return finish();
+  if (active(id, "SD03-004") && zoneCardsV2(state, own.field.rear).includes(id)) add(id, "SD03-004", 2);
+  if (!zone && !own.baseCards.includes(id)) return;
 
   const web = target.features.some(feature => feature.includes("蛛网"));
   const attachment = (no: string, value: number) => {
-    const source = attached.find(card => active(card, no));
-    if (source) add(source, no + "/attachment", value);
+    for (const source of attached) if (active(source, no)) add(source, no + "/attachment", value);
   };
   attachment("SP01-033", 1);
   if (zone) attachment("SP01-037", 2);
@@ -95,51 +47,67 @@ export function continuousRangeV2(
   attachment("SP01-028", -1);
   if (active(id, "SP01-047")) add(id, "SP01-047", attached.length);
   if (own.hand.length % 2 && active(id, "BP01-006")) add(id, "BP01-006", 2);
-  if (!zone) return finish();
+  if (!zone) return;
 
   const roles = fieldZones.flatMap(z => own.field[z]);
   const enemies = fieldZones.flatMap(z => opponent.field[z]);
-  const source = (no: string) => roles.find(card => active(card, no));
-  const ally = (no: string) => controlledFaceUpCardsV2(state, actor).find(card => active(card, no));
+  const battleSources = zoneCardsV2(state, roles);
+  const enemySources = zoneCardsV2(state, enemies);
+  const sources = (no: string) => battleSources.filter(card => active(card, no));
+  const allies = (no: string) => controlledFaceUpCardsV2(state, actor).filter(card => active(card, no));
   const flank = zone === "flankLeft" || zone === "flankRight";
   const front = opponent.field.vanguard[0];
+  if (target.features.some(f => f.includes("机械")) && battleSources.some(card => active(card, "BP02-019")) && resolve(id, "level") >= 4) {
+    for (const card of battleSources) if (active(card, "BP02-019")) add(card, "BP02-019", roles.length);
+  }
+  if (roles.length < enemies.length && active(id, "BP02-057")) add(id, "BP02-057", 1);
+  if (hasDoom(target.name)) {
+    for (const card of battleSources) if (active(card, "BP02-093")) {
+      replace(card, "BP02-093", roles.filter(role => state.cards[role].range === 0).length);
+    }
+  }
+  if (actor === state.activePlayer && own.hand.length <= 5 && active(id, "BP02-095")) add(id, "BP02-095", own.hand.length);
+  if (active(id, "PB02-014")) {
+    const count = baseCardCount(state, actor);
+    if (count <= 2) add(id, "PB02-014", count);
+  }
   if (zone === "vanguard") {
-    for (const id of own.baseCards) if (active(id, "SD06-013")) add(id, "SD06-013", 1);
-    const namor = source("BP01-097");
-    if (namor) replace(namor, "BP01-097", 3);
-    const suppressor = enemies.find(card => active(card, "SP01-041"));
-    if (suppressor) add(suppressor, "SP01-041", -(state.attachments[suppressor]?.length ?? 0));
-    const support = source("BP01-117");
-    if (support && front && state.cards[front]?.attribute !== state.cards[support]?.attribute) add(support, "BP01-117", 1);
-    const escort = source("BP01-084");
-    if (escort && enemies.length === roles.length) add(escort, "BP01-084", 1);
+    for (const id of zoneCardsV2(state, own.baseCards)) if (active(id, "SD06-013")) add(id, "SD06-013", 1);
+    for (const ice of zoneCardsV2(state, opponent.field.rear)) {
+      if (active(ice, "BP02-098")) replace(ice, "BP02-098", 0);
+    }
+    for (const card of sources("BP01-097")) replace(card, "BP01-097", 3);
+    for (const card of enemySources) {
+      if (active(card, "SP01-041")) add(card, "SP01-041", -(state.attachments[card]?.length ?? 0));
+    }
+    if (front) for (const card of sources("BP01-117")) {
+      if (state.cards[front].attribute !== state.cards[card].attribute) add(card, "BP01-117", 1);
+    }
+    if (enemies.length === roles.length) for (const card of sources("BP01-084")) add(card, "BP01-084", 1);
   }
   if (flank) {
     const [left] = own.field.flankLeft;
     const [right] = own.field.flankRight;
     if (left && right && state.cards[left]?.level === state.cards[right]?.level) {
-      const support = ally("BP01-029");
-      if (support) replace(support, "BP01-029", 2);
+      for (const support of allies("BP01-029")) replace(support, "BP01-029", 2);
     }
     if (target.name.includes("奥创") && target.features.some(feature => feature.includes("机械"))) {
-      const curse = source("BP01-031");
-      if (curse) add(curse, "BP01-031", 1);
+      for (const curse of sources("BP01-031")) add(curse, "BP01-031", 1);
     }
     if (active(id, "BP01-071")) add(id, "BP01-071", 2);
   }
   if (zone === "rear") {
-    const support = ally("BP01-079");
-    if (support && [...enemies, ...opponent.baseCards].some(card => resolve(card, "power") >= 5000)) add(support, "BP01-079", 1);
+    const support = allies("BP01-079");
+    if (support.length && [...enemies, ...opponent.baseCards].some(card => resolve(card, "power") >= 5000)) {
+      for (const card of support) add(card, "BP01-079", 1);
+    }
   }
-  const swarm = source("SP01-045");
-  if (swarm) replace(swarm, "SP01-045", roles.filter(card => state.cards[card]?.power === 500).length);
+  for (const swarm of sources("SP01-045")) replace(swarm, "SP01-045", roles.filter(card => state.cards[card]?.power === 500).length);
   if (target.name.includes("钢铁侠")) {
-    const armor = source("BP01-024");
-    if (armor) replace(armor, "BP01-024", 2);
+    for (const armor of sources("BP01-024")) replace(armor, "BP01-024", 2);
   }
   if (web && state.activePlayer === actor && roles.length === enemies.length) {
-    const mentor = source("SP01-033");
-    if (mentor) add(mentor, "SP01-033/battle", 1);
+    for (const mentor of sources("SP01-033")) add(mentor, "SP01-033/battle", 1);
   }
   if (active(id, "PB01-004")) {
     const count = roles.filter(card => card !== id && state.cards[card]?.features.some(f => f.includes("银河护卫队"))).length;
@@ -148,10 +116,10 @@ export function continuousRangeV2(
   if (front && active(id, "BP01-055")) add(id, "BP01-055", Math.floor(resolve(front, "power") / 3000));
   if (active(id, "BP01-088") && enemies.some(card => resolve(card, "power") >= 5000)) add(id, "BP01-088", 3);
   if (active(id, "BP01-089") && enemies.filter(card => resolve(card, "level") === 6).length === 1) add(id, "BP01-089/own", 1);
-  for (const card of enemies) {
+  for (const card of enemySources) {
     if (active(card, "BP01-089") && resolve(id, "level") === 6 && roles.filter(role => resolve(role, "level") === 6).length === 1) {
       add(card, "BP01-089/enemy", -1);
     }
   }
-  return finish();
+  return;
 }

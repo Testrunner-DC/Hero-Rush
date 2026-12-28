@@ -131,13 +131,15 @@ function TriggerOrderPanel({
 }) {
   const { t } = useLocale();
   const cardText = useCardText();
+  const stat = decision.kind === "ORDER_CONTINUOUS" ? decision.continuation.valueType : null;
+  const unit = stat === "power" ? t("Power", "战力", "พลัง") : stat === "level" ? "Lv" : "R";
   const target = decision.kind === "ORDER_CONTINUOUS"
     ? effectPresentation(view, cardByDefinitionId, decision.continuation.targetCardId, cardText, t) : null;
   const [order, setOrder] = useState(() => [...decision.choices]);
   const move = (index: number, delta: -1 | 1) => setOrder(current => moveTrigger(current, index, delta));
   return (
     <DecisionModalV2 label={target ? "常驻效果顺序" : "同时触发效果顺序"}>
-      <p className="text-[13px] text-slate-600">{target ? <><b>{target.name}</b> · {t("The last effect sets R. Move it to the bottom.", "把希望生效的效果移到最下方，最后一项决定射程。", "ย้ายเอฟเฟกต์ที่ต้องการไปไว้ด้านล่างสุด เอฟเฟกต์สุดท้ายจะกำหนดระยะโจมตี")}</> : t("Move effects up or down. They resolve from top to bottom.", "上下移动效果来调整顺序，确认后从上到下依次结算。", "เลื่อนเอฟเฟกต์ขึ้นหรือลง เมื่อยืนยันแล้วจะทำงานจากบนลงล่าง")}</p>
+      <p className="text-[13px] text-slate-600">{target ? <><b>{target.name}</b> · {t("The last effect sets " + unit + ". Move it to the bottom.", "把希望生效的效果移到最下方，最后一项决定" + (stat === "range" ? "射程" : unit) + "。", "ย้ายเอฟเฟกต์ที่ต้องการไปไว้ด้านล่างสุด เอฟเฟกต์สุดท้ายจะกำหนด" + (stat === "range" ? "ระยะโจมตี" : unit))}</> : t("Move effects up or down. They resolve from top to bottom.", "上下移动效果来调整顺序，确认后从上到下依次结算。", "เลื่อนเอฟเฟกต์ขึ้นหรือลง เมื่อยืนยันแล้วจะทำงานจากบนลงล่าง")}</p>
       <ol className="mt-1 divide-y divide-slate-100">
         {order.map((id, index) => {
           const queued = decision.continuation.currentEffects.find((effect) => effect.id === id);
@@ -145,7 +147,7 @@ function TriggerOrderPanel({
           return (
           <li key={id} className="flex items-start gap-2 py-2.5 text-[13px]">
             <span className="w-4 shrink-0 font-semibold tabular-nums text-slate-500">{index + 1}</span>
-            <span className="min-w-0 flex-1"><b className="block text-slate-900">{presentation.name}{queued && "value" in queued ? " · R " + queued.value : ""}</b><span className="mt-1 block whitespace-pre-wrap text-xs leading-5 text-slate-600">{presentation.text}</span></span>
+            <span className="min-w-0 flex-1"><b className="block text-slate-900">{presentation.name}{queued && "value" in queued ? " · " + unit + " " + queued.value : ""}</b><span className="mt-1 block whitespace-pre-wrap text-xs leading-5 text-slate-600">{presentation.text}</span></span>
             <button type="button" disabled={index === 0} onClick={() => move(index, -1)} className={secondaryButton}>{t("Up", "上移", "ขึ้น")}</button>
             <button type="button" disabled={index === order.length - 1} onClick={() => move(index, 1)} className={secondaryButton}>{t("Down", "下移", "ลง")}</button>
           </li>

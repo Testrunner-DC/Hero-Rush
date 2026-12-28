@@ -1,3 +1,4 @@
+import { baseCardCount, occupiedBaseSlots } from "../effects/baseCards";
 import { hasEffectMoveTarget, movableToBase, movementOperation, movementTargeting } from "../effects/battleBaseTargets";
 import { canMoveByEffect, battleRoles, eventOf, faceUpRoles, fieldChoices, hasFeature, openFieldZones, opponentOf, useKey } from "../effects/selectors";
 import { coverableDeckCount, coverDeckTop, drawThenDiscard, fieldPlacement, ifSuccessful, turnModifier } from "../effects/combinations";
@@ -5,7 +6,6 @@ import type { AtomicOperationV2, GameStateV2, PlayerIndex } from "../model";
 import { effectiveValueV2 } from "../effects/effectiveValues";
 import { registerEffectV2, type EffectContextV2, type EffectDefinitionV2 } from "../effects/registry";
 
-const baseCount = (state: GameStateV2, actor: PlayerIndex): number => state.players[actor].baseCards.length + state.players[actor].baseCovered.length;
 const selfPlaced = (context: EffectContextV2 | undefined, source: string): boolean => eventOf(context, "CHARACTER_PLACED")?.cardId === source;
 const usedCount = (state: GameStateV2, source: string, effectId: string): number => state.usage.effectUseKeysThisTurn.filter((key) => key === useKey(source, effectId) || key.startsWith(`${useKey(source, effectId)}:`)).length;
 const markUse = (state: GameStateV2, source: string, effectId: string, limit = 1): AtomicOperationV2 => ({ kind: "MARK_EFFECT_USED", key: limit === 1 ? useKey(source, effectId) : useKey(source, effectId, usedCount(state, source, effectId) + 1) });
@@ -46,7 +46,7 @@ const definitions: EffectDefinitionV2[] = [
     eventFilter: (_s, _a, source, c) => selfPlaced(c, source),
     condition: (s, a) => wingTargets(s, a).length > 0,
     targeting: (s, a) => ({ choices: wingTargets(s, a), min: 1, max: 1, prompt: "选择敌方侧翼区 1 张 Lv4 或以下角色移动至基地" }),
-    buildOperations: (s, a, _source, targets) => [{ kind: "MOVE_BATTLE_BASE", cardId: targets[0], destination: "base" }, ...(baseCount(s, opponentOf(a)) >= 3 ? [{ kind: "COVER" as const, cardId: targets[0], requiresPreviousSuccess: true }] : [])]
+    buildOperations: (s, a, _source, targets) => [{ kind: "MOVE_BATTLE_BASE", cardId: targets[0], destination: "base" }, ...(baseCardCount(s, opponentOf(a)) + 1 + (s.attachments[targets[0]]?.length ?? 0) >= 4 ? [{ kind: "COVER" as const, cardId: targets[0], requiresPreviousSuccess: true }] : [])]
   },
   {
     cardNo: "SD03-003", effectId: "emergency-call", label: "紧急号召",
@@ -223,7 +223,7 @@ const definitions: EffectDefinitionV2[] = [
     contract: { cost: "none", target: "open-own-battle-zone-or-base", resolution: "place-self-then-cover-enemy-deck-top-in-enemy-base", duration: "instant" },
     trigger: "CARDS_DISCARDED", sourceZones: ["retreat"], optional: true, ruleRefs: ["301.12", "301.13", "301.20", "301.32", "304.1"],
     eventFilter: (_s, _a, source, c) => eventOf(c, "CARDS_DISCARDED")?.cardIds.includes(source) ?? false,
-    condition: (s, a) => fieldChoices(s, a).length > 0 && s.players[opponentOf(a)].deck.length > 0 && baseCount(s, opponentOf(a)) < 6,
+    condition: (s, a) => fieldChoices(s, a).length > 0 && s.players[opponentOf(a)].deck.length > 0 && occupiedBaseSlots(s, opponentOf(a)) < 6,
     ...fieldPlacement(sourceOnly, (s, a) => ({ kind: "MOVE_TO_BASE", cardId: s.players[opponentOf(a)].deck[0], face: "down" }), "field"),
   },
   {

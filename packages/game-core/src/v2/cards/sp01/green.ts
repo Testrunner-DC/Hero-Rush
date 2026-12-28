@@ -10,6 +10,7 @@ import {
   hasFeature,
   openFieldZones,
   opponentOf,
+  ownPrunedCharacters,
   parseFieldZone as parseZone,
   useKey,
   zoneChoice,
@@ -54,11 +55,10 @@ function multiversePlacement(mode: "repair" | "sense"): Pick<EffectDefinitionV2,
     const player = state.players[actor];
     const zones = openFieldZones(state, actor).map(zoneChoice);
     const liveSource = repair ? battleRoles(state, actor).includes(source) : allFaceUpCards(state, actor).includes(source);
-    const candidates = repair ? player.void : (eventOf(context, "CARDS_BANISHED")?.cardIds ?? []);
+    const candidates = repair ? player.void : ownPrunedCharacters(state, actor, context);
     const required = new Map<string, number>();
     if (liveSource && zones.length) {
       for (const id of candidates) {
-        if (!repair && (state.cards[id]?.owner !== actor || !player.void.includes(id))) continue;
         if (!hasFeature(state, id, repair ? "多元" : "蛛网")) continue;
         if (repair && conflictsWithUniqueV2(state, actor, id)) continue;
         const count = initialDiscards + (effectiveValueV2(state, id, "level") >= 4 ? 1 : 0);
@@ -102,7 +102,7 @@ function multiversePlacement(mode: "repair" | "sense"): Pick<EffectDefinitionV2,
       const { role, destination, discards } = match;
       const operations: AtomicOperationV2[] = [
         repair ? { kind: "DISCARD", cardIds: [discards[0]] } : { kind: "BANISH", cardIds: [source], sourceCardId: source },
-        { kind: "PLACE_FIELD", cardId: role, destination, sourceCardId: source, requiresPreviousSuccess: true },
+        { kind: "PLACE_FIELD", cardId: role, destination, sourceCardId: source, controller: actor, requiresPreviousSuccess: true },
       ];
       const extra = discards[initialDiscards];
       if (extra) operations.push({ kind: "DISCARD", cardIds: [extra], requiresPreviousSuccess: true });
@@ -292,7 +292,7 @@ export const greenEffects: EffectDefinitionV2[] = [
     optional: true,
     ruleRefs: ["301.12", "301.32", "304.1", "305.6"],
     eventFilter: ownWebPlaced,
-    condition: (state, actor) => openFieldZones(state, actor).length > 0 || state.players[actor].baseCards.length + state.players[actor].baseCovered.length < 6,
+    condition: (state, actor, source) => !conflictsWithUniqueV2(state, actor, source) && (openFieldZones(state, actor).length > 0 || state.players[actor].baseCards.length + state.players[actor].baseCovered.length < 6),
     targeting: (state, actor) => ({ choices: [...openFieldZones(state, actor).map(zoneChoice), ...(state.players[actor].baseCards.length + state.players[actor].baseCovered.length < 6 ? ["zone:base"] : [])], min: 1, max: 1, prompt: "选择黑猫放置进我方战区或基地", choiceKind: "field_location" as const }),
     buildOperations: (_state, _actor, source, selected) => selected[0] === "zone:base"
       ? [{ kind: "MOVE_TO_BASE", cardId: source, face: "up", sourceCardId: source }]
@@ -429,7 +429,7 @@ export const greenEffects: EffectDefinitionV2[] = [
     sourceZones: ["field", "base", "attachment"],
     optional: true,
     ruleRefs: ["301.12", "301.13", "301.15", "301.32", "304.1", "305.6"],
-    eventFilter: (state, actor, _source, context) => eventOf(context, "CARDS_BANISHED")?.cardIds.some((id) => state.cards[id]?.owner === actor && hasFeature(state, id, "蛛网")) ?? false,
+    eventFilter: (state, actor, _source, context) => ownPrunedCharacters(state, actor, context).some(id => hasFeature(state, id, "蛛网")),
     ...multiversePlacement("sense"),
   },
   {

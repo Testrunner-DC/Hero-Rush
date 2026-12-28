@@ -18,7 +18,7 @@
 
 [英文印次核对记录](CARD_REFERENCE_AUDIT.md)中的 SP01-009 沿用信息较完整的 SR。SP01-064 与 065 共用能力，卡号和数值各自保留。官方印次到本地卡号的映射与网页外观分离，本地 346 个规则卡号对应官方目录的 344 个身份。
 
-[新增目录](../src/features/catalog/referenceIndex.json)仅含检索数据，按需加载。241 个角色保留数值，56 个冲击卡有一致分类。SD05-019 和 SD06-019 的英文角色字段为空，仅在印次指纹匹配且中文明确列为冲击卡时标注中文依据。指纹变化后转回待核。三种语言共用同一份目录。扩卡按 [OPlay 对照表](OPLAY_AND_OFFICIAL_CATALOG_GAPS.md)逐批核验，不因有目录条目自动开放。
+当时的新增目录（已于 [P40 rc14](P40_PROGRESS.md) 并入共用卡表）仅含检索数据，按需加载。241 个角色保留数值，56 个冲击卡有一致分类。SD05-019 和 SD06-019 的英文角色字段为空，仅在印次指纹匹配且中文明确列为冲击卡时标注中文依据。指纹变化后转回待核。三种语言共用同一份目录。扩卡按 [OPlay 对照表](OPLAY_AND_OFFICIAL_CATALOG_GAPS.md)逐批核验，不因有目录条目自动开放。
 
 ## 排位执行方式
 
@@ -43,7 +43,7 @@
 
 ## 本地复验
 
-1. 在已有目录缓存的工作区运行 `node scripts/check_english_catalog.mjs --offline` 和 `npm run cards:reference`。更新索引时执行 `node scripts/reference_index.mjs --write` 后审查差异。
+1. 在已有目录缓存的工作区运行 `node scripts/check_english_catalog.mjs --offline` 和 `npm run cards:reference`。rc14 起第二条命令检查全目录覆盖，缺少可用卡号时会失败。
 2. 按[卡图管线](CARD_ASSET_PIPELINE.md)预检本机提供的英文素材。用 `.venv\Scripts\python.exe -B -m unittest scripts.test_card_asset_release` 验证导入、派生、去重与拒绝覆盖。
 3. 运行 `npm run verify:release` 验证编译、契约、测试、构建、性能和存储。门禁只在本地执行。
 4. 在核心包完成构建后，用 Node 22.18 或更新版本运行 `npm run practice:soak -- 4`。四套预组做 16 种有序组合，覆盖双方难度的四种组合。每步执行权威命令并校验状态，单局超过 600 步即报告失败。可用 `node scripts/practice_soak.mjs 1 0` 复查首批种子。

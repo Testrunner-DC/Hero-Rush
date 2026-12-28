@@ -1,9 +1,9 @@
 import type { AtomicOperationV2, GameStateV2, PlayerIndex } from "../model";
 import { effectiveValueV2 } from "../effects/effectiveValues";
-import { fieldPlacement, ifSuccessful, pairedTargets, turnModifier } from "../effects/combinations";
+import { fieldPlacement, ifSuccessful, turnModifier } from "../effects/combinations";
 import { registerEffectV2, type EffectContextV2, type EffectDefinitionV2 } from "../effects/registry";
 import { battleBaseDestinations, battleRoles, eventOf, faceUpRoles, fieldZoneOf, hasFeature, opponentOf, useKey } from "../effects/selectors";
-import { effectTargetFilter } from "../effects/targeting";
+import { costAndTarget, followUp, one } from "../effects/conditionalTargets";
 
 type State = GameStateV2;
 type Actor = PlayerIndex;
@@ -20,7 +20,6 @@ const afterDiscard = (count: number): EffectDefinitionV2["eventFilter"] => (_s, 
   const event = eventOf(c, "CARDS_DISCARDED");
   return event?.sourceCardId === source && event.cardIds.length === count;
 };
-const one = (choices: string[], prompt: string) => ({ choices, min: 1, max: 1, prompt });
 const mill = (actor: Actor, sourceCardId?: string): AtomicOperationV2 => ({
   kind: "DISCARD_DECK_TOP", actor, count: 1, ...(sourceCardId ? { sourceCardId } : {}),
 });
@@ -34,32 +33,13 @@ const moveToBase = (cardId: string, sourceCardId: string): AtomicOperationV2 =>
 const movable = (s: State, a: Actor) => battleRoles(s, opponentOf(a))
   .filter(id => battleBaseDestinations(s, opponentOf(a), id).includes("base"));
 
-// 304.1.d, 304.2.c: if the second instruction has no legal targets,
-// resolve the first one alone. Immunity counts as unavailability.
-function followUp(candidates: Targets, prompt: string) {
-  return (s: State, a: Actor, source: string) => {
-    const choices = candidates(s, a, source).filter(effectTargetFilter(s, source));
-    return choices.length ? one(choices, prompt) : { choices, min: 0, max: 0, prompt };
-  };
-}
-
 function discardAndTarget(candidates: Targets, prompt: string,
   operations: (s: State, a: Actor, source: string, target: string) => AtomicOperationV2[], usage?: string,
 ): Pick<EffectDefinitionV2, "condition" | "targeting" | "validateTargets" | "buildOperations"> {
-  const available = (s: State, a: Actor, source: string) => candidates(s, a, source).filter(effectTargetFilter(s, source));
   const discard = (s: State, a: Actor, source: string, hand: string, target?: string) =>
     ifSuccessful({ kind: "DISCARD", cardIds: [hand] },
       ...(target ? operations(s, a, source, target) : []), ...(usage ? [mark(source, usage)] : []));
-  const pair = pairedTargets((s, a, source) => [s.players[a].hand, available(s, a, source)], prompt, discard);
-  return {
-    condition: (s, a) => s.players[a].hand.length > 0,
-    targeting: (s, a, source) => available(s, a, source).length
-      ? pair.targeting(s, a, source) : one(s.players[a].hand, "舍弃1张手牌"),
-    validateTargets: (s, a, source, ids) => available(s, a, source).length
-      ? pair.validateTargets(s, a, source, ids) : ids.length === 1 && s.players[a].hand.includes(ids[0]) ? null : prompt,
-    buildOperations: (s, a, source, ids) => ids.length === 1
-      ? discard(s, a, source, ids[0]) : pair.buildOperations(s, a, source, ids),
-  };
+  return costAndTarget((s, a) => s.players[a].hand, candidates, "舍弃1张手牌", prompt, discard);
 }
 
 function discardTopOnEntry(cardNo: string, effectId: string, label: string, resume = true): EffectDefinitionV2 {

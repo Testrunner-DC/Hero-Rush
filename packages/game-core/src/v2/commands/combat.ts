@@ -1,4 +1,4 @@
-import { settleRangeTransitionV2 } from "../effects/rangeLifecycle";
+import { settleValueTransitionV2 } from "../effects/valueLifecycle";
 import { otherPlayerV2 } from "../invariants";
 import type {
   BattleContextV2,
@@ -12,7 +12,7 @@ import type {
 } from "../model";
 import { preventsTieRetreatV2 } from "../cards/starterContinuous";
 import { attackIssueV2, attackTargetsV2, inspectInterceptV2 } from "../battleAdmission";
-import { battleFieldZonesV2, locateBattleFieldCardV2 as locateFieldCardV2 } from "../battleTargetRules";
+import { battleFieldZonesV2, locateBattleFieldCardV2 as locateFieldCardV2, recordAttackTargetV2 } from "../battleTargetRules";
 import {
   attackOpportunityLimitV2,
   applyStateBasedActionsV2,
@@ -57,12 +57,15 @@ function resolveBattleJudgmentV2(state: GameStateV2, actor: PlayerIndex): Comman
     settled = retreatCardsV2(state, retreated);
     const tied = attackerPower === targetPower;
     const winnerCardId = tied ? null : attackerPower > targetPower ? battle.attackerId : battle.target.cardId;
-    const defeatedCardIds = tied ? [] : retreated;
+    // 303.2.a.4.3.3.1.3: both characters lose a tie. 305.7 and
+    // similar protections prevent retreat, not the defeat itself.
+    const defeatedCardIds = tied ? [battle.attackerId, battle.target.cardId] : retreated;
     if (allRetreated.length > 0) events.push({
       type: "CARDS_RETREATED",
       cardIds: allRetreated,
       reason: "battle",
       fromFieldCardIds: retreated,
+      fromFieldLevels: Object.fromEntries(retreated.map(id => [id, effectiveValueV2(state, id, "level")])),
       previousControllers: Object.fromEntries(retreated.map(id => [id, id === battle.attackerId ? actor : otherPlayerV2(actor)])),
       fromFieldZones,
       followedAttachmentCardIds: allRetreated.filter((id) => !retreated.includes(id)),
@@ -101,9 +104,8 @@ function resolveBattleJudgmentV2(state: GameStateV2, actor: PlayerIndex): Comman
   const hasNextOpportunity = attackerStillPresent
     && consumedAttackOpportunitiesV2(checked.state, battle.attackerId) < attackOpportunityLimitV2(checked.state, battle.attackerId);
   // Victory triggers may exchange the winning character and then grant
-  // Combo. Only the holder of this first attack may resume this slot.
-  const waitForCombo = wonCharacterBattle && attackerStillPresent && !hasNextOpportunity
-    && consumedAttackOpportunitiesV2(checked.state, battle.attackerId) === 1;
+  // Combo or a new attack. Only the current holder may resume this slot.
+  const waitForCombo = attackerStillPresent && !hasNextOpportunity && (wonCharacterBattle || scoresBreach);
   const nextBattle: BattleContextV2 = {
     ...battle,
     attackedCardIds: checked.state.battle!.attackedCardIds,
@@ -113,7 +115,6 @@ function resolveBattleJudgmentV2(state: GameStateV2, actor: PlayerIndex): Comman
     target: null,
     priorityPlayer: null,
     consecutivePasses: 0,
-    responseSummoned: [false, false],
   };
   const nextState: GameStateV2 = {
     ...checked.state,
@@ -164,7 +165,7 @@ export function executeBattleCommandV2(state: GameStateV2, envelope: CommandEnve
         responseSummoned: [false, false],
       },
     };
-    return successV2(settleRangeTransitionV2(state, nextState), [{ type: "BATTLE_LAYOUT_SUBMITTED", actor, order }]);
+    return successV2(settleValueTransitionV2(state, nextState), [{ type: "BATTLE_LAYOUT_SUBMITTED", actor, order }]);
   }
 
   if (state.flow.kind === "BATTLE_FLANK_CHOICE" && command.type === "CHOOSE_FLANK_ATTACKER") {
@@ -204,10 +205,6 @@ export function executeBattleCommandV2(state: GameStateV2, envelope: CommandEnve
         revision: state.revision + 1,
         flow: { kind: "BATTLE_NEXT", actor },
         battle: nextBattle,
-        usage: {
-          ...state.usage,
-          attackedCardIdsByPlayer: state.usage.attackedCardIdsByPlayer.map((ids, seat) => seat === actor && !ids.includes(attackerId) ? [...ids, attackerId] : [...ids]) as [string[], string[]],
-        },
       };
       return successV2(nextState, [{ type: "ATTACK_OPPORTUNITY_PASSED", actor, attackerId }]);
     }
@@ -223,7 +220,6 @@ export function executeBattleCommandV2(state: GameStateV2, envelope: CommandEnve
         attackedCardIds: [...state.battle.attackedCardIds, attackerId],
         priorityPlayer: priority,
         consecutivePasses: 0,
-        responseSummoned: [false, false],
       };
       const nextState: GameStateV2 = {
         ...state,
@@ -231,11 +227,8 @@ export function executeBattleCommandV2(state: GameStateV2, envelope: CommandEnve
         flow: { kind: "BATTLE_RESPONSE", actor, priority },
         battle: nextBattle,
         usage: {
-          ...state.usage,
+          ...recordAttackTargetV2(state.usage, command.target),
           attackedCardIdsByPlayer: state.usage.attackedCardIdsByPlayer.map((ids, seat) => seat === actor && !ids.includes(attackerId) ? [...ids, attackerId] : [...ids]) as [string[], string[]],
-          attackedTargetCardIdsThisTurn: command.target.kind === "character"
-            ? [...(state.usage.attackedTargetCardIdsThisTurn ?? []), command.target.cardId]
-            : [...(state.usage.attackedTargetCardIdsThisTurn ?? [])],
         },
       };
       return successV2(nextState, [{ type: "ATTACK_DECLARED", actor, attackerId, target: command.target }]);
@@ -259,14 +252,8 @@ export function executeBattleCommandV2(state: GameStateV2, envelope: CommandEnve
         target: command.target,
         priorityPlayer: priority,
         consecutivePasses: 0,
-        responseSummoned: [false, false],
       },
-      usage: {
-        ...state.usage,
-        attackedTargetCardIdsThisTurn: command.target.kind === "character"
-          ? [...(state.usage.attackedTargetCardIdsThisTurn ?? []), command.target.cardId]
-          : [...(state.usage.attackedTargetCardIdsThisTurn ?? [])],
-      },
+      usage: recordAttackTargetV2(state.usage, command.target),
     };
     return successV2(nextState, [{ type: "ATTACK_DECLARED", actor, attackerId: command.attackerId, target: command.target }]);
   }
@@ -280,7 +267,7 @@ export function executeBattleCommandV2(state: GameStateV2, envelope: CommandEnve
       revision: state.revision + 1,
       flow: { kind: "BATTLE_RESPONSE", actor: state.activePlayer, priority },
       battle: { ...admission.battle, target: admission.target, priorityPlayer: priority, consecutivePasses: 0 },
-      usage: { ...state.usage, interceptUsedCardIds: [...(state.usage.interceptUsedCardIds ?? []), command.sourceCardId] },
+      usage: { ...recordAttackTargetV2(state.usage, admission.target), interceptUsedCardIds: [...state.usage.interceptUsedCardIds, command.sourceCardId] },
     };
     return successV2(nextState, [{ type: "KEYWORD_ACTIVATED", actor, sourceCardId: command.sourceCardId, keyword: "intercept" }]);
   }
@@ -291,38 +278,7 @@ export function executeBattleCommandV2(state: GameStateV2, envelope: CommandEnve
     }
     const passEvent: GameEventV2 = { type: "PRIORITY_PASSED", actor, scope: "battle" };
     if (state.battle.consecutivePasses + 1 >= 2) {
-      const attackerId = state.battle.attackerId ?? state.battle.departedAttackerId;
-      const target = state.battle.target;
-      if (!attackerId) return rejectV2(state, "INVALID_FLOW", "应对步骤缺少攻击者");
-      const targetInvalid = !state.battle.attackerId || !target || attackIssueV2(state, state.activePlayer, attackerId, target);
-      if (targetInvalid) {
-        const canReselect = !!state.battle.attackerId && attackTargetsV2(state, state.activePlayer, attackerId).length > 0;
-        const { departedAttackerId, ...remaining } = state.battle;
-        const nextBattle: BattleContextV2 = {
-          ...remaining,
-          attackerId: canReselect ? attackerId : null,
-          cursor: canReselect ? state.battle.cursor : state.battle.cursor + 1,
-          target: null,
-          priorityPlayer: null,
-          consecutivePasses: 0,
-          responseSummoned: [false, false],
-        };
-        const nextState: GameStateV2 = {
-          ...state,
-          revision: state.revision + 1,
-          flow: canReselect
-            ? { kind: "BATTLE_TARGET", actor: state.activePlayer, attackerId }
-            : { kind: "BATTLE_NEXT", actor: state.activePlayer },
-          battle: nextBattle,
-        };
-        return successV2(nextState, [
-          passEvent,
-          { type: "ATTACK_TARGET_INVALIDATED", actor: state.activePlayer, attackerId, canReselect },
-        ]);
-      }
-      const result = resolveBattleJudgmentV2(state, state.activePlayer);
-      if (!result.ok) return result;
-      return successV2(result.state, [passEvent, ...result.events]);
+      return finishBattleResponseV2(state, passEvent);
     }
     const priority = otherPlayerV2(actor);
     const nextState: GameStateV2 = {
@@ -368,4 +324,39 @@ export function executeBattleCommandV2(state: GameStateV2, envelope: CommandEnve
   }
 
   return rejectV2(state, "INVALID_FLOW", "当前战斗或应对流程不接受该命令");
+}
+
+export function finishBattleResponseV2(state: GameStateV2, passEvent?: GameEventV2) {
+  if (!state.battle) return rejectV2(state, "INVALID_FLOW", "应对步骤缺少战斗");
+  const attackerId = state.battle.attackerId ?? state.battle.departedAttackerId;
+  const target = state.battle.target;
+  if (!attackerId) return rejectV2(state, "INVALID_FLOW", "应对步骤缺少攻击者");
+  const targetInvalid = !state.battle.attackerId || !target || attackIssueV2(state, state.activePlayer, attackerId, target);
+  if (targetInvalid) {
+    const canReselect = !!state.battle.attackerId && attackTargetsV2(state, state.activePlayer, attackerId).length > 0;
+    const { departedAttackerId, ...remaining } = state.battle;
+    const nextBattle: BattleContextV2 = {
+      ...remaining,
+      attackerId: canReselect ? attackerId : null,
+      cursor: canReselect ? state.battle.cursor : state.battle.cursor + 1,
+      target: null,
+      priorityPlayer: null,
+      consecutivePasses: 0,
+    };
+    const nextState: GameStateV2 = {
+      ...state,
+      revision: state.revision + 1,
+      flow: canReselect
+        ? { kind: "BATTLE_TARGET", actor: state.activePlayer, attackerId }
+        : { kind: "BATTLE_NEXT", actor: state.activePlayer },
+      battle: nextBattle,
+    };
+    return successV2(nextState, [
+      ...(passEvent ? [passEvent] : []),
+      { type: "ATTACK_TARGET_INVALIDATED", actor: state.activePlayer, attackerId, canReselect },
+    ]);
+  }
+  const result = resolveBattleJudgmentV2(state, state.activePlayer);
+  if (!result.ok) return result;
+  return successV2(result.state, passEvent ? [passEvent, ...result.events] : result.events);
 }

@@ -1,3 +1,4 @@
+import { valueKey } from "./continuousValues";
 import type { GameStateV2 } from "../model";
 
 // 301.54: the opportunity counts, current battle roles and effects received
@@ -16,16 +17,16 @@ function transferState(state: GameStateV2, resolve: (id: string) => string | nul
       return targetCardId === item.targetCardId ? item : { ...item, targetCardId };
     });
   }
-  if (state.rangeOrders) {
-    const { rangeOrders, ...rest } = state;
-    const kept: typeof rangeOrders = {};
+  if (state.valueOrders) {
+    const { valueOrders, ...rest } = state;
+    const kept: typeof valueOrders = {};
     const present = (key: string) => !departed(key.split("/", 1)[0]);
-    for (const [target, entry] of Object.entries(rangeOrders)) {
-      const next = resolve(target);
+    for (const entry of Object.values(valueOrders)) {
+      const next = resolve(entry.target);
       const order = entry.order.filter(present);
-      if (next && order.length) kept[next] = { order, paused: entry.paused.filter(present) };
+      if (next && order.length) kept[valueKey(next, entry.type)] = { ...entry, target: next, order, paused: entry.paused.filter(present) };
     }
-    state = Object.keys(kept).length ? { ...rest, rangeOrders: kept } : rest;
+    state = Object.keys(kept).length ? { ...rest, valueOrders: kept } : rest;
   }
   const usage = state.usage;
   let { battle, flow } = state;
@@ -62,6 +63,14 @@ function transferState(state: GameStateV2, resolve: (id: string) => string | nul
     usage: {
       ...usage,
       ...(usage.suppressedCardIds ? { suppressedCardIds: ids(usage.suppressedCardIds) } : {}),
+      ...(usage.extraAttacks && { extraAttacks: ids(usage.extraAttacks) }),
+      ...(usage.lostIntercept && { lostIntercept: ids(usage.lostIntercept) }),
+      ...(usage.lossBonuses && { lossBonuses: usage.lossBonuses.flatMap(b => {
+        const id = resolve(b.targetCardId);
+        return id ? [{ ...b, targetCardId: id }] : [];
+      }) }),
+      ...(usage.activationCredits && { activationCredits: usage.activationCredits.filter(key =>
+        !Object.keys(state.cards).some(id => departed(id) && key.startsWith(id + ":"))) }),
       movedCardIds: ids(usage.movedCardIds),
       enteredThisTurn: ids(usage.enteredThisTurn),
       movementBlockedCardIds: ids(usage.movementBlockedCardIds),

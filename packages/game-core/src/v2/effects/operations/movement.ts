@@ -1,3 +1,4 @@
+import { baseCardCount } from "../baseCards";
 import { retreatClosureCardIdsV2 } from "../attachmentClosure";
 import { conflictsWithUniqueV2 } from "../keywords";
 import { cardControllerV2 } from "../../control";
@@ -15,6 +16,7 @@ export const movementOperations = {
     const controller = operation.controller ?? owner;
     const isPlacement = owner !== undefined && !state.players.some((player) => Object.values(player.field).flat().includes(operation.cardId) || player.baseCards.includes(operation.cardId) || player.baseCovered.includes(operation.cardId));
     if (owner !== undefined && controller !== undefined && state.players[controller].baseCards.length + state.players[controller].baseCovered.length < 6) {
+      const count = baseCardCount(state, controller);
       if (operation.face === "down") {
         const attached = retreatClosureCardIdsV2(state, state.attachments[operation.cardId] ?? []);
         state = coverCardV2(state, operation.cardId, controller);
@@ -28,7 +30,7 @@ export const movementOperations = {
         }) as GameStateV2["players"];
         state = { ...state, players };
       }
-      events.push({ type: "CARDS_PLACED_IN_BASE", actor: controller, cardIds: [operation.cardId], face: operation.face, ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) });
+      events.push({ type: "CARDS_PLACED_IN_BASE", actor: controller, ...(baseCardCount(state, controller) <= count ? { sameBase: true as const } : {}), cardIds: [operation.cardId], face: operation.face, ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) });
       if (operation.face === "up" && isPlacement && state.cards[operation.cardId]?.deckKind === "main") {
         state = { ...state, usage: { ...state.usage, enteredThisTurn: [...state.usage.enteredThisTurn, operation.cardId] } };
         events.push({ type: "CHARACTER_PLACED", actor: controller, cardId: operation.cardId, destination: "base", placementKind: "effect" });
@@ -56,7 +58,7 @@ export const movementOperations = {
         return seat === controller ? { ...without, field: { ...without.field, [operation.destination]: [operation.cardId] } } : without;
       }) as GameStateV2["players"];
       state = { ...state, players, usage: { ...state.usage, enteredThisTurn: [...state.usage.enteredThisTurn, operation.cardId] } };
-      events.push({ type: "CARD_PLACED_FIELD_BY_EFFECT", actor: controller, cardId: operation.cardId, destination: operation.destination, fromZone, ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) });
+      events.push({ type: "CARD_PLACED_FIELD_BY_EFFECT", actor: controller, cardId: operation.cardId, destination: operation.destination, fromZone, ...(operation.contextValue !== undefined ? { contextValue: operation.contextValue } : {}), ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) });
       events.push({ type: "CHARACTER_PLACED", actor: controller, cardId: operation.cardId, destination: operation.destination, placementKind: "effect" });
     } else operationSucceeded = false;
     return { state, operationSucceeded };

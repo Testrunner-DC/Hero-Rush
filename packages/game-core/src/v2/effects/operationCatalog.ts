@@ -45,5 +45,10 @@ export const ATOMIC_OPERATION_CATALOG_V2: readonly AtomicOperationDescriptorV2[]
   { kind: "GRANT_ADDITIONAL_CHARACTER_ATTACK", label: "获得限定额外攻击", category: "能力", description: "使角色本回合获得第 2 次攻击机会，且该次机会只能攻击敌方角色。", stateCheckAfter: true },
   { kind: "REDIRECT_ATTACK_TARGET", label: "变更攻击目标", category: "能力", description: "在战斗应对中把当前攻击变更到另一个仍符合攻击规则的目标。", stateCheckAfter: true },
   { kind: "SKIP_BATTLE_PHASE", label: "跳过战斗阶段", category: "能力", description: "记录指定回合玩家在本回合结束行动后直接进入回合应对。", stateCheckAfter: true },
+  { kind: "BANISH_RANDOM_COVERED", label: "随机裁剪盖卡", category: "卡牌移动", description: "通过对局随机序列裁剪基地盖卡，进入虚空后比较等级。", stateCheckAfter: true },
+  { kind: "GRANT_ACTIVATION", label: "追加起动", category: "能力", description: "增加本回合起动次数。", stateCheckAfter: true },
+  { kind: "GRANT_EXTRA_ATTACK", label: "追加攻击", category: "能力", description: "额外增加一次攻击机会。", stateCheckAfter: true },
+  { kind: "AMPLIFY_POWER_LOSS", label: "扩大减幅", category: "数值", description: "每次战力减少增加指定数额。", stateCheckAfter: true },
+  { kind: "LOSE_KEYWORD", label: "失去拦截", category: "能力", description: "本回合失去拦截且不能重新获得。", stateCheckAfter: true },
   { kind: "FORBID_ATTACK", label: "禁止本回合攻击", category: "能力", description: "使指定战区角色在本回合不再获得攻击机会。", stateCheckAfter: true },
 ] as const;

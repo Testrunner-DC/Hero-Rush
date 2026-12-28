@@ -28,6 +28,10 @@ const attributes: Glossary = {
 const traits: Glossary = {
   "惊奇联盟": ["The Marvels", "เดอะมาร์เวลส์"], "尼福尔海姆": ["Niffleheim", "นิฟล์เฮม"],
   "永恒泰坦": ["Eternal Titan", "ไททันนิรันดร์"], "黑暗教团": ["Black Order", "แบล็กออร์เดอร์"],
+  "拉脱维利亚": ["Latveria", "ลัตเวเรีย"], "冠军小队": ["Champions", "แชมเปียนส์"],
+  "地狱火俱乐部": ["Hellfire Club", "เฮลไฟร์คลับ"], "噬元兽": ["Flerken", "เฟลอร์เคน"],
+  "万达格山骑士团": ["Knights of Wundagore", "อัศวินแห่งวันดากอร์"], "掠夺者": ["Ravagers", "ราเวเจอร์ส"],
+  "雷霆特攻队": ["Thunderbolts", "ธันเดอร์โบลต์ส"], "新复仇者联盟": ["New Avengers", "นิวอเวนเจอร์ส"],
   "克里帝国": ["Kree Empire", "จักรวรรดิครี"],
   "秘密内阁": ["The Cabal", "เดอะคาบาล"], "X战警": ["X-Men", "เอ็กซ์เมน"],
   "女巫": ["Witch", "แม่มด"], "齐塔瑞": ["Chitauri", "ชิทอรี"],

@@ -22,6 +22,8 @@ export interface EffectDefinitionV2 {
   ruleRefs?: string[];
   activation?: "action" | "response";
   trigger?: GameEventV2["type"];
+  /** Other events that represent the same printed timing (e.g. entering RETREAT). */
+  additionalTriggers?: readonly GameEventV2["type"][];
   sourceZones?: Array<"hand" | "field" | "base" | "retreat" | "void" | "timeline" | "attachment">;
   optional?: boolean;
   /** A later step of the same printed effect, before any derived triggers (304.1.h). */
@@ -60,6 +62,7 @@ export interface EffectRegistryRecordV2 {
   label: string;
   activation: EffectDefinitionV2["activation"] | null;
   trigger: GameEventV2["type"] | null;
+  additionalTriggers?: readonly GameEventV2["type"][];
   sourceZones: string[];
   optional: boolean;
   usage: "turn_once" | null;
@@ -94,11 +97,13 @@ function buildIndex() {
     const { trigger, cardNo, effectId } = definition;
     if (trigger) {
       positions.set(definition, positions.size);
-      const byCard = triggers.get(trigger) ?? new Map<string, EffectDefinitionV2[]>();
-      if (!triggers.has(trigger)) triggers.set(trigger, byCard);
-      const matching = byCard.get(cardNo);
-      if (matching) matching.push(definition);
-      else byCard.set(cardNo, [definition]);
+      for (const timing of new Set([trigger, ...definition.additionalTriggers ?? []])) {
+        const byCard = triggers.get(timing) ?? new Map<string, EffectDefinitionV2[]>();
+        if (!triggers.has(timing)) triggers.set(timing, byCard);
+        const matching = byCard.get(cardNo);
+        if (matching) matching.push(definition);
+        else byCard.set(cardNo, [definition]);
+      }
     }
     if (definition.activation) {
       const ids = activations.get(cardNo);
@@ -173,6 +178,7 @@ export function effectRegistrySnapshotV2(): EffectRegistryRecordV2[] {
     label: definition.label ?? definition.effectId,
     activation: definition.activation ?? null,
     trigger: definition.trigger ?? null,
+    ...(definition.additionalTriggers ? { additionalTriggers: definition.additionalTriggers } : {}),
     sourceZones: [...(definition.sourceZones ?? [])],
     optional: definition.optional ?? false,
     usage: definition.usage ?? null,

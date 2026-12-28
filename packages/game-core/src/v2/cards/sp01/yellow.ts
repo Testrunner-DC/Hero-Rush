@@ -1,3 +1,6 @@
+import { conflictsWithUniqueV2 } from "../../effects/keywords";
+import { attachmentPairs } from "../../effects/attachmentRules";
+import { baseCardCount } from "../../effects/baseCards";
 import {
   battleRoles,
   canMoveByEffect,
@@ -8,6 +11,7 @@ import {
   hasFeature,
   openFieldZones,
   opponentOf,
+  ownPruneSource,
   parseFieldZone as parseZone,
   parseZone as parseLocation,
   useKey,
@@ -17,10 +21,16 @@ import { ifSuccessful, pairedTargets, placeOnField } from "../../effects/combina
 import type { GameStateV2, PlayerIndex } from "../../model";
 import { effectiveValueV2 } from "../../effects/effectiveValues";
 import { effectTargetFilter } from "../../effects/targeting";
-import { battleControllerV2 } from "../../control";
+import { battleControllerV2, battleRetreatV2 } from "../../control";
 import { type EffectDefinitionV2 } from "../../effects/registry";
 
-import { modifier, sourceAttached, followedHostToRetreat, hostAttacked, sourceSummoned, ownWebPlaced, stateRetreatBySource } from "./mechanisms";
+import { modifier, sourceAttached, followedHostToRetreat, hostAttacked, sourceSummoned, machineTargets, ownWebCardPlaced, stateRetreatBySource } from "./mechanisms";
+
+const webOfDestiny = attachmentPairs("web-of-destiny-attach", (state, actor) => {
+  const hosts = [...faceUpRoles(state, actor), ...faceUpRoles(state, opponentOf(actor))];
+  return state.players[actor].hand.filter(id => hasFeature(state, id, "蛛网"))
+    .flatMap(card => hosts.map((host): [string, string] => [card, host]));
+}, "选择 1 张【蛛网】手牌及场上 1 张角色作为结附宿主");
 
 function hulkOptions(state: GameStateV2, actor: PlayerIndex, source: string) {
   const allowed = effectTargetFilter(state, source);
@@ -51,7 +61,7 @@ export const yellowEffects: EffectDefinitionV2[] = [
     cardNo: "SP01-021",
     effectId: "web-of-destiny-attach",
     contract: {
-      cost: "none", target: "one-own-web-in-hand-and-own-field-host",
+      cost: "none", target: "one-own-web-in-hand-and-either-field-host",
       resolution: "attach-hand-card-to-host", duration: "instant",
     },
     label: "命运之网·结附",
@@ -60,16 +70,10 @@ export const yellowEffects: EffectDefinitionV2[] = [
     optional: true,
     usage: "turn_once",
     ruleRefs: ["301.12", "301.25", "301.32", "304.1", "305.6"],
-    eventFilter: ownWebPlaced,
-    condition: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "web-of-destiny-attach"))
-      && state.players[actor].hand.some((id) => hasFeature(state, id, "蛛网")) && faceUpRoles(state, actor).length > 0,
-    targeting: (state, actor) => ({ choices: [...state.players[actor].hand.filter((id) => hasFeature(state, id, "蛛网")), ...faceUpRoles(state, actor)], min: 2, max: 2, prompt: "选择 1 张【蛛网】手牌及场上 1 张角色作为结附宿主", choiceKind: "mixed" as const }),
-    validateTargets: (state, actor, _source, selected) => selected.filter((id) => state.players[actor].hand.includes(id) && hasFeature(state, id, "蛛网")).length === 1 && selected.filter((id) => faceUpRoles(state, actor).includes(id)).length === 1 ? null : "必须分别选择【蛛网】手牌和场上宿主各 1 张",
-    buildOperations: (state, actor, source, selected) => {
-      const card = selected.find((id) => state.players[actor].hand.includes(id))!;
-      const host = selected.find((id) => faceUpRoles(state, actor).includes(id))!;
-      return [{ kind: "ATTACH", cardId: card, hostCardId: host, sourceCardId: source }, { kind: "MARK_EFFECT_USED", key: useKey(source, "web-of-destiny-attach"), requiresPreviousSuccess: true }];
-    },
+    additionalTriggers: ["CARD_ATTACHED"],
+    eventFilter: ownWebCardPlaced,
+    condition: webOfDestiny.available,
+    ...webOfDestiny.selection,
   },
   {
     cardNo: "SP01-021",
@@ -85,9 +89,9 @@ export const yellowEffects: EffectDefinitionV2[] = [
     ruleRefs: ["301.15", "301.32", "304.1", "305.6"],
     eventFilter: (state, actor, source, context) => {
       const event = eventOf(context, "CARDS_BANISHED");
-      return Boolean(event?.cardIds.includes(source) && event.sourceCardId && state.cards[event.sourceCardId]?.owner === actor);
+      return Boolean(event?.cardIds.includes(source) && ownPruneSource(state, actor, event));
     },
-    condition: (state, actor) => state.players[actor].baseCards.length + state.players[actor].baseCovered.length < 6,
+    condition: (state, actor, source) => !conflictsWithUniqueV2(state, actor, source) && state.players[actor].baseCards.length + state.players[actor].baseCovered.length < 6,
     buildOperations: (_state, _actor, source) => [{ kind: "MOVE_TO_BASE", cardId: source, face: "up" }],
   },
   {
@@ -180,8 +184,8 @@ export const yellowEffects: EffectDefinitionV2[] = [
     optional: true,
     ruleRefs: ["301.12", "301.25", "301.32", "304.1", "305.6"],
     eventFilter: followedHostToRetreat,
-    condition: (state, actor, source) => openFieldZones(state, actor).length > 0 && state.players[actor].retreat.some((id) => id !== source && hasFeature(state, id, "机械")),
-    targeting: (state, actor, source) => ({ choices: [...openFieldZones(state, actor).map(zoneChoice), ...state.players[actor].retreat.filter((id) => id !== source && hasFeature(state, id, "机械"))], min: 2, max: 2, prompt: "选择此卡的放置战区，并选择我方撤退区 1 张【机械】角色结附于此卡", choiceKind: "mixed" as const }),
+    condition: (state, actor, source) => openFieldZones(state, actor).length > 0 && !conflictsWithUniqueV2(state, actor, source) && machineTargets(state, actor, source).length > 0,
+    targeting: (state, actor, source) => ({ choices: [...openFieldZones(state, actor).map(zoneChoice), ...machineTargets(state, actor, source)], min: 2, max: 2, prompt: "选择此卡的放置战区，并选择我方撤退区 1 张【机械】角色结附于此卡", choiceKind: "mixed" as const }),
     validateTargets: (state, actor, source, selected) => selected.filter((id) => id.startsWith("zone:") && openFieldZones(state, actor).includes(parseZone(id))).length === 1 && selected.filter((id) => id !== source && state.players[actor].retreat.includes(id) && hasFeature(state, id, "机械")).length === 1 ? null : "必须选择 1 个空战区和 1 张撤退区【机械】角色",
     buildOperations: (state, actor, source, selected) => {
       const zone = parseZone(selected.find((id) => id.startsWith("zone:"))!);
@@ -413,9 +417,9 @@ export const yellowEffects: EffectDefinitionV2[] = [
     sourceZones: ["void"],
     optional: true,
     ruleRefs: ["301.12", "301.15", "301.32", "304.1", "305.6"],
-    eventFilter: (state, actor, source, context) => {
+    eventFilter: (state, _actor, source, context) => {
       const event = eventOf(context, "CARDS_BANISHED");
-      return Boolean(event?.cardIds.includes(source) && event.sourceCardId && hasFeature(state, event.sourceCardId, "蛛网") && state.cards[event.sourceCardId]?.owner === actor);
+      return Boolean(event?.cardIds.includes(source) && event.sourceCardId && hasFeature(state, event.sourceCardId, "蛛网"));
     },
     condition: (state, actor) => state.players[actor].deck.length >= 3,
     buildOperations: (_state, actor, source) => [{ kind: "BANISH_DECK_TOP", actor, count: 3, sourceCardId: source }, { kind: "DRAW", actor, count: 1, sourceCardId: source, requiresPreviousSuccess: true }],
@@ -468,7 +472,7 @@ export const yellowEffects: EffectDefinitionV2[] = [
     ruleRefs: ["301.15", "301.20", "301.32", "304.1", "305.6"],
     eventFilter: (state, actor, _source, context) => {
       const event = eventOf(context, "CHARACTER_BATTLE_RESOLVED");
-      return Boolean(event?.defeatedCardIds.some((id) => battleControllerV2(state, event, id) === actor && hasFeature(state, id, "人类")));
+      return Boolean(event?.defeatedCardIds.some((id) => battleControllerV2(state, event, id) === actor && battleRetreatV2(state, event, id) && hasFeature(state, id, "人类")));
     },
     ...pairedTargets(
       (state, actor, source) => {
@@ -564,7 +568,7 @@ export const yellowEffects: EffectDefinitionV2[] = [
     ...pairedTargets(
       (state, actor, source) => {
         const player = state.players[actor];
-        const candidates = player.baseCards.length + player.baseCovered.length > 3
+        const candidates = baseCardCount(state, actor) > 3
           ? [] : player.retreat.filter(id => id !== source && state.cards[id]?.name.includes("奥创"));
         return [candidates, openFieldZones(state, actor).map(zoneChoice)];
       },

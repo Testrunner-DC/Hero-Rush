@@ -1,0 +1,42 @@
+{
+  "TB01-001-TR": {
+    "sourceHash": "76df5bef54f9f647143a5dcdcaeef5b4b3b5824a657c88251fcee21672e8b21a",
+    "path": "270e9e78b5e86324078b6207"
+  },
+  "TB01-001（金）-TR": {
+    "sourceHash": "7e06fb28e2e22ba7fc029c32c5bd16bb8c23626093aef1e6a7b396e634ff9dce",
+    "path": "dee062bfc25d7bd70520238b"
+  },
+  "TB01-001（银）-TR": {
+    "sourceHash": "a47ecb67812db2e0f770f6e727cb096196fd499499abed989e7bd9ac8055d9c8",
+    "path": "863dbab10f650c53418bd907"
+  },
+  "CB01-001-CR-v1": {
+    "sourceHash": "e31005504e8db5f980f9198f98b3f38ce6139dc952f10277de7a7528d22ce030",
+    "path": "3c9049b61dca76fba3fe91c5"
+  },
+  "CB01-002-CR-v1": {
+    "sourceHash": "f8ae3e0e2c2d5fe63570cfe204c8acfa0b8a5ea9a2bcf00954d347679095dd04",
+    "path": "c66a5efc20ea0c01b85fd521"
+  },
+  "CB01-003-CR-v1": {
+    "sourceHash": "4a406b0a971a9afafde17fc3b5b18c82601514b93a66957f36682a42eb5793f3",
+    "path": "0473699988fe86d662cad32e"
+  },
+  "CB01-004-CR-v1": {
+    "sourceHash": "51811f761023504f3b572e2011412652065aef79739b4b9e1e35ee84fa2a9b33",
+    "path": "9464be51afabd669f3277066"
+  },
+  "CB01-005-CR-v1": {
+    "sourceHash": "f394761ee6522096d31858e5c4814fee6111c3826c4607d6427cee3ade68ccdb",
+    "path": "62722f78c3d160da95766ac0"
+  },
+  "CB01-006-CR-v1": {
+    "sourceHash": "9ce9979f21b5c4ccf48acae86dd973797acead45ff91d25aa76ca2894c1ca205",
+    "path": "c41a3455ce304abf2dec2b36"
+  },
+  "CB01-007-CR-v1": {
+    "sourceHash": "a01332dae32a1852af33ae439a4cce9866fb2c795f9fd2c75dd43c2d12d52e4c",
+    "path": "6f8c2e2c65a16004c32bc101"
+  }
+}

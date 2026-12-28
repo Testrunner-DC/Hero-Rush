@@ -1,42 +1,7 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { CardDatabase } from "../../types/card";
-import { createGameV2, effectiveValueV2, printedAbilitiesV2, applyAtomicOperationsV2, collectTriggeredEffectsV2, prepareTriggerResolutionV2, executeAuthoritativeCommandV2, type GameStateV2, type GameCommandV2 } from "../index";
+import { effectiveValueV2, applyAtomicOperationsV2, collectTriggeredEffectsV2, prepareTriggerResolutionV2 } from "../index";
 
-const { cards } = JSON.parse(readFileSync(new URL("../../../../../public/cards.json", import.meta.url), "utf8")) as CardDatabase;
-const deck = { name: "probe", mainDeck: [...new Map(cards.filter(c => c.card_type === 1).map(c => [c.name, c.id])).values()].slice(0, 50),
-  rushDeck: Array(9).fill(cards.find(c => c.card_type === 2)!.id) };
-function fixture() {
-  const state = createGameV2({ matchId: "auto", seed: "cross", players: [deck, deck], cardDefinitions: cards });
-  const actor = state.activePlayer;
-  const own = state.players[actor];
-  const foe = state.players[actor === 0 ? 1 : 0];
-  state.status = "playing";
-  state.decision = null;
-  state.flow = { kind: "ACTION", actor };
-  for (const seat of state.players) seat.deck.push(...seat.hand.splice(0));
-  function put(zone: string[], cardNo = "neutral", owner = own) {
-    const id = owner.deck.pop()!;
-    zone.push(id);
-    Object.assign(state.cards[id], { cardNo, name: cardNo, printedKeywords: printedAbilitiesV2(cards.find(c => c.card_no === cardNo)?.abilityKinds ?? ""), range: 3, level: 4,
-      power: 5000, features: ["人类", "机械", "蛛网"], attribute: 1 });
-    return id;
-  }
-  return { state, actor, own, foe, put, stat: (id: string, type: "power" | "level" | "range") => effectiveValueV2(state, id, type) };
-}
-
-function play(state: GameStateV2, command: GameCommandV2) {
-  const result = executeAuthoritativeCommandV2(state, {
-    actor: state.activePlayer, commandId: "test-" + state.revision, expectedRevision: state.revision, command,
-  });
-  if (!result.ok) throw Error(result.message);
-  return result.state;
-}
-
-function answer(state: GameStateV2, ...cardIds: string[]) {
-  expect(state.decision?.kind).toBe("EFFECT_TARGETS");
-  return play(state, { type: "ANSWER_DECISION", decisionId: state.decision!.id, cardIds });
-}
+import { fixture, play, answer } from "./expansionFixture";
 
 describe("Expansion interactions and reprints", () => {
   it("BP02-037 stacks wings on vanguard and separately buffs both wings from rear", () => {

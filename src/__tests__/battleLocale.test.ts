@@ -73,7 +73,7 @@ describe("localized battle display", () => {
     const t = translator(locale);
     const hint = (prompt: string, min: number, max: number) =>
       battlePrompt({ kind: "EFFECT_TARGETS", choiceKind: "mixed", min, max, prompt }, t);
-    expect(hint("选择基地全部 6 张卡撤退，再选择己方空战区或腾出的基地明置此卡", 7, 7)).toContain("6");
+    expect(hint("选择基地 6 张卡撤退，再选择己方空战区或腾出的基地明置此卡", 7, 7)).toContain("6");
     const optional = hint("选择 1 张己方场上 Lv3【复仇者联盟】角色撤退；也可同时选择 1 张合法手牌及放置战区", 1, 3);
     expect(optional).toContain("Lv3");
     expect(optional).not.toContain("1–3");

@@ -179,6 +179,15 @@ export default defineConfig({
   build: {
     outDir: "dist",
     copyPublicDir: false,
+    // Keep the growing, independently updated card translations cacheable
+    // without invalidating the detail panel or eagerly loading the catalog.
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.replaceAll("\\", "/").endsWith("/src/i18n/cards/expansion.ts")) return "expansion-text";
+        },
+      },
+    },
     chunkSizeWarningLimit: 300,
   },
 });

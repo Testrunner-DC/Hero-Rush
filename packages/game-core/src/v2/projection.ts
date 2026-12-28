@@ -200,12 +200,12 @@ function projectPlayer(
   const map = (ids: CardInstanceIdV2[]) => ids.map((id) => visibleCard(state, id));
   const attackUses = state.usage.attackedCardIdsByPlayer?.[seat] ?? [];
   const battleUses = state.battle?.attackedCardIds ?? [];
-  const exhaustedUses = seat === state.activePlayer && state.battle ? battleUses : attackUses;
+  const passed = state.usage.passedAttackCardIdsByPlayer?.[seat];
   const exhaustedCardIds = fieldZones
     .flatMap((zone) => player.field[zone])
     .filter((id) => seat === state.activePlayer && state.battle
-      ? exhaustedUses.filter((usedId) => usedId === id).length >= attackOpportunityLimitV2(state, id)
-      : exhaustedUses.includes(id));
+      ? battleUses.filter((usedId) => usedId === id).length >= attackOpportunityLimitV2(state, id)
+      : attackUses.includes(id) || passed?.includes(id));
   return {
     name: player.name,
     deckCount: player.deck.length,

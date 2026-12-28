@@ -33,7 +33,7 @@ export default {
     "[พิทักษ์เสรีภาพ] กัปตันอเมริกาคนใหม่", "COUNTER [มือ] คุณสามารถ CALL การ์ดนี้เพื่อโต้กลับได้",
   ],
   "BP01-084": [
-    "[Vision of Freedom] New Captain America", "AUTO [BATTLE ZONE] Your vanguard gains R+1 while both BATTLE ZONES have equal numbers of characters.",
+    "[Freedom View] New Captain America", "AUTO [BATTLE ZONE] Your vanguard gains R+1 while both BATTLE ZONES have equal numbers of characters.",
     "[วิสัยทัศน์แห่งเสรีภาพ] กัปตันอเมริกาคนใหม่", "AUTO [สนามรบ] ตัวละครแนวหน้าของคุณได้ R+1 หากทั้งสองฝ่ายมีตัวละครในสนามรบเท่ากัน",
   ],
   "BP01-085": [

@@ -103,7 +103,7 @@ export default {
     "[สองชะตา] สการ์เล็ตสไปเดอร์", swapEffects.th,
   ],
   "SP01-065": [
-    "[Resonant Destiny] Spider-Man", swapEffects.en,
+    "[Echo of Fate] Spider-Man", swapEffects.en,
     "[ชะตาสะท้อน] สไปเดอร์แมน", swapEffects.th,
   ],
   "SP01-066": [

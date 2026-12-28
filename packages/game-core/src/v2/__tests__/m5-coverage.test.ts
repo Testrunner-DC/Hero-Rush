@@ -39,11 +39,11 @@ describe("V2 M5 卡池准入", () => {
     const { cards } = JSON.parse(readFileSync(new URL("../../../../../public/cards.json", import.meta.url), "utf8")) as CardDatabase;
     const ids = cards.filter(item => item.card_type === 1).map(item => item.id);
     const report = cardCoverageReportV2(cards);
-    expect(report.totalCharacterCardNos).toBe(413);
-    expect(report.effectCardNos).toBe(396);
-    expect(report.implementedCardNos).toBe(396);
+    expect(report.totalCharacterCardNos).toBe(531);
+    expect(report.effectCardNos).toBe(514);
+    expect(report.implementedCardNos).toBe(514);
     expect(report.missingCardNos).toEqual([]);
-    expect(report.admittedCardNos).toHaveLength(413);
+    expect(report.admittedCardNos).toHaveLength(531);
     expect(validateDeckCardPoolV2(ids, cards)).toEqual({ ok: true });
     const translated = cards.map(item => item.card_type === 1
       ? { ...item, effect: item.abilityKinds === "" ? "No effect / ไม่มีเอฟเฟกต์" : "" }

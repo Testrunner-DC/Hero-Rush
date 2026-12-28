@@ -1,6 +1,6 @@
 import type { AtomicOperationV2, BattleBaseLocationV2, GameStateV2, ModifierStateV2, PlayerIndex } from "../model";
 import { conflictsWithUniqueV2 } from "./keywords";
-import type { EffectDefinitionV2 } from "./registry";
+import type { EffectContextV2, EffectDefinitionV2 } from "./registry";
 import { eventOf, fieldChoices, openFieldZones, parseZone, zoneChoice } from "./selectors";
 
 /** "If you do" is a dependency between operations, not an extra activation payment. */
@@ -91,6 +91,23 @@ export function fieldPlacement(
   };
 }
 
+type Placement = Required<Pick<EffectDefinitionV2, "targeting" | "validateTargets" | "buildOperations">>;
+
+// Bind each decision to the triggering event, including after a save/restore.
+export function eventPlacement(candidates: (s: GameStateV2, a: PlayerIndex, id: string, c?: EffectContextV2) => string[], scope: "field" | "battle" = "battle",
+  after?: (s: GameStateV2, a: PlayerIndex, id: string, c?: EffectContextV2) => AtomicOperationV2[]): Placement {
+  const placement = (c?: EffectContextV2) => fieldPlacement((s, a, id) => candidates(s, a, id, c), undefined, scope);
+  return {
+    targeting: (s, a, id, c) => placement(c).targeting(s, a, id),
+    validateTargets: (s, a, id, ids, c) => placement(c).validateTargets(s, a, id, ids),
+    buildOperations(s, a, id, ids, c) {
+      const [op] = placement(c).buildOperations(s, a, id, ids);
+      if (op?.kind !== "MOVE_TO_BASE" && op?.kind !== "PLACE_FIELD") return [];
+      return ifSuccessful({ ...op, controller: a, sourceCardId: id }, ...(after?.(s, a, id, c) ?? []));
+    },
+  };
+}
+
 /** Existing operation IDs and optional mode fields are part of persisted replays. */
 export function turnModifier(namespace: string, defaultMode: ModifierStateV2["mode"]) {
   return (sourceCardId: string, targetCardId: string, type: ModifierStateV2["type"], value: number,
@@ -148,4 +165,25 @@ export function placeOnField(cardId: string, destination: BattleBaseLocationV2, 
   return destination === "base"
     ? { kind: "MOVE_TO_BASE", cardId, face: "up", ...source }
     : { kind: "PLACE_FIELD", cardId, destination, ...source };
+}
+
+type PickCards = (state: GameStateV2, actor: PlayerIndex, source: string) => string[];
+type Then = (state: GameStateV2, actor: PlayerIndex, source: string, target: string) => AtomicOperationV2;
+// A discard may still resolve when the conditional target is unavailable.
+export function discardTop(cardNo: string, effectId: string, label: string, pick: PickCards, prompt: string, then: Then,
+  scope: "battle" | "field" = "battle", duration: "turn" | "instant" = "instant"): EffectDefinitionV2 {
+  return {
+    cardNo, effectId, label, sourceZones: scope === "field" ? ["field", "base"] : ["field"],
+    trigger: "CHARACTER_PLACED", optional: true, allowNoTargets: true, eventFilter: (_s, a, source, ctx) => ctx.triggerEvent?.type === "CHARACTER_PLACED" && ctx.triggerEvent.actor === a && ctx.triggerEvent.cardId === source,
+    ruleRefs: ["301.15", "301.38", "304.1"],
+    contract: { cost: "discard-top-one", target: "one-enemy-on-battle", resolution: effectId, duration },
+    condition: (s, a) => s.players[a].deck.length > 0,
+    targeting(s, a, id) {
+      const choices = pick(s, a, id);
+      const count = choices.length ? 1 : 0;
+      return { choices, min: count, max: count, prompt };
+    },
+    buildOperations: (s, a, id, ids) => ifSuccessful({ kind: "DISCARD_DECK_TOP", actor: a, count: 1, sourceCardId: id },
+      ...(ids.length ? [then(s, a, id, ids[0])] : [])),
+  };
 }

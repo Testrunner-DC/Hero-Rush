@@ -57,8 +57,8 @@ export interface ModifierStateV2 {
   type: "power" | "range" | "level";
   value: number;
   mode?: "delta" | "replace";
-  /** Active continuous R sources covered at resolution (301.41.e / j), authority only. */
-  pausedRangeSources?: string[];
+  /** Active continuous sources covered at resolution (301.41.e / j), authority only. */
+  pausedValueSources?: string[];
   duration: "turn" | "permanent" | "while_source_present";
 }
 
@@ -83,6 +83,7 @@ export type AtomicOperationV2 = (
   | { kind: "DRAW"; actor: PlayerIndex; count: number; sourceCardId?: CardInstanceIdV2; contextValue?: number }
   | { kind: "DISCARD"; cardIds: CardInstanceIdV2[]; sourceCardId?: CardInstanceIdV2; contextValue?: number }
   | { kind: "DISCARD_DECK_TOP"; actor: PlayerIndex; count: number; sourceCardId?: CardInstanceIdV2; contextValue?: number }
+  | { kind: "BANISH_RANDOM_COVERED"; actor: PlayerIndex; sourceCardId: string; bonusIfLevel?: { level: number; effectId: string } }
   | { kind: "BANISH_DECK_TOP"; actor: PlayerIndex; count: number; sourceCardId?: CardInstanceIdV2 }
   | { kind: "REVEAL_RANDOM_HAND"; actor: PlayerIndex; count: number; sourceCardId?: CardInstanceIdV2 }
   | { kind: "RETREAT_RANDOM_BASE_COVERED"; actor: PlayerIndex; count?: number; sourceCardId?: CardInstanceIdV2 }
@@ -90,18 +91,18 @@ export type AtomicOperationV2 = (
   | { kind: "RETREAT"; cardIds: CardInstanceIdV2[]; sourceCardId?: CardInstanceIdV2; fromZone?: "void" }
   | { kind: "BANISH"; cardIds: CardInstanceIdV2[]; sourceCardId?: CardInstanceIdV2 }
   | { kind: "MOVE_TO_BASE"; cardId: CardInstanceIdV2; face: "up" | "down"; controller?: PlayerIndex; sourceCardId?: CardInstanceIdV2 }
-  | { kind: "PLACE_FIELD"; cardId: CardInstanceIdV2; destination: FieldZoneV2; controller?: PlayerIndex; sourceCardId?: CardInstanceIdV2 }
+  | { kind: "PLACE_FIELD"; contextValue?: number; cardId: CardInstanceIdV2; destination: FieldZoneV2; controller?: PlayerIndex; sourceCardId?: CardInstanceIdV2 }
   | { kind: "COVER"; cardId: CardInstanceIdV2 }
   | { kind: "REVEAL"; cardIds: CardInstanceIdV2[]; sourceCardId?: CardInstanceIdV2 }
   | { kind: "FLIP_BASE_FACE_UP"; cardId: CardInstanceIdV2 }
-  | { kind: "MOVE_TO_DECK_BOTTOM"; cardId: CardInstanceIdV2 }
+  | { kind: "MOVE_TO_DECK_BOTTOM"; sourceCardId?: string; cardId: CardInstanceIdV2 }
   | { kind: "MOVE_TO_DECK_TOP"; cardId: CardInstanceIdV2; sourceCardId?: CardInstanceIdV2 }
   | { kind: "MOVE_FIELD"; cardId: CardInstanceIdV2; destination: FieldZoneV2; sourceCardId?: CardInstanceIdV2 }
   | { kind: "MOVE_BATTLE_BASE"; cardId: CardInstanceIdV2; destination: BattleBaseLocationV2; sourceCardId?: CardInstanceIdV2 }
   | { kind: "RETURN_TO_HAND"; cardIds: CardInstanceIdV2[] }
   | { kind: "MOVE_TO_HAND"; cardIds: CardInstanceIdV2[]; sourceCardId?: CardInstanceIdV2 }
   | { kind: "SWAP_POSITIONS"; cardIds: [CardInstanceIdV2, CardInstanceIdV2]; sourceCardId?: CardInstanceIdV2; requireAttachment?: boolean }
-  | { kind: "ADD_MODIFIER"; modifier: Omit<ModifierStateV2, "pausedRangeSources"> }
+  | { kind: "ADD_MODIFIER"; modifier: Omit<ModifierStateV2, "pausedValueSources"> }
   | { kind: "REMOVE_MODIFIER"; modifierId: string }
   | { kind: "GRANT_KEYWORD"; grant: KeywordGrantStateV2 }
   | { kind: "REMOVE_KEYWORD"; grantId: string }
@@ -116,6 +117,10 @@ export type AtomicOperationV2 = (
   | { kind: "GRANT_ADDITIONAL_CHARACTER_ATTACK"; cardId: CardInstanceIdV2 }
   | { kind: "REDIRECT_ATTACK_TARGET"; target: AttackTargetV2; sourceCardId: CardInstanceIdV2 }
   | { kind: "SKIP_BATTLE_PHASE"; actor: PlayerIndex; sourceCardId: CardInstanceIdV2 }
+  | { kind: "GRANT_EXTRA_ATTACK"; cardId: string }
+  | { kind: "GRANT_ACTIVATION"; cardId: string; effectId?: string }
+  | { kind: "AMPLIFY_POWER_LOSS"; cardId: string; amount: number }
+  | { kind: "LOSE_KEYWORD"; cardId: string; keyword: "intercept" }
   | { kind: "FORBID_ATTACK"; cardId: CardInstanceIdV2; sourceCardId?: CardInstanceIdV2 }
 ) & {
   /** “如此做后”：只有前一个原子完整成功时才继续处理本原子。 */
@@ -225,7 +230,7 @@ export interface DiscardToLimitDecisionV2 {
   continuation: { kind: "RESUME_TURN_SWITCH" };
 }
 
-export interface RangeOrderDecisionV2 {
+export interface ValueOrderDecisionV2 {
   id: string;
   kind: "ORDER_CONTINUOUS";
   actor: PlayerIndex;
@@ -235,13 +240,14 @@ export interface RangeOrderDecisionV2 {
   prompt: string;
   continuation: {
     kind: "RESUME_CONTINUOUS_ORDER";
+    valueType: ModifierStateV2["type"];
     targetCardId: string;
     currentEffects: { id: string; sourceCardId: string; value: number }[];
   };
 }
 
 /** Private continuation. Only the ordering choice is projected to a player. */
-export interface RangeEffectResumeV2 {
+export interface ValueEffectResumeV2 {
   effect: QueuedEffectV2;
   previousSucceeded: boolean;
   trigger?: {
@@ -250,11 +256,11 @@ export interface RangeEffectResumeV2 {
   };
 }
 
-export interface RangeOrderGroupV2 {
-  decision: RangeOrderDecisionV2;
+export interface ValueOrderGroupV2 {
+  decision: ValueOrderDecisionV2;
   sources: string[];
   paused: string[];
-  previousRange: number | null;
+  previousValue: number | null;
 }
 
 export interface TriggerOrderDecisionV2 {
@@ -316,7 +322,7 @@ export type PendingDecisionV2 =
   | SummonPaymentDecisionV2
   | SummonDestinationDecisionV2
   | DiscardToLimitDecisionV2
-  | RangeOrderDecisionV2
+  | ValueOrderDecisionV2
   | TriggerOrderDecisionV2
   | EffectTargetsDecisionV2
   | OptionalEffectDecisionV2;
@@ -420,8 +426,8 @@ export interface GameStateV2 {
   modifiers: ModifierStateV2[];
   keywordGrants: KeywordGrantStateV2[];
   effectCopies: EffectCopyGrantStateV2[];
-  rangeOrders?: Record<string, { order: string[]; paused: string[] }>;
-  rangeOrdering?: { groups: RangeOrderGroupV2[]; events: GameEventV2[]; resume?: RangeEffectResumeV2 };
+  valueOrders?: Record<string, { target: string; type: ModifierStateV2["type"]; order: string[]; paused: string[] }>;
+  valueOrdering?: { groups: ValueOrderGroupV2[]; events: GameEventV2[]; resume?: ValueEffectResumeV2 };
   attachments: Record<CardInstanceIdV2, CardInstanceIdV2[]>;
   players: [PlayerStateV2, PlayerStateV2];
   cards: Record<CardInstanceIdV2, CardInstanceV2>;
@@ -439,8 +445,14 @@ export interface GameStateV2 {
     enteredThisTurn: CardInstanceIdV2[];
     interceptUsedCardIds: CardInstanceIdV2[];
     attackedCardIdsByPlayer: [CardInstanceIdV2[], CardInstanceIdV2[]];
-    /** 本回合已被声明为角色攻击目标的实例；重复项表示被攻击多次。 */
+    /** 战斗结束后仅供耗尽展示。放弃过但没有实际攻击的角色，在该席位下一回合开始时清空。 */
+    passedAttackCardIdsByPlayer?: Partial<Record<PlayerIndex, CardInstanceIdV2[]>>;
+    /** 本回合曾成为攻击目标的角色，含重选和拦截；重复项表示多次成为目标。 */
     attackedTargetCardIdsThisTurn: CardInstanceIdV2[];
+    extraAttacks?: string[];
+    activationCredits?: string[];
+    lostIntercept?: string[];
+    lossBonuses?: { targetCardId: string; amount: number }[];
     characterOnlyAdditionalAttackCardIds: CardInstanceIdV2[];
     summonPaymentBlockedCardIds: CardInstanceIdV2[];
     minimumSummonPaymentLevelBlockedThisTurn: [number | null, number | null];
@@ -494,16 +506,16 @@ export type GameEventV2 =
   | { type: "MULLIGAN_SUBMITTED"; actor: PlayerIndex; replacedCount: number }
   | { type: "TURN_CARDS_DRAWN"; actor: PlayerIndex; count: number; sourceCardId?: CardInstanceIdV2; contextValue?: number }
   | { type: "CARDS_DISCARDED"; cardIds: CardInstanceIdV2[]; sourceCardId?: CardInstanceIdV2; contextValue?: number }
-  | { type: "CARDS_RETREATED"; cardIds: CardInstanceIdV2[]; reason: "effect" | "state" | "battle" | "summon_payment"; directTargetId?: CardInstanceIdV2; previousControllers?: Partial<Record<CardInstanceIdV2, PlayerIndex>>; fromFieldCardIds?: CardInstanceIdV2[]; fromFieldZones?: Partial<Record<CardInstanceIdV2, FieldZoneV2>>; followedAttachmentCardIds?: CardInstanceIdV2[]; sourceCardId?: CardInstanceIdV2 }
-  | { type: "CARDS_BANISHED"; cardIds: CardInstanceIdV2[]; sourceCardId?: CardInstanceIdV2; fromRetreatCardIds?: CardInstanceIdV2[]; effectController?: PlayerIndex }
-  | { type: "CARDS_REVEALED"; presentationOnly?: true; cards: Array<{ instanceId: CardInstanceIdV2; definitionId: string }>; sourceCardId?: CardInstanceIdV2 }
+  | { type: "CARDS_RETREATED"; directAttachmentCardIds?: CardInstanceIdV2[]; effectController?: PlayerIndex; fromFieldLevels?: Record<string, number>; cardIds: CardInstanceIdV2[]; reason: "effect" | "state" | "battle" | "summon_payment"; directTargetId?: CardInstanceIdV2; previousControllers?: Partial<Record<CardInstanceIdV2, PlayerIndex>>; fromFieldCardIds?: CardInstanceIdV2[]; fromFieldZones?: Partial<Record<CardInstanceIdV2, FieldZoneV2>>; followedAttachmentCardIds?: CardInstanceIdV2[]; sourceCardId?: CardInstanceIdV2 }
+  | { type: "CARDS_BANISHED"; nonCharacterCardIds?: string[]; fromFieldCardIds?: string[]; previousControllers?: Partial<Record<string, PlayerIndex>>; cardIds: CardInstanceIdV2[]; sourceCardId?: CardInstanceIdV2; fromRetreatCardIds?: CardInstanceIdV2[]; effectController?: PlayerIndex }
+  | { type: "CARDS_REVEALED"; fromHandCardIds?: string[]; handCounts?: [number, number]; presentationOnly?: true; cards: Array<{ instanceId: CardInstanceIdV2; definitionId: string }>; sourceCardId?: CardInstanceIdV2 }
   | { type: "CARDS_COVERED"; cardIds: CardInstanceIdV2[] }
   | { type: "BASE_CARD_FLIPPED"; actor: PlayerIndex; cardId: CardInstanceIdV2 }
-  | { type: "CARDS_PLACED_IN_BASE"; actor: PlayerIndex; cardIds: CardInstanceIdV2[]; face: "up" | "down"; sourceCardId?: CardInstanceIdV2; swap?: true }
-  | { type: "CARD_PLACED_FIELD_BY_EFFECT"; actor: PlayerIndex; cardId: CardInstanceIdV2; destination: FieldZoneV2; fromZone: "hand" | "field" | "base" | "retreat" | "void" | "deck" | "attachment" | "unknown"; sourceCardId?: CardInstanceIdV2 }
-  | { type: "CARD_MOVED_TO_DECK_BOTTOM"; actor: PlayerIndex; cardId: CardInstanceIdV2 }
+  | { type: "CARDS_PLACED_IN_BASE"; sameBase?: true; actor: PlayerIndex; cardIds: CardInstanceIdV2[]; face: "up" | "down"; sourceCardId?: CardInstanceIdV2; swap?: true }
+  | { type: "CARD_PLACED_FIELD_BY_EFFECT"; contextValue?: number; actor: PlayerIndex; cardId: CardInstanceIdV2; destination: FieldZoneV2; fromZone: "hand" | "field" | "base" | "retreat" | "void" | "deck" | "attachment" | "unknown"; sourceCardId?: CardInstanceIdV2 }
+  | { type: "CARD_MOVED_TO_DECK_BOTTOM"; sourceCardId?: string; actor: PlayerIndex; cardId: CardInstanceIdV2 }
   | { type: "CARD_MOVED_TO_DECK_TOP"; actor: PlayerIndex; cardId: CardInstanceIdV2; sourceCardId?: CardInstanceIdV2 }
-  | { type: "CARDS_RETURNED_TO_HAND"; cardIds: CardInstanceIdV2[] }
+  | { type: "CARDS_RETURNED_TO_HAND"; sourceCardId?: string; cardIds: CardInstanceIdV2[] }
   | { type: "CARD_VALUE_CHANGED"; sourceCardId: CardInstanceIdV2; targetCardId: CardInstanceIdV2; valueType: "power" | "range" | "level"; delta: number; adjustmentOnly?: true }
   | { type: "EFFECT_USE_MARKED"; key: string }
   | { type: "SUMMON_PAYMENT_FORBIDDEN"; cardId: CardInstanceIdV2 }
@@ -549,9 +561,9 @@ export type GameEventV2 =
   | { type: "OPTIONAL_EFFECT_REQUESTED"; actor: PlayerIndex; effectInstanceId: string }
   | { type: "OPTIONAL_EFFECT_CHOSEN"; actor: PlayerIndex; effectInstanceId: string; resolved: boolean }
   | { type: "STATE_BASED_RETREAT"; cardIds: CardInstanceIdV2[] }
-  | { type: "CARD_ATTACHED"; cardId: CardInstanceIdV2; hostCardId: CardInstanceIdV2; sourceCardId?: CardInstanceIdV2 }
+  | { type: "CARD_ATTACHED"; enteredFor?: PlayerIndex; baseIncreaseActor?: PlayerIndex; cardId: CardInstanceIdV2; hostCardId: CardInstanceIdV2; sourceCardId?: CardInstanceIdV2 }
   | { type: "CARD_MOVED_BY_EFFECT"; actor: PlayerIndex; cardId: CardInstanceIdV2; from: FieldZoneV2; destination: FieldZoneV2 }
-  | { type: "CARD_DETACHED"; cardId: CardInstanceIdV2; destination: "hand" | "retreat" | "base" | FieldZoneV2; swap?: true }
+  | { type: "CARD_DETACHED"; sameBase?: true; cardId: CardInstanceIdV2; destination: "hand" | "retreat" | "base" | FieldZoneV2; swap?: true }
   | { type: "CARD_MOVE_FORBIDDEN"; cardId: CardInstanceIdV2; sourceCardId?: CardInstanceIdV2 }
   | { type: "DECK_CARDS_REORDERED"; actor: PlayerIndex; topCardIds: CardInstanceIdV2[]; bottomCardIds: CardInstanceIdV2[]; sourceCardId?: CardInstanceIdV2 }
   | { type: "KEYWORD_GRANTED"; sourceCardId: CardInstanceIdV2; targetCardId: CardInstanceIdV2; keyword: OfficialKeywordV2; grantId: string }

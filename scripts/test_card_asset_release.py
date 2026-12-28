@@ -68,6 +68,20 @@ class CardAssetReleaseTests(unittest.TestCase):
         release.atomic_json(folder / "manifest.json", manifest)
         return folder, image, manifest
 
+    def test_pinned_primary_is_verified_without_creating_another_print(self):
+        from scripts.import_english_faces import register_archive
+        folder, _, _ = self.english_fixture()
+        image = self.root / "downloads/en-official-20261227/images/BP02/BP02-035-R.png"
+        self.cards.append({"id": "BP02-035-R", "card_no": "BP02-035", "archiveFace": self.image(image, "blue")})
+        self.write_database()
+        report = register_archive(folder, self.assets, True)
+        self.assertEqual((report["pinned"], report["registered"], report["missing"]), (1, 1, [self.print_id]))
+        index = json.loads((self.original / "english-archive.json").read_bytes())
+        self.assertNotIn("BP02-035-R", index["files"])
+        self.image(image, "red")
+        with self.assertRaisesRegex(RuntimeError, "English original changed"):
+            register_archive(folder, self.assets)
+
     def test_archive_registered_in_place_and_revalidated(self):
         from scripts.import_english_faces import register_archive
         folder, image, manifest = self.english_fixture()

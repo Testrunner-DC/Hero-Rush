@@ -42,6 +42,13 @@ try {
     await page.locator("article.hra-print").filter({ hasText: "SD05-019" }).getByText("SD05-019 · " + catalog, { exact: true }).waitFor();
     assert.equal(await results.count(), 0);
     await fits();
+    await page.goto(origin + "/search?q=" + encodeURIComponent("ＢＰ０２００１"));
+    await page.locator("article.hra-print").filter({ hasText: "BP02-001" }).waitFor();
+    await page.goto(origin + "/search?q=BP02-035");
+    const hawk = page.locator("article.hra-print").filter({ hasText: "BP02-035" });
+    await hawk.locator('img[data-face-language="en"]').first().waitFor();
+    assert.equal(await results.count(), 0);
+    await fits();
     await page.goto(origin + "/search?q=CB01");
     await page.locator("article.hra-print").filter({ hasText: "CB01-007" }).waitFor();
     assert.equal(await results.locator("li").count(), 0);

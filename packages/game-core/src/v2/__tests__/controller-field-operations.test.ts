@@ -30,14 +30,13 @@ it("借用角色消耗攻击机会后撤退仍通过状态校验", () => {
   const borrowed = state.players[actor === 0 ? 1 : 0].hand[0];
   state = applyAtomicOperationsV2(state, [{ kind: "PLACE_FIELD", controller: actor, cardId: borrowed, destination: "vanguard" }]).state;
   function submit(command: GameCommandV2) {
-    const run = command.type === "PASS_ATTACK_OPPORTUNITY" ? executeCommandV2 : executeAuthoritativeCommandV2;
-    const result = run(state, { actor, commandId: "cmd" + state.revision, expectedRevision: state.revision, command });
+    const result = executeAuthoritativeCommandV2(state, { actor, commandId: "cmd" + state.revision, expectedRevision: state.revision, command });
     if (!result.ok) throw new Error(result.message);
     return result.state;
   }
   state = submit({ type: "END_ACTION_PHASE" });
   state = submit({ type: "SUBMIT_BATTLE_LAYOUT", layout: { vanguard: borrowed, flankLeft: null, flankRight: null, rear: null }, flankOrder: ["flankLeft", "flankRight"] });
-  state = submit({ type: "PASS_ATTACK_OPPORTUNITY", attackerId: borrowed });
+  state = submit({ type: "DECLARE_ATTACK", attackerId: borrowed, target: { kind: "breach", zone: "vanguard" } });
   expect(validateStateInvariantsV2(state)).toEqual([]);
   const result = applyAtomicOperationsV2(state, [{ kind: "RETREAT", cardIds: [borrowed] }]);
   expect(result.trace[0].succeeded).toBe(true);
@@ -141,6 +140,14 @@ describe.each([0, 1] as const)("场上卡牌由玩家 %i 控制", controller => 
       { kind: "ATTACH", cardId: attached, hostCardId: source },
     ]).state;
     const initial = getEffectV2("BP01-101", "split-arrow-retreat-base")!;
+    expect(initial.targeting!(placed, controller, source).choices).toContain(attached);
+    const separate = applyAtomicOperationsV2(placed, initial.buildOperations(placed, controller, source, [attached]), source);
+    expect(separate.state.players[controller].baseCards).toContain(source);
+    expect(separate.state.players[controller].retreat).toEqual([attached]);
+    const both = applyAtomicOperationsV2(placed, initial.buildOperations(placed, controller, source, [source, attached]), source);
+    const bothFollow = collectTriggeredEffectsV2(both.state, both.events).find(t => t.effectId === "split-arrow-place");
+    expect(bothFollow?.targeting?.choices).toContain(lv2);
+    expect(bothFollow?.targeting?.choices).not.toContain(lv1);
     const paid = applyAtomicOperationsV2(placed, initial.buildOperations(placed, controller, source, [source]), source);
     const follow = collectTriggeredEffectsV2(paid.state, paid.events).find(t => t.effectId === "split-arrow-place");
     expect(follow?.targeting?.choices).toContain(lv1);
@@ -220,6 +227,7 @@ describe.each([0, 1] as const)("场上卡牌由玩家 %i 控制", controller => 
     expect(result.trace.map(step => step.succeeded)).toEqual([true, true]);
     expect(result.events[0]).toEqual({
       type: "CARDS_RETREATED", reason: "effect", sourceCardId: source, cardIds: [borrowed, attached],
+      effectController: controller, fromFieldLevels: { [borrowed]: 1 },
       previousControllers: { [borrowed]: controller }, fromFieldCardIds: [borrowed], fromFieldZones: { [borrowed]: "rear" }, followedAttachmentCardIds: [attached],
     });
     expect(result.state.players[controller].field.rear).toEqual([]);
@@ -239,7 +247,7 @@ describe.each([0, 1] as const)("场上卡牌由玩家 %i 控制", controller => 
       { kind: "RETREAT", cardIds: [base] },
     ]);
     expect(result.trace.map(step => step.succeeded)).toEqual([false, true, false]);
-    expect(result.events).toEqual([{ type: "CARDS_RETREATED", cardIds: [base], reason: "effect", previousControllers: { [base]: controller }, fromFieldCardIds: [base] }]);
+    expect(result.events).toEqual([{ type: "CARDS_RETREATED", cardIds: [base], reason: "effect", previousControllers: { [base]: controller }, fromFieldCardIds: [base], fromFieldLevels: { [base]: 1 } }]);
     expect(result.state.players[controller].baseCards).toEqual([]);
     expect(result.state.players[owner].retreat).toEqual([base]);
     expect(result.state.players[owner].hand).toContain(hand);
@@ -260,9 +268,9 @@ describe.each([0, 1] as const)("场上卡牌由玩家 %i 控制", controller => 
       { kind: "RETREAT", cardIds: targets },
     ]);
     expect(result.events.at(-1)).toEqual({
-      type: "CARDS_RETREATED", reason: "effect", cardIds: targets,
+      type: "CARDS_RETREATED", reason: "effect", cardIds: targets, directAttachmentCardIds: [attached],
       previousControllers: { [borrowed]: controller, [opposite]: owner },
-      fromFieldCardIds: [opposite, borrowed], fromFieldZones: { [opposite]: "rear", [borrowed]: "rear" },
+      fromFieldLevels: { [opposite]: 1, [borrowed]: 1 }, fromFieldCardIds: [opposite, borrowed], fromFieldZones: { [opposite]: "rear", [borrowed]: "rear" },
     });
     expect(result.state.players[controller].field.vanguard).toEqual([host]);
     expect(result.state.players[controller].retreat).toEqual([opposite, covered]);

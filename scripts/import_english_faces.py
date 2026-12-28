@@ -78,7 +78,12 @@ def register_archive(folder: Path, root: Path, apply: bool = False) -> dict:
             not rows or len(rows) != manifest["counts"]["images"]):
         raise RuntimeError("Expected a complete English archive manifest")
     _, cards = assets.read_database()
-    by_id = {card["id"]: card for card in cards}
+    # Pinned English originals already supply their own primary face. They have
+    # no Chinese file to compare against and must never get a duplicate entry.
+    pinned = {card["id"]: card for card in cards if card.get("archiveFace")}
+    for card in pinned.values():
+        assets.pinned_english_face(root, card)
+    by_id = {card["id"]: card for card in cards if card["id"] not in pinned}
     ids = set(by_id)
     original = assets.child(root, "original")
     existing = assets.flat_english_sources(original, ids)
@@ -108,7 +113,7 @@ def register_archive(folder: Path, root: Path, apply: bool = False) -> dict:
         raise RuntimeError("Review existing English archive before replacing it")
     if apply and not path.exists():
         assets.atomic_json(path, index)
-    return {**stats, "registered": len(files), "missing": sorted(ids - files.keys() - existing.keys()),
+    return {**stats, "registered": len(files), "pinned": len(pinned), "missing": sorted(ids - files.keys() - existing.keys()),
             "applied": apply}
 
 

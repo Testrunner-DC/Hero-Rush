@@ -13,6 +13,8 @@ export function hasKeywordV2(state: GameStateV2, cardId: CardInstanceIdV2, keywo
   return effectiveKeywordsV2(state, cardId).includes(keyword);
 }
 
+export const uniqueConflict = "违反【唯一】限制，场上已存在同名卡牌";
+
 // 201.7 and 305.6 apply across reprints, even when the card numbers differ.
 export function samePrintedNameV2(state: GameStateV2, a: string, b: string): boolean {
   const left = state.cards[a], right = state.cards[b];
@@ -30,8 +32,9 @@ export function keywordRuleAtomsForCardV2(state: GameStateV2, cardId: CardInstan
   return OFFICIAL_KEYWORD_CATALOG_V2.filter((item) => keywords.has(item.keyword)).map((item) => item.atom);
 }
 
-export function attackOpportunityLimitV2(state: GameStateV2, cardId: CardInstanceIdV2): 1 | 2 {
-  return hasKeywordV2(state, cardId, "combo") || (state.usage.characterOnlyAdditionalAttackCardIds ?? []).includes(cardId) ? 2 : 1;
+export function attackOpportunityLimitV2(state: GameStateV2, cardId: CardInstanceIdV2): number {
+  const base = hasKeywordV2(state, cardId, "combo") || (state.usage.characterOnlyAdditionalAttackCardIds ?? []).includes(cardId) ? 2 : 1;
+  return base + (state.usage.extraAttacks?.filter(id => id === cardId).length ?? 0);
 }
 
 export function consumedAttackOpportunitiesV2(state: GameStateV2, cardId: CardInstanceIdV2): number {

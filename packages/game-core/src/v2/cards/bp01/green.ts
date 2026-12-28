@@ -1,3 +1,4 @@
+import { baseCardCount, cardsInBase } from "../../effects/baseCards";
 import { movableToBase } from "../../effects/battleBaseTargets";
 import {
   canMoveByEffect,
@@ -71,7 +72,7 @@ export const greenEffects: EffectDefinitionV2[] = [
     cardNo: "BP01-092", effectId: "quantum-superposition-place", label: "量子叠加·复仇者入基地", trigger: "CARDS_BANISHED", sourceZones: ["void"], optional: true, ruleRefs: ["301.12", "301.32", "304.1"],
     contract: { cost: "none", duration: "instant" },
     eventFilter: (_state, _actor, source, context) => eventOf(context, "CARDS_BANISHED")?.sourceCardId === source,
-    condition: (state, actor) => state.players[actor].baseCards.length + state.players[actor].baseCovered.length >= 4 && state.players[actor].baseCards.length + state.players[actor].baseCovered.length < 6 && state.players[actor].hand.some((id) => state.cards[id]?.features.some((feature) => feature.includes("复仇者联盟"))),
+    condition: (state, actor) => baseCardCount(state, actor) >= 4 && state.players[actor].baseCards.length + state.players[actor].baseCovered.length < 6 && state.players[actor].hand.some((id) => state.cards[id]?.features.some((feature) => feature.includes("复仇者联盟"))),
     targeting: (state, actor) => ({ choices: state.players[actor].hand.filter((id) => state.cards[id]?.features.some((feature) => feature.includes("复仇者联盟"))), min: 1, max: 1, prompt: "选择手牌 1 张复仇者联盟角色放置进我方基地" }),
     buildOperations: (_state, _actor, source, selected) => [{ kind: "MOVE_TO_BASE", cardId: selected[0], face: "up", sourceCardId: source }],
   },
@@ -157,7 +158,7 @@ export const greenEffects: EffectDefinitionV2[] = [
     contract: { cost: "resolution-first:retreat-one-to-three-own-base-cards", duration: "instant" },
     eventFilter: (_state, actor, _source, context) => { const event = eventOf(context, "ATTACK_DECLARED"); return Boolean(event && event.actor === opponentOf(actor) && event.target.kind === "breach"); },
     condition: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "split-arrow-retreat-base")) && state.players[actor].baseCards.length + state.players[actor].baseCovered.length > 0,
-    targeting: (state, actor) => { const choices = [...state.players[actor].baseCards, ...state.players[actor].baseCovered]; return { choices, min: 1, max: Math.min(3, choices.length), prompt: "选择我方基地最多 3 张卡撤退，以撤退数量作为 X" }; },
+    targeting: (state, actor) => { const choices = cardsInBase(state, actor); return { choices, min: 1, max: Math.min(3, choices.length), prompt: "选择我方基地最多 3 张卡撤退，以撤退数量作为 X" }; },
     buildOperations: (_state, _actor, source, selected) => [{ kind: "RETREAT", cardIds: [...selected], sourceCardId: source }, { kind: "MARK_EFFECT_USED", key: useKey(source, "split-arrow-retreat-base"), requiresPreviousSuccess: true }],
   },
   {

@@ -1,8 +1,9 @@
+import type { ContinuousGrant } from "../effects/continuousValues";
 import { expansionPowerDelta } from "./expansionContinuous";
-import { fieldZones } from "../effects/selectors";
+import { battleFieldZonesV2 as fieldZones, zoneCardsV2 } from "../fieldSelectors";
 import type { AttackTargetV2, GameStateV2, ModifierStateV2, OfficialKeywordV2 } from "../model";
 import { cardControllerV2 } from "../control";
-import { isCardEffectSuppressedV2, isCardProtectedFromLevelOneEffectV2 } from "../effects/suppression";
+import { isCardEffectSuppressedV2, isCardProtectedFromCharacterEffectV2 } from "../effects/suppression";
 import { cardHasEffectIdentityV2 } from "../effects/copying";
 
 export function promoAttackTargetRestrictionV2(
@@ -11,9 +12,11 @@ export function promoAttackTargetRestrictionV2(
   target: AttackTargetV2,
   effectiveLevel: (cardId: string) => number,
 ): string | null {
-  const restricted = (state.attachments[attackerId] ?? []).some((id) => cardHasEffectIdentityV2(state, id, "BP01-098") && !isCardEffectSuppressedV2(state, id));
+  const restricted = (state.attachments[attackerId] ?? []).some((id) => cardHasEffectIdentityV2(state, id, "BP01-098") && !isCardEffectSuppressedV2(state, id)
+    && !isCardProtectedFromCharacterEffectV2(state, attackerId, id, effectiveLevel));
   if (restricted && !(target.kind === "character" && effectiveLevel(target.cardId) === 6)) return "受【混沌灵视】限制，该角色只能攻击敌方 Lv6 角色";
-  const vanguardOnly = (state.attachments[attackerId] ?? []).some((id) => cardHasEffectIdentityV2(state, id, "SP01-077") && !isCardEffectSuppressedV2(state, id));
+  const vanguardOnly = (state.attachments[attackerId] ?? []).some((id) => cardHasEffectIdentityV2(state, id, "SP01-077") && !isCardEffectSuppressedV2(state, id)
+    && !isCardProtectedFromCharacterEffectV2(state, attackerId, id, effectiveLevel));
   if (vanguardOnly) {
     const controller = cardControllerV2(state, attackerId);
     if (controller === null) return "无法确认攻击角色的控制者";
@@ -26,7 +29,7 @@ export function promoAttackTargetRestrictionV2(
 
 export function promoSummonPaymentForbiddenV2(state: GameStateV2, cardId: string, effectiveLevel: (cardId: string) => number): boolean {
   return effectiveLevel(cardId) <= 3 && (state.attachments[cardId] ?? []).some((id) => cardHasEffectIdentityV2(state, id, "SP01-079")
-    && !isCardEffectSuppressedV2(state, id) && !isCardProtectedFromLevelOneEffectV2(state, cardId, id));
+    && !isCardEffectSuppressedV2(state, id) && !isCardProtectedFromCharacterEffectV2(state, cardId, id, effectiveLevel));
 }
 
 function inBattleZone(state: GameStateV2, cardId: string): boolean {
@@ -57,17 +60,19 @@ export function promoPowerReductionMitigationV2(state: GameStateV2, targetCardId
   const target = state.cards[targetCardId];
   if (!target || !inBattleZone(state, targetCardId)) return 0;
   const controller = cardControllerV2(state, targetCardId) ?? target.owner;
-  const rear = state.players[controller].field.rear[0];
-  if (!rear || !cardHasEffectIdentityV2(state, rear, "SP01-013") || isCardEffectSuppressedV2(state, rear) || isCardProtectedFromLevelOneEffectV2(state, targetCardId, rear)) return 0;
+  const sources = zoneCardsV2(state, state.players[controller].field.rear).filter(id =>
+    cardHasEffectIdentityV2(state, id, "SP01-013") && !isCardEffectSuppressedV2(state, id)
+    && !isCardProtectedFromCharacterEffectV2(state, targetCardId, id, effectiveLevel));
+  if (!sources.length) return 0;
   const lv6Count = [
     ...fieldZones.flatMap((zone) => state.players[controller].field[zone]),
     ...state.players[controller].baseCards,
   ].filter((id) => effectiveLevel(id) === 6).length;
-  return lv6Count * 500;
+  return sources.length * lv6Count * 500;
 }
 
 export function promoPowerReductionMultiplierV2(state: GameStateV2, targetCardId: string): number {
-  return cardHasEffectIdentityV2(state, targetCardId, "SP01-052") && !isCardEffectSuppressedV2(state, targetCardId) && !isCardProtectedFromLevelOneEffectV2(state, targetCardId, targetCardId) && inBattleZone(state, targetCardId) ? 2 : 1;
+  return cardHasEffectIdentityV2(state, targetCardId, "SP01-052") && !isCardEffectSuppressedV2(state, targetCardId) && inBattleZone(state, targetCardId) ? 2 : 1;
 }
 
 export function promoContinuousReplacementV2(
@@ -75,14 +80,18 @@ export function promoContinuousReplacementV2(
   targetCardId: string,
   type: Exclude<ModifierStateV2["type"], "range">,
   effectiveRange: (cardId: string) => number,
-): number | null {
+  replace: ContinuousGrant,
+  effectiveLevel: (cardId: string) => number,
+) {
   const targetOwner = cardControllerV2(state, targetCardId);
-  if (type === "level" && targetOwner !== null && cardHasEffectIdentityV2(state, targetCardId, "BP01-110") && !isCardEffectSuppressedV2(state, targetCardId) && state.players[targetOwner].baseCards.includes(targetCardId) && fieldZones.flatMap((zone) => state.players[targetOwner].field[zone]).length === 0) return 5;
-  if (type === "level" && cardHasEffectIdentityV2(state, targetCardId, "SP01-040") && !isCardEffectSuppressedV2(state, targetCardId) && !isCardProtectedFromLevelOneEffectV2(state, targetCardId, targetCardId) && presentFaceUpIds(state).includes(targetCardId)) {
-    return effectiveRange(targetCardId);
+  if (type === "level" && targetOwner !== null && cardHasEffectIdentityV2(state, targetCardId, "BP01-110") && !isCardEffectSuppressedV2(state, targetCardId) && zoneCardsV2(state, state.players[targetOwner].baseCards).includes(targetCardId) && fieldZones.flatMap((zone) => state.players[targetOwner].field[zone]).length === 0) replace(targetCardId, "BP01-110", 5);
+  if (type === "level" && cardHasEffectIdentityV2(state, targetCardId, "SP01-040") && !isCardEffectSuppressedV2(state, targetCardId) && presentFaceUpIds(state).includes(targetCardId)) {
+    replace(targetCardId, "SP01-040", effectiveRange(targetCardId));
   }
-  if (type === "level" && (state.attachments[targetCardId] ?? []).some((id) => cardHasEffectIdentityV2(state, id, "BP01-030") && !isCardEffectSuppressedV2(state, id) && !isCardProtectedFromLevelOneEffectV2(state, targetCardId, id))) return 6;
-  return null;
+  if (type === "level") for (const id of state.attachments[targetCardId] ?? []) {
+    if (cardHasEffectIdentityV2(state, id, "BP01-030") && !isCardEffectSuppressedV2(state, id)
+      && !isCardProtectedFromCharacterEffectV2(state, targetCardId, id, effectiveLevel)) replace(id, "BP01-030", 6);
+  }
 }
 
 /** Promo and booster power and level deltas. R sources are tracked by continuousRangeV2. */
@@ -94,46 +103,57 @@ export function promoContinuousDeltaV2(
   effectiveLevel: (cardId: string) => number = (cardId) => state.cards[cardId]?.level ?? 0,
   effectiveRange: (cardId: string) => number = (cardId) => state.cards[cardId]?.range ?? 0,
   effectivePower: (cardId: string) => number = (cardId) => state.cards[cardId]?.power ?? 0,
-  powerLoss: (amount: number) => number = amount => amount,
-): number {
+  powerLoss: (amount: number) => number,
+  add: ContinuousGrant,
+) {
   const target = state.cards[targetCardId];
-  if (!target) return 0;
-  let delta = 0;
+  if (!target) return;
   if (type === "level" && state.players[target.owner].hand.includes(targetCardId) && cardHasEffectIdentityV2(state, targetCardId, "BP01-046") && !isCardEffectSuppressedV2(state, targetCardId)) {
-    delta -= [...state.players[target.owner].baseCards, ...fieldZones.flatMap((zone) => state.players[target.owner].field[zone])]
-      .filter((id) => state.cards[id]?.features.some((feature) => feature.includes("复仇者联盟"))).length;
+    add(targetCardId, "BP01-046", -[...state.players[target.owner].baseCards, ...fieldZones.flatMap((zone) => state.players[target.owner].field[zone])]
+      .filter((id) => state.cards[id]?.features.some((feature) => feature.includes("复仇者联盟"))).length);
   }
   if (type === "level" && state.players[target.owner].hand.includes(targetCardId) && target.features.some((feature) => feature.includes("神奇四侠"))) {
-    const sourcePresent = presentFaceUpIds(state).some((id) => cardControllerV2(state, id) === target.owner && cardHasEffectIdentityV2(state, id, "BP01-075") && !isCardEffectSuppressedV2(state, id));
-    if (sourcePresent) delta -= 1;
+    for (const source of presentFaceUpIds(state)) {
+      if (cardHasEffectIdentityV2(state, source, "BP01-075") && cardControllerV2(state, source) === target.owner
+        && !isCardEffectSuppressedV2(state, source)) add(source, "BP01-075", -1);
+    }
   }
-  if (!isFaceUpRole(state, targetCardId)) return delta;
+  if (type === "power" && cardHasEffectIdentityV2(state, targetCardId, "BP02-098")
+    && !isCardEffectSuppressedV2(state, targetCardId)
+    && state.players.some(p => zoneCardsV2(state, p.field.rear).includes(targetCardId))) {
+    add(targetCardId, "BP02-098", -powerLoss(1500));
+  }
+  if (!isFaceUpRole(state, targetCardId)) return;
   const controller = cardControllerV2(state, targetCardId) ?? target.owner;
-  const targetEffectsActive = !isCardEffectSuppressedV2(state, targetCardId) && !isCardProtectedFromLevelOneEffectV2(state, targetCardId, targetCardId);
+  const targetEffectsActive = !isCardEffectSuppressedV2(state, targetCardId);
+  // Each instance grants separately, even when several sources share a card number.
+  const grants = (id: string, no: string) => cardHasEffectIdentityV2(state, id, no)
+    && !isCardEffectSuppressedV2(state, id) && !isCardProtectedFromCharacterEffectV2(state, targetCardId, id, effectiveLevel);
+  const battle = (seat: 0 | 1) => fieldZones.flatMap(zone => state.players[seat].field[zone]);
   if (type === "power") {
     if (targetEffectsActive && controller === state.activePlayer && (state.attachments[targetCardId]?.length ?? 0) === 1
-      && cardHasEffectIdentityV2(state, targetCardId, "SD05-016") && inBattleZone(state, targetCardId)) delta += 2000;
-    delta += expansionPowerDelta(state, targetCardId, controller, powerLoss);
+      && cardHasEffectIdentityV2(state, targetCardId, "SD05-016") && inBattleZone(state, targetCardId)) add(targetCardId, "SD05-016", 2000);
+    expansionPowerDelta(state, targetCardId, controller, powerLoss, add, effectiveLevel);
     const targetController = cardControllerV2(state, targetCardId);
-    const suppressors = presentFaceUpIds(state).filter((id) => cardHasEffectIdentityV2(state, id, "SP01-032") && !isCardEffectSuppressedV2(state, id) && !isCardProtectedFromLevelOneEffectV2(state, targetCardId, id) && cardControllerV2(state, id) !== targetController);
+    const suppressors = presentFaceUpIds(state).filter((id) => cardHasEffectIdentityV2(state, id, "SP01-032") && !isCardEffectSuppressedV2(state, id) && !isCardProtectedFromCharacterEffectV2(state, targetCardId, id, effectiveLevel) && cardControllerV2(state, id) !== targetController);
     if (suppressors.length > 0) {
       const webAttachments = (state.attachments[targetCardId] ?? []).filter((id) => state.cards[id]?.features.some((feature) => feature.includes("蛛网"))).length;
-      delta -= powerLoss(webAttachments * 1000) * suppressors.length;
+      for (const id of suppressors) add(id, "SP01-032", -powerLoss(webAttachments * 1000));
     }
   }
 
   const attached = state.attachments[targetCardId] ?? [];
-  if (type === "power" && attached.some((id) => cardHasEffectIdentityV2(state, id, "SP01-033") && !isCardEffectSuppressedV2(state, id) && !isCardProtectedFromLevelOneEffectV2(state, targetCardId, id))) delta += 1000;
-  if (type === "power" && attached.some((id) => cardHasEffectIdentityV2(state, id, "SP01-036") && !isCardEffectSuppressedV2(state, id) && !isCardProtectedFromLevelOneEffectV2(state, targetCardId, id))) delta += 1000;
-  if (type === "power" && attached.some((id) => cardHasEffectIdentityV2(state, id, "BP01-023") && !isCardEffectSuppressedV2(state, id) && !isCardProtectedFromLevelOneEffectV2(state, targetCardId, id))) delta += 1000;
   if (type === "power") {
-    const riot = attached.find((id) => cardHasEffectIdentityV2(state, id, "SP01-053") && !isCardEffectSuppressedV2(state, id) && !isCardProtectedFromLevelOneEffectV2(state, targetCardId, id));
-    if (riot && target.features.some((feature) => feature.includes("人类"))) delta -= powerLoss(target.range * 1000);
+    for (const id of attached) {
+      for (const no of ["SP01-033", "SP01-036", "BP01-023"]) if (grants(id, no)) add(id, no, 1000);
+      if (grants(id, "SP01-053") && target.features.some(feature => feature.includes("人类"))) add(id, "SP01-053", -powerLoss(target.range * 1000));
+      if (grants(id, "SP01-024") && target.features.some(feature => feature.includes("机械"))) add(id, "SP01-024", -powerLoss(1000));
+    }
   }
 
   if (targetEffectsActive && cardHasEffectIdentityV2(state, targetCardId, "SP01-047")) {
     const count = (state.attachments[targetCardId] ?? []).length;
-    if (type === "power") delta += count * 1000;
+    if (type === "power") add(targetCardId, "SP01-047", count * 1000);
   }
   if (targetEffectsActive && cardHasEffectIdentityV2(state, targetCardId, "BP01-004")) {
     const actor = cardControllerV2(state, targetCardId);
@@ -142,144 +162,127 @@ export function promoContinuousDeltaV2(
       if (ownRoles.length > 0 && ownRoles.every((id) => state.cards[id]?.attribute === 1)) {
         const enemy = actor === 0 ? 1 : 0;
         const x = fieldZones.flatMap((zone) => state.players[enemy].field[zone]).length;
-        if (type === "level") delta += x;
-        if (type === "power") delta += x * 1000;
+        if (type === "level") add(targetCardId, "BP01-004", x);
+        if (type === "power") add(targetCardId, "BP01-004", x * 1000);
       }
     }
   }
   if (targetEffectsActive && cardHasEffectIdentityV2(state, targetCardId, "BP01-006")) {
     const actor = cardControllerV2(state, targetCardId);
-    if (actor !== null && state.players[actor].hand.length % 2 === 0 && type === "power") delta += 5500;
+    if (actor !== null && state.players[actor].hand.length % 2 === 0 && type === "power") add(targetCardId, "BP01-006", 5500);
   }
   if (targetEffectsActive && cardHasEffectIdentityV2(state, targetCardId, "BP01-058") && type === "power") {
     const actor = cardControllerV2(state, targetCardId);
     const enemy = actor === 0 ? 1 : 0;
-    if (actor !== null && fieldZones.flatMap((zone) => state.players[enemy].field[zone]).reduce((sum, id) => sum + effectiveRange(id), 0) >= 3) delta += 3500;
+    if (actor !== null && fieldZones.flatMap((zone) => state.players[enemy].field[zone]).reduce((sum, id) => sum + effectiveRange(id), 0) >= 3) add(targetCardId, "BP01-058", 3500);
   }
   if (targetEffectsActive && cardHasEffectIdentityV2(state, targetCardId, "BP01-076") && type === "power") {
-    delta += state.players[controller].retreat.filter((id) => state.cards[id]?.name.includes("洛基")).length * 1000;
+    add(targetCardId, "BP01-076", state.players[controller].retreat.filter((id) => state.cards[id]?.name.includes("洛基")).length * 1000);
   }
   if (type === "power") {
-    if (target.features.some((feature) => feature.includes("机械")) && attached.some((id) => cardHasEffectIdentityV2(state, id, "SP01-024") && !isCardEffectSuppressedV2(state, id) && !isCardProtectedFromLevelOneEffectV2(state, targetCardId, id))) delta -= powerLoss(1000);
-    if (attached.length === 1 && cardHasEffectIdentityV2(state, attached[0], "SP01-029") && !isCardEffectSuppressedV2(state, attached[0]) && !isCardProtectedFromLevelOneEffectV2(state, targetCardId, attached[0]) && effectiveLevel(targetCardId) === 4) delta += 3000;
+    if (attached.length === 1 && cardHasEffectIdentityV2(state, attached[0], "SP01-029") && !isCardEffectSuppressedV2(state, attached[0]) && !isCardProtectedFromCharacterEffectV2(state, targetCardId, attached[0], effectiveLevel) && effectiveLevel(targetCardId) === 4) add(attached[0], "SP01-029", 3000);
   }
-  if (!inBattleZone(state, targetCardId)) return delta;
+  if (!inBattleZone(state, targetCardId)) return;
 
-  const mentorActive = presentFaceUpIds(state).some((id) => cardHasEffectIdentityV2(state, id, "SP01-033") && !isCardEffectSuppressedV2(state, id) && !isCardProtectedFromLevelOneEffectV2(state, targetCardId, id) && inBattleZone(state, id) && cardControllerV2(state, id) === cardControllerV2(state, targetCardId));
-  const actor = cardControllerV2(state, targetCardId);
-  if (actor !== null && mentorActive && state.activePlayer === actor && target.features.some((feature) => feature.includes("蛛网"))) {
-    const enemy = actor === 0 ? 1 : 0;
-    const ownCount = fieldZones.flatMap((zone) => state.players[actor].field[zone]).length;
-    const enemyCount = fieldZones.flatMap((zone) => state.players[enemy].field[zone]).length;
-    if (ownCount === enemyCount) {
-      if (type === "power") delta += 1000;
+  if (type === "power" && state.activePlayer === controller && target.features.some(f => f.includes("蛛网"))) {
+    const own = battle(controller);
+    if (own.length === battle(controller === 0 ? 1 : 0).length) {
+      for (const id of zoneCardsV2(state, own)) if (grants(id, "SP01-033")) add(id, "SP01-033/battle", 1000);
     }
   }
 
   if (targetEffectsActive && cardHasEffectIdentityV2(state, targetCardId, "PB01-004")) {
     const count = guardianCountBesides(state, targetCardId);
-    if (type === "power") delta += count * 1000;
+    if (type === "power") add(targetCardId, "PB01-004", count * 1000);
   }
   if (targetEffectsActive && cardHasEffectIdentityV2(state, targetCardId, "PB01-006") && type === "power") {
-    delta -= powerLoss(state.players[controller].hand.length * 1000);
+    add(targetCardId, "PB01-006", -powerLoss(state.players[controller].hand.length * 1000));
   }
   if (targetEffectsActive && cardHasEffectIdentityV2(state, targetCardId, "SP01-005") && type === "power") {
-    delta += state.players[controller].retreat.filter((id) => state.cards[id]?.deckKind === "main" && state.cards[id]?.name.includes("装甲")).length * 1000;
+    add(targetCardId, "SP01-005", state.players[controller].retreat.filter((id) => state.cards[id]?.deckKind === "main" && state.cards[id]?.name.includes("装甲")).length * 1000);
   }
   {
     const targetController = cardControllerV2(state, targetCardId);
     const inFlank = targetController !== null && (state.players[targetController].field.flankLeft.includes(targetCardId) || state.players[targetController].field.flankRight.includes(targetCardId));
     if (targetController !== null && inFlank && target.features.some((feature) => feature.includes("机械"))) {
-      const curse = fieldZones.flatMap((zone) => state.players[targetController].field[zone]).find((id) => cardHasEffectIdentityV2(state, id, "BP01-031") && !isCardEffectSuppressedV2(state, id) && !isCardProtectedFromLevelOneEffectV2(state, targetCardId, id));
-      if (curse) {
-        if (type === "power") delta += 1000;
-      }
+      if (type === "power") for (const id of zoneCardsV2(state, battle(targetController))) if (grants(id, "BP01-031")) add(id, "BP01-031", 1000);
     }
   }
   if (targetEffectsActive && cardHasEffectIdentityV2(state, targetCardId, "BP01-036") && type === "power") {
     const actor = cardControllerV2(state, targetCardId);
-    if (actor !== null) delta += fieldZones.flatMap((zone) => state.players[actor].field[zone]).filter((id) => id !== targetCardId && state.cards[id]?.attribute === 2).length * 1000;
+    if (actor !== null) add(targetCardId, "BP01-036", fieldZones.flatMap((zone) => state.players[actor].field[zone]).filter((id) => id !== targetCardId && state.cards[id]?.attribute === 2).length * 1000);
   }
   if (targetEffectsActive && cardHasEffectIdentityV2(state, targetCardId, "BP01-056") && type === "power") {
     const actor = cardControllerV2(state, targetCardId);
     const enemy = actor === 0 ? 1 : 0;
     const vanguard = actor === null ? null : state.players[enemy].field.vanguard[0];
-    if (vanguard && effectiveRange(vanguard) === 1) delta += 1500;
+    if (vanguard && effectiveRange(vanguard) === 1) add(targetCardId, "BP01-056", 1500);
   }
   if (targetEffectsActive && cardHasEffectIdentityV2(state, targetCardId, "BP01-064") && type === "power" && inBattleZone(state, targetCardId) && state.flow.kind.startsWith("BATTLE_")) {
     const actor = cardControllerV2(state, targetCardId);
-    if (actor !== null && fieldZones.flatMap((zone) => state.players[actor].field[zone]).some((id) => id !== targetCardId && state.cards[id]?.attribute === 3)) delta += 2500;
+    if (actor !== null && fieldZones.flatMap((zone) => state.players[actor].field[zone]).some((id) => id !== targetCardId && state.cards[id]?.attribute === 3)) add(targetCardId, "BP01-064", 2500);
   }
   if (targetEffectsActive && cardHasEffectIdentityV2(state, targetCardId, "BP01-071")) {
     const actor = cardControllerV2(state, targetCardId);
-    if (actor !== null && type === "power" && state.players[actor].field.vanguard.includes(targetCardId)) delta += 1000;
+    if (actor !== null && type === "power" && state.players[actor].field.vanguard.includes(targetCardId)) add(targetCardId, "BP01-071", 1000);
   }
   if (targetEffectsActive && cardHasEffectIdentityV2(state, targetCardId, "SP01-073") && type === "power" && inBattleZone(state, targetCardId)) {
     const enemy = controller === 0 ? 1 : 0;
-    if (fieldZones.flatMap((zone) => state.players[enemy].field[zone]).some((id) => state.cards[id]?.features.some((feature) => feature.includes("蛛网")))) delta -= powerLoss(3000);
+    if (fieldZones.flatMap((zone) => state.players[enemy].field[zone]).some((id) => state.cards[id]?.features.some((feature) => feature.includes("蛛网")))) add(targetCardId, "SP01-073", -powerLoss(3000));
   }
-  if (type === "power") {
-    const actor = cardControllerV2(state, targetCardId);
-    if (actor !== null && state.players[actor].field.vanguard.includes(targetCardId) && target.features.some((feature) => feature.includes("人类"))) {
-      const enemy = actor === 0 ? 1 : 0;
-      const sensory = fieldZones.flatMap((zone) => state.players[enemy].field[zone]).some((id) => cardHasEffectIdentityV2(state, id, "BP01-082") && !isCardEffectSuppressedV2(state, id) && !isCardProtectedFromLevelOneEffectV2(state, targetCardId, id));
-      const tactical = presentFaceUpIds(state).some((id) => cardControllerV2(state, id) === actor && cardHasEffectIdentityV2(state, id, "BP01-086") && !isCardEffectSuppressedV2(state, id) && !isCardProtectedFromLevelOneEffectV2(state, targetCardId, id));
-      if (sensory) delta -= powerLoss(500);
-      if (tactical) delta += 500;
-    }
-  }
-  if (type === "power" && inBattleZone(state, targetCardId)) {
-    const actor = cardControllerV2(state, targetCardId);
-    if (actor !== null && effectiveLevel(targetCardId) <= 4) {
-      const enemy = actor === 0 ? 1 : 0;
-      const freedom = fieldZones.flatMap((zone) => state.players[enemy].field[zone]).some((sourceId) => cardHasEffectIdentityV2(state, sourceId, "BP01-107") && !isCardEffectSuppressedV2(state, sourceId) && !isCardProtectedFromLevelOneEffectV2(state, targetCardId, sourceId));
-      const greenPower = fieldZones.flatMap((zone) => state.players[enemy].field[zone]).some((id) => state.cards[id]?.attribute === 4 && effectivePower(id) >= 4000);
-      if (freedom && greenPower) delta -= powerLoss(500);
-    }
-  }
-  if (type === "level") {
-    const actor = cardControllerV2(state, targetCardId);
-    if (actor !== null && state.players[actor].field.rear.includes(targetCardId)) {
-      const enemy = actor === 0 ? 1 : 0;
-      const trickster = presentFaceUpIds(state).some((id) => cardControllerV2(state, id) === enemy && cardHasEffectIdentityV2(state, id, "BP01-115") && !isCardEffectSuppressedV2(state, id) && !isCardProtectedFromLevelOneEffectV2(state, targetCardId, id));
-      if (trickster) delta -= 2;
+  const enemy = controller === 0 ? 1 : 0;
+  const ownField = state.players[controller].field;
+  if (type === "level" && ownField.rear.includes(targetCardId)) {
+    for (const id of presentFaceUpIds(state)) {
+      if (grants(id, "BP01-115") && cardControllerV2(state, id) === enemy) add(id, "BP01-115", -2);
     }
   }
   if (type === "power") {
-    const targetController = cardControllerV2(state, targetCardId);
-    if (targetController !== null && state.players[targetController].field.vanguard.includes(targetCardId)) {
-      const enemy = targetController === 0 ? 1 : 0;
-      const coordinated = fieldZones.flatMap((zone) => state.players[enemy].field[zone]).some((sourceId) => {
-        if (!cardHasEffectIdentityV2(state, sourceId, "BP01-027") || isCardEffectSuppressedV2(state, sourceId) || isCardProtectedFromLevelOneEffectV2(state, targetCardId, sourceId)) return false;
-        const left = state.players[enemy].field.flankLeft[0];
-        const right = state.players[enemy].field.flankRight[0];
-        return Boolean(left && right && state.cards[left]?.level === state.cards[right]?.level);
-      });
-      if (coordinated) delta -= powerLoss(1000);
+    const enemies = battle(enemy);
+    const enemySources = zoneCardsV2(state, enemies);
+    if (ownField.vanguard.includes(targetCardId)) {
+      if (target.features.some(f => f.includes("人类"))) {
+        for (const id of enemySources) if (grants(id, "BP01-082")) add(id, "BP01-082", -powerLoss(500));
+        for (const id of presentFaceUpIds(state)) {
+          if (grants(id, "BP01-086") && cardControllerV2(state, id) === controller) add(id, "BP01-086", 500);
+        }
+      }
+      const { flankLeft: [left], flankRight: [right] } = state.players[enemy].field;
+      if (left && right && state.cards[left].level === state.cards[right].level) {
+        for (const id of enemySources) if (grants(id, "BP01-027")) add(id, "BP01-027", -powerLoss(1000));
+      }
+    }
+    const freedom = enemySources.filter(id => grants(id, "BP01-107"));
+    if (freedom.length && effectiveLevel(targetCardId) <= 4
+      && enemies.some(id => state.cards[id].attribute === 4 && effectivePower(id) >= 4000)) {
+      for (const id of freedom) add(id, "BP01-107", -powerLoss(500));
     }
   }
   if (targetEffectsActive && cardHasEffectIdentityV2(state, targetCardId, "SP01-018") && type === "power" && state.flow.kind.startsWith("BATTLE_")) {
     const opponent = controller === 0 ? 1 : 0;
-    delta += fieldZones.flatMap((zone) => state.players[opponent].field[zone]).reduce((total, id) => total + keywordCount(id), 0) * 1000;
+    add(targetCardId, "SP01-018", fieldZones.flatMap((zone) => state.players[opponent].field[zone]).reduce((total, id) => total + keywordCount(id), 0) * 1000);
   }
   if (type === "power") {
     if (targetEffectsActive && cardHasEffectIdentityV2(state, targetCardId, "SP01-027")) {
-      delta += state.players[controller].void.filter((id) => state.cards[id]?.name !== target.name && state.cards[id]?.features.some((feature) => feature.includes("蛛网"))).length * 500;
+      add(targetCardId, "SP01-027", state.players[controller].void.filter((id) => state.cards[id]?.name !== target.name && state.cards[id]?.features.some((feature) => feature.includes("蛛网"))).length * 500);
     }
   }
-  return delta;
 }
 
 export function promoContinuousKeywordsV2(state: GameStateV2, cardId: string, effectiveLevel = (id: string) => state.cards[id]?.level): OfficialKeywordV2[] {
   const card = state.cards[cardId];
   if (!card) return [];
   const gained: OfficialKeywordV2[] = [];
-  const ownEffectsActive = !isCardEffectSuppressedV2(state, cardId) && !isCardProtectedFromLevelOneEffectV2(state, cardId, cardId);
+  const ownEffectsActive = !isCardEffectSuppressedV2(state, cardId);
+  if (ownEffectsActive && cardHasEffectIdentityV2(state, cardId, "BP02-075") && isFaceUpRole(state, cardId)) {
+    const controller = cardControllerV2(state, cardId);
+    if (controller !== null && state.players[controller].void.length >= 7) gained.push("combo");
+  }
   if (ownEffectsActive && cardHasEffectIdentityV2(state, cardId, "PB01-008") && state.players[card.owner].hand.includes(cardId)) {
     const roles = fieldZones.flatMap((zone) => state.players[card.owner].field[zone]);
     if (roles.length > 0 && roles.every((id) => state.cards[id]?.attribute === 2)) gained.push("counter");
   }
-  if ((state.attachments[cardId] ?? []).some((id) => cardHasEffectIdentityV2(state, id, "SP01-007") && !isCardEffectSuppressedV2(state, id) && !isCardProtectedFromLevelOneEffectV2(state, cardId, id))) gained.push("assault");
+  if ((state.attachments[cardId] ?? []).some((id) => cardHasEffectIdentityV2(state, id, "SP01-007") && !isCardEffectSuppressedV2(state, id) && !isCardProtectedFromCharacterEffectV2(state, cardId, id, effectiveLevel))) gained.push("assault");
   if (ownEffectsActive && inBattleZone(state, cardId) && cardHasEffectIdentityV2(state, cardId, "SP01-051")) {
     const enemy = cardControllerV2(state, cardId) === 0 ? 1 : 0;
     const enemyFaceUp = [...state.players[enemy].baseCards, ...fieldZones.flatMap((zone) => state.players[enemy].field[zone])];

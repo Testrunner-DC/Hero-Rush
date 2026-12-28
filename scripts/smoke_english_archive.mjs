@@ -40,8 +40,8 @@ try {
     }
     return { version: manifest.assetVersion, cards: entries.length, english, chinese, fallback: entries.length - english };
   });
-  assert.equal(summary.cards, 637);
-  assert.equal(summary.english, 618);
+  assert.equal(summary.cards, 755);
+  assert.equal(summary.english, 736);
   assert.equal(summary.chinese, 456);
   const urls = {};
   for (const locale of ["zh", "en", "th", "zh"]) {
@@ -56,6 +56,29 @@ try {
   }
   assert.notEqual(urls.zh, urls.en);
   assert.equal(urls.en, urls.th);
+  // English-only prints keep a real detail image when the rules summary changes locale.
+  const detail = page.locator(".hra-archive-side");
+  const fragments = {
+    "BP02-048-GR": ["跳过此卡战斗流程的应对步骤", "skip the Counter Step", "ข้ามขั้นตอนตอบโต้"],
+    "PB02-018-PR": ["随机裁剪敌方基地", "1 random set card", "สุ่มตัดการ์ดคว่ำ"],
+    "LP01-056-GR": ["此次舍弃的卡牌Lv合计", "combined Lv", "ผลรวม Lv"],
+    "BP02-093-R": ["英文名称含【Doom】", "original R0", "R เดิมเป็น 0"],
+    "BP02-094-R": ["敌方撤退区1张Lv3角色", "from your opponent's RETREAT", "กองถอยทัพของฝ่ายตรงข้าม"],
+    "BP02-041-UR": ["由敌方选择", "your opponent chooses", "ฝ่ายตรงข้ามเลือก"],
+  };
+  for (const [print, [zh, en, th]] of Object.entries(fragments)) {
+    await page.goto(origin + "/search?q=" + print.slice(0, 8));
+    const selector = '[data-full-card="' + print + '"]';
+    await page.locator("article " + selector).first().click();
+    for (const [locale, fragment] of Object.entries({ zh, en, th })) {
+      await page.locator("header select").first().selectOption(locale);
+      await detail.getByText(fragment, { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 5000 });
+      await page.waitForFunction(selector => {
+        const img = document.querySelector(selector);
+        return img?.naturalWidth > 0 && img.currentSrc.endsWith("detail-960.webp") && img.dataset.faceLanguage === "en";
+      }, "aside " + selector + " img", { timeout: 5000 });
+    }
+  }
   console.log("Local English archive and trilingual print selection passed", summary);
 } finally {
   await browser.close();

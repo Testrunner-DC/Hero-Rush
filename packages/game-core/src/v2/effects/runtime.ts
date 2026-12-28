@@ -4,7 +4,7 @@ import { otherPlayerV2 } from "../invariants";
 import { cardControllerV2, effectSourceZoneV2 } from "../control";
 import { isCardEffectSuppressedV2 } from "./suppression";
 import { normalizeEffectTargetsV2 } from "./targeting";
-import type { GameEventV2, GameStateV2, PlayerIndex, QueuedEffectV2, RangeEffectResumeV2 } from "../model";
+import type { GameEventV2, GameStateV2, PlayerIndex, QueuedEffectV2, ValueEffectResumeV2 } from "../model";
 
 export function queueActivatedEffectV2(
   state: GameStateV2,
@@ -33,7 +33,7 @@ export function queueActivatedEffectV2(
   };
 }
 
-type Resume = RangeEffectResumeV2 & { events: GameEventV2[] };
+type Resume = ValueEffectResumeV2 & { events: GameEventV2[] };
 
 export function resolveEffectQueueV2(
   input: GameStateV2,
@@ -75,10 +75,10 @@ export function resolveEffectQueueV2(
       { previousSucceeded: resume?.previousSucceeded ?? true });
     state = applied.state;
     events.push(...applied.events);
-    if (state.rangeOrdering) {
+    if (state.valueOrdering) {
       const last = applied.trace.at(-1)!;
-      state = { ...state, rangeOrdering: {
-        ...state.rangeOrdering,
+      state = { ...state, valueOrdering: {
+        ...state.valueOrdering,
         events: [...(resume?.events ?? []), ...events],
         resume: {
           effect: { ...effect, operations: effect.operations.slice(applied.trace.length) },
@@ -117,7 +117,8 @@ function baseIncrease(state: GameStateV2, event: GameEventV2): GameEventV2 | und
   if (event.type === "BASE_DEPLOYED") actor = event.actor;
   if (event.type === "CHARACTER_SUMMONED" && event.destination === "base") actor = event.actor;
   if (event.type === "BATTLE_BASE_MOVED" && event.destination === "base" && !event.swap) actor = event.actor;
-  if (event.type === "CARD_DETACHED" && event.destination === "base" && !event.swap) {
+  if (event.type === "CARD_ATTACHED") actor = event.baseIncreaseActor;
+  if (event.type === "CARD_DETACHED" && event.destination === "base" && !event.swap && !event.sameBase) {
     actor = ([0, 1] as const).find(seat => state.players[seat].baseCards.includes(event.cardId));
   }
   if (actor !== undefined) return { type: "CARDS_PLACED_IN_BASE", actor, face: event.type === "BASE_DEPLOYED" ? "down" : "up", cardIds: [] };
@@ -140,7 +141,7 @@ function appendTriggers(
     const increase = baseIncrease(state, event);
     if (increase) appendTriggers(state, [increase], candidates, pending, cards);
     const triggerEvent = event;
-    if (event.type === "CARDS_PLACED_IN_BASE" && event.swap) continue;
+    if (event.type === "CARDS_PLACED_IN_BASE" && (event.swap || event.sameBase)) continue;
     const lookup = triggerLookupV2(state, triggerEvent.type);
     if (!lookup) continue;
     cards ??= Object.values(state.cards);
@@ -176,7 +177,7 @@ function appendTriggers(
             sourceCardId: card.instanceId,
             controller,
             effectId: definition.effectId,
-            trigger: definition.trigger as QueuedEffectV2["trigger"],
+            trigger: triggerEvent.type,
             optional: definition.optional ?? false,
             targetingActor: definition.targetingActor === "opponent" ? otherPlayerV2(controller) : controller,
             triggerEvent,
@@ -278,12 +279,12 @@ export function prepareEffectResolutionV2(
     resume = undefined;
     const resolved = paused ? resolveEffectQueueV2(state, paused) : resolveOneTrigger(state, effect, pending);
     state = resolved.state;
-    if (state.rangeOrdering?.resume) {
+    if (state.valueOrdering?.resume) {
       const trigger = paused?.trigger ?? {
         pending: [...pending].reverse(),
         hands: [before.players[0].hand, before.players[1].hand] as [string[], string[]],
       };
-      state = { ...state, rangeOrdering: { ...state.rangeOrdering, resume: { ...state.rangeOrdering.resume, trigger } } };
+      state = { ...state, valueOrdering: { ...state.valueOrdering, resume: { ...state.valueOrdering.resume, trigger } } };
       events.push(...resolved.events);
       break;
     }
@@ -326,7 +327,7 @@ export function prepareEffectResolutionV2(
   return { state, events };
 }
 
-export function resumeRangeEffectV2(state: GameStateV2, saved: RangeEffectResumeV2, events: GameEventV2[]): Resolution {
+export function resumeValueEffectV2(state: GameStateV2, saved: ValueEffectResumeV2, events: GameEventV2[]): Resolution {
   const resume = { ...saved, events };
   return saved.trigger
     ? prepareEffectResolutionV2(state, [saved.effect, ...saved.trigger.pending], resume)

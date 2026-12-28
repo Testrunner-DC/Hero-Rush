@@ -1,5 +1,6 @@
+import { requestValueOrderV2 } from "../valueOrder";
 import { otherPlayerV2 } from "../../invariants";
-import { rangeReplacementChangedV2, refreshRangeSourcesV2, settleRangeTransitionV2 } from "../rangeLifecycle";
+import { replacementChangedV2, refreshValueSourcesV2, settleValueTransitionV2 } from "../valueLifecycle";
 import { effectiveValueV2 } from "../effectiveValues";
 import { retreatClosureCardIdsV2 } from "../attachmentClosure";
 import type { GameEventV2, GameStateV2 } from "../../model";
@@ -26,9 +27,14 @@ export function valueChangeEventsV2(previousState: GameStateV2, state: GameState
     const current = after.get(targetCardId);
     if (!current) continue;
     const source = sourceCardId ?? targetCardId;
-    if (current.power !== previous.power) events.push({ type: "CARD_VALUE_CHANGED", ...(adjustmentOnly ? { adjustmentOnly: true as const } : {}), sourceCardId: source, targetCardId, valueType: "power", delta: current.power - previous.power });
+    if (current.power !== previous.power) {
+      const only = adjustmentOnly || (previousState.modifiers !== state.modifiers
+        && replacementChangedV2(previousState, state, targetCardId, "power"));
+      events.push({ type: "CARD_VALUE_CHANGED", ...(only ? { adjustmentOnly: true as const } : {}),
+        sourceCardId: source, targetCardId, valueType: "power", delta: current.power - previous.power });
+    }
     if (current.range !== previous.range) {
-      const only = adjustmentOnly || rangeReplacementChangedV2(previousState, state, targetCardId);
+      const only = adjustmentOnly || replacementChangedV2(previousState, state, targetCardId, "range");
       events.push({ type: "CARD_VALUE_CHANGED", ...(only ? { adjustmentOnly: true as const } : {}),
         sourceCardId: source, targetCardId, valueType: "range", delta: current.range - previous.range });
     }
@@ -42,15 +48,20 @@ export function detectValueChangeEventsV2(before: GameStateV2, after: GameStateV
 }
 
 /** 303.2.a.6.1.2.1 also applies to new turn effects created during expiry. */
-export function expireTurnEffectsV2(input: GameStateV2): { state: GameStateV2; events: GameEventV2[] } {
+export function expireTurnEffectsV2(input: GameStateV2, allowOrdering = false): { state: GameStateV2; events: GameEventV2[] } {
   const modifiers = input.modifiers.filter(modifier => modifier.duration !== "turn");
   const keywordGrants = (input.keywordGrants ?? []).filter(grant => grant.duration !== "turn");
   const effectCopies = (input.effectCopies ?? []).filter(copy => copy.duration !== "turn");
   if (modifiers.length === input.modifiers.length && keywordGrants.length === input.keywordGrants?.length
-    && effectCopies.length === input.effectCopies?.length && !input.usage.suppressedCardIds?.length) return applyStateBasedActionsV2(input);
-  const { suppressedCardIds: _expiredSuppression, ...usage } = input.usage;
-  const expired = settleRangeTransitionV2(input, { ...input, modifiers, keywordGrants, effectCopies, usage });
+    && effectCopies.length === input.effectCopies?.length && !input.usage.suppressedCardIds?.length
+    && !input.usage.lossBonuses && !input.usage.lostIntercept && !input.usage.extraAttacks && !input.usage.activationCredits) return applyStateBasedActionsV2(input);
+  const { suppressedCardIds: _expiredSuppression, lossBonuses: _loss, lostIntercept: _lost, extraAttacks: _attacks, activationCredits: _credits, ...usage } = input.usage;
+  const expired = settleValueTransitionV2(input, { ...input, modifiers, keywordGrants, effectCopies, usage });
   const changes = valueChangeEventsV2(input, expired, null, true);
+  if (allowOrdering) {
+    const pending = requestValueOrderV2(input, expired, changes);
+    if (pending) return pending;
+  }
   const checked = applyStateBasedActionsV2(expired);
   return { state: checked.state, events: [...changes, ...checked.events] };
 }
@@ -72,7 +83,7 @@ export function applyStateBasedActionsV2(
   powerTargetId?: string,
 ): { state: GameStateV2; events: GameEventV2[] } {
   if (input.status === "finished") return { state: input, events: [] };
-  let state = refreshRangeSourcesV2(dropAbsentSources(input));
+  let state = refreshValueSourcesV2(dropAbsentSources(input));
   const events: GameEventV2[] = [];
   if (state !== input) events.push(...detectValueChangeEventsV2(input, state, sourceCardId));
   // Each pass removes a nonempty group simultaneously. Losing its continuous
@@ -84,9 +95,9 @@ export function applyStateBasedActionsV2(
     const before = state;
     const retreated = retreatClosureCardIdsV2(state, zeroPower);
     const followedAttachmentCardIds = followedAttachmentCardIdsV2(state, zeroPower);
-    state = refreshRangeSourcesV2(settleRangeTransitionV2(before, dropAbsentSources(retreatCardsV2(state, zeroPower))));
+    state = refreshValueSourcesV2(settleValueTransitionV2(before, dropAbsentSources(retreatCardsV2(state, zeroPower))));
     const directTargetId = powerTargetId && zeroPower.includes(powerTargetId) ? powerTargetId : undefined;
-    events.push({ type: "CARDS_RETREATED", cardIds: retreated, reason: "state", fromFieldCardIds: zeroPower, ...retreatControllers(before, zeroPower),
+    events.push({ type: "CARDS_RETREATED", cardIds: retreated, reason: "state", fromFieldCardIds: zeroPower, fromFieldLevels: Object.fromEntries(zeroPower.map(id => [id, effectiveValueV2(before, id, "level")])), ...retreatControllers(before, zeroPower),
       ...(directTargetId ? { directTargetId } : {}), ...(followedAttachmentCardIds.length ? { followedAttachmentCardIds } : {}), ...(sourceCardId ? { sourceCardId } : {}) });
     events.push({ type: "STATE_BASED_RETREAT", cardIds: retreated });
     events.push(...detectValueChangeEventsV2(before, state, sourceCardId));

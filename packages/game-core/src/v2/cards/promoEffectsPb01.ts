@@ -1,3 +1,4 @@
+import { baseCardCount, cardsInBase } from "../effects/baseCards";
 import { sourcePlaced } from "../effects/sourceEvents";
 import { battleRoles, eventOf, fieldChoices, hasFeature, openFieldZones, opponentOf, parseFieldZone as parseZone, parseZone as parseFieldLocation, useKey, zoneChoice } from "../effects/selectors";
 import { placeOnField, turnModifier } from "../effects/combinations";
@@ -113,24 +114,25 @@ const definitions: EffectDefinitionV2[] = [
     cardNo: "PB01-009",
     effectId: "divine-descent-hulk",
     contract: {
-      cost: "resolution-first:retreat-all-six-own-base-cards", target: "open-own-battle-zone-or-vacated-base",
+      cost: "resolution-first:retreat-six-own-base-cards", target: "open-own-battle-zone-or-vacated-base",
       resolution: "place-source-from-hand-after-retreat", duration: "instant",
     },
     label: "神兵天降",
     activation: "action",
     sourceZones: ["hand"],
     ruleRefs: ["301.12", "301.14", "301.20", "301.32", "304.2"],
-    canActivate: (state, actor) => state.players[actor].baseCards.length + state.players[actor].baseCovered.length === 6,
-    targeting: (state, actor) => ({ choices: [...state.players[actor].baseCards, ...state.players[actor].baseCovered, ...fieldChoices(state, actor, true)], min: 7, max: 7, prompt: "选择基地全部 6 张卡撤退，再选择己方空战区或腾出的基地明置此卡", choiceKind: "mixed" }),
+    canActivate: (state, actor) => baseCardCount(state, actor) >= 6,
+    targeting: (state, actor) => ({ choices: [...cardsInBase(state, actor), ...fieldChoices(state, actor, true)], min: 7, max: 7, prompt: "选择基地 6 张卡撤退，再选择己方空战区或腾出的基地明置此卡", choiceKind: "mixed" }),
     validateTargets: (state, actor, _source, selected) => {
-      const base = [...state.players[actor].baseCards, ...state.players[actor].baseCovered];
+      const base = cardsInBase(state, actor);
       const selectedBase = selected.filter((id) => base.includes(id));
       const zones = selected.filter((id) => id.startsWith("zone:"));
-      if (base.length !== 6 || selectedBase.length !== 6 || !base.every((id) => selectedBase.includes(id))) return "必须撤退基地全部 6 张卡";
-      return selected.length === 7 && zones.length === 1 && fieldChoices(state, actor, true).includes(zones[0]) ? null : "所选场上位置不可用";
+      if (selectedBase.length !== 6 || new Set(selectedBase).size !== 6) return "必须撤退基地 6 张卡";
+      const freesSlot = selectedBase.some(id => state.players[actor].baseCards.includes(id) || state.players[actor].baseCovered.includes(id));
+      return selected.length === 7 && zones.length === 1 && fieldChoices(state, actor, freesSlot).includes(zones[0]) ? null : "所选场上位置不可用";
     },
-    buildOperations: (state, actor, source, selected) => {
-      const base = selected.filter((id) => state.players[actor].baseCards.includes(id) || state.players[actor].baseCovered.includes(id));
+    buildOperations: (_state, _actor, source, selected) => {
+      const base = selected.filter(id => !id.startsWith("zone:"));
       const destination = parseFieldLocation(selected.find((id) => id.startsWith("zone:"))!);
       return [{ kind: "RETREAT", cardIds: base }, { ...placeOnField(source, destination), requiresPreviousSuccess: true }];
     },

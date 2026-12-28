@@ -62,7 +62,7 @@ describe("PB01 第二批 1.02 卡效", () => {
     const rows = effectRegistrySnapshotV2().filter((item) => /^PB01-/.test(item.cardNo));
     expect(rows).toHaveLength(9);
     expect(rows.filter(row => row.semanticContract.cost !== "none").map(row => row.semanticContract.cost)).toEqual([
-      "resolution-first:banish-self-from-base", "resolution-first:retreat-all-six-own-base-cards",
+      "resolution-first:banish-self-from-base", "resolution-first:retreat-six-own-base-cards",
       "resolution-first:banish-one-level-4-or-higher-from-own-retreat",
     ]);
     expect(rows.filter(row => row.semanticContract.duration === "turn").map(row => row.effectId)).toEqual([

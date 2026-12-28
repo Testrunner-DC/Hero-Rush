@@ -84,7 +84,7 @@ export function validateStateInvariantsV2(state: GameStateV2): string[] {
       const player = state.players[state.decision.actor];
       if (!player.hand.includes(state.decision.continuation.cardId)) errors.push("待放置的高阶号召卡必须仍在手牌");
       if (state.decision.choices.length === 0 || state.decision.choices.some((choice) => !choice.startsWith("zone:"))) errors.push("高阶号召必须提供合法位置选择");
-      if (state.decision.continuation.paymentCardIds.some((id) => !player.retreat.includes(id))) errors.push("高阶号召支付素材必须已经撤退");
+      if (state.decision.continuation.paymentCardIds.some((id) => !state.players[state.cards[id]?.owner]?.retreat.includes(id))) errors.push("高阶号召支付素材必须已经撤退");
     }
     if (state.decision?.kind === "DISCARD_TO_LIMIT") {
       if (state.decision.actor !== state.activePlayer) errors.push("弃至上限必须由当前回合玩家处理");
@@ -94,8 +94,8 @@ export function validateStateInvariantsV2(state: GameStateV2): string[] {
     }
     if (state.decision?.kind === "ORDER_CONTINUOUS") {
       const { actor, choices, min, max, continuation, id } = state.decision;
-      const group = state.rangeOrdering?.groups[0];
-      const resume = state.rangeOrdering?.resume;
+      const group = state.valueOrdering?.groups[0];
+      const resume = state.valueOrdering?.resume;
       if (resume && (!state.cards[resume.effect.sourceCardId] || typeof resume.previousSucceeded !== "boolean"
         || state.effects.resolvedEffectIds.includes(resume.effect.id)
         || resume.trigger?.pending.some(item => !state.cards[item.sourceCardId] || item.id === resume.effect.id)
@@ -103,13 +103,16 @@ export function validateStateInvariantsV2(state: GameStateV2): string[] {
         errors.push("常驻排序的效果续段无效");
       }
       if (group?.decision.id !== id || group?.sources.length !== choices.length
-        || !Object.values(state.players[actor].field).flat().includes(continuation.targetCardId)
+        || group.decision.continuation.valueType !== continuation.valueType
+        || group.decision.continuation.targetCardId !== continuation.targetCardId
+        || !["range", "level", "power"].includes(continuation.valueType)
+        || ![...state.players[actor].baseCards, ...Object.values(state.players[actor].field).flat()].includes(continuation.targetCardId)
         || min < 2 || min !== choices.length || max !== min || new Set(choices).size !== min
         || continuation.currentEffects.length !== min
         || continuation.currentEffects.some((item, i) => item.id !== choices[i] || !state.cards[item.sourceCardId])) {
         errors.push("常驻效果排序的目标、来源或顺序无效");
       }
-    } else if (state.rangeOrdering) errors.push("常驻效果排序缺少对应决策");
+    } else if (state.valueOrdering) errors.push("常驻效果排序缺少对应决策");
     if (state.decision?.kind === "ORDER_TRIGGERS") {
       const { currentEffects: current, orderedBefore, remainingEffects, afterOrder = [] } = state.decision.continuation;
       const pending = [...orderedBefore, ...current, ...remainingEffects, ...afterOrder];

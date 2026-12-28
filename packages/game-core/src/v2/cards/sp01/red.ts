@@ -1,3 +1,5 @@
+import { attachmentPairs } from "../../effects/attachmentRules";
+import { cardsInBase } from "../../effects/baseCards";
 import {
   battleRoles,
   eventOf,
@@ -22,6 +24,12 @@ import { type EffectContextV2, type EffectDefinitionV2 } from "../../effects/reg
 
 import { attachmentCards, allFaceUpCards, modifier, followedHostToRetreat, hostAttacked, retreatThenDrawOne } from "./mechanisms";
 
+const rebind = attachmentPairs("spider-ally-black-panther-rebind", (state, actor, source) => {
+  const others = battleRoles(state, actor).filter(id => id !== source);
+  return attachmentCards(state, actor).flatMap<[string, string]>(card =>
+    state.attachments[source]?.includes(card) ? others.map((host): [string, string] => [card, host]) : [[card, source]]);
+}, "选择 1 张结附卡及合法的新宿主");
+
 // 304.2.e and 301.42: test UNIQUE against survivors, not the pre-payment board.
 function phoenixCosts(state: GameStateV2, actor: PlayerIndex, source: string) {
   const controlled = allFaceUpCards(state, actor);
@@ -34,7 +42,8 @@ function phoenixCosts(state: GameStateV2, actor: PlayerIndex, source: string) {
 
 function retreatedFromField(context: EffectContextV2 | undefined, source: string): boolean {
   const event = eventOf(context, "CARDS_RETREATED");
-  return Boolean(event?.cardIds.includes(source) && (event.fromFieldCardIds?.includes(source) ?? ["battle", "state"].includes(event.reason)));
+  return Boolean(event?.cardIds.includes(source) && (event.directAttachmentCardIds?.includes(source)
+    || event.followedAttachmentCardIds?.includes(source) || event.fromFieldCardIds?.includes(source)));
 }
 
 // Read each deck on resolution. The engine stops on a deck-out between operations.
@@ -59,7 +68,7 @@ export const redEffects: EffectDefinitionV2[] = [
     optional: true,
     ruleRefs: ["301.13", "301.14", "301.25", "301.32", "304.1", "305.6"],
     eventFilter: (_state, _actor, source, context) => retreatedFromField(context, source),
-    condition: (state, actor) => state.players[actor].hand.length > 0 && faceUpRoles(state, actor).some((id) => state.cards[id].level <= 5 && hasFeature(state, id, "人类")),
+    condition: (state, actor, source) => !conflictsWithUniqueV2(state, actor, source) && state.players[actor].hand.length > 0 && faceUpRoles(state, actor).some((id) => state.cards[id].level <= 5 && hasFeature(state, id, "人类")),
     targeting: (state, actor) => ({ choices: [...state.players[actor].hand, ...faceUpRoles(state, actor).filter((id) => state.cards[id].level <= 5 && hasFeature(state, id, "人类"))], min: 2, max: 2, prompt: "选择 1 张手牌舍弃，并选择 1 张原本 Lv5 或以下【人类】角色作为结附宿主", choiceKind: "mixed" as const }),
     validateTargets: (state, actor, _source, selected) => selected.filter((id) => state.players[actor].hand.includes(id)).length === 1 && selected.filter((id) => faceUpRoles(state, actor).includes(id) && state.cards[id].level <= 5 && hasFeature(state, id, "人类")).length === 1 ? null : "必须分别选择 1 张手牌和 1 张合法【人类】宿主",
     buildOperations: (state, actor, source, selected) => {
@@ -340,7 +349,7 @@ export const redEffects: EffectDefinitionV2[] = [
       return Boolean(event?.fromFieldCardIds?.some((id) => (event.previousControllers?.[id] ?? state.cards[id]?.owner) === actor && hasFeature(state, id, "人类")));
     },
     condition: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-companion-silver-sable-draw")) && state.players[actor].baseCards.length + state.players[actor].baseCovered.length > 0 && state.players[actor].deck.length > 0,
-    targeting: (state, actor) => ({ choices: [...state.players[actor].baseCards, ...state.players[actor].baseCovered], min: 1, max: 1, prompt: "选择我方基地 1 张卡撤退；如此做后抽 1 张" }),
+    targeting: (state, actor) => ({ choices: cardsInBase(state, actor), min: 1, max: 1, prompt: "选择我方基地 1 张卡撤退；如此做后抽 1 张" }),
     buildOperations: retreatThenDrawOne("spider-companion-silver-sable-draw"),
   },
   {
@@ -355,28 +364,8 @@ export const redEffects: EffectDefinitionV2[] = [
     usage: "turn_once",
     sourceZones: ["field"],
     ruleRefs: ["301.25", "301.32", "304.2"],
-    canActivate: (state, actor, source) => {
-      if (state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-ally-black-panther-rebind"))) return false;
-      const sourceAttached = state.attachments[source] ?? [];
-      const otherAttached = attachmentCards(state, actor).filter((id) => !sourceAttached.includes(id));
-      return otherAttached.length > 0 || (sourceAttached.length > 0 && battleRoles(state, actor).some((id) => id !== source));
-    },
-    targeting: (state, actor, source) => ({ choices: [...attachmentCards(state, actor), ...battleRoles(state, actor)], min: 2, max: 2, prompt: "选择 1 张结附卡及合法的新宿主", choiceKind: "mixed" as const }),
-    validateTargets: (state, actor, source, selected) => {
-      const attached = selected.filter((id) => attachmentCards(state, actor).includes(id));
-      const hosts = selected.filter((id) => battleRoles(state, actor).includes(id));
-      if (attached.length !== 1 || hosts.length !== 1) return "必须选择 1 张结附卡和 1 张战区宿主";
-      const currentHost = Object.entries(state.attachments).find(([, cards]) => cards.includes(attached[0]))?.[0];
-      const destination = hosts[0];
-      const legalToSource = destination === source && currentHost !== source;
-      const legalFromSource = currentHost === source && destination !== source;
-      return legalToSource || legalFromSource ? null : "只能把其他结附卡移到此卡，或把此卡的结附卡移给其他战区角色";
-    },
-    buildOperations: (state, actor, source, selected) => {
-      const attached = selected.find((id) => attachmentCards(state, actor).includes(id))!;
-      const host = selected.find((id) => battleRoles(state, actor).includes(id))!;
-      return [{ kind: "ATTACH", cardId: attached, hostCardId: host, sourceCardId: source }, { kind: "MARK_EFFECT_USED", key: useKey(source, "spider-ally-black-panther-rebind"), requiresPreviousSuccess: true }];
-    },
+    canActivate: rebind.available,
+    ...rebind.selection,
   },
   {
     cardNo: "SP01-009",

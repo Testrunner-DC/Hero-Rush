@@ -1,4 +1,4 @@
-import { settleRangeTransitionV2 } from "../effects/rangeLifecycle";
+import { settleValueTransitionV2 } from "../effects/valueLifecycle";
 import { otherPlayerV2 } from "../invariants";
 import type { CommandEnvelopeV2, CommandResultV2, FieldZoneV2, GameStateV2, PlayerIndex } from "../model";
 import { createSummonInspectorV2 } from "../summonRules";
@@ -88,7 +88,7 @@ export function completeSummonV2(
       },
     };
   }
-  const checked = applyStateBasedActionsV2(settleRangeTransitionV2(state, nextState));
+  const checked = applyStateBasedActionsV2(settleValueTransitionV2(state, nextState));
   nextState = checked.state;
   return successV2(nextState, [
     ...(retreatedCardIds.length > 0 ? [{
