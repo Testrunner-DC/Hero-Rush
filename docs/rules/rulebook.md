@@ -325,6 +325,6 @@
 ## 9. 工程使用约定
 
 - 产品、代码、测试和缺陷单应引用本文件中的规则编号。
-- 旧版 `rulebook-v1.00-archive.md` 仅用于历史对照，不得作为实现依据。
+- 规则 1.00 的历史对照见[历史资料索引](../archive/README.md)，当前实现按本页的 1.04 基线核对。
 - 官方图片不进入 Git；其位置、体积和哈希见 `official-source-v1.02.md`。
 - 对战框架的发布阻断项和验收标准见 [`../HERO_RUSH_PHASED_ARCHITECTURE_TARGET.md`](../HERO_RUSH_PHASED_ARCHITECTURE_TARGET.md) 与 [`../ARCHITECTURE-LOCK.md`](../ARCHITECTURE-LOCK.md)。
