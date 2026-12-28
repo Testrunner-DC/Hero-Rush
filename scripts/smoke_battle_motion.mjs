@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Exercise the real feedback component in a local projected-event fixture.
 // Does not join a room, modify a player's profile, or start another preview.
+import { useFixture } from "./browser/entry.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -18,30 +19,7 @@ try {
   await context.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await context.routeWebSocket(url => url.origin !== "ws://127.0.0.1:5177", ws => ws.close());
   await page.addInitScript(() => localStorage.setItem("hero-rush:battle-feedback", JSON.stringify({ sound: false })));
-  await context.route(url => url.pathname === "/src/main.tsx", async route => {
-    const response = await route.fetch();
-    const imports = (await response.text()).split("\n").filter(line => line.startsWith("import ") || line.startsWith("var React")).join("\n");
-    await route.fulfill({ response, body: imports + `
-      import Feedback from "/src/components/battle-v2/ArenaFeedback.tsx";
-      const h = React.createElement;
-      const tile = (zone, id, x, y) => h("div", {"data-zone":zone, style:{position:"absolute",left:x,top:y,width:80,height:100}},
-        id ? h("button", {"data-card-instance":id, style:{width:"100%",height:"100%"}}, id) : null);
-      function Fixture() {
-        const [{revision, events}, set] = React.useState({revision:0, events:[]});
-        window.fire = (...extra) => set(p => ({revision:p.revision+1,events:p.events.concat(extra)}));
-        const view = { matchId:"test", revision, status:"playing", viewer:0,
-          players:[{field:{rear:[{instanceId:"a"}]}},{field:{vanguard:[{instanceId:"b"}]}}],
-          combat:{attacker:{cardId:"a",seat:0,zone:"rear"},target:{kind:"character",cardId:"b",seat:1,zone:"vanguard"}} };
-        return h("main", {"data-arena-motion":"on",style:{position:"relative",width:800,height:700,transformOrigin:"top left"}},
-          h("article", {"data-seat":0},
-            tile("rear","a",280,420), tile("flankLeft",null,60,340),
-            h("div", {"data-timeline-count":4, style:{position:"absolute",left:650,top:500,width:120,height:48}})),
-          h("article", {"data-seat":1}, tile("vanguard","b",340,180)),
-          h(Feedback,{view,events,bottomSeat:0,neutral:false}));
-      }
-      ReactDOM.createRoot(document.getElementById("root")).render(h(Fixture));
-    ` });
-  });
+  await useFixture(context, "motion.jsx");
   await page.goto(origin + "/battle");
   await page.waitForFunction(() => typeof window.fire === "function");
   for (const [theme, scale] of [["light", 1], ["dark", .67]]) {

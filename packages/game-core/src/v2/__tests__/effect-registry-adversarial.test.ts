@@ -91,6 +91,27 @@ function fixture(def: EffectDefinitionV2, zone: string, variant = 0) {
     for (const id of side.baseCards) game.cards[id].name = names[0];
     add(enemy, foe.field.flankLeft, 1);
   }
+  if (zone !== "covered" && def.cardNo.startsWith("SD06-")) {
+    Object.assign(game.cards[side.retreat[0]], { attribute: 5, features: ["秘密内阁"] });
+    game.cards[side.retreat[1]].features = ["黑暗教团"];
+    game.cards[side.void[0]].features = ["秘密内阁"];
+    const target = foe.field.vanguard[0];
+    if (def.cardNo === "SD06-002" || def.cardNo === "SD06-003") {
+      const from = variant ? "rear" : "flankLeft";
+      [side.field.vanguard, side.field[from]] = [side.field[from], side.field.vanguard];
+      if (def.cardNo === "SD06-002") game.modifiers.push({
+        id: "wound", sourceCardId: target, targetCardId: target, type: "power", value: -500, duration: "turn",
+      });
+      else game.cards[target].range = 0;
+    }
+    if (def.cardNo === "SD06-018") game.cards[target].effectText = "ACTI";
+  }
+  if (zone !== "covered" && def.cardNo.startsWith("SD05-")) {
+    Object.assign(game.cards[side.retreat[3]], { attribute: 6, level: 3 });
+    Object.assign(game.cards[side.deck[0]], { attribute: 6, level: 3 });
+    game.cards[side.retreat[0]].name = "海拉";
+    game.cards[foe.field.vanguard[0]].level = 3;
+  }
   if (zone !== "covered") switch (def.cardNo) {
     case "SD02-007":
       add(actor, side.retreat, 1);
@@ -169,7 +190,11 @@ function events({ game, source, host, actor, enemy }: ReturnType<typeof fixture>
       case "END_TRIGGERS_PROCESSED": add({ type, actor: seat }); break;
       case "BREACH_HIT": add({ type, attacker: seat, attackerCardId: id, defender: other(seat), rushCardId: game.players[seat].timeline[0] }); break;
       case "TURN_CARDS_DRAWN": add({ type, actor: seat, count: 2 }); add({ type, actor: seat, count: 1, sourceCardId: source, contextValue: 1 }); break;
-      case "CARDS_DISCARDED": add({ type, cardIds: [...new Set([id, ...side.retreat.slice(0, 1)])] }); break;
+      case "CARDS_DISCARDED":
+        add({ type, cardIds: [...new Set([id, ...side.retreat.slice(0, 1)])] });
+        add({ type, sourceCardId: source, cardIds: [side.retreat[0]] });
+        add({ type, sourceCardId: source, cardIds: side.retreat.slice(0, 2), contextValue: 3 });
+        break;
       case "CARDS_RETREATED":
         add({ type, reason: "effect", cardIds: [id], fromFieldCardIds: [id], sourceCardId: source });
         add({ type, reason: "state", cardIds: [side.retreat[0]], fromFieldCardIds: [side.retreat[0]], sourceCardId: source, directTargetId: side.retreat[0] });
@@ -478,7 +503,7 @@ describe("V2 impact card cross-check", () => {
 describe("V2 registry adversarial", () => {
   it("covers the entire registered set", () => {
     const identities = new Set(definitions.map(def => def.cardNo + ":" + def.effectId));
-    expect(Object.keys(conditionalChains)).toHaveLength(143);
+    expect(Object.keys(conditionalChains)).toHaveLength(170);
     expect(Object.keys(conditionalChains).filter(id => !identities.has(id))).toEqual([]);
     expect(definitions.length).toBeGreaterThanOrEqual(285);
     expect(definitions.filter(d => d.targeting).length).toBeGreaterThanOrEqual(201);

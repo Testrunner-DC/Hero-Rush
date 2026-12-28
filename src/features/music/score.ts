@@ -24,7 +24,7 @@ export function readMusic(raw: string | null): MusicSettings {
 export function routeMusic(pathname: string): Track | null {
   const path = pathname.toLowerCase().replace(/\/+$/, "");
   if (path === "/admin") return null;
-  if (path === "/battle" || path === "/battle-v2") return "rally";
+  if (path === "/battle") return "rally";
   if (path === "/battle/sandbox" || path.startsWith("/observe/")) return "duel";
   if (path === "" || path === "/login") return "skyline";
   return "atelier";

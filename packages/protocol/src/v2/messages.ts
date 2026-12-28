@@ -3,13 +3,6 @@ import { z } from "zod";
 export const PROTOCOL_VERSION_V2 = 2 as const;
 export const STATE_SCHEMA_VERSION_V2 = 1 as const;
 export const EVENT_SCHEMA_VERSION_V2 = 1 as const;
-export const PROTOCOL_COMPATIBILITY_V2 = {
-  protocolVersion: PROTOCOL_VERSION_V2,
-  acceptedClientProtocolVersions: [PROTOCOL_VERSION_V2],
-  emittedStateSchemaVersion: STATE_SCHEMA_VERSION_V2,
-  emittedEventSchemaVersion: EVENT_SCHEMA_VERSION_V2,
-  acceptsUnversionedServerPayloads: true,
-} as const;
 
 const IdSchemaV2 = z.string().min(1).max(160);
 export const DeckSelectionSchema = z.object({
@@ -209,8 +202,8 @@ export const CommandAcceptedV2Schema = z.object({
   commandId: IdSchemaV2,
   revision: z.number().int().nonnegative(),
   stateHash: z.string().length(16),
-  stateSchemaVersion: z.literal(STATE_SCHEMA_VERSION_V2).optional(),
-  eventSchemaVersion: z.literal(EVENT_SCHEMA_VERSION_V2).optional(),
+  stateSchemaVersion: z.literal(STATE_SCHEMA_VERSION_V2),
+  eventSchemaVersion: z.literal(EVENT_SCHEMA_VERSION_V2),
   events: z.array(GameEventEnvelopeV2Schema),
   state: ProjectedStateV2Schema,
   trace: z.array(z.unknown()).optional(),
@@ -241,7 +234,7 @@ export const MatchFoundV2Schema = z.object({
   opponentName: z.string().max(80),
   revision: z.number().int().nonnegative(),
   stateHash: z.string().length(16),
-  stateSchemaVersion: z.literal(STATE_SCHEMA_VERSION_V2).optional(),
+  stateSchemaVersion: z.literal(STATE_SCHEMA_VERSION_V2),
   state: ProjectedStateV2Schema,
 });
 
@@ -252,8 +245,8 @@ export const StateUpdatedV2Schema = z.object({
   matchId: IdSchemaV2,
   revision: z.number().int().nonnegative(),
   stateHash: z.string().length(16),
-  stateSchemaVersion: z.literal(STATE_SCHEMA_VERSION_V2).optional(),
-  eventSchemaVersion: z.literal(EVENT_SCHEMA_VERSION_V2).optional(),
+  stateSchemaVersion: z.literal(STATE_SCHEMA_VERSION_V2),
+  eventSchemaVersion: z.literal(EVENT_SCHEMA_VERSION_V2),
   events: z.array(GameEventEnvelopeV2Schema),
   state: ProjectedStateV2Schema,
   acceptedCommandId: IdSchemaV2.optional(),
@@ -269,7 +262,7 @@ export const ResumeOkV2Schema = z.object({
   opponentName: z.string().max(80),
   revision: z.number().int().nonnegative(),
   stateHash: z.string().length(16),
-  stateSchemaVersion: z.literal(STATE_SCHEMA_VERSION_V2).optional(),
+  stateSchemaVersion: z.literal(STATE_SCHEMA_VERSION_V2),
   state: ProjectedStateV2Schema,
 });
 
@@ -324,7 +317,7 @@ export const ObserveOkV2Schema = z.object({
   viewpoint: z.enum(["public", "referee"]),
   revision: z.number().int().nonnegative(),
   stateHash: z.string().length(16),
-  stateSchemaVersion: z.literal(STATE_SCHEMA_VERSION_V2).optional(),
+  stateSchemaVersion: z.literal(STATE_SCHEMA_VERSION_V2),
   state: ObserverProjectedStateV2Schema,
 });
 
@@ -335,8 +328,8 @@ export const ObservedStateUpdatedV2Schema = z.object({
   viewpoint: z.enum(["public", "referee"]),
   revision: z.number().int().nonnegative(),
   stateHash: z.string().length(16),
-  stateSchemaVersion: z.literal(STATE_SCHEMA_VERSION_V2).optional(),
-  eventSchemaVersion: z.literal(EVENT_SCHEMA_VERSION_V2).optional(),
+  stateSchemaVersion: z.literal(STATE_SCHEMA_VERSION_V2),
+  eventSchemaVersion: z.literal(EVENT_SCHEMA_VERSION_V2),
   events: z.array(GameEventEnvelopeV2Schema),
   state: ObserverProjectedStateV2Schema,
 });
@@ -388,8 +381,8 @@ export const SandboxCreatedV2Schema = z.object({
   matchId: IdSchemaV2,
   revision: z.number().int().nonnegative(),
   stateHash: z.string().length(16),
-  stateSchemaVersion: z.literal(STATE_SCHEMA_VERSION_V2).optional(),
-  eventSchemaVersion: z.literal(EVENT_SCHEMA_VERSION_V2).optional(),
+  stateSchemaVersion: z.literal(STATE_SCHEMA_VERSION_V2),
+  eventSchemaVersion: z.literal(EVENT_SCHEMA_VERSION_V2),
   state: ProjectedStateV2Schema,
   invariantIssues: z.array(z.string()),
   recovered: z.boolean().optional(),
@@ -410,7 +403,6 @@ export const SandboxCreatedV2Schema = z.object({
 export const ClientMessageV2Schema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("HELLO_V2"),
-    supportsRematch: z.boolean().optional(),
     protocolVersion: z.literal(PROTOCOL_VERSION_V2),
     accessToken: z.string().min(1).max(8192).optional(),
     resumeToken: z.string().min(16).max(256).optional(),

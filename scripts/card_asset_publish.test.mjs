@@ -77,6 +77,8 @@ describe("card asset publication", () => {
     ["missing paths", m => delete m.cards[first].localized],
     ["wrong object", m => { m.cards[first].localized.en = variants(source); }],
     ["partial sizes", m => delete m.cards[first].localizedMetadata.en.bytes.boardWebp],
+    ["mismatched encoding", m => { Object.assign(m.cards[first], { encoding: "webp-v2-70-74-77", sourceHash: source }); }],
+    ["missing encoding", m => { m.cards[first].localizedMetadata.en.sourceHash = translated; }],
     ["wrong byte count", m => { m.cards[first].localizedMetadata.en.bytes.detailWebp = 12; }],
     ["different source dimensions", m => { m.cards[second].localizedMetadata.en.width = 1; }],
     ["missing language version row", m => { m.assetVersion = sha([`${first}:${source}`, `${second}:${source}`].join("\n")); }],
@@ -88,8 +90,10 @@ describe("card asset publication", () => {
     expect(check().status).toBe(1);
   });
 
-  it.skipIf(!hasPowerShell).each([false, true])("collects exactly one upload per distinct file, English = %s", english => {
+  it.skipIf(!hasPowerShell).each([false, true, "primary"])("collects exactly one upload per distinct file, English = %s", mode => {
+    const english = mode === true;
     const { manifest, store } = fixture(english, false);
+    if (mode === "primary") manifest.cards[first].primaryLanguage = "en";
     const command = `$ErrorActionPreference = 'Stop'
       Set-StrictMode -Version Latest
       ${inventory}
@@ -100,8 +104,8 @@ describe("card asset publication", () => {
     });
     expect(result.status, result.stderr).toBe(0);
     const data = JSON.parse(result.stdout);
-    expect(data.EnglishCount).toBe(english ? 2 : 0);
-    expect(data.EnglishSample).toBe(english ? variants(translated).thumbWebp : null);
+    expect(data.EnglishCount).toBe(english ? 2 : mode === "primary" ? 1 : 0);
+    expect(data.EnglishSample).toBe(english ? variants(translated).thumbWebp : mode === "primary" ? variants(source).thumbWebp : null);
     expect(Object.keys(data.Objects)).toHaveLength(english ? 6 : 3);
     expect(Object.values(data.Objects).reduce((total, bytes) => total + bytes, 0)).toBe(manifest.totalBytes);
   });

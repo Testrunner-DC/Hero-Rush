@@ -1,4 +1,5 @@
 // Only the existing local preview is used. No credentials or external resources.
+import { useFixture } from "./browser/entry.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -42,9 +43,8 @@ try {
     assert.equal(await results.count(), 0);
     await fits();
     await page.goto(origin + "/search?q=CB01");
-    await results.locator("li").first().waitFor();
-    assert.equal(await results.locator("li").count(), 1);
-    await results.getByText("CB01-007").waitFor();
+    await page.locator("article.hra-print").filter({ hasText: "CB01-007" }).waitFor();
+    assert.equal(await results.locator("li").count(), 0);
     await page.locator("article.hra-print").filter({ hasText: "CB01-001" }).waitFor();
     await page.goto(origin + "/battle");
     await button(mode).click();
@@ -52,16 +52,7 @@ try {
     await fits();
 
     // Use a synthetic token and table only inside this context. Live auth is covered separately.
-    await context.route(url => url.origin === origin && url.pathname === "/src/main.tsx", async route => {
-      const response = await route.fetch();
-      const imports = (await response.text()).split("\n").filter(line => line.startsWith("import ") || line.startsWith("var React")).join("\n");
-      await route.fulfill({ response, body: imports + `
-        import RankedPanel from "/src/components/battle-v2/RankedPanel.tsx";
-        const h = React.createElement;
-        ReactDOM.createRoot(document.getElementById("root")).render(
-          h(LocaleProvider, null, h(RankedPanel, {token: "local-test"})));
-      ` });
-    });
+    await useFixture(context, "standings.jsx");
     const me = { rank: 1, name: "TestPlayerWithLongName", points: 1516, wins: 1, losses: 0, draws: 0, delta: 16 };
     await context.route(origin + "/api/ranked", route => route.fulfill({
       json: { season: "2026-12", players: 1, me, leaders: [me] },

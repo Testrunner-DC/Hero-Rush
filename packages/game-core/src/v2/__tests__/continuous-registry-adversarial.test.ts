@@ -14,6 +14,7 @@ const inhibitor = characters.find(c => c.card_no === "SP01-067")!;
 const rushDeck = Array(9).fill(cards.find(c => c.card_type === 2)!.id);
 const printed: Record<string, OfficialKeywordV2> = {
   UNIQUE: "unique", COUNTER: "counter", BLOCK: "intercept", ASSAULT: "assault", "DOUBLE ATTACK": "combo", "AIR STRIKE": "airRaid",
+  "QUICK ATTACK": "quickAttack", ONSLAUGHT: "onslaught",
 };
 
 // Create a real print at every position. Vanilla allies prevent unrelated auras

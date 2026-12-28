@@ -1,0 +1,206 @@
+import { otherPlayerV2 } from "../invariants";
+import type { CommandResultV2, GameEventV2, GameStateV2 } from "../model";
+import { attackBlockedV2 } from "../battleTargetRules";
+import {
+  collectTriggeredEffectsV2,
+  attackOpportunityLimitV2,
+  applyVictoryConditionsV2,
+  consumedAttackOpportunitiesV2,
+  expireTurnEffectsV2,
+  effectiveValueV2,
+  hasKeywordV2,
+} from "../effects/index";
+
+import { rejectV2, replacePlayerV2, successV2 } from "./commandResult";
+
+/** 服务端自动推进所有不需要外部选择的流程；客户端不能指定下一阶段。 */
+export function advanceAutomaticFlowV2(state: GameStateV2): CommandResultV2 {
+  if (state.status !== "playing" || state.decision) return rejectV2(state, "INVALID_FLOW", "当前对局不能自动推进");
+  const actor = state.activePlayer;
+
+  if (state.flow.kind === "TURN_START") {
+    // 303.2.a.1–2: reset usage once, resolve start triggers (including choices),
+    // then draw. Keep the one-step path and journal for turns without triggers.
+    if (!state.flow.startProcessed) {
+      state = {
+        ...state,
+        usage: {
+          summonsThisTurn: [0, 0],
+          baseDeployedThisTurn: false,
+          movedCardIds: [],
+          movementBlockedCardIds: [],
+          enteredThisTurn: [],
+          interceptUsedCardIds: [],
+          attackedCardIdsByPlayer: (state.usage.attackedCardIdsByPlayer ?? [[], []]).map((ids, seat) => seat === actor ? [] : [...ids]) as [string[], string[]],
+          attackedTargetCardIdsThisTurn: [],
+          characterOnlyAdditionalAttackCardIds: [],
+          summonPaymentBlockedCardIds: [],
+          minimumSummonPaymentLevelBlockedThisTurn: [null, null],
+          effectUseKeysThisTurn: [],
+          battlePhaseSkippedThisTurn: false,
+          attackBlockedCardIds: [],
+        },
+      };
+      const started = { type: "TURN_STARTED", actor } as const;
+      if (collectTriggeredEffectsV2(state, [started]).length) {
+        return successV2({ ...state, revision: state.revision + 1, flow: { kind: "TURN_START", actor, startProcessed: true } }, [started]);
+      }
+    }
+    const player = state.players[actor];
+    const drawn = player.deck.slice(0, 2);
+    const nextPlayer = { ...player, hand: [...player.hand, ...drawn], deck: player.deck.slice(drawn.length) };
+    const events: GameEventV2[] = [{ type: "TURN_CARDS_DRAWN", actor, count: drawn.length }];
+    if (nextPlayer.deck.length === 0) {
+      const checked = applyVictoryConditionsV2({
+        ...state,
+        revision: state.revision + 1,
+        players: replacePlayerV2(state.players, actor, nextPlayer),
+      }, events);
+      return successV2(checked.state, checked.events);
+    }
+    const nextState: GameStateV2 = {
+      ...state,
+      revision: state.revision + 1,
+      flow: { kind: "ACTION", actor },
+      players: replacePlayerV2(state.players, actor, nextPlayer),
+    };
+    return successV2(nextState, events);
+  }
+
+  if (state.flow.kind === "BATTLE_START") {
+    const nextState: GameStateV2 = {
+      ...state,
+      revision: state.revision + 1,
+      flow: { kind: "BATTLE_ADJUST", actor },
+      battle: {
+        order: ["vanguard", "flankLeft", "flankRight", "rear"],
+        cursor: 0,
+        flankOrderChosen: false,
+        attackerId: null,
+        target: null,
+        attackedCardIds: [],
+        priorityPlayer: null,
+        consecutivePasses: 0,
+        responseSummoned: [false, false],
+      },
+    };
+    return successV2(nextState, [{ type: "BATTLE_PHASE_STARTED", actor }]);
+  }
+
+  if (state.flow.kind === "BATTLE_NEXT") {
+    if (!state.battle) return rejectV2(state, "INVALID_FLOW", "缺少战斗上下文");
+    const { pendingComboCardId, ...battle } = state.battle;
+    let cursor = battle.cursor;
+    if (pendingComboCardId && cursor > 0
+      && state.players[actor].field[battle.order[cursor - 1]][0] === pendingComboCardId
+      && hasKeywordV2(state, pendingComboCardId, "combo")) cursor--;
+    while (cursor < battle.order.length) {
+      if (cursor === 1 && cursor >= battle.cursor && battle.flankOrderChosen !== true) {
+        const choices = (["flankLeft", "flankRight"] as const).filter((zone) => {
+          const candidateId = state.players[actor].field[zone][0];
+          return Boolean(candidateId)
+            && !attackBlockedV2(state, candidateId)
+            && consumedAttackOpportunitiesV2(state, candidateId) < attackOpportunityLimitV2(state, candidateId)
+            && effectiveValueV2(state, candidateId, "range") > 0;
+        });
+        if (choices.length === 2) {
+          const nextState: GameStateV2 = {
+            ...state,
+            revision: state.revision + 1,
+            flow: { kind: "BATTLE_FLANK_CHOICE", actor, choices: ["flankLeft", "flankRight"] },
+            battle: { ...battle, cursor },
+          };
+          return successV2(nextState, []);
+        }
+      }
+      const zone = battle.order[cursor];
+      const attackerId = state.players[actor].field[zone][0];
+      if (
+        attackerId
+        && !attackBlockedV2(state, attackerId)
+        && consumedAttackOpportunitiesV2(state, attackerId) < attackOpportunityLimitV2(state, attackerId)
+        && effectiveValueV2(state, attackerId, "range") > 0
+      ) {
+        const nextState: GameStateV2 = {
+          ...state,
+          revision: state.revision + 1,
+          flow: { kind: "BATTLE_ATTACK", actor, zone, attackerId },
+          battle: { ...battle, cursor, attackerId },
+        };
+        return successV2(nextState, []);
+      }
+      cursor += 1;
+    }
+    const nextState: GameStateV2 = {
+      ...state,
+      revision: state.revision + 1,
+      flow: { kind: "TURN_RESPONSE_START", actor },
+      battle: null,
+    };
+    return successV2(nextState, [{ type: "BATTLE_PHASE_ENDED", actor }]);
+  }
+
+  if (state.flow.kind === "TURN_RESPONSE_START") {
+    const priority = otherPlayerV2(actor);
+    const nextState: GameStateV2 = {
+      ...state,
+      revision: state.revision + 1,
+      flow: { kind: "TURN_RESPONSE", actor, priority },
+      turnResponse: { priorityPlayer: priority, consecutivePasses: 0, responseSummoned: [false, false] },
+    };
+    return successV2(nextState, [{ type: "TURN_RESPONSE_STARTED", actor, priority }]);
+  }
+
+  if (state.flow.kind === "END_TRIGGER") {
+    const nextState: GameStateV2 = { ...state, revision: state.revision + 1, flow: { kind: "END_EXPIRE", actor } };
+    return successV2(nextState, [{ type: "END_TRIGGERS_PROCESSED", actor }]);
+  }
+
+  if (state.flow.kind === "END_EXPIRE") {
+    const expired = expireTurnEffectsV2({
+      ...state, revision: state.revision + 1, flow: { kind: "END_DISCARD", actor },
+    });
+    return successV2(expired.state, [{ type: "TURN_EFFECTS_EXPIRED", actor }, ...expired.events]);
+  }
+
+  // The existing revision covers the end-of-turn check. Defer its prompt
+  // until all triggers from expiry and their choices have finished.
+  if (state.flow.kind === "END_DISCARD") {
+    const excess = Math.max(0, state.players[actor].hand.length - 9);
+    if (excess > 0) {
+      const nextState: GameStateV2 = {
+        ...state,
+        decision: {
+          id: `discard-to-limit:${actor}:${state.revision}`,
+          kind: "DISCARD_TO_LIMIT",
+          actor,
+          choices: [...state.players[actor].hand],
+          min: excess,
+          max: excess,
+          prompt: `选择 ${excess} 张手牌舍弃，使手牌回到 9 张`,
+          continuation: { kind: "RESUME_TURN_SWITCH" },
+        },
+      };
+      return successV2(nextState, [{ type: "DISCARD_TO_LIMIT_REQUESTED", actor, count: excess }]);
+    }
+    return successV2({ ...state, flow: { kind: "TURN_SWITCH", actor } }, []);
+  }
+
+  if (state.flow.kind === "TURN_SWITCH") {
+    const nextActor = otherPlayerV2(actor);
+    const turnNumber = state.turnNumber + 1;
+    const nextState: GameStateV2 = {
+      ...state,
+      revision: state.revision + 1,
+      activePlayer: nextActor,
+      turnNumber,
+      flow: { kind: "TURN_START", actor: nextActor },
+      decision: null,
+      battle: null,
+      turnResponse: null,
+    };
+    return successV2(nextState, [{ type: "TURN_ENDED", actor, nextActor, turnNumber }]);
+  }
+
+  return rejectV2(state, "INVALID_FLOW", "当前没有可自动推进的流程");
+}

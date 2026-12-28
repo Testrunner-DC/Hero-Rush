@@ -40,6 +40,12 @@ export function attackDistanceV2(
   return battleDistanceV2(actor, attackerZone, defender, targetZone);
 }
 
+/** Check both entry into the attack sequence and the current target window. */
+export function attackBlockedV2(state: GameStateV2, id: string): boolean {
+  return state.usage.attackBlockedCardIds.includes(id)
+    || (cardHasEffectIdentityV2(state, id, "SD05-007") && !isCardEffectSuppressedV2(state, id));
+}
+
 export type AttackTargetRuleIssueV2 =
   | { code: "CARD_CANNOT_ATTACK"; message: string }
   | { code: "INVALID_TARGET"; message: string }
@@ -57,7 +63,7 @@ export function attackTargetRuleIssueV2(
 ): AttackTargetRuleIssueV2 | null {
   // A prohibition can be applied after a character has already been given
   // its attack opportunity, including during the response window.
-  if (state.usage.attackBlockedCardIds.includes(attackerId)) {
+  if (attackBlockedV2(state, attackerId)) {
     return { code: "CARD_CANNOT_ATTACK", message: "该角色本回合不能攻击" };
   }
   const attackerZone = locateBattleFieldCardV2(state.players[actor], attackerId);

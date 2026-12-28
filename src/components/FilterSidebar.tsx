@@ -16,46 +16,9 @@ import { attributeLabel } from "../i18n/deck";
  */
 
 import { useMemo } from "react";
-import type { CardDatabase } from "../types/card";
+import type { CardDatabase } from "@hero-rush/game-core/card";
 
-export type SortBy = "deck_order" | "card_no" | "cost" | "power" | "name";
-
-export interface FilterState {
-  search: string;
-  filterType: number | "all";
-  filterAttr: number | "all";
-  filterRarity: number | "all";
-  filterCost: number | "all";
-  filterPackage: string | "all";
-  sortBy: SortBy;
-  powerMin: number | "all";
-  powerMax: number | "all";
-  distanceMin: number | "all";
-  distanceMax: number | "all";
-  /** Multi-select: attribute ids (empty = show all). Used when multiSelect=true. */
-  selectedAttrs: number[];
-  /** Multi-select: rarity ids (empty = show all). Used when multiSelect=true. */
-  selectedRarities: number[];
-  /** Multi-select: cost values (empty = show all). Used when multiSelect=true. */
-  selectedCosts: number[];
-}
-
-export const DEFAULT_FILTERS: FilterState = {
-  search: "",
-  filterType: "all",
-  filterAttr: "all",
-  filterRarity: "all",
-  filterCost: "all",
-  filterPackage: "all",
-  sortBy: "deck_order",
-  powerMin: "all",
-  powerMax: "all",
-  distanceMin: "all",
-  distanceMax: "all",
-  selectedAttrs: [],
-  selectedRarities: [],
-  selectedCosts: [],
-};
+import { getCostOptions, getPackageOptions, parseRangeValue, type FilterState, type SortBy } from "../features/cards/cardFilters";
 
 interface Props {
   db: CardDatabase;
@@ -70,30 +33,6 @@ interface Props {
   multiSelect?: boolean;
 }
 
-
-export interface PackageOption {
-  value: string;
-  label: string;
-  title: string;
-}
-
-export function getPackageOptions(db: CardDatabase): PackageOption[] {
-  const fullNames = db.packages || [];
-  const codes = [...new Set(db.cards.map((card) => card.package_short))]
-    .filter((code): code is string => typeof code === "string" && code.length > 0)
-    .sort((left, right) => left.localeCompare(right));
-
-  return codes.map((code) => {
-    const fullName = fullNames.find((name) => name === code || name.startsWith(`${code} `));
-    return { value: code, label: code, title: fullName || code };
-  });
-}
-
-export function getCostOptions(db: CardDatabase): number[] {
-  return [...new Set(db.cards.map((card) => card.cost))]
-    .filter((cost): cost is number => typeof cost === "number" && Number.isFinite(cost))
-    .sort((left, right) => left - right);
-}
 
 export default function FilterSidebar({
   db,
@@ -136,13 +75,6 @@ export default function FilterSidebar({
     ? "text-[11px] text-stone-500 font-semibold uppercase tracking-wide mb-1.5"
     : "text-xs text-stone-500 font-semibold uppercase tracking-wide mb-2";
   const btnBase = compact ? "px-1.5 py-0.5 text-[11px]" : "px-2 py-0.5 text-xs";
-
-  /** Parse input value: empty → "all", otherwise parseInt. */
-  const parseRangeValue = (v: string): number | "all" => {
-    if (v.trim() === "") return "all";
-    const n = parseInt(v, 10);
-    return isNaN(n) ? "all" : n;
-  };
 
   /** Toggle a value in/out of an array (multi-select helper). */
   const toggleIn = (arr: number[], val: number): number[] =>

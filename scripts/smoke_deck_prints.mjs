@@ -34,6 +34,7 @@ try {
     Object.defineProperty(navigator, "clipboard", { value: { writeText: async value => { window.testCopy = value; } } });
   });
   const page = await context.newPage();
+  const manifest = await (await context.request.get(origin + "/card-assets/card-assets.manifest.json")).json();
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("dialog", async dialog => { await dialog.accept(); });
@@ -60,7 +61,9 @@ try {
     assert.notEqual(info[2], "placeholder");
     if (archivedPrint) {
       assert.equal(info[1], 240, archivedPrint.id + " should use the thumbnail");
-      assert.ok(info[0].includes("/" + archivedPrint.archiveFace + "/"), archivedPrint.id + " must use its own face");
+      const entry = manifest.cards[archivedPrint.id];
+      assert.equal(entry.sourceHash ?? entry.contentHash, archivedPrint.archiveFace);
+      assert.equal(new URL(info[0]).pathname, manifest.basePath + "/" + entry.variants.thumbWebp, archivedPrint.id + " must use its own face");
     }
     return info[0];
   };

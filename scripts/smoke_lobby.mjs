@@ -48,6 +48,11 @@ async function checkLobby(browser, [locale, width, height, friend]) {
     };
     await create.waitFor();
     assert.equal(await modes.count(), 4);
+    assert.equal(await modes.nth(2).getAttribute("aria-pressed"), "true");
+    if (locale === "zh-CN") {
+      assert.equal(await main.locator("label").filter({ hasText: "本局卡组" }).count(), 1);
+      await main.getByRole("button", { name: "休闲匹配", exact: true }).waitFor();
+    }
     assert.equal(await modes.nth(2).innerText(), friend);
     await checkWidth();
     await room.fill("ZZZZZZ");
@@ -75,16 +80,53 @@ async function checkLobby(browser, [locale, width, height, friend]) {
       await modes.nth(i).click();
       assert.equal(await modes.nth(i).getAttribute("aria-pressed"), "true");
       if (i === 3) {
+        if (locale === "zh-CN") {
+          for (const label of ["玩家 1 卡组", "玩家 2 卡组"]) {
+            assert.equal(await main.locator("label").filter({ hasText: label }).count(), 1);
+          }
+        }
         await main.locator('[data-practice-level="standard"]').click();
         await main.getByRole("checkbox").check();
       }
       if (i === 1) await main.locator('a[href="/login"]').waitFor();
       await checkWidth();
     }
+    if (locale === "zh-CN") {
+      await page.goto(origin + "/battle-legacy");
+      await page.waitForURL(origin + "/");
+      await page.goto(origin + "/battle-v2");
+      await page.waitForURL(origin + "/");
+      await page.goto(origin + "/battle");
+      await page.waitForURL(origin + "/battle");
+      await create.waitFor();
+      await checkAdmin(page);
+    }
     assert.deepEqual(errors, []);
     console.log(locale, width, "lobby, themes, invite fallback, cancel, all modes OK");
   } finally {
     await ctx.close();
+  }
+}
+
+// A disposable context and intercepted admin responses keep real sessions and services out of this test.
+async function checkAdmin(page) {
+  const service = { battleV2Enabled: true, rulesetVersion: "fixture", engineVersion: "test",
+    queuedPlayers: 2, privateRooms: 1, activeMatches: 3, observers: 0 };
+  const overview = { username: "Fixture", service, effects: {
+    atoms: [{ kind: "DRAW", label: "抽取测试", category: "test", description: "test" }],
+    registeredEffects: [{ cardNo: "TEST", effectId: "fixture-effect", label: "测试效果" }],
+    implementedCards: [{ cardNo: "TEST" }],
+  } };
+  await page.route("**/api/admin/**", route => {
+    const endpoint = new URL(route.request().url()).pathname;
+    if (endpoint === "/api/admin/overview") return route.fulfill({ json: overview });
+    if (endpoint === "/api/admin/operations") return route.fulfill({ json: null });
+    return route.abort();
+  });
+  await page.evaluate(() => sessionStorage.setItem("hero-rush:admin-session", "local-fixture"));
+  await page.goto(origin + "/admin");
+  for (const text of ["V2 服务", "规则 fixture", "效果原子目录", "抽取测试", "已登记卡效", "fixture-effect", "卡池准入"]) {
+    await page.getByText(text, { exact: true }).waitFor();
   }
 }
 

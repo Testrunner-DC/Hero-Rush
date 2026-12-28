@@ -1,4 +1,4 @@
-import type { Card, DeckEntry } from "../types/card";
+import type { Card, DeckEntry } from "@hero-rush/game-core/card";
 
 // An empty list requests automatic selection. An explicit one must be complete.
 export function validRushSelection(entries: readonly DeckEntry[], cardMap: ReadonlyMap<string, Card>): boolean {

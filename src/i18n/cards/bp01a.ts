@@ -89,8 +89,8 @@ export default {
     "[สายลับชั้นยอด] แบล็ควิโดว์", "TRIG [สนาม] เมื่อ CALL ใบนี้ หากในสนามคุณมีตัวละครอื่นที่มีคุณลักษณะอเวนเจอร์ส คุณอาจให้ตัวละครฝ่ายตรงข้ามในสนาม Lv ไม่เกิน 3 ที่มีเอฟเฟกต์ AUTO 1 ใบถอยทัพ",
   ],
   "BP01-023": [
-    "[MK44 Melee Specialist] Hulkbuster", "COUNTER · ACTI [FIELD, once per turn] Attach this FIELD card to 1 character on your FIELD. If you do, retreat all its other attachments.\nAUTO [FIELD] The attached character gains +1000 Power.",
-    "[MK44 เชี่ยวชาญประชิด] ฮัลค์บัสเตอร์", "COUNTER · ACTI [สนาม เทิร์นละครั้ง] แนบใบนี้จากสนามกับตัวละคร 1 ใบในสนามคุณ หากทำเช่นนั้น ให้การ์ดแนบอื่นทั้งหมดของตัวละครนั้นถอยทัพ\nAUTO [สนาม] ตัวละครที่แนบได้รับพลัง +1000",
+    "[MK44 Melee Specialist] Hulk Buster", "COUNTER · ACTI [FIELD, once per turn] Attach this card from your FIELD to 1 of your characters there. If you do, retreat all its other attachments.\nAUTO [FIELD] The host gets +1000 Power.",
+    "[MK44 เชี่ยวชาญประชิด] ฮัลค์บัสเตอร์", "COUNTER · ACTI [สนาม เทิร์นละครั้ง] แนบใบนี้จากสนามกับตัวละคร 1 ใบในสนามคุณ หากทำเช่นนั้น ให้การ์ดแนบอื่นทั้งหมดของตัวละครนั้นถอยทัพ\nAUTO [สนาม] ตัวละครที่การ์ดนี้แนบอยู่ได้รับพลัง +1000",
   ],
   "BP01-024": [
     "[Synchronized Aim] War Machine", "AUTO [BATTLE ZONE] Set R to 2 for all your BATTLE ZONE characters with “Iron Man” in their names.",
@@ -117,8 +117,8 @@ export default {
     "[ยิงคุ้มกัน] วอร์แมชชีน", "AUTO [สนาม] หากตัวละครปีกทั้งสองของคุณมี Lv เดิมเท่ากัน เปลี่ยน R ของตัวละครปีกทุกใบของคุณเป็น 2",
   ],
   "BP01-030": [
-    "[Leverage] Hulkbuster", "ACTI [HAND] Attach this from hand to 1 red Lv1 character on your FIELD.\nAUTO [FIELD] Set the attached character’s Lv to 6.",
-    "[เพิ่มแรงงัด] ฮัลค์บัสเตอร์", "ACTI [มือ] แนบใบนี้จากมือกับตัวละครสีแดง Lv1 ในสนามคุณ 1 ใบ\nAUTO [สนาม] เปลี่ยน Lv ของตัวละครที่แนบเป็น 6",
+    "[Leverage] Hulk Buster", "ACTI [HAND] Attach this card from hand to 1 red Lv1 character on your FIELD.\nAUTO [FIELD] The host’s Lv becomes 6.",
+    "[เพิ่มแรงงัด] ฮัลค์บัสเตอร์", "ACTI [มือ] แนบใบนี้จากมือกับตัวละครสีแดง Lv1 ในสนามคุณ 1 ใบ\nAUTO [สนาม] เปลี่ยน Lv ของตัวละครที่การ์ดนี้แนบอยู่เป็น 6",
   ],
   "BP01-031": [
     "[Curse of Knowledge] Ultron", "AUTO [BATTLE ZONE] Your Machine characters on the Flanks gain +1000 Power. Those with “Ultron” in their name also get R +1.",
@@ -137,7 +137,7 @@ export default {
     "[คำสาปแห่งปัญญา] ไอรอนแมน", "TRIG [สนาม] เมื่อ CALL ใบนี้ เปิดเผยการ์ด 3 ใบบนสุดของเด็คคุณ นำตัวละครเครื่องจักรในนั้น 1 ใบขึ้นมือแล้วทิ้งที่เหลือ",
   ],
   "BP01-035": [
-    "[MK44 Tactical Specialist] Hulkbuster", "COUNTER · ACTI [FIELD, once per turn] Attach this FIELD card to 1 character on your FIELD. If you do, retreat all its other attachments.\nTRIG [BATTLE ZONE] When attached to a BATTLE ZONE character, that character may make 1 move within the BATTLE ZONE.",
+    "[MK44 Tactical Specialist] Hulk Buster", "COUNTER · ACTI [FIELD, once per turn] Attach this FIELD card to 1 character on your FIELD. If you do, retreat all its other attachments.\nTRIG [BATTLE ZONE] When attached to a BATTLE ZONE character, that character may make 1 move within the BATTLE ZONE.",
     "[MK44 เชี่ยวชาญยุทธวิธี] ฮัลค์บัสเตอร์", "COUNTER · ACTI [สนาม เทิร์นละครั้ง] แนบใบนี้จากสนามกับตัวละคร 1 ใบในสนามคุณ หากทำเช่นนั้น ให้การ์ดแนบอื่นทั้งหมดของตัวละครนั้นถอยทัพ\nTRIG [สนามรบ] เมื่อใบนี้แนบกับตัวละครในสนามรบ ตัวละครนั้นอาจเคลื่อนที่ภายในสนามรบได้ 1 ครั้ง",
   ],
   "BP01-036": [
@@ -185,7 +185,7 @@ export default {
     "[ผสานแบนเนอร์] ฮัลค์", "AUTO [มือ] ลด Lv ของใบนี้ลง 1 ต่อตัวละครอเวนเจอร์สแต่ละใบในสนามคุณ",
   ],
   "BP01-047": [
-    "[Central Control] Iron Man", "COUNTER · ACTI [FIELD, once per turn] Detach 1 attachment on your FIELD with “Hulkbuster” in its name into your BATTLE ZONE. If you do, it gains +1000 Power this turn.",
+    "[Central Control] Iron Man", "COUNTER · ACTI [FIELD, once per turn] Detach 1 attachment on your FIELD with “Hulk Buster” in its name into your BATTLE ZONE. If you do, it gains +1000 Power this turn.",
     "[ระบบควบคุมส่วนกลาง] ไอรอนแมน", "COUNTER · ACTI [สนาม เทิร์นละครั้ง] ปลดการ์ดแนบในสนามคุณที่มีคำว่า “ฮัลค์บัสเตอร์” ในชื่อ 1 ใบลงสนามรบคุณ หากทำเช่นนั้น ใบนั้นได้รับพลัง +1000 ในเทิร์นนี้",
   ],
   "BP01-048": [
@@ -205,11 +205,11 @@ export default {
     "[โจมตีสนับสนุน] แบล็ควิโดว์", "TRIG [กองถอยทัพ] เมื่อใบนี้ถอยทัพจากสนามเพื่อ CALL ตัวละครสีเหลืองในสนามคุณ 1 ใบได้รับพลัง +2000 ในเทิร์นนี้",
   ],
   "BP01-052": [
-    "[Tracker] Hulkbuster", "TRIG [HAND] When your Lv4+ Machine character enters the FIELD, if no character on your FIELD has “Hulkbuster” in its name, you may put this from hand onto your FIELD.",
+    "[Tracker] Hulk Buster", "TRIG [HAND] When your Lv4+ Machine character enters the FIELD, if no character on your FIELD has “Hulk Buster” in its name, you may put this from hand onto your FIELD.",
     "[นักติดตาม] ฮัลค์บัสเตอร์", "TRIG [มือ] เมื่อตัวละครเครื่องจักร Lv4 ขึ้นไปของคุณเข้าสนาม หากไม่มีตัวละครในสนามคุณที่มีคำว่า “ฮัลค์บัสเตอร์” ในชื่อ คุณอาจวางใบนี้จากมือลงสนามคุณ",
   ],
   "BP01-053": [
-    "[Giant Slayer] Hulkbuster", "TRIG [BATTLE ZONE] When this attacks a Lv4+ character, this gets +1500 Power this turn.",
+    "[Giant Slayer] Hulk Buster", "TRIG [BATTLE ZONE] When this attacks a Lv4+ character, this gets +1500 Power this turn.",
     "[โค่นผู้เหนือกว่า] ฮัลค์บัสเตอร์", "TRIG [สนามรบ] เมื่อใบนี้โจมตีตัวละคร Lv4 ขึ้นไป ใบนี้ได้รับพลัง +1500 ในเทิร์นนี้",
   ],
   "BP01-054": [
@@ -245,7 +245,7 @@ export default {
     "[ติดตามดั่งเงา] แบล็คแพนเธอร์คนใหม่", "COUNTER · ACTI [มือ] ให้การ์ดในฐานคุณ 2 ใบถอยทัพ หากทำเช่นนั้น สลับใบนี้จากมือกับตัวละครสีน้ำเงิน Lv4 ขึ้นไป 1 ใบในสนามรบคุณที่ชื่อต่างจากใบนี้",
   ],
   "BP01-062": [
-    "[Free Will] Captain America", "COUNTER · ACTI [FIELD, once per turn] Move this once between your BASE and BATTLE ZONE. If you do, 1 character in your BATTLE ZONE gets +1000 Power this turn.\nAUTO [BASE] This is immune to effects of Lv4 or lower characters.",
+    "[Free Will] Captain America", "COUNTER · ACTI [FIELD, once per turn] Move this card once between your BASE and BATTLE ZONE. If you do, 1 character in your BATTLE ZONE gets +1000 Power this turn.\nAUTO [BASE] Effects of Lv4 or lower characters do not affect this card.",
     "[เจตจำนงเสรี] กัปตันอเมริกา", "COUNTER · ACTI [สนาม เทิร์นละครั้ง] ย้ายใบนี้ระหว่างฐานกับสนามรบคุณ 1 ครั้ง หากทำเช่นนั้น ตัวละครในสนามรบคุณ 1 ใบได้รับพลัง +1000 ในเทิร์นนี้\nAUTO [ฐาน] ใบนี้ไม่ได้รับผลจากเอฟเฟกต์ตัวละคร Lv ไม่เกิน 4",
   ],
   "BP01-063": [

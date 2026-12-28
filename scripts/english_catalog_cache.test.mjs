@@ -17,6 +17,14 @@ const page = (n, overrides = {}) => Response.json({
 });
 const wait = async () => {};
 
+it("keeps grouped printed keywords separate from zone and reminder text", async () => {
+  const request = vi.fn()
+    .mockResolvedValueOnce(page(1, { list: [{ ...card, effect: "【UNIQUE】【DOUBLE ATTACK】\nAUTO【BATTLE】：synthetic" }] }))
+    .mockResolvedValueOnce(page(2, { list: [{ ...card, effect: "【BLOCK】(test)\nCOUNTER·ACTI【FIELD】：synthetic【UNIQUE】" }] }));
+  const { upstream } = indexEnglishMetadata(await fetchEnglishMetadata({ request, wait }));
+  expect(upstream.get("T-001").map(item => item.row[4])).toEqual(["UNIQUE,DOUBLE ATTACK,AUTO", "BLOCK,COUNTER·ACTI"]);
+});
+
 it("retains only comparison fields, including separate signatures for ambiguous prints", async () => {
   const request = vi.fn().mockResolvedValueOnce(page(1)).mockResolvedValueOnce(page(2, {
     list: [{ ...card, image: "/b.jpg", effect: "ACTI [test] edited" }],

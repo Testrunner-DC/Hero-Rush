@@ -1,4 +1,4 @@
-import { supabase } from '../transport/supabase/client';
+import { loadClient } from '../transport/supabase/access';
 import type { UserRow } from '../types/database';
 import { createPlatformCommandId, executePlatformCommandV1 } from '../transport/supabase/platformCommand';
 import { coordinateReadV1 } from '../transport/readCoordinator';
@@ -6,6 +6,7 @@ import { coordinateReadV1 } from '../transport/readCoordinator';
 /** Fetch profile for a given user ID */
 export async function getProfile(userId: string): Promise<UserRow | null> {
   return coordinateReadV1(`profile:${userId}`, async () => {
+    const supabase = await loadClient();
     const { data, error } = await supabase
     .from('users')
     .select('*')
@@ -36,6 +37,7 @@ export async function uploadAvatar(userId: string, file: File, expectedVersion: 
   const contentHash = [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('');
   const path = `${userId}/${contentHash}.${ext.toLowerCase()}`;
 
+  const supabase = await loadClient();
   const { error: uploadError } = await supabase.storage
     .from('avatars')
     .upload(path, file, { upsert: false });

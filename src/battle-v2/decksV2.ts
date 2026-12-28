@@ -8,7 +8,7 @@ import type { CardVariantAccess } from "../utils/cardVariants";
 export interface BattleDeckOptionV2 {
   id: string;
   name: string;
-  source: "official" | "mine";
+  source: "official" | "mine" | "practice";
   mainDeck: string[];
   rushDeck: string[];
   color: string;

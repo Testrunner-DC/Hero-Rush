@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cardTextFor, summaryRefs, useCardText } from "../i18n/cardText";
 import { LocaleProvider, selectLocale } from "../i18n/locale";
-import type { Card, CardDatabase } from "../types/card";
+import type { Card, CardDatabase } from "@hero-rush/game-core/card";
 
 const raw = readFileSync(new URL("../../public/cards.json", import.meta.url), "utf8");
 const catalog = JSON.parse(raw) as CardDatabase;
@@ -16,8 +16,8 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("localized card text over one shared catalog", () => {
   it("covers all characters and prints without falling back to another language or changing the source", () => {
-    expect(byNumber.size).toBe(371);
-    expect(new Set(characters.map((card) => card.id)).size).toBe(451);
+    expect(byNumber.size).toBe(413);
+    expect(new Set(characters.map((card) => card.id)).size).toBe(493);
     for (const card of characters) {
       const en = cardTextFor("en", card);
       const zh = cardTextFor("zh", card);

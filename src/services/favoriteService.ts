@@ -1,4 +1,4 @@
-import { supabase } from '../transport/supabase/client';
+import { loadClient } from '../transport/supabase/access';
 import type { FavoriteRow } from '../types/database';
 import { createPlatformCommandId, executePlatformCommandV1 } from '../transport/supabase/platformCommand';
 import { coordinateReadV1 } from '../transport/readCoordinator';
@@ -6,6 +6,7 @@ import { coordinateReadV1 } from '../transport/readCoordinator';
 /** Fetch all favorites for a user */
 export async function fetchFavorites(userId: string) {
   return coordinateReadV1(`favorites:${userId}`, async () => {
+    const supabase = await loadClient();
     const { data, error } = await supabase
     .from('favorites')
     .select('*')
@@ -34,6 +35,7 @@ export async function removeFavorite(userId: string, deckId: string, commandId =
 /** Check if a deck is favorited by the user */
 export async function isFavorited(userId: string, deckId: string): Promise<boolean> {
   return coordinateReadV1(`favorite:${userId}:${deckId}`, async () => {
+    const supabase = await loadClient();
     const { data, error } = await supabase
     .from('favorites')
     .select('id')

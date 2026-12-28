@@ -10,16 +10,13 @@ describe('username authentication identifier', () => {
     expect(resolveAuthIdentifier('  Hero_Player-1 ')).toEqual({
       email: 'hero_player-1@users.hero-rush.local',
       username: 'Hero_Player-1',
-      usesLegacyEmail: false,
     });
   });
 
-  it('keeps legacy email accounts compatible', () => {
-    expect(resolveAuthIdentifier('Old.Player@Example.com')).toEqual({
-      email: 'old.player@example.com',
-      username: 'Old.Player',
-      usesLegacyEmail: true,
-    });
+  it('rejects email input and never shows a private email as a username', () => {
+    expect(() => resolveAuthIdentifier("Someone@example.com")).toThrow("3–24");
+    expect(() => resolveAuthIdentifier("hero@users.hero-rush.local")).toThrow("3–24");
+    expect(getPublicAccountLabel("Someone@example.com")).toBe("");
   });
 
   it('rejects invalid usernames before calling the auth provider', () => {

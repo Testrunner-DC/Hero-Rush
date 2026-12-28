@@ -2,7 +2,7 @@ import type { AttackTargetV2, GameCommandV2, GameStateV2, PlayerIndex } from "./
 import { attackTargetRuleIssueV2, legalAttackTargetsV2, locateBattleFieldCardV2 } from "./battleTargetRules";
 import { promoAttackTargetRestrictionV2 } from "./cards/promoContinuous";
 import { commandRejectionV2 } from "./commandPolicy";
-import { effectiveValueV2 } from "./effects/atomicOps";
+import { effectiveValueV2 } from "./effects/effectiveValues";
 import { hasKeywordV2 } from "./effects/keywords";
 
 function targetRules(state: GameStateV2) {

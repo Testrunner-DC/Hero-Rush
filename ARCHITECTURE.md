@@ -1,12 +1,12 @@
 # Hero Rush 当前架构
 
-更新于 2026-12-27，含 P12 卡效复用、只读动作判定和浏览器依赖边界。项目分阶段改造目标见 [`docs/HERO_RUSH_PHASED_ARCHITECTURE_TARGET.md`](docs/HERO_RUSH_PHASED_ARCHITECTURE_TARGET.md)。
+各模块的状态归属与扩展入口见[维护约定](docs/MAINTAINABILITY.md)，卡池数量与版本见[当前项目状态](docs/PROJECT_STATUS.md)。项目分阶段改造目标见 [`docs/HERO_RUSH_PHASED_ARCHITECTURE_TARGET.md`](docs/HERO_RUSH_PHASED_ARCHITECTURE_TARGET.md)。
 
 ## 1. 项目定位
 
 Hero Rush（斗界竞技场）是超英击战卡牌查询、构筑与服务端权威在线对战平台。当前范围包括：
 
-- 346 个规则卡号、456 个卡面变体、9 个产品系列；
+- 按规则身份、印次和产品系列组织的三语共用卡池；
 - 4 套官方预组；
 - 卡牌检索、卡组构筑、本地卡组和公开卡组；
 - Supabase 账号、个人资料和平台数据；
@@ -106,14 +106,17 @@ React Web ───────→ protocol ←────── server 接入
 | 某张卡的时机、参数、触发来源 | `v2/cards/` 内对应产品的注册项 | 同名机制的不同来源和触发顺序 |
 | 多张卡共同使用的候选集合 | `v2/effects/selectors.ts` | 控制者、区域、排除自身和目标失效 |
 | 抽牌后弃牌、回合内属性修正等组合 | `v2/effects/combinations.ts` | 先后顺序、选择窗口、期限和恢复 |
+| 只读计算 | `v2/effects/effectiveValues.ts`、`keywordCatalog.ts`、`attachmentClosure.ts` | 数值与有效能力共用递归保护，印刷能力解析和结附范围查询不依赖执行器 |
 | 最小状态变更 | `v2/effects/atomicOps.ts` | 状态、事件和不变量 |
 | 号召费用、次数与位置 | `v2/summonRules.ts` | 执行和投影使用同一判断 |
 | 起动条件与目标 | `v2/effects/activation.ts` | 只检查来源、时机、条件和候选。确认起动后才建立操作队列 |
 | 拦截与攻击目标 | `v2/battleAdmission.ts`、`v2/battleTargetRules.ts` | 统一使用当前控制者、射程、关键词和攻击机会 |
-| 战基移动和翻盖限制 | `v2/battleBaseRules.ts` | 区分通常移动和卡效移动，共用占位、移动次数和本回合进场限制 |
+| 战基移动和翻盖限制 | `v2/battleBaseRules.ts` | 通常移动检查次数和本回合进场限制，效果战基移动独立于这两项，仍检查禁移和占位 |
 | 当前控制者、正面场上卡和结附 | `v2/control.ts` | 场上按控制者，离场回拥有者，历史攻击按发生时的席位 |
 | 决策选项与隐藏信息 | `v2/decisionVisibility.ts` | 按对局修订和决策校验盖卡位置，投影排除触发事件、后续操作和队列 |
 | 可见动作、支付值与候选落点 | `v2/projection.ts` | 决策方、对手和观战者分别验证 |
+
+客户端通过 `boardInteractionV2.ts` 将投影转成高亮与点击意图，通过 `decisionBindingV2.ts` 确定选择草稿的有效范围和回答格式。
 
 投影只读。联机广播复用本条命令提交后的摘要，两个席位各生成私有视图。公开观战和裁判各自生成一份更新，仅在本轮向同权限连接复用。单人练习使用独立入口 `projectSandboxBattleViewV2`，只列当前操作席的合法动作，一次构造双方手牌。浏览器和多人对局不得使用该入口。
 
@@ -134,7 +137,7 @@ React Web ───────→ protocol ←────── server 接入
 - 恢复令牌由服务端签发并以稳定部署密钥签名，可跨服务进程验证；
 - 排位模式要求认证身份和完整卡池门禁。
 
-当前 `MatchRoomV2` 只协调 Connection、Kernel 和 Persistence 三类端口。接入层维护身份、席位和单调连接代际；房间在串行边界内复核代际，并按“去重 → revision → Kernel → 持久化 → 提交 → 投影 → 广播”执行。协议兼容规则见 [`docs/PROTOCOL_COMPATIBILITY_V2.md`](docs/PROTOCOL_COMPATIBILITY_V2.md)。
+当前 `MatchRoomV2` 只协调 Connection、Kernel 和 Persistence 三类端口。接入层维护身份、席位和单调连接代际；房间在串行边界内复核代际，并按“去重 → revision → Kernel → 持久化 → 提交 → 投影 → 广播”执行。协议版本边界见 [`docs/PROTOCOL_COMPATIBILITY_V2.md`](docs/PROTOCOL_COMPATIBILITY_V2.md)。
 
 ## 7. 状态、事件与隐私
 
@@ -165,7 +168,7 @@ React Web ───────→ protocol ←────── server 接入
 - 断线宽限、活动房间重启恢复和签名身份恢复；
 - 检查点/Journal/版本损坏隔离和失败关闭。
 
-P4 已补齐事务内终局事实和固定身份 outbox。回放服务提供 public/player/referee/admin 视图：当前版本可以通过 Journal 重建并核验终态哈希；旧版本只读取保存事实和兼容投影，不调用当前规则运行时。受认证的 `/api/replays` 和 `/replays` 提供玩家入口，管理员审计使用独立认证入口。独立保留的终局事实允许回放载荷按策略裁剪，统计投影可完全从事实重建。
+P4 已补齐事务内终局事实和固定身份 outbox。回放服务提供 public/player/referee/admin 视图：只接受当前版本，通过 Journal 重建并逐步核验事件及状态哈希。受认证的 `/api/replays` 和 `/replays` 提供玩家入口，管理员审计使用独立认证入口。独立保留的终局事实允许回放载荷按策略裁剪，统计投影可完全从事实重建。
 
 恢复最低版本、算法和性能预算见 [`docs/MATCH_RECOVERY_CONTRACT_V2.md`](docs/MATCH_RECOVERY_CONTRACT_V2.md)。
 
@@ -177,7 +180,6 @@ V2 对战路径：
 
 - `/battle`：正式 V2 大厅；
 - `/battle/sandbox`：服务端权威测试沙盒；
-- `/battle-v2`：兼容跳转到 `/battle`；
 - `/admin`：最小 V2 管理页。
 - `/replays`：当前玩家的已完成对局与权威事件回放；
 - `/observe/:matchId`：经服务端授权的公开或裁判实时观战。
@@ -193,7 +195,7 @@ V2 对战路径：
 
 ## 10. 数据与资产
 
-- `public/cards.json`：456 个卡面变体、346 个规则卡号、9 个产品系列；
+- `public/cards.json`：规则身份与印次共用目录，规模见[项目状态](docs/PROJECT_STATUS.md)；
 - `scripts/generate_card_catalog_contract.mjs`：从上述唯一运行时源验证并生成版本化卡牌契约；
 - 卡牌身份分为 `ruleCardId`、`printId`、`assetId` 和 `productId`，图片位置不进入规则哈希；
 - `public/precon_sd01.json` 至 `precon_sd04.json`：4 套官方预组；

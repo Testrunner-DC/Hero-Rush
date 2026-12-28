@@ -6,7 +6,7 @@ export default {
   ],
   "EB01-007": [
     "[Mind Resonance] Vision", "ACTI [BATTLE ZONE, once per turn] Retreat one of your Lv3 Avengers characters on the FIELD. If you do, you may place a Lv3 Avenger from hand into your BATTLE ZONE.",
-    "[จิตประสาน] วิชั่น", "ACTI [สนามรบ เทิร์นละครั้ง] ให้ตัวละครอเวนเจอร์ส Lv3 ฝ่ายคุณในสนาม 1 ใบถอยทัพ หากทำได้ อาจวางอเวนเจอร์ส Lv3 จากมือ 1 ใบลงสนามรบของคุณ",
+    "[จิตประสาน] วิชั่น", "ACTI [สนามรบ เทิร์นละครั้ง] ให้ตัวละครอเวนเจอร์ส Lv3 ฝ่ายคุณในสนาม 1 ใบถอยทัพ หากทำเช่นนั้น อาจวางอเวนเจอร์ส Lv3 จากมือ 1 ใบลงสนามรบของคุณ",
   ],
   "EB01-008": [
     "[Source of Chaos] Scarlet Witch", "TRIG [FIELD, once per turn] When this card moves between BASE and BATTLE ZONE, it gets +1000 Power this turn per character in your Void.",
@@ -26,7 +26,7 @@ export default {
   ],
   "PB01-003": [
     "[Galactic Dancer] Star-Lord", "Unique [FIELD] No other card on your FIELD may share this name. This cannot be lost.\nTRIG [BASE] When an enemy character enters the FIELD by an effect, you may PRUNE this card from your BASE. If you do, return that character to the bottom of its deck.",
-    "[นักเต้นจักรวาล] สตาร์ลอร์ด", "พิเศษ [สนาม] ในสนามคุณห้ามมีการ์ดอื่นชื่อเดียวกัน ความสามารถนี้ไม่อาจสูญเสียได้\nTRIG [ฐาน] เมื่อตัวละครศัตรูลงสนามด้วยเอฟเฟกต์ อาจตัดใบนี้จากฐานไปวอยด์ หากทำได้ ส่งตัวละครนั้นกลับใต้เด็ค",
+    "[นักเต้นจักรวาล] สตาร์ลอร์ด", "พิเศษ [สนาม] ในสนามคุณห้ามมีการ์ดอื่นชื่อเดียวกัน ความสามารถนี้ไม่อาจสูญเสียได้\nTRIG [ฐาน] เมื่อตัวละครศัตรูลงสนามด้วยเอฟเฟกต์ อาจตัดใบนี้จากฐานไปวอยด์ หากทำเช่นนั้น ส่งตัวละครนั้นกลับใต้เด็ค",
   ],
   "PB01-004": [
     "[Dangerous Sisters] Nebula", "AUTO [BATTLE ZONE] +1 R and +1000 Power for each other Guardian of the Galaxy in your BATTLE ZONE.",
@@ -50,7 +50,7 @@ export default {
   ],
   "PB01-009": [
     "[From Above] Hulk", "ACTI [HAND] Retreat 6 cards from your BASE. If you do, place this card from hand onto your FIELD.",
-    "[ลงจากฟ้า] ฮัลค์", "ACTI [มือ] ให้การ์ดในฐานคุณ 6 ใบถอยทัพ หากทำได้ วางใบนี้จากมือลงสนามของคุณ",
+    "[ลงจากฟ้า] ฮัลค์", "ACTI [มือ] ให้การ์ดในฐานคุณ 6 ใบถอยทัพ หากทำเช่นนั้น วางใบนี้จากมือลงสนามของคุณ",
   ],
   "PB01-010": [
     "[Behind Enemy Lines] Captain America", "ACTI [HAND] If you have more face-down BASE cards than your opponent, place this card from hand in their BATTLE ZONE. TRIG [BATTLE ZONE] When this card enters the FIELD, retreat one character with 4500 Power or less in your BATTLE ZONE.",
@@ -58,15 +58,15 @@ export default {
   ],
   "PB01-011": [
     "[Astral Visitor] Doctor Strange", "ACTI [Void, once per turn] PRUNE one Lv4 or higher character in your Retreat. If you do, place this card from the Void onto your FIELD.",
-    "[ผู้มาเยือนต่างมิติ] ด็อกเตอร์สเตรนจ์", "ACTI [วอยด์ เทิร์นละครั้ง] ตัดตัวละคร Lv4 ขึ้นไป 1 ใบจากกองถอยทัพคุณไปวอยด์ หากทำได้ วางใบนี้จากวอยด์ลงสนามของคุณ",
+    "[ผู้มาเยือนต่างมิติ] ด็อกเตอร์สเตรนจ์", "ACTI [วอยด์ เทิร์นละครั้ง] ตัดตัวละคร Lv4 ขึ้นไป 1 ใบจากกองถอยทัพคุณไปวอยด์ หากทำเช่นนั้น วางใบนี้จากวอยด์ลงสนามของคุณ",
   ],
   "SD01-001": [
     "[Self-Destruct] Iron Man", "TRIG [BATTLE ZONE, once per turn] When a card attaches to this card, if an enemy Lv5 or higher is in the BATTLE ZONE, you may retreat all attachments on this card. If you do, PRUNE one enemy character on the FIELD whose Lv is at most the total Lv of those retreated attachments.",
-    "[โปรแกรมทำลายตัวเอง] ไอรอนแมน", "TRIG [สนามรบ เทิร์นละครั้ง] เมื่อมีการ์ดแนบใบนี้ หากสนามรบศัตรูมีตัวละคร Lv5 ขึ้นไป อาจให้การ์ดที่แนบใบนี้ทั้งหมดถอยทัพ หากทำได้ ตัดตัวละครศัตรูในสนาม 1 ใบที่ Lv ไม่เกินผลรวม Lv ของการ์ดแนบที่ถอยด้วยวิธีนี้ไปวอยด์",
+    "[โปรแกรมทำลายตัวเอง] ไอรอนแมน", "TRIG [สนามรบ เทิร์นละครั้ง] เมื่อมีการ์ดมาแนบกับการ์ดนี้ หากฝ่ายตรงข้ามมีตัวละคร Lv5 ขึ้นไปในสนามรบ คุณอาจให้การ์ดแนบทั้งหมดของการ์ดนี้ถอยทัพ หากทำเช่นนั้น ให้ตัดตัวละครในสนามฝ่ายตรงข้าม 1 ใบไปวอยด์ โดย Lv ของตัวละครนั้นต้องไม่เกินผลรวม Lv ของการ์ดแนบที่ถอยทัพด้วยเอฟเฟกต์นี้",
   ],
   "SD01-002": [
-    "[MK44 Long Range] Hulkbuster", "COUNTER · ACTI [FIELD, once per turn] Attach this card to one character on your FIELD. If you do, retreat one of its other attachments. AUTO [FIELD] The host gets R+2 and +2500 Power.",
-    "[MK44 ระยะไกล] ฮัลค์บัสเตอร์", "COUNTER · ACTI [สนาม เทิร์นละครั้ง] แนบใบนี้กับตัวละครในสนามคุณ 1 ใบ หากทำได้ ให้การ์ดแนบใบอื่นของตัวนั้น 1 ใบถอยทัพ AUTO [สนาม] ตัวที่ใบนี้แนบอยู่ได้ R+2 และพลัง +2500",
+    "[MK44 Long Range] Hulk Buster", "COUNTER · ACTI [FIELD, once per turn] Attach this card from your FIELD to 1 of your characters there. If you do, retreat 1 of its other attachments.\nAUTO [FIELD] The host gets R+2 and +2500 Power.",
+    "[MK44 ระยะไกล] ฮัลค์บัสเตอร์", "COUNTER · ACTI [สนาม เทิร์นละครั้ง] แนบการ์ดนี้จากสนามกับตัวละคร 1 ใบในสนามของคุณ หากทำเช่นนั้น ให้การ์ดแนบใบอื่นของตัวละครนั้น 1 ใบถอยทัพ\nAUTO [สนาม] ตัวละครที่การ์ดนี้แนบอยู่ได้ R+2 และพลัง +2500",
   ],
   "SD01-003": [
     "[Teamwork] War Machine", "TRIG [BATTLE ZONE, once per turn] When a character of yours gains R or Power, one enemy character in the BATTLE ZONE gets −1000 Power this turn.",
@@ -82,19 +82,19 @@ export default {
   ],
   "SD01-006": [
     "[Widow’s Sting] Black Widow", "ACTI [HAND] Discard this card. If you do, retreat one character in your BATTLE ZONE, one card in your BASE and one enemy Lv5 or lower character in the BATTLE ZONE.",
-    "[เหล็กในแม่ม่าย] แบล็ควิโดว์", "ACTI [มือ] ทิ้งใบนี้ หากทำได้ ให้ตัวละครในสนามรบคุณ 1 ใบ การ์ดฐานคุณ 1 ใบ และตัวละครศัตรู Lv5 หรือต่ำกว่าในสนามรบ 1 ใบถอยทัพ",
+    "[เหล็กในแม่ม่าย] แบล็ควิโดว์", "ACTI [มือ] ทิ้งการ์ดนี้จากมือ หากทำเช่นนั้น ให้ตัวละครในสนามรบของคุณ 1 ใบ การ์ดในฐานของคุณ 1 ใบ และตัวละคร Lv5 หรือต่ำกว่าในสนามรบฝ่ายตรงข้าม 1 ใบถอยทัพ",
   ],
   "SD01-007": [
     "[Fire Support] Iron Man", "TRIG [FIELD] When this enters by CALL, you may discard 1 card from hand. If you do, one enemy Lv5 or lower in the BATTLE ZONE gets −2000 Power this turn.",
-    "[สนับสนุนด้วยอาวุธ] ไอรอนแมน", "TRIG [สนาม] เมื่อเรียกลงสนาม อาจทิ้งการ์ดบนมือ 1 ใบ หากทำได้ ตัวละครศัตรู Lv5 หรือต่ำกว่าในสนามรบ 1 ใบพลัง −2000 เทิร์นนี้",
+    "[สนับสนุนด้วยอาวุธ] ไอรอนแมน", "TRIG [สนาม] เมื่อเรียกลงสนาม อาจทิ้งการ์ดบนมือ 1 ใบ หากทำเช่นนั้น ตัวละครศัตรู Lv5 หรือต่ำกว่าในสนามรบ 1 ใบพลัง −2000 เทิร์นนี้",
   ],
   "SD01-008": [
     "[Fading Fury] Hulk", "AUTO [HAND] If neither FIELD has a character of Lv4 or higher, this card gets Lv−2.",
     "[โทสะจางหาย] ฮัลค์", "AUTO [มือ] หากทั้งสองสนามไม่มีตัวละคร Lv4 ขึ้นไป ใบนี้ Lv−2",
   ],
   "SD01-009": [
-    "[MK44 Pulse] Hulkbuster", "ACTI [HAND] Discard another card from hand to attach this card to one character on your FIELD. TRIG [RETREAT] When this card goes from the FIELD to Retreat, reveal one face-down card in your BASE. If you do, place 2 characters of its Lv from your Retreat face down in your BASE.",
-    "[MK44 พัลส์] ฮัลค์บัสเตอร์", "ACTI [มือ] ทิ้งการ์ดใบอื่นบนมือ 1 ใบเพื่อแนบใบนี้กับตัวละครในสนามคุณ 1 ใบ TRIG [กองถอยทัพ] เมื่อใบนี้จากสนามเข้ากองถอยทัพ แสดงการ์ดคว่ำในฐานคุณ 1 ใบ หากทำได้ วางตัวละครที่มี Lv เท่าการ์ดนั้น 2 ใบจากกองถอยทัพคุณคว่ำลงฐานคุณ",
+    "[MK44 Pulse] Hulk Buster", "ACTI [HAND] Discard another card from hand to attach this card to one character on your FIELD. TRIG [RETREAT] When this card goes from the FIELD to Retreat, reveal one face-down card in your BASE. If you do, place 2 characters of its Lv from your Retreat face down in your BASE.",
+    "[MK44 พัลส์] ฮัลค์บัสเตอร์", "ACTI [มือ] ทิ้งการ์ดใบอื่นบนมือ 1 ใบเพื่อแนบใบนี้กับตัวละครในสนามคุณ 1 ใบ TRIG [กองถอยทัพ] เมื่อใบนี้จากสนามเข้ากองถอยทัพ แสดงการ์ดคว่ำในฐานคุณ 1 ใบ หากทำเช่นนั้น วางตัวละครที่มี Lv เท่าการ์ดนั้น 2 ใบจากกองถอยทัพคุณคว่ำลงฐานคุณ",
   ],
   "SD01-010": [
     "[Red Room Phantom] Black Widow", "ACTI [HAND] Attach this card to a Human on your FIELD. AUTO [FIELD] The host gets R+1.",
@@ -134,11 +134,11 @@ export default {
   ],
   "SD02-005": [
     "[Tide of Scrap] Ultron", "ACTI [BASE, once per turn] Discard the top 3 cards of your deck. If you do, draw 1 and turn this card face down.",
-    "[คลื่นซากจักรกล] อัลตรอน", "ACTI [ฐาน เทิร์นละครั้ง] ทิ้งการ์ดบนสุดของเด็คคุณ 3 ใบ หากทำได้ จั่ว 1 ใบและคว่ำใบนี้",
+    "[คลื่นซากจักรกล] อัลตรอน", "ACTI [ฐาน เทิร์นละครั้ง] ทิ้งการ์ดบนสุดของเด็คคุณ 3 ใบ หากทำเช่นนั้น จั่ว 1 ใบและคว่ำใบนี้",
   ],
   "SD02-006": [
     "[Equal Exchange] Iron Man", "TRIG [BATTLE ZONE] When this enters by CALL, you may attach 2 Lv1 Machines from your Retreat to this card. ACTI [BATTLE ZONE, once per turn] Detach one Lv1 attachment on this card to your BASE.",
-    "[แลกเปลี่ยนเท่าเทียม] ไอรอนแมน", "TRIG [สนามรบ] เมื่อเรียกลงสนาม อาจแนบตัวละครเครื่องจักร Lv1 จากกองถอยทัพคุณ 2 ใบกับใบนี้ ACTI [สนามรบ เทิร์นละครั้ง] แยกการ์ด Lv1 ที่แนบใบนี้ 1 ใบไปฐานคุณ",
+    "[แลกเปลี่ยนเท่าเทียม] ไอรอนแมน", "TRIG [สนามรบ] เมื่อการ์ดนี้เข้าสนามด้วยการ CALL คุณอาจแนบตัวละครเครื่องจักร Lv1 จำนวน 2 ใบจากกองถอยทัพของคุณกับการ์ดนี้\nACTI [สนามรบ เทิร์นละครั้ง] ปลดการ์ดแนบ Lv1 จำนวน 1 ใบจากการ์ดนี้ไปยังฐานของคุณ",
   ],
   "SD02-007": [
     "[Unchecked Rage] Red Hulk", "ACTI [HAND] If your Retreat contains only yellow characters and there are at least 9, place this card from hand onto your FIELD.",
@@ -146,11 +146,11 @@ export default {
   ],
   "SD02-008": [
     "[Load Scrap] Vision", "ACTI [BASE, once per turn] Give one character in your BATTLE ZONE R+1 this turn. If you do, turn this card face down.",
-    "[โหลดซากจักรกล] วิชั่น", "ACTI [ฐาน เทิร์นละครั้ง] ให้ตัวละครในสนามรบคุณ 1 ใบได้ R+1 เทิร์นนี้ หากทำได้ คว่ำใบนี้",
+    "[โหลดซากจักรกล] วิชั่น", "ACTI [ฐาน เทิร์นละครั้ง] ให้ตัวละครในสนามรบคุณ 1 ใบได้ R+1 เทิร์นนี้ หากทำเช่นนั้น คว่ำใบนี้",
   ],
   "SD02-009": [
     "[Detonate Scrap] Vision", "ACTI [BASE, once per turn] Give one enemy character in the BATTLE ZONE −1000 Power this turn. If you do, turn this card face down.",
-    "[ระเบิดซากจักรกล] วิชั่น", "ACTI [ฐาน เทิร์นละครั้ง] ให้ตัวละครศัตรูในสนามรบ 1 ใบพลัง −1000 เทิร์นนี้ หากทำได้ คว่ำใบนี้",
+    "[ระเบิดซากจักรกล] วิชั่น", "ACTI [ฐาน เทิร์นละครั้ง] ให้ตัวละครศัตรูในสนามรบ 1 ใบพลัง −1000 เทิร์นนี้ หากทำเช่นนั้น คว่ำใบนี้",
   ],
   "SD02-010": [
     "[Salvage] War Machine", "TRIG [BATTLE ZONE] When this enters by CALL, place one Lv1 Machine from your Retreat in your BASE.",
@@ -174,11 +174,11 @@ export default {
   ],
   "SD03-002": [
     "[Wing Pressure] Falcon", "TRIG [FIELD] On entry, move one enemy Lv4 or lower in a flank to their BASE. If you do and their BASE now has at least 4 cards, turn that character face down.",
-    "[ลมปีกกระแทก] ฟอลคอน", "TRIG [สนาม] เมื่อลงสนาม ย้ายตัวละครศัตรู Lv4 หรือต่ำกว่าที่ปีก 1 ใบไปฐานศัตรู หากทำได้และฐานนั้นมีอย่างน้อย 4 ใบ ให้คว่ำตัวละครนั้น",
+    "[ลมปีกกระแทก] ฟอลคอน", "TRIG [สนาม] เมื่อลงสนาม ย้ายตัวละครศัตรู Lv4 หรือต่ำกว่าที่ปีก 1 ใบไปฐานศัตรู หากทำเช่นนั้นและฐานนั้นมีอย่างน้อย 4 ใบ ให้คว่ำตัวละครนั้น",
   ],
   "SD03-003": [
     "[Emergency Call] Nick Fury", "TRIG [FIELD] When this card moves between BASE and BATTLE ZONE, you may place one Avenger from hand into your BATTLE ZONE. If you do, retreat this card.",
-    "[เรียกระดมพล] นิค ฟิวรี", "TRIG [สนาม] เมื่อใบนี้ย้ายระหว่างฐานกับสนามรบ อาจวางอเวนเจอร์สจากมือ 1 ใบลงสนามรบคุณ หากทำได้ ให้ใบนี้ถอยทัพ",
+    "[เรียกระดมพล] นิค ฟิวรี", "TRIG [สนาม] เมื่อใบนี้ย้ายระหว่างฐานกับสนามรบ อาจวางอเวนเจอร์สจากมือ 1 ใบลงสนามรบคุณ หากทำเช่นนั้น ให้ใบนี้ถอยทัพ",
   ],
   "SD03-004": [
     "[Cold Glint] New Black Panther", "AUTO [REAR] R+2. AUTO [BASE] Lv+1.",
@@ -190,15 +190,15 @@ export default {
   ],
   "SD03-006": [
     "[Grappling Arrow] Hawkeye", "Unique [FIELD] No other card on your FIELD may share this name. This cannot be lost.\nACTI [BATTLE ZONE, once per turn] Discard the top 2 cards of your deck. If you do, draw 1.",
-    "[ลูกธนูเกี่ยว] ฮอว์คอาย", "พิเศษ [สนาม] ในสนามคุณห้ามมีการ์ดอื่นชื่อเดียวกัน ความสามารถนี้ไม่อาจสูญเสียได้\nACTI [สนามรบ เทิร์นละครั้ง] ทิ้งการ์ดบนสุดของเด็คคุณ 2 ใบ หากทำได้ จั่ว 1 ใบ",
+    "[ลูกธนูเกี่ยว] ฮอว์คอาย", "พิเศษ [สนาม] ในสนามคุณห้ามมีการ์ดอื่นชื่อเดียวกัน ความสามารถนี้ไม่อาจสูญเสียได้\nACTI [สนามรบ เทิร์นละครั้ง] ทิ้งการ์ดบนสุดของเด็คคุณ 2 ใบ หากทำเช่นนั้น จั่ว 1 ใบ",
   ],
   "SD03-007": [
     "[Quantum Siphon] Ant-Man", "TRIG [FIELD] When this card moves between BASE and BATTLE ZONE, you may PRUNE it. If you do, put the top 3 cards of your deck face down in your BASE.",
-    "[ดูดพลังควอนตัม] แอนต์แมน", "TRIG [สนาม] เมื่อใบนี้ย้ายระหว่างฐานกับสนามรบ อาจตัดใบนี้ไปวอยด์ หากทำได้ วางการ์ดบนสุดของเด็คคุณ 3 ใบคว่ำในฐานคุณ",
+    "[ดูดพลังควอนตัม] แอนท์แมน", "TRIG [สนาม] เมื่อใบนี้ย้ายระหว่างฐานกับสนามรบ อาจตัดใบนี้ไปวอยด์ หากทำเช่นนั้น วางการ์ดบนสุดของเด็คคุณ 3 ใบคว่ำในฐานคุณ",
   ],
   "SD03-008": [
     "[Freedom's Call] New Captain America", "ACTI [BATTLE ZONE, twice per turn] Retreat one face-down card from your BASE. If you do, one character in your BATTLE ZONE gets +500 Power this turn.",
-    "[พลังเสรีภาพ] กัปตันอเมริกาคนใหม่", "ACTI [สนามรบ เทิร์นละสองครั้ง] ให้การ์ดคว่ำในฐานคุณ 1 ใบถอยทัพ หากทำได้ ตัวละครในสนามรบคุณ 1 ใบพลัง +500 เทิร์นนี้",
+    "[พลังเสรีภาพ] กัปตันอเมริกาคนใหม่", "ACTI [สนามรบ เทิร์นละสองครั้ง] ให้การ์ดคว่ำในฐานคุณ 1 ใบถอยทัพ หากทำเช่นนั้น ตัวละครในสนามรบคุณ 1 ใบพลัง +500 เทิร์นนี้",
   ],
   "SD03-009": [
     "[Covering Fire] Phil Coulson", "TRIG [FIELD, once per turn] When one of your characters wins a battle, you may swap this card and that character on the FIELD.",
@@ -222,15 +222,15 @@ export default {
   ],
   "SD04-001": [
     "[God of Mischief] Loki", "COUNTER · ACTI [HAND] Attach this card to any Human on the FIELD. AUTO [FIELD] Set the host's R to 0 and give it +1000 Power.",
-    "[เทพจอมลวง] โลกิ", "COUNTER · ACTI [มือ] แนบใบนี้กับตัวละครมนุษย์ในสนามฝ่ายใดก็ได้ 1 ใบ AUTO [สนาม] ปรับ R ของตัวที่ใบนี้แนบอยู่เป็น 0 และพลัง +1000",
+    "[เทพจอมลวง] โลกิ", "COUNTER · ACTI [มือ] แนบการ์ดนี้จากมือกับตัวละครมนุษย์ 1 ใบในสนามฝ่ายใดก็ได้\nAUTO [สนาม] เปลี่ยนค่า R ของตัวละครที่การ์ดนี้แนบอยู่เป็น 0 และให้ตัวละครนั้นได้พลัง +1000",
   ],
   "SD04-002": [
-    "[Cluster Arrow] Hawkeye", "TRIG [FIELD] On entry, discard the top 2 cards of your deck. If you do, one enemy BATTLE ZONE character gets −X000 Power this turn, where X is the combined Lv of the discarded cards.",
-    "[ลูกธนูกระจาย] ฮอว์คอาย", "TRIG [สนาม] เมื่อลงสนาม ทิ้งการ์ดบนสุดของเด็คคุณ 2 ใบ หากทำได้ ตัวละครศัตรูในสนามรบ 1 ใบพลังลดลงเท่าผลรวม Lv ของการ์ดที่ทิ้งด้วยวิธีนี้ × 1000 ในเทิร์นนี้",
+    "[Cluster Arrow] Hawkeye", "TRIG [FIELD] On entry, discard the top 2 cards of your deck. If you do, one enemy BATTLE ZONE character gets −1000 Power this turn per point of combined Lv on those discarded cards.",
+    "[ลูกธนูกระจาย] ฮอว์คอาย", "TRIG [สนาม] เมื่อลงสนาม ทิ้งการ์ดบนสุดของเด็คคุณ 2 ใบ หากทำเช่นนั้น ตัวละครศัตรูในสนามรบ 1 ใบพลังลดลงเท่าผลรวม Lv ของการ์ดที่ทิ้งด้วยวิธีนี้ × 1000 ในเทิร์นนี้",
   ],
   "SD04-003": [
     "[Quantum Rewind] Ant-Man", "TRIG [RETREAT] When this card goes from the FIELD to Retreat, PRUNE it. If you do, return one of your highest-Lv characters and one of the opponent's lowest-Lv characters in their respective BATTLE ZONES to hand.",
-    "[ย้อนควอนตัม] แอนต์แมน", "TRIG [กองถอยทัพ] เมื่อใบนี้จากสนามเข้ากองถอยทัพ ตัดใบนี้ไปวอยด์ หากทำได้ นำตัวละคร Lv สูงสุดในสนามรบคุณ 1 ใบและ Lv ต่ำสุดในสนามรบคู่แข่ง 1 ใบกลับขึ้นมือแต่ละฝ่าย",
+    "[ย้อนควอนตัม] แอนท์แมน", "TRIG [กองถอยทัพ] เมื่อใบนี้จากสนามเข้ากองถอยทัพ ตัดใบนี้ไปวอยด์ หากทำเช่นนั้น นำตัวละคร Lv สูงสุดในสนามรบคุณ 1 ใบและ Lv ต่ำสุดในสนามรบคู่แข่ง 1 ใบกลับขึ้นมือแต่ละฝ่าย",
   ],
   "SD04-004": [
     "[Justice From Above] New Captain America", "BLOCK — COUNTER · ACTI [BATTLE ZONE, once per turn] If the enemy attacker can target this card, change its attack target to this card.",
@@ -238,15 +238,15 @@ export default {
   ],
   "SD04-005": [
     "[Quantum Transport] Ant-Man", "TRIG [RETREAT] When this card goes from the FIELD to Retreat, PRUNE it. If you do, one Lv3 or lower on your FIELD gains AIR STRIKE this turn. It may attack an occupied enemy BATTLE ZONE as a weak point.",
-    "[ส่งผ่านควอนตัม] แอนต์แมน", "TRIG [กองถอยทัพ] เมื่อใบนี้จากสนามเข้ากองถอยทัพ ตัดใบนี้ไปวอยด์ หากทำได้ ตัวละคร Lv3 หรือต่ำกว่าในสนามคุณ 1 ใบได้โจมตีทางอากาศเทิร์นนี้ โจมตีช่องสนามรบศัตรูที่มีตัวละครอยู่เสมือนจุดอ่อนได้",
+    "[ส่งผ่านควอนตัม] แอนท์แมน", "TRIG [กองถอยทัพ] เมื่อใบนี้จากสนามเข้ากองถอยทัพ ตัดใบนี้ไปวอยด์ หากทำเช่นนั้น ตัวละคร Lv3 หรือต่ำกว่าในสนามคุณ 1 ใบได้โจมตีทางอากาศเทิร์นนี้ โจมตีช่องสนามรบศัตรูที่มีตัวละครอยู่เสมือนจุดอ่อนได้",
   ],
   "SD04-006": [
     "[Covert Maneuver] Nick Fury", "TRIG [FIELD, once per turn] When this card moves between BASE and BATTLE ZONE, return one Avenger on your FIELD to hand. If you do, draw 1.",
-    "[ปฏิบัติการลับ] นิค ฟิวรี", "TRIG [สนาม เทิร์นละครั้ง] เมื่อใบนี้ย้ายระหว่างฐานกับสนามรบ นำอเวนเจอร์สในสนามคุณ 1 ใบกลับขึ้นมือ หากทำได้ จั่ว 1 ใบ",
+    "[ปฏิบัติการลับ] นิค ฟิวรี", "TRIG [สนาม เทิร์นละครั้ง] เมื่อใบนี้ย้ายระหว่างฐานกับสนามรบ นำอเวนเจอร์สในสนามคุณ 1 ใบกลับขึ้นมือ หากทำเช่นนั้น จั่ว 1 ใบ",
   ],
   "SD04-007": [
     "[Hydra Commander] Crossbones", "ACTI [FIELD, once per turn] Move one character on your FIELD between BASE and BATTLE ZONE once.",
-    "[ผู้บัญชาการไฮดรา] ครอสโบนส์", "ACTI [สนาม เทิร์นละครั้ง] ย้ายตัวละครในสนามคุณ 1 ใบระหว่างฐานกับสนามรบ 1 ครั้ง",
+    "[ผู้บัญชาการไฮดรา] ครอสโบนส์", "ACTI [สนาม เทิร์นละครั้ง] ย้ายตัวละคร 1 ใบในสนามของคุณระหว่างฐานกับสนามรบ 1 ครั้ง",
   ],
   "SD04-008": [
     "[Tactical Retreat] Baron Zemo", "TRIG [RETREAT] When an effect discards this card into Retreat, put the top 2 cards of your deck face down in your BASE.",
@@ -254,7 +254,7 @@ export default {
   ],
   "SD04-009": [
     "[Tactical Retreat] Captain America", "TRIG [RETREAT] When an effect discards this card into Retreat, you may place it onto your FIELD. If you do, your opponent puts the top card of their deck face down in their BASE.",
-    "[ถอยเพื่อรุก] กัปตันอเมริกา", "TRIG [กองถอยทัพ] เมื่อเอฟเฟกต์ทิ้งใบนี้ลงกองถอยทัพ อาจวางใบนี้ลงสนามคุณ หากทำได้ คู่แข่งวางการ์ดบนสุดของเด็คตน 1 ใบคว่ำในฐานตน",
+    "[ถอยเพื่อรุก] กัปตันอเมริกา", "TRIG [กองถอยทัพ] เมื่อเอฟเฟกต์ทิ้งใบนี้ลงกองถอยทัพ อาจวางใบนี้ลงสนามคุณ หากทำเช่นนั้น คู่แข่งวางการ์ดบนสุดของเด็คตน 1 ใบคว่ำในฐานตน",
   ],
   "SD04-010": [
     "[Ambush Fangs] Hydra", "COUNTER [HAND] This card can be called in response.",
@@ -266,7 +266,7 @@ export default {
   ],
   "SD04-012": [
     "[Hero File] Ant-Man", "",
-    "[แฟ้มฮีโร่] แอนต์แมน", "",
+    "[แฟ้มฮีโร่] แอนท์แมน", "",
   ],
   "SD04-013": [
     "[Hero File] Hawkeye", "",

@@ -7,7 +7,7 @@ const lanes: FieldZoneV2[] = ["vanguard", "flankLeft", "flankRight", "rear"];
 const strength = (card?: VisibleCardV2) => card ? card.effectivePower + 150 * card.effectiveRange : 0;
 
 // Only a seat projection is accepted. Never simulate against the private room state.
-type Input = Pick<BattleViewV2, "viewer" | "players" | "flow" | "availableActions" | "legalActions" | "pendingDecision" | "decisionCards" | "combat" | "attachments">;
+type Input = Pick<BattleViewV2, "viewer" | "turnNumber" | "players" | "flow" | "availableActions" | "legalActions" | "pendingDecision" | "decisionCards" | "combat" | "attachments">;
 
 function payment(view: Input, required: number, choices: string[]): string[] | undefined {
   // Minimize lost board power for each reachable total. Each candidate is used at most once.
@@ -34,6 +34,11 @@ const byId = (cards: VisibleCardV2[], id: string) => cards.find(c => c.instanceI
 const contains = (cards: VisibleCardV2[]) => (id: string) => Boolean(byId(cards, id));
 const field = (player: Input["players"][number]) => Object.values(player.field).flat();
 const enemy = (view: Input) => view.players[view.viewer === 0 ? 1 : 0];
+const baseOpen = (side: Input["players"][number]) => side.baseCoveredCount + side.baseCards.length < 6;
+const prunePayments = new Set(["genius-burden", "peerless-blade", "peerless-spear", "black-tongue",
+  "amass-cosmos", "shaping-axe", "super-hunter", "psychokinesis-spike", "drain-cosmos", "red-eyes"]);
+const handPayments = new Set(["guardian-of-earth", "exile-judgment", "elegant-choice",
+  "einherjar-blessing", "banishing-bifrost", "annihilating-bifrost"]);
 
 function best<T>(items: T[], score: (item: T) => number) {
   let value = -Infinity, result: T | undefined;
@@ -68,6 +73,26 @@ function targets(view: Input, d: TargetDecision, level: PracticeLevel): string[]
     level === "easy" ? ids : [...ids].sort((a, b) => score(b) - score(a));
   const cost = (id: string) => -value(id);
   const zoneScore = (id: string) => id === "zone:base" ? -10000 : id === "zone:vanguard" ? 100 : 0;
+
+  // Score only public effects and the AI's own cards. Prefer paying with a
+  // character that triggers on discard or prune, and finish a wounded enemy.
+  const offeredScore = (id: string) => {
+    const card = byId(cards, id);
+    if (!card) return priority(id);
+    if (handPayments.has(effect) && hand(id)) {
+      const revive = card.effectIds.includes("reborn-from-hell") && (field(own).length < 4 || baseOpen(own));
+      return cost(id) + (revive ? 9000 : 0);
+    }
+    if (prunePayments.has(effect) && byId(own.retreat, id)) {
+      if (card.effectIds.includes("reversal-energy") && field(other).length) return 15000;
+      if (card.effectIds.includes("to-the-rescue-draw")) return own.deckCount > 3 ? 9000 : -20000;
+      return cost(id);
+    }
+    if (effect === "einherjar-blessing") return ally(id) ? priority(id) : -10000;
+    const damage = effect === "psychokinesis-spike" ? 500
+      : ["annihilating-bifrost", "reversal-energy", "swarming-assault"].includes(effect) ? 1000 : 0;
+    return priority(id) + (opponent(id) && card.effectivePower <= damage ? 10000 : 0);
+  };
 
   if (d.choiceKind === "deck_reorder") {
     const ids = ranked(options.filter(id => !id.startsWith("split:")), value);
@@ -106,6 +131,7 @@ function targets(view: Input, d: TargetDecision, level: PracticeLevel): string[]
   if (pairs.length) {
     const score = (id: string) => {
       if (id.startsWith("zone:")) return zoneScore(id);
+      if (advanced && (handPayments.has(effect) || prunePayments.has(effect))) return offeredScore(id);
       if (opponent(id)) return priority(id);
       if (effect === "quantum-rewind" || effect === "rewind-witch-pair" ||
           effect === "suppression-device-hulk" || effect === "phoenix-host-return") return cost(id);
@@ -129,6 +155,8 @@ function targets(view: Input, d: TargetDecision, level: PracticeLevel): string[]
     if (discard) return cost(id);
     if (effect === "mischief-attach" && opponent(id)) return priority(id) + 30000;
     if (effect === "underground-voice") return value(id) - (byId(cards, id)?.effectiveRange ?? 0) * 10000;
+    if (advanced && (handPayments.has(effect) || prunePayments.has(effect)
+        || effect === "swarming-assault" || effect === "reversal-energy")) return offeredScore(id);
     return priority(id);
   };
   const choices = ranked(options, score);
@@ -137,6 +165,38 @@ function targets(view: Input, d: TargetDecision, level: PracticeLevel): string[]
 
 const cheapOptional = new Set(["farewell-gift", "attachment-self-destruct", "equivalent-exchange-attach",
   "battlefield-recovery", "emergency-call", "quantum-siphon"]);
+
+function worthwhileOptional(view: Input, effect: string, source: string) {
+  const own = view.players[view.viewer], other = enemy(view);
+  const foes = field(other);
+  const front = own.field.vanguard.some(c => c.instanceId === source);
+  switch (effect) {
+    case "mystic-reversal-retreat": return foes.some(c => c.effectiveLevel === 3);
+    case "banishing-judgment":
+    case "giant-crash": return baseOpen(other) && foes.some(c => !c.moveRestriction && c.effectiveLevel <= 3);
+    case "exile-judgment": return own.hand.length >= 2 && baseOpen(other)
+      && [...other.field.flankLeft, ...other.field.flankRight].some(c => !c.moveRestriction);
+    case "guardian-of-earth": {
+      // The seat projection deliberately omits the triggering event. Risk
+      // two discards only if every possible visible entrant has a match.
+      const entrants = [...foes, ...other.baseCards];
+      return own.hand.length >= 3 && field(own).length < 4 && entrants.length > 0
+        && entrants.every(c => own.retreat.some(r => r.definitionId.startsWith("SD05-")
+          && r.level === c.effectiveLevel && !r.keywords.includes("unique")));
+    }
+    case "astral-return": return (field(own).length < 4 || baseOpen(own))
+      && own.retreat.some(c => c.effectIds.some(id =>
+        ["elegant-choice", "sanctum-guardian", "mystic-reversal"].includes(id)));
+    case "genius-burden": return foes.some(c => c.effectiveLevel <= 4);
+    case "peerless-blade": return front && foes.some(c => c.effectiveLevel <= 5 && c.effectivePower < c.power);
+    case "peerless-spear": return front && foes.some(c => c.effectiveRange === 0);
+    case "shaping-axe": return foes.some(c => c.effectiveRange > 0);
+    case "black-tongue":
+    case "swarming-assault": return foes.length > 0;
+    case "super-hunter": return other.retreat.length > 0;
+    default: return true;
+  }
+}
 
 function decide(view: Input, level: PracticeLevel): GameCommandV2 | null {
   const d = view.pendingDecision;
@@ -165,10 +225,12 @@ function decide(view: Input, level: PracticeLevel): GameCommandV2 | null {
       const effect = d.continuation.effect.effectId;
       const enoughDeck = own.deckCount > (effect === "quantum-siphon" ? 4 : 2);
       const resolve = level !== "easy" && enoughDeck && (cheapOptional.has(effect) ||
-        (advanced && effect !== "full-call" &&
+        (advanced && worthwhileOptional(view, effect, d.continuation.effect.sourceCardId) && effect !== "full-call" &&
           (effect !== "fire-support" || field(enemy(view)).some(c => c.effectiveLevel <= 5))));
       return answer([resolve ? "resolve" : "skip"]);
     }
+    case "ORDER_CONTINUOUS": return answer([...d.continuation.currentEffects]
+      .sort((a, b) => a.value - b.value).map(item => item.id));
     case "ORDER_TRIGGERS": return answer([...d.choices]);
     case "DISCARD_TO_LIMIT": {
       const cards = new Map(view.decisionCards.map(c => [c.instanceId, c]));
@@ -190,6 +252,29 @@ const tacticalEffects = new Set([
 const combatEffects = new Set(["remote-specialization-attach", "melee-specialization-attach", "mischief-attach",
   "flash-arrow", "flash-arrow-hawkeye", "shadow-agent-widow-response", "central-control-hulkbuster"]);
 
+// A legal activation may have only its cost left. Keep a card in reserve,
+// don't spend a battle bonus on the opening turn and never trade away the
+// source just because a cost-only resolution would be legal.
+function starterAction(view: Input, source: VisibleCardV2 | undefined, effect: string) {
+  if (!source || !["psychokinesis-spike", "elegant-choice", "einherjar-blessing",
+    "annihilating-bifrost", "banishing-bifrost"].includes(effect)) return false;
+  const own = view.players[view.viewer], other = enemy(view);
+  const foes = field(other);
+  if (effect === "psychokinesis-spike") {
+    // The public projection has no trait list. Avoid a mandatory draw from
+    // a nearly empty deck if the only eligible payment could be the Chariot.
+    return foes.length > 0 && own.deckCount > 3 && own.retreat.length > 0
+      && (view.turnNumber > 1 || foes.some(c => c.effectivePower <= 500));
+  }
+  if (own.hand.length < 2) return false;
+  if (effect === "banishing-bifrost") return baseOpen(other)
+    && foes.some(c => !c.moveRestriction && c.effectivePower <= source.effectivePower);
+  if (view.turnNumber === 1) return false;
+  if (effect === "elegant-choice") return source.effectiveRange > 0;
+  if (effect === "einherjar-blessing") return foes.length > 0 || field(own).some(c => c.effectiveRange < 2);
+  return foes.length > 0;
+}
+
 function activation(view: Input, response: boolean): GameCommandV2 | undefined {
   const own = view.players[view.viewer];
   const combat = view.combat;
@@ -210,6 +295,7 @@ function activation(view: Input, response: boolean): GameCommandV2 | undefined {
               (combat.target.kind === "character" && sourceCardId === combat.target.cardId))) continue;
       } else {
         const use = tacticalEffects.has(effectId)
+          || starterAction(view, byId(allies, sourceCardId), effectId)
           || ((effectId === "machine-tide" || effectId === "grappling-arrow") && own.deckCount > 7)
           || (effectId === "underground-voice" && allies.some(c => c.effectiveRange < 2))
           || (effectId === "freedom-inspiration" && own.baseCoveredCount > 1)

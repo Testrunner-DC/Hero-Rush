@@ -1,14 +1,19 @@
+import { effectView } from "./battleFixture";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { BattleViewV2, PlayerViewV2 } from "@hero-rush/game-core";
 import ActionPanelV2 from "../components/battle-v2/ActionPanelV2";
-import PlayerBoardV2, { CardActionMenu, ZoneContentsModal } from "../components/battle-v2/PlayerBoardV2";
+import { CardActionMenu } from "../components/battle-v2/BattleCardV2";
+import { ZoneContentsModal } from "../components/battle-v2/BoardPilesV2";
+import PlayerBoardV2 from "../components/battle-v2/PlayerBoardV2";
 import MulliganPanelV2 from "../components/battle-v2/MulliganPanelV2";
 import { battlePrompt } from "../i18n/battle";
 import { LocaleProvider, translator } from "../i18n/locale";
+import { boardInteraction } from "../features/battle/presentation/boardInteractionV2";
+import { decisionDraftKey, canSendDecision } from "../features/battle/presentation/decisionBindingV2";
 import { companionChoices, unavailableHint } from "../features/battle/presentation/selectionFeedbackV2";
-import { effectDestinations, effectOptionLabels, effectSelectionAnswer, effectSelectionReady, hiddenBaseChoices, moveTrigger, toggleEffectSelection, triggerPanelKey, zoneEffectActions } from "../features/battle/presentation/decisionPresentationV2";
+import { effectDestinations, effectOptionLabels, effectSelectionAnswer, effectSelectionReady, hiddenBaseChoices, moveTrigger, toggleEffectSelection, zoneEffectActions } from "../features/battle/presentation/decisionPresentationV2";
 import {
   authoritativeEffectNameV2,
   buildAuthoritativeEffectLabelsV2,
@@ -31,20 +36,74 @@ describe("authoritative effect presentation", () => {
     range: 1, effectiveRange: 1, keywords: [], gainedKeywords: [], effectIds: [],
   };
 
-  function effectView(pendingDecision: BattleViewV2["pendingDecision"]): BattleViewV2 {
-    const player: PlayerViewV2 = {
-      name: "A", hand: [], handCount: 0, deckCount: 1, rushDeckCount: 1,
-      baseCards: [], baseCovered: [], baseCoveredCount: 0, timeline: [], retreat: [], void: [], attached: [],
-      field: { vanguard: [], flankLeft: [], flankRight: [], rear: [] }, attackedCardIds: [], exhaustedCardIds: [],
-    };
-    return {
-      matchId: "match", rulesetVersion: "1.04", engineVersion: "test", revision: 1, stateHash: "test",
-      status: "playing", winner: null, viewer: 0, firstPlayer: 0, activePlayer: 0, turnNumber: 1,
-      actionUsage: { summonsUsed: 0, summonLimit: 1, baseDeploymentsUsed: 0, baseDeploymentLimit: 1 },
-      players: [player, { ...player }], flow: { kind: "ACTION", actor: 0 }, decisionCards: [], pendingDecision,
-      battle: null, turnResponse: null, attachments: {}, availableActions: [], legalActions: [], combat: null,
-    };
-  }
+  it("gives a projected target priority over a hand response, including on compact displays", () => {
+    const view = effectView(decision);
+    view.players[0].hand = [card];
+    view.flow = { kind: "TURN_RESPONSE", actor: 1, priority: 0 };
+    view.availableActions = ["ANSWER_DECISION"];
+    view.legalActions = [{ type: "ACTIVATE_EFFECT", sourceCardId: "cost", effectIds: ["respond"] }];
+    const targets = boardInteraction(view);
+    expect(targets.click("cost", false)).toBe("select");
+    expect(targets.click("cost", true)).toBe("select");
+    expect(targets.click("other", false)).toBeNull();
+    expect(boardInteraction({ ...view, viewer: 1 }).click("cost", false)).toBeNull();
+    view.pendingDecision = null;
+    view.availableActions = ["ACTIVATE_EFFECT"];
+    const response = boardInteraction(view);
+    expect(response.click("cost", false)).toEqual({ type: "ACTIVATE_EFFECT", sourceCardId: "cost", effectId: "respond" });
+    expect(response.click("cost", true)).toBe("select");
+    view.legalActions = [{ type: "ACTIVATE_EFFECT", sourceCardId: "cost", effectIds: ["a", "b"] }];
+    expect(boardInteraction(view).click("cost", false)).toBe("select");
+  });
+
+  it("uses the current flank layout and never enables layout or flank controls for a read-only viewer", () => {
+    const view = effectView(null);
+    view.players[0].field.flankLeft = [card];
+    view.players[0].field.flankRight = [{ ...card, instanceId: "other" }];
+    view.flow = { kind: "BATTLE_FLANK_CHOICE", actor: 0, choices: ["flankLeft", "flankRight"] };
+    expect(boardInteraction(view).selectable.size).toBe(0);
+    view.availableActions = ["CHOOSE_FLANK_ATTACKER"];
+    expect(boardInteraction(view).click("cost", true)).toEqual({ type: "CHOOSE_FLANK_ATTACKER", zone: "flankLeft" });
+    expect(boardInteraction(view).click("other", false)).toEqual({ type: "CHOOSE_FLANK_ATTACKER", zone: "flankRight" });
+    expect(boardInteraction({ ...view, viewer: 1 }).selectable.size).toBe(0);
+    view.flow = { kind: "BATTLE_ADJUST", actor: 0 };
+    expect(boardInteraction(view).adjustingBattleLayout).toBe(false);
+    view.availableActions = ["SUBMIT_BATTLE_LAYOUT"];
+    expect(boardInteraction(view).click("cost", true)).toBe("adjust");
+  });
+
+  it("dispatches only projected character or breach targets and freezes both during decisions", () => {
+    const view = effectView(null);
+    const attackerId = "a";
+    const target = { kind: "character" as const, cardId: "cost" };
+    const breach = { kind: "breach" as const, zone: "rear" as const };
+    view.availableActions = ["DECLARE_ATTACK"];
+    view.legalActions = [{ type: "DECLARE_ATTACK", attackerId, targets: [target, breach] }];
+    const attack = boardInteraction(view);
+    expect(attack.click("cost", false)).toEqual({ type: "DECLARE_ATTACK", attackerId, target });
+    expect(attack.breach("rear")).toEqual({ type: "DECLARE_ATTACK", attackerId, target: breach });
+    expect(attack.breach("vanguard")).toBeNull();
+    const paused = boardInteraction({ ...view, availableActions: ["ANSWER_DECISION"], pendingDecision: decision });
+    expect(paused.click("cost", false)).toBe("select");
+    expect(paused.breach("rear")).toBeNull();
+  });
+
+  it("reserves opening hand choices for the mulligan panel even when the board is visible", () => {
+    const view = effectView({
+      kind: "MULLIGAN", actor: 0, id: "open", min: 0, max: 6, choices: [card.instanceId],
+      continuation: { kind: "AFTER_MULLIGAN", nextActor: 1 },
+    });
+    view.players[0].hand = [card];
+    view.availableActions = ["SUBMIT_MULLIGAN"];
+    const board = boardInteraction(view);
+    expect(board.selectable.size).toBe(0);
+    expect(board.click(card.instanceId, false)).toBeNull();
+    expect(board.click(card.instanceId, true)).toBeNull();
+    const command = { type: "SUBMIT_MULLIGAN" as const, cardIds: [card.instanceId] };
+    expect(canSendDecision(view, command, false)).toBe(true);
+    expect(canSendDecision({ ...view, viewer: 1 }, command, false)).toBe(false);
+    expect(canSendDecision(view, { ...command, cardIds: ["foreign"] }, false)).toBe(false);
+  });
 
   it.each([
     ["zh", "查看卡牌", "基地部署", "号召"],
@@ -151,6 +210,9 @@ describe("authoritative effect presentation", () => {
     expect(actions({ flow: { kind: "BATTLE_RESPONSE", actor: 0, priority: 1 } }).size).toBe(0);
     expect(actions({ flow: { kind: "TURN_RESPONSE", actor: 1, priority: 0 } }).get("cost")?.effectLabel).toBe("应对·起动");
   });
+
+  const triggerPanelKey = (matchId: string, pendingDecision: BattleViewV2["pendingDecision"]) =>
+    decisionDraftKey({ ...effectView(pendingDecision), matchId });
 
   const order: Extract<NonNullable<BattleViewV2["pendingDecision"]>, { kind: "ORDER_TRIGGERS" }> = {
     id: "order-1", actor: 0, kind: "ORDER_TRIGGERS", choices: ["b", "a", "c"], min: 3, max: 3, prompt: "",
@@ -639,6 +701,25 @@ describe("authoritative effect presentation", () => {
       expect(button).toContain(`aria-label="${label}"`);
       expect(button).toContain('aria-pressed="true"');
       expect(button).not.toContain("inset-0");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps direct location decisions inline, without obscuring the board", () => {
+    const view = effectView({ ...decision, choiceKind: "field_location", min: 1, max: 1, choices: ["zone:base"] });
+    view.availableActions = ["ANSWER_DECISION", "CANCEL_EFFECT_TARGETS"];
+    vi.stubGlobal("document", { body: {} });
+    try {
+      const html = renderToStaticMarkup(createElement(LocaleProvider, {
+        children: createElement(ActionPanelV2, {
+          view, narrow: true, selectedCardIds: new Set<string>(), cardByDefinitionId: new Map(),
+          onToggleCard: vi.fn(), onClear: vi.fn(), onSubmit: vi.fn(),
+        }),
+      }));
+      expect(html).toContain('data-ui-contract="hero-rush-v2-direct-location-choice"');
+      expect(html).not.toMatch(/role="dialog"|data-ui-contract="hero-rush-v2-decision-modal"/);
+      expect(html).toMatch(/取消发动|Cancel effect|ยกเลิกเอฟเฟกต์/);
     } finally {
       vi.unstubAllGlobals();
     }

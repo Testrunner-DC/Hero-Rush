@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { needsCards, useCardCatalog } from "../features/cards/CardCatalogProvider";
@@ -8,19 +8,29 @@ import LazyRouteBoundary, { RetryPage } from "./LazyRouteBoundary";
 import { useLocale } from "../i18n/locale";
 import { useLocation } from "react-router-dom";
 
+// Start just the requested module while its catalog is in flight. The browser
+// shares import() with React.lazy; a failed warm-up cannot poison the next attempt.
+const cardRoutes = {
+  "/search": () => import("../pages/CardSearchPage"),
+  "/builder": () => import("../pages/DeckBuilderPage"),
+  "/plaza": () => import("../pages/DeckPlazaPage"),
+  "/battle": () => import("../pages/BattlePageV2"),
+  "/battle/sandbox": () => import("../pages/BattleSandboxPageV2"),
+};
+
 const WelcomePage = lazy(() => import("../pages/WelcomePage"));
 const AuthPage = lazy(() => import("../pages/AuthPage"));
-const CardSearchPage = lazy(() => import("../pages/CardSearchPage"));
+const CardSearchPage = lazy(cardRoutes["/search"]);
 const ChatPage = lazy(() => import("../pages/ChatPage"));
-const DeckBuilderPage = lazy(() => import("../pages/DeckBuilderPage"));
-const DeckPlazaPage = lazy(() => import("../pages/DeckPlazaPage"));
+const DeckBuilderPage = lazy(cardRoutes["/builder"]);
+const DeckPlazaPage = lazy(cardRoutes["/plaza"]);
 const HelpPage = lazy(() => import("../pages/HelpPage"));
 const ProfilePage = lazy(() => import("../pages/ProfilePage"));
 const SettingsPage = lazy(() => import("../pages/SettingsPage"));
 
 
-const BattlePageV2 = lazy(() => import("../pages/BattlePageV2"));
-const BattleSandboxPageV2 = lazy(() => import("../pages/BattleSandboxPageV2"));
+const BattlePageV2 = lazy(cardRoutes["/battle"]);
+const BattleSandboxPageV2 = lazy(cardRoutes["/battle/sandbox"]);
 const AdminPage = lazy(() => import("../pages/AdminPage"));
 const ReplayPage = lazy(() => import("../pages/ReplayPage"));
 const ObservePage = lazy(() => import("../pages/ObservePage"));
@@ -30,7 +40,7 @@ function deferred(content: ReactNode, label: string) {
 }
 
 export default function AppRoutes() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, restoreFailed } = useAuth();
   const { t } = useLocale();
   const { pathname, hash } = useLocation();
   const { db, cardMap, loading, error } = useCardCatalog();
@@ -39,6 +49,12 @@ export default function AppRoutes() {
   const guarded = (element: ReactNode) => isLoading ? <div className="p-6">{waiting}</div>
     : isAuthenticated ? element : <Navigate to="/login" replace state={pathname === "/replays" ? { replayHash: hash } : null} />;
   const cardRoute = needsCards(pathname);
+  useEffect(() => {
+    if (db || !cardRoute) return;
+    const route = pathname.toLowerCase().replace(/\/+$/, "") as keyof typeof cardRoutes;
+    void cardRoutes[route]?.().catch(() => {});
+  }, [db, pathname, cardRoute]);
+  if (restoreFailed) return <RetryPage />;
   if (cardRoute && !db && error) return <AppShell><RetryPage library /></AppShell>;
   return <AppShell>{cardRoute && (loading || !db)
     ? <div className="hra-wait grid h-full place-items-center" role="status">{waiting}</div>
@@ -49,7 +65,6 @@ export default function AppRoutes() {
     <Route path="/plaza" element={db && <DeckPlazaPage db={db} cardMap={cardMap} onLoadDeck={decks.loadDeckFromPlaza} />} />
     <Route path="/builder" element={db && <DeckBuilderPage db={db} cardMap={cardMap} deckName={decks.deckName} setDeckName={decks.setDeckName} mainDeck={decks.mainDeck} rushDeck={decks.rushDeck} resetRush={decks.resetRush} stats={decks.stats} savedDecks={decks.savedDecks} onAdd={decks.addToDeck} onSelectPrint={decks.selectPrint} onRemove={decks.removeFromDeck} onClear={decks.clearDeck} onSave={decks.saveDeck} onSaveAs={decks.saveDeckAs} onLoad={decks.loadDeck} onDelete={decks.deleteDeck} onShare={decks.shareDeck} />} />
     <Route path="/battle" element={db && <BattlePageV2 db={db} savedDecks={decks.savedDecks} cardMap={cardMap} />} />
-    <Route path="/battle-v2" element={<Navigate to="/battle" replace />} />
     <Route path="/battle/sandbox" element={db && <BattleSandboxPageV2 db={db} />} />
     <Route path="/admin" element={<AdminPage />} />
     <Route path="/help" element={<HelpPage />} /><Route path="/settings" element={<SettingsPage />} />

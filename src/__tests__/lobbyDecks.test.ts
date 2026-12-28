@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { practiceLineups } from "../features/decks/practiceLineups";
 import { localBattleDecksV2, lobbyDeckOptions } from "../battle-v2/decksV2";
 import { decodeDeck, encodeDeck, preconToDeck } from "../utils/deckCode";
-import type { CardDatabase, Deck } from "../types/card";
+import type { CardDatabase, Deck } from "@hero-rush/game-core/card";
 import { validateDeckSelectionV2 } from "../../server/src/matchmaking/deckValidationV2";
 
 const db: CardDatabase = JSON.parse(readFileSync(new URL("../../public/cards.json", import.meta.url), "utf8"));
@@ -11,6 +12,22 @@ const byNumber = new Map(db.cards.slice().sort((a, b) => b.rarity - a.rarity).ma
 const convert = (deck: Deck) => localBattleDecksV2(db, byNumber, [deck])[0];
 
 describe("lobby deck selection", () => {
+  it("offers two legal HRA training lists separately from official starters and saved decks", () => {
+    const lists = practiceLineups(db.cards);
+    expect(lists.map(d => d.id)).toEqual(["practice:SD05", "practice:SD06"]);
+    for (const d of lists) {
+      const series = d.id.slice(9);
+      const list = { deck: d.mainDeck, rushDeck: d.rushDeck };
+      expect(validateDeckSelectionV2(list, db, true)).toEqual(list);
+      expect(d.source).toBe("practice");
+      expect(new Set(d.mainDeck)).toHaveLength(18);
+      expect(d.mainDeck.every(id => id.startsWith(series + "-"))).toBe(true);
+      expect(d.rushDeck).toEqual(Array(9).fill(series + "-019-C"));
+      expect(d.color).toBe(db.attributes[series === "SD05" ? "6" : "5"].color);
+    }
+    expect(practiceLineups(db.cards.filter(c => c.card_no !== "SD05-004"))).toEqual([lists[1]]);
+  });
+
   it.each(["PB01-001", "TB01-001"])("keeps %s playable first or last, including edited starters with the original name", card_no => {
     const replacement = { card_no, count: 1 };
     const rest = starter.main_deck.slice(1);

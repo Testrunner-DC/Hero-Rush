@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CardDatabase } from "@hero-rush/game-core";
 import type { GameCommandV2Message } from "@hero-rush/protocol";
 import { initialSessionV2, startOnlineSessionV2, type OnlineSessionStateV2 } from "../battle-v2/onlineBattleV2Session";
-import { supabase } from "../transport/supabase/client";
+import { getAccessToken } from "../services/authService";
 import { createBattleV2Socket } from "../transport/websocket/battleV2WebSocket";
 
 export type OnlineStatusV2 = OnlineSessionStateV2["status"];
@@ -12,8 +12,7 @@ export function useOnlineBattleV2(_db: CardDatabase, accountId?: string) {
   const session = useRef<ReturnType<typeof startOnlineSessionV2> | null>(null);
   useEffect(() => {
     setState(initialSessionV2);
-    const active = startOnlineSessionV2(setState, createBattleV2Socket, async () =>
-      (await supabase.auth.getSession()).data.session?.access_token);
+    const active = startOnlineSessionV2(setState, createBattleV2Socket, getAccessToken);
     session.current = active;
     return () => {
       session.current = null;

@@ -1,7 +1,8 @@
+import { sourcePlaced } from "../effects/sourceEvents";
 import { battleRoles, eventOf, fieldChoices, hasFeature, openFieldZones, opponentOf, parseFieldZone as parseZone, parseZone as parseFieldLocation, useKey, zoneChoice } from "../effects/selectors";
 import { placeOnField, turnModifier } from "../effects/combinations";
 import type { GameStateV2, PlayerIndex } from "../model";
-import { effectiveValueV2 } from "../effects/atomicOps";
+import { effectiveValueV2 } from "../effects/effectiveValues";
 import { registerEffectV2, type EffectDefinitionV2 } from "../effects/registry";
 
 function locationTargeting(state: GameStateV2, actor: PlayerIndex, prompt: string) {
@@ -161,7 +162,7 @@ const definitions: EffectDefinitionV2[] = [
     trigger: "CHARACTER_PLACED",
     sourceZones: ["field"],
     ruleRefs: ["301.3", "301.14", "301.32", "304.1"],
-    eventFilter: (_state, _actor, source, context) => eventOf(context, "CHARACTER_PLACED")?.cardId === source,
+    eventFilter: sourcePlaced,
     condition: (state, actor) => battleRoles(state, actor).some((id) => effectiveValueV2(state, id, "power") <= 4500),
     targeting: (state, actor) => ({ choices: battleRoles(state, actor).filter((id) => effectiveValueV2(state, id, "power") <= 4500), min: 1, max: 1, prompt: "选择控制方战区 1 张战力 4500 或以下角色撤退" }),
     buildOperations: (_state, _actor, _source, targets) => [{ kind: "RETREAT", cardIds: [targets[0]] }],

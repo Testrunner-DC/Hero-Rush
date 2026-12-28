@@ -7,7 +7,7 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import type { Card } from "../types/card";
+import type { Card } from "@hero-rush/game-core/card";
 import LocalizedCardFace from "./LocalizedCardFace";
 import PaginationControls from "./PaginationControls";
 import { CARD_PAGE_SIZE, paginateItems } from "../utils/pagination";

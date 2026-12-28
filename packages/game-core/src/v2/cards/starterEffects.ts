@@ -2,7 +2,7 @@ import { battleControllerV2 } from "../control";
 import { battleRoles, eventOf, faceUpRoles, fieldZones, hasFeature, opponentOf, useKey } from "../effects/selectors";
 import { turnModifier } from "../effects/combinations";
 import type { AtomicOperationV2, FieldZoneV2, GameStateV2, PlayerIndex } from "../model";
-import { effectiveValueV2 } from "../effects/atomicOps";
+import { effectiveValueV2 } from "../effects/effectiveValues";
 import { effectTargetFilter } from "../effects/targeting";
 import { registerEffectV2, type EffectContextV2, type EffectDefinitionV2 } from "../effects/registry";
 

@@ -43,6 +43,7 @@ async function check(browser, [locale, width, practice, start, keep, activate, c
   });
   context.setDefaultTimeout(10000);
   const page = await context.newPage();
+  const sent = [];
   const selected = [];
   const errors = [];
   let prepared = false;
@@ -56,6 +57,7 @@ async function check(browser, [locale, width, practice, start, keep, activate, c
       const server = route.connectToServer();
       route.onMessage(data => {
         const msg = JSON.parse(data);
+        sent.push(structuredClone(msg));
         if (msg.type === "SANDBOX_CREATE_V2") msg.players.forEach(player => { player.deckSelection = deckSelection; });
         if (msg.payload?.command?.type === "ACTIVATE_EFFECT") selected.push(msg.payload.command);
         server.send(JSON.stringify(msg));
@@ -75,7 +77,10 @@ async function check(browser, [locale, width, practice, start, keep, activate, c
     await page.goto(origin + "/battle");
     await press(button(page, practice));
     if (!mobile) await page.getByRole("checkbox", { name: "开启新手操作引导" }).check();
+    await page.locator('[data-ui-contract="hero-rush-v2-lobby-sandbox-setup"]').waitFor();
     await press(button(page, start));
+    await page.waitForURL(origin + "/battle/sandbox");
+    await page.locator('[data-ui-contract="hero-rush-v2-fullscreen-sandbox"]').waitFor();
     for (let i = 0; i < 2; i++) {
       const previous = await page.locator('[data-ui-contract="hero-rush-v2-mulligan-six-card-grid"] button').first().elementHandle();
       await press(button(page, keep));
@@ -114,6 +119,35 @@ async function check(browser, [locale, width, practice, start, keep, activate, c
     }
     await place(retreat, '[data-zone="vanguard"] button[data-card-instance]', "vanguard");
     await place(voidLabel, "[data-effect-choice-zone]", "rear");
+    const created = sent.filter(m => m.type === "SANDBOX_CREATE_V2");
+    assert.equal(created.length, 1);
+    assert.deepEqual(created[0].players.map(p => [p.name, p.deckSelection.deck.length, p.deckSelection.rushDeck.length]),
+      last.players.map(p => [p.name, 50, 9]));
+    assert.equal(await page.locator('article[data-perspective="self"]').getAttribute("data-seat"), "0");
+    const match = last.matchId;
+    const activeMatch = () => page.evaluate(() => sessionStorage.getItem("hero-rush:v2:active-sandbox"));
+    assert.equal(await activeMatch(), match);
+    if (!mobile) {
+      await press(button(page, "GM 面板"));
+      const panel = page.locator('aside[aria-label="GM 面板"]');
+      await panel.getByText("状态诊断", { exact: true }).click();
+      await panel.getByText(last.stateHash, { exact: true }).waitFor();
+      await panel.getByText("效果原子目录", { exact: true }).click();
+      await panel.locator("code").getByText("DRAW", { exact: true }).waitFor();
+      await press(button(panel, "玩家 2"));
+      const count = last.players[1].handCount;
+      const hash = last.stateHash;
+      await press(button(panel, "目标玩家抽 1 张"));
+      await panel.getByText(hash, { exact: true }).waitFor({ state: "detached" });
+      assert.equal(last.players[1].handCount, count + 1);
+      const atoms = sent.filter(m => m.type === "SANDBOX_COMMAND_V2" && m.payload.kind === "ATOMIC");
+      assert.deepEqual(atoms.map(m => m.payload.operations), [[{ kind: "DRAW", actor: 1, count: 1 }]]);
+      await panel.locator("header button").click();
+    }
+    await press(page.locator('a[href="/battle"]:visible').first());
+    await page.locator(".hra-lobby").waitFor();
+    assert.equal(await activeMatch(), null);
+    assert.deepEqual(sent.filter(m => m.type === "SANDBOX_CLOSE_V2").map(m => m.matchId), [match]);
     assert.deepEqual(errors, []);
     console.log(locale + " 撤退区及虚空区起动、取消、重新选择和实际放置通过。");
   } finally {

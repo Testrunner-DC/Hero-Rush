@@ -12,7 +12,7 @@ const checks = [
   ["服务端 V2 默认关闭", environment.includes("BATTLE_V2_ENABLED=false")],
   ["卡池门禁默认关闭", environment.includes("BATTLE_V2_ENFORCE_CARD_POOL=false")],
   ["/battle 由 V2 大厅接管", app.includes('<Route path="/battle"') && app.includes('<BattlePageV2 db={db}')],
-  ["旧 /battle-v2 入口收敛到 /battle", app.includes('path="/battle-v2" element={<Navigate to="/battle" replace />}')],
+  ["对战大厅仅使用 /battle", !app.includes('path="/battle-v2"')],
   ["V1 路由和页面入口已移除", !app.includes('path="/battle-legacy"') && !app.includes('from "./pages/BattlePage"')],
   ["生产启用必须强制卡池门禁", server.includes('process.env.NODE_ENV === "production"')
     && server.includes('process.env.BATTLE_V2_ENFORCE_CARD_POOL !== "true"')],

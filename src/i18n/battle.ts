@@ -30,6 +30,7 @@ const labels: Readonly<Record<string, Copy> & Record<GameEventV2["type"], Copy>>
   "结附区": ["Attached", "结附区", "การ์ดแนบ"],
   "卡组顶": ["Deck top", "卡组顶", "บนเด็ค"],
   "卡组顶排序": ["Deck order", "卡组顶排序", "เรียงเด็ค"],
+  "常驻效果顺序": ["Continuous effect order", "常驻效果顺序", "ลำดับเอฟเฟกต์ต่อเนื่อง"],
   "同时触发效果顺序": ["Trigger order", "同时触发效果顺序", "ลำดับเอฟเฟกต์"],
   "高等级号召支付": ["High-level call cost", "高等级号召支付", "ค่าร่ายระดับสูง"],
   "结束阶段弃牌": ["End phase discard", "结束阶段弃牌", "ทิ้งการ์ดเมื่อจบเทิร์น"],
@@ -200,6 +201,8 @@ const labels: Readonly<Record<string, Copy> & Record<GameEventV2["type"], Copy>>
   "SD01 现实 预组": ["SD01 Reality", "SD01 现实 预组", "SD01 ความจริง"],
   "SD02 心灵 预组": ["SD02 Mind", "SD02 心灵 预组", "SD02 จิตใจ"],
   "SD03 空间 预组": ["SD03 Space", "SD03 空间 预组", "SD03 มิติ"],
+  "SD05 灵魂": ["SD05 Soul", "SD05 灵魂", "SD05 วิญญาณ"],
+  "SD06 力量": ["SD06 Power", "SD06 力量", "SD06 พลัง"],
   "SD04 时间 预组": ["SD04 Time", "SD04 时间 预组", "SD04 เวลา"],
   "选择此卡 1 张【蛛网】结附卡与此卡互相替换": ["Choose 1 Web attachment to swap with this card.", "选择此卡 1 张【蛛网】结附卡与此卡互相替换", "เลือกการ์ดแนบใยแมงมุม 1 ใบเพื่อสลับกับใบนี้"],
   "选择敌方战区 1 张角色，本回合战力 -1000": ["Choose 1 enemy character in a BATTLE ZONE. It loses 1000 Power this turn.", "选择敌方战区 1 张角色，本回合战力 -1000", "เลือกตัวละครศัตรูในสนามรบ 1 ใบ ลดพลัง 1000 ในเทิร์นนี้"],
@@ -369,6 +372,7 @@ export function battlePrompt(decision: Prompt, t: Translate): string {
 }
 
 const errors: Readonly<Record<string, Copy> & Record<CommandErrorCodeV2, Copy>> = {
+  INVALID_VIEW: ["Invalid match data. Refresh the page to reconnect.", "对局数据不匹配，请刷新页面重新连接。", "ข้อมูลเกมไม่ตรงกัน โปรดรีเฟรชหน้าเพื่อเชื่อมต่ออีกครั้ง"],
   OPPONENT_PAUSED: ["Take over to finish this choice.", "请接管对局完成这次选择。", "เล่นแทนบอตเพื่อเลือกให้เสร็จ"],
   MANUAL_ONLY: ["Take over to control both sides.", "接管后可操作双方。", "เลือกเล่นแทนเพื่อควบคุมทั้งสองฝ่าย"],
   HISTORY_UNAVAILABLE: ["No move to restore.", "没有可恢复的练习步骤。", "ไม่มีขั้นตอนให้ย้อนกลับ"],

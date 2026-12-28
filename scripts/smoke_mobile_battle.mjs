@@ -127,7 +127,9 @@ async function checkMobile(browser, [locale, practice, start, details, minimize,
     await button(modal.locator("header"), details).tap();
     const sidebar = page.locator(ui("floating-card-detail"));
     await sidebar.locator("[data-full-card] img").first().waitFor();
-    await sidebar.locator("button").first().tap();
+    if (locale === "zh-CN") await page.keyboard.press("Escape");
+    else await sidebar.locator("button").first().tap();
+    await sidebar.waitFor({ state: "detached" });
     await modal.locator('button[aria-pressed="true"]').waitFor();
     await button(modal, minimize).tap();
     await button(page, restore).tap();
@@ -168,7 +170,7 @@ async function checkMobile(browser, [locale, practice, start, details, minimize,
     await page.touchscreen.tap(savePoint.x, savePoint.y);
     releaseSave();
     await button(page, replace).waitFor();
-    if (saved !== 1) throw new Error("Repeated save");
+    if (saved !== 1) throw new Error("Expected one save command, observed " + saved);
     await button(page, close).tap();
 
     step("断线后找回同一练习房、种子与存点");

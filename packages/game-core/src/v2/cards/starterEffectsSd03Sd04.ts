@@ -1,8 +1,8 @@
 import { hasEffectMoveTarget, movableToBase, movementOperation, movementTargeting } from "../effects/battleBaseTargets";
 import { canMoveByEffect, battleRoles, eventOf, faceUpRoles, fieldChoices, hasFeature, openFieldZones, opponentOf, useKey } from "../effects/selectors";
 import { coverableDeckCount, coverDeckTop, drawThenDiscard, fieldPlacement, ifSuccessful, turnModifier } from "../effects/combinations";
-import type { AtomicOperationV2, FieldZoneV2, GameStateV2, PlayerIndex } from "../model";
-import { effectiveValueV2 } from "../effects/atomicOps";
+import type { AtomicOperationV2, GameStateV2, PlayerIndex } from "../model";
+import { effectiveValueV2 } from "../effects/effectiveValues";
 import { registerEffectV2, type EffectContextV2, type EffectDefinitionV2 } from "../effects/registry";
 
 const baseCount = (state: GameStateV2, actor: PlayerIndex): number => state.players[actor].baseCards.length + state.players[actor].baseCovered.length;

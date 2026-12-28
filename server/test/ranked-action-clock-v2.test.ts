@@ -97,7 +97,6 @@ describe("排名赛决策超时", () => {
     expect(room.journalSnapshot).toEqual([]);
     const replay = await new ReplayServiceV2(persistence, catalog).load(room.id, { kind: "public" });
     expect(replay.fact).toMatchObject({ finishReason: "action_timeout", winnerSeat: other });
-    expect(replay.verifiedWithCurrentRuntime).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
   });
 

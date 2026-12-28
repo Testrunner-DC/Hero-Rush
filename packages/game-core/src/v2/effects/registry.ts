@@ -24,6 +24,8 @@ export interface EffectDefinitionV2 {
   trigger?: GameEventV2["type"];
   sourceZones?: Array<"hand" | "field" | "base" | "retreat" | "void" | "timeline" | "attachment">;
   optional?: boolean;
+  /** A later step of the same printed effect, before any derived triggers (304.1.h). */
+  continuation?: true;
   /** Who answers this effect's targeting prompt; effect operations still resolve for the source controller. */
   targetingActor?: "controller" | "opponent";
   /** The choice only supplies information, e.g. copying a printed value. */

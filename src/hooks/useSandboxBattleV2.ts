@@ -12,7 +12,7 @@ import {
   type PracticeLevelV2 as PracticeLevel,
   type SandboxCommandPayloadV2Message,
 } from "@hero-rush/protocol";
-import { supabase } from "../transport/supabase/client";
+import { getAccessToken } from "../services/authService";
 import { createBattleV2Socket } from "../transport/websocket/battleV2WebSocket";
 
 const identityKey = "hero-rush:v2:resume-token";
@@ -96,12 +96,14 @@ export function useSandboxBattleV2() {
       const ws = createBattleV2Socket();
       wsRef.current = ws;
       ws.onopen = async () => {
-        const { data } = await supabase.auth.getSession();
+        let accessToken: string | undefined;
+        try { accessToken = await getAccessToken(); }
+        catch { ws.close(); return; }
         if (wsRef.current !== ws || ws.readyState !== WebSocket.OPEN) return;
         ws.send(JSON.stringify({
           type: "HELLO_V2",
           protocolVersion: PROTOCOL_VERSION_V2,
-          accessToken: data.session?.access_token,
+          accessToken,
           resumeToken: sessionStorage.getItem(identityKey) ?? undefined,
         }));
         heartbeat = setInterval(() => {

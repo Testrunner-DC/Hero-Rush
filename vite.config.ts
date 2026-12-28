@@ -133,7 +133,8 @@ function entryBundleBudget(): Plugin {
           jsGzip += gzipSync(chunk.code).length;
           for (const id of chunk.moduleIds) {
             const path = id.replaceAll("\\", "/");
-            if (/\/src\/(?:i18n\/cards\/|pages\/BattlePageV2\b)/.test(path)) eagerModules.add(path);
+            if (/\/src\/(?:i18n\/cards\/|pages\/BattlePageV2\b|components\/battle-v2\/BattleScreenV2\b|transport\/supabase\/client\b)/.test(path)
+              || path.includes("/node_modules/@supabase/")) eagerModules.add(path);
           }
           for (const css of chunk.viteMetadata?.importedCss ?? []) styles.add(css);
           chunk.imports.forEach(visit);

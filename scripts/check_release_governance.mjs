@@ -17,7 +17,7 @@ const pkg = JSON.parse(pkgText);
 const checks = [
   [pkg.scripts["verify:focused"] && pkg.scripts["verify:batch"] && pkg.scripts["verify:release"], "缺少 Focused/Batch/Release 统一入口"],
   [pkg.scripts.test === "npm run verify:batch", "根级 test 未绑定 Batch 语义"],
-  [pkg.scripts["test:application"] === "vitest run --exclude packages/game-core/**", "Batch 未显式排除已单独执行的 game-core"],
+  [pkg.scripts["test:application"] === "vitest run --maxWorkers=4 --exclude packages/game-core/**", "应用测试必须限制并发并排除已单独执行的 game-core"],
   [workflow.includes("npm run verify:release") && !workflow.includes("npm test -w hero-rush-server"), "CI 与本地 Release 语义仍不一致"],
   [deploy.includes("create_release_manifest.mjs") && deploy.includes("--commit \"$sha\"") && deploy.includes("--asset-manifest"), "服务器未绑定提交与卡图版本生成发布清单"],
   [admin.includes("release: options.releaseIdentity"), "健康探针未公开发布身份"],

@@ -29,7 +29,7 @@ export class PrivateRematchesV2 {
     for (const participant of participants) {
       const session = [...sessions].find(candidate => candidate.connectionId === participant.connection?.connectionId
         && candidate.matchGeneration === participant.connection.generation && candidate.userId === participant.userId
-        && candidate.matchId === matchId && candidate.supportsRematch && candidate.ws.readyState === WebSocket.OPEN);
+        && candidate.matchId === matchId && candidate.ws.readyState === WebSocket.OPEN);
       if (!session) return;
       players.push({ session, name: participant.name, deck: participant.deck, rushDeck: participant.rushDeck });
     }

@@ -280,6 +280,64 @@ describe("MatchRoomV2 M1 联机纵向切片", () => {
     }
   });
 
+  it("自然终局随最后一条命令写入一次，统计带上最后一次操作，不另发独立终局写入", async () => {
+    const kernel = new GameCoreKernelPortV2();
+    const { room, store } = fixture(undefined, { kernel });
+    const append = vi.spyOn(store, "appendEvent");
+    const finalize = vi.spyOn(store, "finalizeMatch");
+    await room.sendInitial();
+    const actor = room.snapshot.firstPlayer;
+    const cardId = room.snapshot.players[actor].hand[0];
+    const cardNo = room.snapshot.cards[cardId].cardNo;
+    // The room owns the transaction. A terminal result is supplied by the
+    // kernel port so this test does not depend on the playable card pool.
+    vi.spyOn(kernel, "execute").mockImplementationOnce(state => {
+      const final = { ...state, revision: state.revision + 1, status: "finished" as const,
+        decision: null, winner: actor, flow: { kind: "FINISHED" as const, actor } };
+      return { ok: true, state: final, stateHash: kernel.hash(final),
+        events: [{ type: "GAME_WON", winner: actor, reason: "timeline" }] };
+    });
+    room.enqueueCommand(actor, room.players[actor].connection!, actionCommand(room, "last", {
+      type: "ACTIVATE_EFFECT", sourceCardId: cardId, effectId: "finish",
+    }));
+    await room.whenIdle();
+    expect(append).toHaveBeenCalledTimes(1);
+    const { terminal, stateHash } = append.mock.calls[0][0];
+    expect(terminal?.fact).toMatchObject({ finishReason: "game_rule", winnerSeat: actor, finalStateHash: stateHash,
+      acceptedCommandCount: 1, cardUsage: [{ seat: actor, cardNo, action: "effect", count: 1 }] });
+    expect(finalize).not.toHaveBeenCalled();
+    expect(store.facts.get(room.id)).toEqual(terminal?.fact);
+    expect(room.isEnded).toBe(true);
+  });
+
+  it("同一部署只向本席与裁判发送盖卡编号，对手与公开观众只见行动和抽卡数", async () => {
+    const { room, sockets, store, connections } = fixture();
+    await room.sendInitial();
+    const actor = room.snapshot.firstPlayer;
+    const other = actor === 0 ? 1 : 0;
+    for (const seat of [actor, other] as const) {
+      room.enqueueCommand(seat, room.players[seat].connection!, command(room, seat, "setup-" + seat, []));
+      await room.whenIdle();
+      for (const socket of sockets) socket.take("STATE_UPDATED_V2");
+    }
+    const spectator = new FakeSocket(), referee = new FakeSocket();
+    room.observe(connections.attachObserver("public", spectator), "public", "watch");
+    room.observe(connections.attachObserver("ref", referee), "referee", "judge");
+    const cardId = room.snapshot.players[actor].hand[0];
+    room.enqueueCommand(actor, room.players[actor].connection!, actionCommand(room, "deploy", { type: "DEPLOY_BASE", cardId }));
+    await room.whenIdle();
+    const publicEvent = { type: "BASE_DEPLOYED", actor, drawnCount: 1 };
+    for (const message of [sockets[other].take("STATE_UPDATED_V2"), spectator.take("OBSERVED_STATE_UPDATED_V2")]) {
+      expect(message.events).toEqual([publicEvent]);
+      expect(JSON.stringify(message)).not.toContain(cardId);
+    }
+    for (const message of [sockets[actor].take("STATE_UPDATED_V2"), referee.take("OBSERVED_STATE_UPDATED_V2")]) {
+      expect(message.events).toEqual([{ ...publicEvent, cardId }]);
+    }
+    expect(store.events.get(room.id)?.at(-1)?.events).toEqual([{ ...publicEvent, cardId }]);
+    await room.prepareForShutdown();
+  });
+
   it("公开与裁判观战由服务端投影，并在命令后收到只读更新", async () => {
     const { room, sockets, connections } = fixture();
     await room.sendInitial();

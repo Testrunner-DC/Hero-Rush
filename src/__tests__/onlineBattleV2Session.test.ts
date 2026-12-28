@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ENGINE_VERSION_V2, RULESET_VERSION_V2 } from "@hero-rush/game-core/client";
+import { STATE_SCHEMA_VERSION_V2, EVENT_SCHEMA_VERSION_V2 } from "@hero-rush/protocol";
 import { initialSessionV2, startOnlineSessionV2 } from "../battle-v2/onlineBattleV2Session";
 
 const resumeToken = "resume-token-00001";
@@ -6,15 +8,16 @@ const matchKey = "hero-rush:v2:active-match";
 const matchId = "online";
 const hash = "1234567890abcdef";
 const snapshot = (revision = 0, finished = false) => ({
-  matchId, rulesetVersion: "1.04", engineVersion: "test", revision, stateHash: hash, viewer: 0,
+  matchId, rulesetVersion: RULESET_VERSION_V2, engineVersion: ENGINE_VERSION_V2, revision, stateHash: hash, viewer: 0,
   players: [{ name: "me" }, { name: "you" }], flow: { kind: finished ? "FINISHED" : "ACTION" },
   status: finished ? "finished" : "playing", winner: finished ? 0 : null,
   availableActions: finished ? [] : ["END_ACTION_PHASE"], legalActions: [],
 });
-const found = { type: "MATCH_FOUND_V2", matchId, seat: 0, opponentName: "you", revision: 0, stateHash: hash, state: snapshot() };
+const found = { type: "MATCH_FOUND_V2", stateSchemaVersion: STATE_SCHEMA_VERSION_V2, matchId, seat: 0, opponentName: "you", revision: 0, stateHash: hash, state: snapshot() };
 const ready = { type: "READY_V2", connectionId: "connection", userId: "guest", authenticated: false, resumeToken };
 const update = (revision: number, finished = false) => ({
   type: "STATE_UPDATED_V2", matchId, revision, stateHash: hash, state: snapshot(revision, finished),
+  stateSchemaVersion: STATE_SCHEMA_VERSION_V2, eventSchemaVersion: EVENT_SCHEMA_VERSION_V2,
   events: [{ type: "TURN_CARDS_DRAWN", count: 2 }],
 });
 
@@ -63,6 +66,22 @@ afterEach(() => {
 });
 
 describe("online session lifecycle", () => {
+  it.each([
+    { ...found, stateSchemaVersion: undefined },
+    { ...found, state: { ...snapshot(), engineVersion: "unsupported" } },
+    { ...found, state: { ...snapshot(), rulesetVersion: "unsupported" } },
+  ])("stops retrying when the server sends an incompatible board %#", async message => {
+    const { first, sockets, state, session } = setup();
+    await first.open();
+    first.message(ready);
+    first.message(message);
+    first.drop();
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(sockets).toHaveLength(1);
+    expect(state()).toMatchObject({ status: "error", battle: { view: null, lastError: { code: "INVALID_VIEW" } } });
+    session.close();
+  });
+
   it("uses the signed-in identity instead of a stale guest for ranked matchmaking", async () => {
     sessionStorage.setItem("hero-rush:v2:resume-token", resumeToken);
     const { first, session } = setup(async () => "signed-in");

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import BattlePageV2 from "../pages/BattlePageV2";
 import BattleSandboxPageV2 from "../pages/BattleSandboxPageV2";
 import { LocaleProvider } from "../i18n/locale";
-import type { CardDatabase } from "../types/card";
+import type { CardDatabase } from "@hero-rush/game-core/card";
 import { initialOnlineBattleStateV2 } from "../battle-v2/onlineBattleV2State";
 
 const online = { status: "connected", opponentConnected: true, battle: initialOnlineBattleStateV2 };

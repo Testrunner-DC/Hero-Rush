@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Usage: node scripts/smoke_preview_battle.mjs [path/to/playwright] [path/to/chrome]
 // Alternatively set PLAYWRIGHT_PATH and CHROME_PATH. No browser or package downloads.
+import { useFixture } from "./browser/entry.mjs";
 import { testBattleSocket } from "./test_battle_socket.mjs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -27,7 +28,7 @@ async function localContext(browser) {
     return route.continue();
   });
   // Keep local HMR and game sockets native, including the HMR subprotocol.
-  await fixture.connect(context);
+  await fixture.connect(context, { routed: false });
   await context.routeWebSocket(url => url.origin !== socketOrigin && url.origin !== "ws://127.0.0.1:5177", ws => ws.close());
   return context;
 }
@@ -111,7 +112,6 @@ async function checkReplayBoard(browser) {
     await page.setViewportSize({ width: 360, height: 780 });
     const side = { deck: 40, hand: 6, covered: 1, rush: 0, retreat: 0, base: [], rear: [], vanguard: [], flankLeft: [], flankRight: [] };
     const replay = {
-      verifiedWithCurrentRuntime: true,
       fact: { matchId: "demo-match", rulesetVersion: "test-rule", engineVersion: "test-engine", cardDataVersion: "test-data", finishReason: "game_rule", turnCount: 2, finishedAt: "2026-12-27T00:00:00Z", players: [{ seat: 0, displayName: "One" }, { seat: 1, displayName: "Two" }] },
       events: [[{ type: "CHARACTER_SUMMONED", actor: 0, destination: "vanguard" }],
         [{ type: "TURN_ENDED", actor: 0, nextActor: 1 }], [{ type: "BASE_DEPLOYED", actor: 1, drawnCount: 1 }]],
@@ -120,22 +120,7 @@ async function checkReplayBoard(browser) {
         sides: [{ ...side, vanguard: step ? [["BP01-002-MR", 3500]] : [] }, { ...side, covered: step === 3 ? 2 : 1 }],
       })),
     };
-    await context.route(url => url.origin === origin && url.pathname === "/src/main.tsx", async route => {
-      const response = await route.fetch();
-      const entry = await response.text();
-      // Keep Vite's HMR query in the auth import. An unversioned second
-      // import would provide a different React context from useAuth().
-      const imports = entry.split("\n").filter(line => line.startsWith("import ") || line.startsWith("var React")).join("\n")
-        .replace("import { AuthProvider }", "import { AuthContext }");
-      await route.fulfill({ response, body: imports + `
-        import ReplayPage from "/src/pages/ReplayPage.tsx";
-        const h = React.createElement;
-        const demo = {session: {access_token: "synthetic-local-test"}, user: {id: "demo"}};
-        ReactDOM.createRoot(document.getElementById("root")).render(
-          h(BrowserRouter, null, h(AuthContext.Provider, {value: demo}, h(LocaleProvider, null, h(ReplayPage))))
-        );
-      ` });
-    });
+    await useFixture(context, "replay.jsx");
     await context.route(origin + "/api/replays**", route => {
       const path = new URL(route.request().url()).pathname;
       if (path === "/api/replays") {
@@ -232,9 +217,9 @@ async function checkPreferences(browser) {
     const remove = page.locator("aside article").getByRole("button", { name: /^减少 / }).last();
     await remove.waitFor();
     stage = "组牌器列出不支持的卡号";
-    const unsupported = "A0011J0011P0032";
+    const unsupported = "A0011M0011P0032";
     const dialog = page.getByRole("dialog", { name: "导入卡组" });
-    const warning = dialog.getByRole("alert").filter({ hasText: "SD05-001, BP02-003" });
+    const warning = dialog.getByRole("alert").filter({ hasText: "PB02-001, BP02-003" });
     await button(page, "导入").click();
     await dialog.getByRole("textbox").fill(unsupported);
     await button(dialog, "导入").click();
@@ -262,7 +247,7 @@ async function checkPreferences(browser) {
     await page.getByRole("button", { name: /^我的卡组 \(/ }).click();
     await page.getByPlaceholder("粘贴卡组码或分享链接").fill(unsupported);
     await button(page, "导入卡组码").click();
-    const alert = page.getByRole("alert").filter({ hasText: "SD05-001, BP02-003" });
+    const alert = page.getByRole("alert").filter({ hasText: "PB02-001, BP02-003" });
     await alert.filter({ hasText: "主卡组" }).waitFor();
     for (const [lang, label] of [["en", "Unsupported main-deck"], ["th", "เด็คหลัก"]]) {
       await page.locator("header select").first().selectOption(lang);

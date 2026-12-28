@@ -2,8 +2,10 @@ import { commandRejectionV2 } from "./commandPolicy";
 import { controlledFaceUpCardsV2 } from "./control";
 import { promoSummonPaymentForbiddenV2 } from "./cards/promoContinuous";
 import { conflictsWithUniqueV2, hasKeywordV2 } from "./effects/keywords";
+import { cardHasEffectIdentityV2 } from "./effects/copying";
+import { isCardEffectSuppressedV2 } from "./effects/suppression";
 import { battleFieldZonesV2 } from "./battleTargetRules";
-import { effectiveValueV2 } from "./effects/atomicOps";
+import { effectiveValueV2 } from "./effects/effectiveValues";
 import type { BattleBaseLocationV2, GameStateV2, PlayerIndex } from "./model";
 
 export function summonRequiresPaymentV2(effectiveLevel: number): boolean {
@@ -67,9 +69,12 @@ function reachableLevels(state: GameStateV2, actor: PlayerIndex, candidates: rea
   return reachable;
 }
 
+const allSummonSlots: readonly BattleBaseLocationV2[] = ["base", ...battleFieldZonesV2];
+
 export function createSummonInspectorV2(state: GameStateV2, actor: PlayerIndex) {
   const player = state.players[actor];
   const controlled = controlledFaceUpCardsV2(state, actor);
+  let open: BattleBaseLocationV2[] | undefined;
   let payment: { candidates: string[]; levels: Set<number> } | undefined;
 
   return function inspect(cardId: string, visibleLevel?: number) {
@@ -93,6 +98,9 @@ export function createSummonInspectorV2(state: GameStateV2, actor: PlayerIndex) 
     if (!player.hand.includes(cardId)) return commandRejectionV2("INVALID_SOURCE", "号召卡牌不在手牌中");
     const card = state.cards[cardId];
     if (!card || card.deckKind !== "main") return commandRejectionV2("INVALID_SOURCE", "只能号召角色卡");
+    if (cardHasEffectIdentityV2(state, cardId, "SD05-012") && !isCardEffectSuppressedV2(state, cardId)) {
+      return commandRejectionV2("EFFECT_NOT_AVAILABLE", "此卡在手牌中不能被号召");
+    }
     if (summonKind !== "action" && !hasKeywordV2(state, cardId, "counter")) {
       return commandRejectionV2("EFFECT_NOT_AVAILABLE", "该手牌角色不具备【应对】，不能进行应对号召");
     }
@@ -104,7 +112,8 @@ export function createSummonInspectorV2(state: GameStateV2, actor: PlayerIndex) 
     }
     const summonLevel = visibleLevel ?? effectiveValueV2(state, cardId, "level");
     if (!summonRequiresPaymentV2(summonLevel)) {
-      return { ok: true, summonKind, summonLevel, candidates: null } as const;
+      open ??= availableSummonDestinationsV2(state, actor);
+      return { ok: true, summonKind, summonLevel, candidates: null, destinations: open } as const;
     }
     if (!payment) {
       const candidates = paymentCandidatesV2(state, actor);
@@ -113,6 +122,7 @@ export function createSummonInspectorV2(state: GameStateV2, actor: PlayerIndex) 
     if (!payment.levels.has(summonLevel)) {
       return commandRejectionV2("COST_MISMATCH", "己方场上没有可精确支付该 Lv 的撤退组合");
     }
-    return { ok: true, summonKind, summonLevel, candidates: payment.candidates } as const;
+    // 301.43: a payment can free any occupied slot. Recheck after the retreat.
+    return { ok: true, summonKind, summonLevel, candidates: payment.candidates, destinations: allSummonSlots } as const;
   };
 }

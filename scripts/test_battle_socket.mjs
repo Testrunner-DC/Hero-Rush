@@ -24,13 +24,25 @@ export async function testBattleSocket() {
   return {
     origin: "ws://" + base,
     close: () => server.close(),
-    async connect(context) {
-      await context.route(/\/src\/transport\/websocket\/battleV2WebSocket\.ts(?:\?.*)?$/, async route => {
-        const response = await route.fetch({ maxRedirects: 0 });
-        const body = await response.text();
-        assert.ok(body.includes("ws://127.0.0.1:5177/ws/"));
-        await route.fulfill({ response, body: body.replaceAll("ws://127.0.0.1:5177/ws/", "ws://" + base + "/ws/") });
-      });
+    async connect(context, { routed = true } = {}) {
+      // Redirect the local game socket at the browser boundary. Leave Vite HMR,
+      // the real URL resolver and native message/close semantics intact.
+      await context.addInitScript(({ target, routed }) => {
+        // Native multi-window tests need the override on the very first popup
+        // connection. Practice tests intercept frames, so wrap Playwright's
+        // socket after its init script but before the app's deferred modules.
+        function install() {
+          const NativeSocket = window.WebSocket;
+          window.WebSocket = new Proxy(NativeSocket, {
+            construct(Socket, args, newTarget) {
+              if (String(args[0]) === "ws://127.0.0.1:5177/ws/") args[0] = target;
+              return Reflect.construct(Socket, args, newTarget);
+            },
+          });
+        }
+        if (routed) document.addEventListener("readystatechange", install, { once: true });
+        else install();
+      }, { target: "ws://" + base + "/ws/", routed });
     },
   };
 }

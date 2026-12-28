@@ -11,7 +11,7 @@ import { LocaleProvider, translator } from "../i18n/locale";
 import type { ReplayDocumentV2 } from "../transport/http/replayApi";
 
 const replay: ReplayDocumentV2 = {
-  replaySchemaVersion: 1, verifiedWithCurrentRuntime: true, viewpoint: "player",
+  replaySchemaVersion: 1, viewpoint: "player",
   fact: {
     players: [{ seat: 0, displayName: "A", firstPlayer: true }, { seat: 1, displayName: "B", firstPlayer: false }],
     matchId: "match", rulesetVersion: "old", cardDataVersion: "old", engineVersion: "old", mode: "casual",
@@ -81,9 +81,9 @@ it("keeps only face-up prints, power and counts, and never substitutes an archiv
   };
   const frame = { step: 0, ...publicBoardV2({ activePlayer: 0, turnNumber: 1, players: [side, side] }) };
   expect(JSON.stringify(frame)).not.toMatch(/tracking-id|hidden-|instanceId|decision/);
-  const render = (verified: boolean, step: number) => renderToStaticMarkup(
-    <LocaleProvider><ReplayTimeline replay={{ ...replay, verifiedWithCurrentRuntime: verified,
-      frames: Array.from({ length: replay.events.length + 1 }, (_, index) => ({ ...frame, step: step + index })),
+  const render = (complete: boolean, step: number) => renderToStaticMarkup(
+    <LocaleProvider><ReplayTimeline replay={{ ...replay,
+      frames: Array.from({ length: replay.events.length + Number(complete) }, (_, index) => ({ ...frame, step: step + index })),
     }} /></LocaleProvider>);
   expect(render(true, 0)).toContain("SD01-001-C");
   expect(render(true, 0)).toContain("3200");

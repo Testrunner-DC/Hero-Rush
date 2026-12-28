@@ -8,7 +8,7 @@ import { useLocale } from "../i18n/locale";
  */
 
 import { useState } from "react";
-import type { Deck } from "../types/card";
+import type { Deck } from "@hero-rush/game-core/card";
 import { deckImportError } from "../i18n/deck";
 import { extractDeckCode, inspectDeckCode } from "../utils/deckCode";
 

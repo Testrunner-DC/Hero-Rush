@@ -26,12 +26,17 @@ export function battleBaseMoveIssue(
   return null;
 }
 
+function moveOptions(state: GameStateV2, actor: PlayerIndex, cardId: string) {
+  const from = locateBattleFieldCardV2(state.players[actor], cardId) ?? "base";
+  const destinations: readonly BattleBaseLocationV2[] = from === "base" ? battleFieldZonesV2 : ["base"];
+  return { from, destinations } as const;
+}
+
 export function battleBaseDestinations(
   state: GameStateV2, actor: PlayerIndex, cardId: string, origin: MoveOrigin,
 ): BattleBaseLocationV2[] {
-  const from = locateBattleFieldCardV2(state.players[actor], cardId) ?? "base";
-  const choices: readonly BattleBaseLocationV2[] = from === "base" ? battleFieldZonesV2 : ["base"];
-  return choices.filter(destination => !battleBaseMoveIssue(state, actor, { cardId, from, destination }, origin));
+  const { from, destinations } = moveOptions(state, actor, cardId);
+  return destinations.filter(destination => !battleBaseMoveIssue(state, actor, { cardId, from, destination }, origin));
 }
 
 export type BattleBaseRestriction = "CARD_MOVE_FORBIDDEN" | "BASE_FULL" | "BATTLE_FULL";
@@ -39,8 +44,7 @@ export type BattleBaseRestriction = "CARD_MOVE_FORBIDDEN" | "BASE_FULL" | "BATTL
 // Only called for a visible, face-up role during a movement decision. A single
 // occupied battle zone is not a blocker if another one is open.
 export function battleBaseRestriction(state: GameStateV2, actor: PlayerIndex, cardId: string): BattleBaseRestriction | undefined {
-  const from = locateBattleFieldCardV2(state.players[actor], cardId) ?? "base";
-  const destinations: readonly BattleBaseLocationV2[] = from === "base" ? battleFieldZonesV2 : ["base"];
+  const { from, destinations } = moveOptions(state, actor, cardId);
   for (const destination of destinations) {
     const issue = battleBaseMoveIssue(state, actor, { cardId, from, destination }, "effect");
     if (!issue) return;

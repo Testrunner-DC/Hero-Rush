@@ -30,6 +30,7 @@ export function persistedCommandKeyV2(seat: 0 | 1, commandId: string): string {
 
 /** The stored creation inputs must still describe the same seats and runtime. */
 export function validateCreationV2(creation: MatchCreationRecordV2): void {
+  validateVersions(creation);
   const { initialState, matchId, setup, players } = creation;
   if (setup.engineVersion !== initialState.match.engineVersion) {
     throw new MatchRecoveryErrorV2("UNSUPPORTED_ENGINE_VERSION", `${matchId} 创建参数与初态的引擎版本不一致`);
@@ -51,7 +52,6 @@ export function recoverMatchV2(
   catalog: CardDatabase,
   kernel: KernelPortV2,
 ): RecoveredMatchV2 {
-  validateVersions(record);
   validateCreationV2(record.creation);
   const matchId = record.creation.matchId;
   const input: CreateGameInputV2 = {
@@ -145,7 +145,7 @@ export function recoverMatchV2(
   };
 }
 
-/** Structural validation also applies to historical replays without executing old rules. */
+/** Recovery and replay share the same journal checks before execution. */
 export function validateCommandHistoryV2(
   creation: MatchCreationRecordV2,
   results: readonly PersistedCommandResultV2[],
@@ -251,8 +251,8 @@ export function rebuildGameV2WithEvents(
   return state;
 }
 
-function validateVersions(record: MatchRecoveryRecordV2): void {
-  const { recoveryVersions, initialState } = record.creation;
+function validateVersions(creation: MatchCreationRecordV2): void {
+  const { recoveryVersions, initialState } = creation;
   const checks: Array<[boolean, ConstructorParameters<typeof MatchRecoveryErrorV2>[0], string]> = [
     [recoveryVersions.contractVersion === MATCH_RECOVERY_CONTRACT_V2.contractVersion, "UNSUPPORTED_RECOVERY_CONTRACT", `恢复契约版本 ${recoveryVersions.contractVersion}`],
     [recoveryVersions.journalVersion === MATCH_RECOVERY_CONTRACT_V2.journalVersion, "UNSUPPORTED_JOURNAL_VERSION", `Journal 版本 ${recoveryVersions.journalVersion}`],
@@ -263,5 +263,5 @@ function validateVersions(record: MatchRecoveryRecordV2): void {
     [initialState.match.cardDataVersion === MATCH_RECOVERY_CONTRACT_V2.cardDataVersion, "UNSUPPORTED_CARD_DATA_VERSION", `卡牌数据版本 ${initialState.match.cardDataVersion}`],
   ];
   const failed = checks.find(([valid]) => !valid);
-  if (failed) throw new MatchRecoveryErrorV2(failed[1], `${record.creation.matchId} 不支持 ${failed[2]}`);
+  if (failed) throw new MatchRecoveryErrorV2(failed[1], `${creation.matchId} 不支持 ${failed[2]}`);
 }

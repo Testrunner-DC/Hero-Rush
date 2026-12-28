@@ -1,7 +1,7 @@
 import { battleRoles, eventOf, faceUpRoles, fieldZoneOf, hasFeature, openFieldZones, opponentOf, parseFieldZone as parseZone, useKey, zoneChoice } from "../effects/selectors";
 import { turnModifier } from "../effects/combinations";
 import type { AtomicOperationV2, FieldZoneV2, GameStateV2, PlayerIndex } from "../model";
-import { effectiveValueV2 } from "../effects/atomicOps";
+import { effectiveValueV2 } from "../effects/effectiveValues";
 import { registerEffectV2, type EffectDefinitionV2 } from "../effects/registry";
 
 const unused = (state: GameStateV2, source: string, effectId: string): boolean => !state.usage.effectUseKeysThisTurn.includes(useKey(source, effectId));

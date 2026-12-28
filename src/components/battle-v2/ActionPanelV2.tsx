@@ -2,16 +2,19 @@ import { useLocale } from "../../i18n/locale";
 import { useCardText } from "../../i18n/cardText";
 import { battleLabel, battlePrompt } from "../../i18n/battle";
 import { companionChoices, paymentHint } from "../../features/battle/presentation/selectionFeedbackV2";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useDecisionOverlay } from "./BattleOverlayV2";
 import { createPortal } from "react-dom";
 import type { BattleViewV2, Card } from "@hero-rush/game-core";
 import type { GameCommandV2Message } from "@hero-rush/protocol";
-import { effectDestinations, effectOptionLabels, effectPresentation, effectSelectionAnswer, hiddenBaseChoices, locateEffectChoiceCards, moveTrigger, triggerPanelKey, type EffectChoiceZoneV2 } from "../../features/battle/presentation/decisionPresentationV2";
+import { effectDestinations, effectOptionLabels, effectPresentation, effectSelectionAnswer, hiddenBaseChoices, locateEffectChoiceCards, moveTrigger, type EffectChoiceZoneV2 } from "../../features/battle/presentation/decisionPresentationV2";
+import { decisionAnswer } from "../../features/battle/presentation/decisionBindingV2";
 import LocalizedCardFace from "../LocalizedCardFace";
-import { HiddenBaseChoiceButton } from "./PlayerBoardV2";
+import { HiddenBaseChoiceButton } from "./BaseZoneV2";
 
 interface ActionPanelV2Props {
   narrow?: boolean;
+  inlineHost?: HTMLElement | null;
   view: BattleViewV2;
   cardByDefinitionId: ReadonlyMap<string, Card>;
   selectedCardIds: ReadonlySet<string>;
@@ -34,16 +37,8 @@ function DecisionModalV2({ label, boardInteractive = false, children }: {
 }) {
   const { t } = useLocale();
   const title = battleLabel(label, t);
-  const [minimized, setMinimized] = useState(false);
-  useEffect(() => setMinimized(false), [label]);
-  if (minimized) return createPortal(
-    <button type="button" onClick={() => setMinimized(false)}
-      className="fixed bottom-4 right-4 z-[125] min-h-10 rounded-lg bg-[#d73723] px-4 text-[13px] font-semibold text-white shadow-md hover:bg-[#b72b1a]"
-      data-ui-contract="hero-rush-v2-restore-decision">
-      {t("Resume", "恢复", "กลับไป")} · {title}
-    </button>,
-    document.body,
-  );
+  const { ref, restore, minimize } = useDecisionOverlay(t("Resume", "恢复", "กลับไป") + " · " + title, boardInteractive);
+  if (restore) return restore;
   const placementClass = boardInteractive
     ? "pointer-events-none items-start justify-end p-2 lg:items-center lg:p-4"
     : "items-center justify-center bg-slate-950/35 py-3 pr-3 max-lg:!pl-3";
@@ -53,12 +48,12 @@ function DecisionModalV2({ label, boardInteractive = false, children }: {
   return createPortal(
     <div className={`fixed inset-0 z-[104] flex max-lg:z-[125] ${placementClass}`}
       style={boardInteractive ? undefined : { paddingLeft: "calc(var(--hero-rush-v2-detail-inset, 232px) + 16px)" }}
-      role="dialog" aria-modal={!boardInteractive} aria-label={title}
+      ref={ref} tabIndex={-1} role="dialog" aria-modal={!boardInteractive} aria-label={title}
       data-ui-contract="hero-rush-v2-decision-modal" data-board-interactive={boardInteractive || undefined}>
       <section className={`pointer-events-auto w-full ${sizeClass} overflow-y-auto overscroll-contain rounded-xl bg-white px-3 text-[13px] leading-5 text-slate-900 shadow-[0_12px_44px_rgba(15,23,42,.2)] scrollbar-thin sm:px-4`}>
         <header className="sticky top-0 z-10 mb-2 flex items-center justify-between gap-2 bg-white pt-2">
           <h2 className="text-base font-bold tracking-tight">{title}</h2>
-          <button type="button" onClick={() => setMinimized(true)} className={quietButton}>
+          <button type="button" onClick={minimize} className={quietButton}>
             {t("Minimize", "最小化", "ย่อ")}
           </button>
         </header>
@@ -92,16 +87,7 @@ function DeckReorderPanelV2({ decision, view, cardByDefinitionId, onSubmit }: {
   const initialOrder = decision.choices.filter((id) => available.has(id));
   const [order, setOrder] = useState<string[]>(initialOrder);
   const [split, setSplit] = useState(initialOrder.length);
-  useEffect(() => { setOrder(initialOrder); setSplit(initialOrder.length); }, [decision.id]);
-  const move = (index: number, delta: -1 | 1) => {
-    const destination = index + delta;
-    if (destination < 0 || destination >= order.length) return;
-    setOrder((current) => {
-      const next = [...current];
-      [next[index], next[destination]] = [next[destination], next[index]];
-      return next;
-    });
-  };
+  const move = (index: number, delta: -1 | 1) => setOrder(current => moveTrigger(current, index, delta));
   return (
     <DecisionModalV2 label="卡组顶排序">
       <strong className="text-[13px] font-semibold">{t("Order the cards on top and bottom of your deck", "决定展示卡放回卡组顶与卡组底的顺序", "เรียงการ์ดที่จะนำกลับไปบนและใต้เด็ค")}</strong>
@@ -126,7 +112,7 @@ function DeckReorderPanelV2({ decision, view, cardByDefinitionId, onSubmit }: {
       <div className="mt-3 flex flex-wrap items-center justify-center gap-2"><span className="text-xs font-medium text-slate-600">{t("Cards on top", "放回卡组顶：", "จำนวนการ์ดบนเด็ค")}</span>{Array.from({ length: order.length + 1 }, (_, count) => <button key={count} type="button" onClick={() => setSplit(count)} aria-pressed={split === count} className={`size-9 rounded-lg text-[13px] font-semibold tabular-nums ${split === count ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}>{count}</button>)}</div>
       <div className={modalActions}>
         <CancelEffectButton view={view} onSubmit={onSubmit} />
-        <button type="button" onClick={() => onSubmit({ type: "ANSWER_DECISION", decisionId: decision.id, cardIds: [...order, `split:${split}`] })} className={primaryButton}>{t("Confirm order", "确认排序", "ยืนยันลำดับ")}</button>
+        <button type="button" onClick={() => onSubmit(decisionAnswer(decision, [...order, `split:${split}`]))} className={primaryButton}>{t("Confirm order", "确认排序", "ยืนยันลำดับ")}</button>
       </div>
     </DecisionModalV2>
   );
@@ -138,18 +124,20 @@ function TriggerOrderPanel({
   cardByDefinitionId,
   onSubmit,
 }: {
-  decision: Extract<NonNullable<BattleViewV2["pendingDecision"]>, { kind: "ORDER_TRIGGERS" }>;
+  decision: Extract<NonNullable<BattleViewV2["pendingDecision"]>, { kind: "ORDER_TRIGGERS" | "ORDER_CONTINUOUS" }>;
   view: BattleViewV2;
   cardByDefinitionId: ReadonlyMap<string, Card>;
   onSubmit: ActionPanelV2Props["onSubmit"];
 }) {
   const { t } = useLocale();
   const cardText = useCardText();
+  const target = decision.kind === "ORDER_CONTINUOUS"
+    ? effectPresentation(view, cardByDefinitionId, decision.continuation.targetCardId, cardText, t) : null;
   const [order, setOrder] = useState(() => [...decision.choices]);
   const move = (index: number, delta: -1 | 1) => setOrder(current => moveTrigger(current, index, delta));
   return (
-    <DecisionModalV2 label="同时触发效果顺序">
-      <p className="text-[13px] text-slate-600">{t("Move effects up or down. They resolve from top to bottom.", "上下移动效果来调整顺序，确认后从上到下依次结算。", "เลื่อนเอฟเฟกต์ขึ้นหรือลง เมื่อยืนยันแล้วจะทำงานจากบนลงล่าง")}</p>
+    <DecisionModalV2 label={target ? "常驻效果顺序" : "同时触发效果顺序"}>
+      <p className="text-[13px] text-slate-600">{target ? <><b>{target.name}</b> · {t("The last effect sets R. Move it to the bottom.", "把希望生效的效果移到最下方，最后一项决定射程。", "ย้ายเอฟเฟกต์ที่ต้องการไปไว้ด้านล่างสุด เอฟเฟกต์สุดท้ายจะกำหนดระยะโจมตี")}</> : t("Move effects up or down. They resolve from top to bottom.", "上下移动效果来调整顺序，确认后从上到下依次结算。", "เลื่อนเอฟเฟกต์ขึ้นหรือลง เมื่อยืนยันแล้วจะทำงานจากบนลงล่าง")}</p>
       <ol className="mt-1 divide-y divide-slate-100">
         {order.map((id, index) => {
           const queued = decision.continuation.currentEffects.find((effect) => effect.id === id);
@@ -157,14 +145,14 @@ function TriggerOrderPanel({
           return (
           <li key={id} className="flex items-start gap-2 py-2.5 text-[13px]">
             <span className="w-4 shrink-0 font-semibold tabular-nums text-slate-500">{index + 1}</span>
-            <span className="min-w-0 flex-1"><b className="block text-slate-900">{presentation.name}</b><span className="mt-1 block whitespace-pre-wrap text-xs leading-5 text-slate-600">{presentation.text}</span></span>
+            <span className="min-w-0 flex-1"><b className="block text-slate-900">{presentation.name}{queued && "value" in queued ? " · R " + queued.value : ""}</b><span className="mt-1 block whitespace-pre-wrap text-xs leading-5 text-slate-600">{presentation.text}</span></span>
             <button type="button" disabled={index === 0} onClick={() => move(index, -1)} className={secondaryButton}>{t("Up", "上移", "ขึ้น")}</button>
             <button type="button" disabled={index === order.length - 1} onClick={() => move(index, 1)} className={secondaryButton}>{t("Down", "下移", "ลง")}</button>
           </li>
         ); })}
       </ol>
       <div className={modalActions}>
-        <button type="button" onClick={() => onSubmit({ type: "ANSWER_DECISION", decisionId: decision.id, cardIds: order })} className={primaryButton}>{t("Confirm order", "确认顺序", "ยืนยันลำดับ")}</button>
+        <button type="button" onClick={() => onSubmit(decisionAnswer(decision, order))} className={primaryButton}>{t("Confirm order", "确认顺序", "ยืนยันลำดับ")}</button>
       </div>
     </DecisionModalV2>
   );
@@ -172,6 +160,7 @@ function TriggerOrderPanel({
 
 export default function ActionPanelV2({
   narrow = false,
+  inlineHost,
   view,
   cardByDefinitionId,
   selectedCardIds,
@@ -181,6 +170,10 @@ export default function ActionPanelV2({
 }: ActionPanelV2Props) {
   const { t } = useLocale();
   const cardText = useCardText();
+  // Only inline controls move between rails. Portal-based decisions stay at
+  // one React position so resizing cannot reset order, split or minimization.
+  const inline = (node: React.ReactElement) => inlineHost === undefined ? node
+    : inlineHost ? createPortal(node, inlineHost) : null;
   const player = view.players[view.viewer];
   const decision = view.pendingDecision;
   const selected = [...selectedCardIds];
@@ -193,7 +186,7 @@ export default function ActionPanelV2({
       && view.decisionCards.some(card => card.instanceId === id && card.paymentValue !== undefined));
     const remaining = decision.requiredLevel - selectedLevel;
     return (
-      <DecisionModalV2 key={decision.id} label="高等级号召支付" boardInteractive>
+      <DecisionModalV2 label="高等级号召支付" boardInteractive>
         <div className="flex items-start justify-between gap-3">
           <div>
             <strong className="text-[13px] font-semibold">{t("Select cards to retreat for this call", "高等级号召：选择撤退支付", "เลือกการ์ดที่ถอยทัพเพื่อจ่ายค่าร่าย")}</strong>
@@ -210,7 +203,7 @@ export default function ActionPanelV2({
           <button
             type="button"
             disabled={!valid || remaining !== 0 || selected.length < decision.min || selected.length > decision.max}
-            onClick={() => onSubmit({ type: "ANSWER_DECISION", decisionId: decision.id, cardIds: selected })}
+            onClick={() => onSubmit(decisionAnswer(decision, selected))}
             className={primaryButton}
           >
             {t("Confirm retreat", "确认撤退", "ยืนยันถอยทัพ")}
@@ -221,7 +214,7 @@ export default function ActionPanelV2({
   }
 
   if (decision?.kind === "SUMMON_DESTINATION") {
-    return (
+    return inline(
       <aside className={inlinePanel} data-ui-contract="hero-rush-v2-summon-destination-controls">
         <strong className="text-[13px] text-slate-900">{t("Choose a position", "高阶号召：选择位置", "เลือกตำแหน่ง")}</strong>
         <p className="mt-1 text-xs leading-5 text-slate-600">{t("Cost paid. Tap a highlighted base or open slot, including one just vacated.", "撤退支付已经完成。直接点击场上亮起的基地或空战区完成号召；素材腾出的战区也会亮起。", "จ่ายค่าร่ายแล้ว แตะฐานหรือช่องว่างที่ไฮไลต์ รวมถึงช่องที่เพิ่งว่าง")}</p>
@@ -232,7 +225,7 @@ export default function ActionPanelV2({
   if (decision?.kind === "DISCARD_TO_LIMIT") {
     const ready = selected.length === decision.min;
     return (
-      <DecisionModalV2 key={decision.id} label="结束阶段弃牌" boardInteractive>
+      <DecisionModalV2 label="结束阶段弃牌" boardInteractive>
         <div className="flex items-start justify-between gap-3">
           <div>
             <strong className="text-[13px] font-semibold">{t("Discard down to 9", "结束阶段：弃至 9 张", "ทิ้งจนเหลือ 9 ใบ")}</strong>
@@ -245,7 +238,7 @@ export default function ActionPanelV2({
           <button
             type="button"
             disabled={!ready}
-            onClick={() => onSubmit({ type: "ANSWER_DECISION", decisionId: decision.id, cardIds: selected })}
+            onClick={() => onSubmit(decisionAnswer(decision, selected))}
             className={primaryButton}
           >{t("Discard", "确认舍弃", "ทิ้งการ์ด")}</button>
         </div>
@@ -260,7 +253,7 @@ export default function ActionPanelV2({
     const presentation = effectPresentation(view, cardByDefinitionId, sourceCardId, cardText, t);
     if (decision.choiceKind === "deck_reorder") return <DeckReorderPanelV2 decision={decision} view={view} cardByDefinitionId={cardByDefinitionId} onSubmit={onSubmit} />;
     if (decision.choiceKind === "field_location") {
-      return (
+      return inline(
         <div className={inlinePanel} data-ui-contract="hero-rush-v2-direct-location-choice">
           <div className="flex flex-wrap items-center justify-between gap-1">
             <strong className="text-[13px] font-semibold">{t("Tap a highlighted base or battle zone", "直接点击高亮的基地或战区", "แตะฐานหรือเขตต่อสู้ที่ไฮไลต์")}</strong>
@@ -325,7 +318,7 @@ export default function ActionPanelV2({
       const zones = [...new Set(zonePickerCards.map((item) => item.zone))];
       const zoneLabel = zones.length === 1 ? zones[0] : "指定区域";
       return (
-        <DecisionModalV2 key={decision.id} label={zoneLabel} boardInteractive={needsBoardSelection}>
+        <DecisionModalV2 label={zoneLabel} boardInteractive={needsBoardSelection}>
           <div data-ui-contract="hero-rush-v2-zone-effect-picker" data-choice-zone={zones.join(",")}>
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -389,7 +382,7 @@ export default function ActionPanelV2({
     }
     const directZones = [...new Set(effectChoiceCards.map((item) => item.zone))];
     const directZoneLabel = directZones.length === 1 ? directZones[0] : "场面";
-    return (
+    return inline(
       <div className={`${inlinePanel} ${hasPanelChoices ? "min-h-0 max-w-full overflow-y-auto overscroll-contain scrollbar-thin" : ""} ${hasPanelChoices && narrow ? "max-h-[48dvh]" : ""}`} data-ui-contract="hero-rush-v2-effect-target-controls" data-choice-zone={directZones.join(",")}>
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -417,20 +410,20 @@ export default function ActionPanelV2({
     );
   }
 
-  if (decision?.kind === "ORDER_TRIGGERS") {
-    return <TriggerOrderPanel key={triggerPanelKey(view.matchId, decision)} decision={decision} view={view} cardByDefinitionId={cardByDefinitionId} onSubmit={onSubmit} />;
+  if (decision?.kind === "ORDER_TRIGGERS" || decision?.kind === "ORDER_CONTINUOUS") {
+    return <TriggerOrderPanel decision={decision} view={view} cardByDefinitionId={cardByDefinitionId} onSubmit={onSubmit} />;
   }
 
   if (decision?.kind === "OPTIONAL_EFFECT") {
     const presentation = effectPresentation(view, cardByDefinitionId, decision.continuation.effect.sourceCardId, cardText, t);
     return (
-      <DecisionModalV2 key={triggerPanelKey(view.matchId, decision)} label="可选触发效果">
+      <DecisionModalV2 label="可选触发效果">
         <strong className="text-sm font-semibold">{presentation.name}</strong>
         <p className="mt-1 whitespace-pre-wrap text-[13px] leading-5 text-slate-600">{presentation.text}</p>
         <p className="mt-1 text-[13px] leading-5 text-slate-600">{battlePrompt(decision, t)}</p>
         <div className={modalActions}>
-          <button type="button" onClick={() => onSubmit({ type: "ANSWER_DECISION", decisionId: decision.id, cardIds: ["skip"] })} className={secondaryButton}>{t("Skip", "否，跳过", "ข้าม")}</button>
-          <button type="button" onClick={() => onSubmit({ type: "ANSWER_DECISION", decisionId: decision.id, cardIds: ["resolve"] })} className={primaryButton}>{t("Activate effect", "是，发动效果", "ใช้เอฟเฟกต์")}</button>
+          <button type="button" onClick={() => onSubmit(decisionAnswer(decision, ["skip"]))} className={secondaryButton}>{t("Skip", "否，跳过", "ข้าม")}</button>
+          <button type="button" onClick={() => onSubmit(decisionAnswer(decision, ["resolve"]))} className={primaryButton}>{t("Activate effect", "是，发动效果", "ใช้เอฟเฟกต์")}</button>
         </div>
       </DecisionModalV2>
     );
@@ -482,5 +475,5 @@ export default function ActionPanelV2({
       </div>
     </aside>
   );
-  return actionSurface;
+  return inline(actionSurface);
 }

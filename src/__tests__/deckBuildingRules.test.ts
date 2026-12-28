@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Card, DeckEntry } from "../types/card";
+import type { Card, DeckEntry } from "@hero-rush/game-core/card";
 import { compareCardsByDefaultDeckOrder, countDeckCardsWithExactName } from "../utils/deckBuilding";
 
 function card(cardNo: string, name: string, attribute: number, cost: number, power: number): Card {

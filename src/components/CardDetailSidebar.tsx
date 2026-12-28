@@ -2,7 +2,7 @@ import { useLocale } from "../i18n/locale";
 import { useCardText } from "../i18n/cardText";
 import { attributeLabel, traitLabel } from "../i18n/deck";
 import { useMemo, useState } from "react";
-import type { Card, CardDatabase } from "../types/card";
+import type { Card, CardDatabase } from "@hero-rush/game-core/card";
 import { detailVariants } from "../utils/cardVariants";
 import DetailCardFace from "./DetailCardFace";
 

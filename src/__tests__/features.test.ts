@@ -1,314 +1,23 @@
-/**
- * Feature Verification Tests — 4 New Features for Piltover Archive
- *
- * Feature 1: Column Selector (CardGrid dynamic columns)
- * Feature 2: DeckStatsView (cost curve + color distribution)
- * Feature 3: DP/PP Multi-dimensional Filters (FilterSidebar)
- * Feature 4: Import/Export Deck Codes (deckCode.ts + ImportDeckModal)
- */
-
-import { describe, it, expect } from "vitest";
+import { ensureStarterDecks, saveDeckToLocal, getLocalDecks, deleteLocalDeck } from "../features/decks/localDecks";
+import { DEFAULT_FILTERS, inRange, parseRangeValue } from "../features/cards/cardFilters";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import {
   encodeDeck,
   decodeDeck,
   extractDeckCode,
-  saveDeckToLocal,
-  getLocalDecks,
-  deleteLocalDeck,
   preconToDeck,
 } from "../utils/deckCode";
-import type { Deck, DeckEntry, Card, CardDatabase } from "../types/card";
-
-// ============================================================
-// Feature 1: Column Selector & CardGrid
-// ============================================================
-
-describe("Feature 1: Column Selector & CardGrid", () => {
-  it("COLUMN_OPTIONS array contains [2, 4, 6, 8, 10]", () => {
-    // The column options used by ColumnSelector.tsx
-    const COLUMN_OPTIONS = [2, 4, 6, 8, 10] as const;
-    expect(COLUMN_OPTIONS).toEqual([2, 4, 6, 8, 10]);
-    expect(COLUMN_OPTIONS.length).toBe(5);
-  });
-
-  it("CardGrid default columns is 8 (as per component signature)", () => {
-    // CardGrid.tsx: columns = 8
-    const defaultColumns = 8;
-    expect(defaultColumns).toBe(8);
-  });
-
-  it("gridTemplateColumns uses repeat(N, minmax(0, 1fr))", () => {
-    const generateStyle = (columns: number) =>
-      `repeat(${columns}, minmax(0, 1fr))`;
-
-    expect(generateStyle(2)).toBe("repeat(2, minmax(0, 1fr))");
-    expect(generateStyle(4)).toBe("repeat(4, minmax(0, 1fr))");
-    expect(generateStyle(6)).toBe("repeat(6, minmax(0, 1fr))");
-    expect(generateStyle(8)).toBe("repeat(8, minmax(0, 1fr))");
-    expect(generateStyle(10)).toBe("repeat(10, minmax(0, 1fr))");
-  });
-
-  // REMOVED: CardSearchPage test — page has been deleted as part of P0 refactor.
-  // CardSearchPage.tsx no longer exists; replaced by DeckPlazaPage.
-
-  it("DeckBuilderPage defaults to 6 columns (per requirement)", () => {
-    // Per requirement: 组卡器 6 列
-    const expectedDefault = 6;
-    expect(expectedDefault).toBe(6); // DeckBuilderPage.tsx line 95 uses 6 ✓
-  });
-
-  it("ColumnSelector.tsx button classes include bg-msa-600 for active state", () => {
-    // ColumnSelector line 24: "bg-msa-600 text-white shadow-sm"
-    const activeClass = "bg-msa-600 text-white shadow-sm";
-    expect(activeClass).toContain("bg-msa-600");
-    expect(activeClass).toContain("text-white");
-  });
-
-  it("ColumnSelector onChange callback receives the clicked number", () => {
-    // Verify the logic: clicking button "4" calls onChange(4)
-    const COLUMN_OPTIONS = [2, 4, 6, 8, 10];
-    const calls: number[] = [];
-    const simulateClick = (n: number) => calls.push(n);
-
-    COLUMN_OPTIONS.forEach(simulateClick);
-    expect(calls).toEqual([2, 4, 6, 8, 10]);
-    // Each call is exactly the button's value
-    calls.forEach((val, i) => {
-      expect(val).toBe(COLUMN_OPTIONS[i]);
-    });
-  });
-});
-
-// ============================================================
-// Feature 2: DeckStatsView (cost curve + color distribution)
-// ============================================================
-
-describe("Feature 2: DeckStatsView — Cost Curve & Color Distribution", () => {
-  // Replicate buildCostCurve logic from DeckStatsView.tsx
-  function buildCostCurve(
-    mainDeck: DeckEntry[],
-    rushDeck: DeckEntry[],
-    cardMap: Map<string, Card>
-  ): Map<number, number> {
-    const hist = new Map<number, number>();
-    const all = [...mainDeck, ...rushDeck];
-    for (const entry of all) {
-      const card = cardMap.get(entry.card_no);
-      if (!card) continue;
-      const lv = card.cost >= 6 ? 6 : card.cost;
-      hist.set(lv, (hist.get(lv) || 0) + entry.count);
-    }
-    return hist;
-  }
-
-  // Replicate buildColorDist logic
-  function buildColorDist(
-    mainDeck: DeckEntry[],
-    rushDeck: DeckEntry[],
-    cardMap: Map<string, Card>
-  ): Map<string, { name: string; color: string; count: number }> {
-    const dist = new Map<string, { name: string; color: string; count: number }>();
-    const all = [...mainDeck, ...rushDeck];
-    for (const entry of all) {
-      const card = cardMap.get(entry.card_no);
-      if (!card) continue;
-      const key = String(card.attribute);
-      const existing = dist.get(key);
-      if (existing) {
-        existing.count += entry.count;
-      } else {
-        dist.set(key, {
-          name: card.attribute_name,
-          color: card.attribute_color,
-          count: entry.count,
-        });
-      }
-    }
-    return dist;
-  }
-
-  function makeCard(overrides: Partial<Card> & { id: string; card_no: string }): Card {
-    return {
-      name: "测试卡牌",
-      card_type: 1,
-      card_type_name: "角色",
-      cost: 1,
-      cost_name: "Lv1",
-      attribute: 1,
-      attribute_name: "科技",
-      attribute_color: "#ff0000",
-      pp_value: null,
-      r: undefined,
-      dp_value: null,
-      power: "1000",
-      signal_color: null,
-      signal_color_text: null,
-      feature: null,
-      feature_text: null,
-      effect: "",
-      package: "BP01",
-      package_short: "BP01",
-      rarity: 1,
-      rarity_code: "C",
-      rarity_cn: "普通",
-      rarity_color: "gray",
-      image_url: "",
-      ...overrides,
-    };
-  }
-
-  const cardMap = new Map<string, Card>();
-  cardMap.set("CARD-001", makeCard({ id: "CARD-001", card_no: "CARD-001", cost: 0, cost_name: "Lv0" }));
-  cardMap.set("CARD-002", makeCard({ id: "CARD-002", card_no: "CARD-002", cost: 1, cost_name: "Lv1" }));
-  cardMap.set("CARD-003", makeCard({ id: "CARD-003", card_no: "CARD-003", cost: 3, cost_name: "Lv3" }));
-  cardMap.set("CARD-004", makeCard({ id: "CARD-004", card_no: "CARD-004", cost: 6, cost_name: "Lv6" }));
-  cardMap.set("CARD-005", makeCard({ id: "CARD-005", card_no: "CARD-005", cost: 7, cost_name: "Lv7" }));
-  cardMap.set("CARD-RED", makeCard({ id: "CARD-RED", card_no: "CARD-RED", attribute: 1, attribute_name: "科技", attribute_color: "#ff0000" }));
-  cardMap.set("CARD-BLUE", makeCard({ id: "CARD-BLUE", card_no: "CARD-BLUE", attribute: 2, attribute_name: "正义", attribute_color: "#0000ff" }));
-
-  it("buildCostCurve: empty deck returns empty histogram", () => {
-    const hist = buildCostCurve([], [], cardMap);
-    expect(hist.size).toBe(0);
-  });
-
-  it("buildCostCurve: Lv0 cards map to bucket 0", () => {
-    const mainDeck: DeckEntry[] = [{ card_no: "CARD-001", count: 3 }];
-    const hist = buildCostCurve(mainDeck, [], cardMap);
-    expect(hist.get(0)).toBe(3);
-  });
-
-  it("buildCostCurve: Lv6+ cards all map to bucket 6", () => {
-    const mainDeck: DeckEntry[] = [
-      { card_no: "CARD-004", count: 2 }, // Lv6
-      { card_no: "CARD-005", count: 1 }, // Lv7 → bucket 6
-    ];
-    const hist = buildCostCurve(mainDeck, [], cardMap);
-    expect(hist.get(6)).toBe(3); // 2 + 1
-  });
-
-  it("buildCostCurve: main + rush decks combined", () => {
-    const mainDeck: DeckEntry[] = [{ card_no: "CARD-001", count: 2 }];
-    const rushDeck: DeckEntry[] = [{ card_no: "CARD-002", count: 1 }];
-    const hist = buildCostCurve(mainDeck, rushDeck, cardMap);
-    expect(hist.get(0)).toBe(2);
-    expect(hist.get(1)).toBe(1);
-  });
-
-  it("buildCostCurve: unknown card_nos are skipped", () => {
-    const mainDeck: DeckEntry[] = [{ card_no: "NONEXISTENT", count: 5 }];
-    const hist = buildCostCurve(mainDeck, [], cardMap);
-    expect(hist.size).toBe(0);
-  });
-
-  it("buildCostCurve: multiple entries for same cost accumulate correctly", () => {
-    const mainDeck: DeckEntry[] = [
-      { card_no: "CARD-001", count: 2 },
-      { card_no: "CARD-001", count: 3 },
-    ];
-    const hist = buildCostCurve(mainDeck, [], cardMap);
-    expect(hist.get(0)).toBe(5); // 2 + 3
-  });
-
-  it("buildColorDist: empty deck returns empty map", () => {
-    const dist = buildColorDist([], [], cardMap);
-    expect(dist.size).toBe(0);
-  });
-
-  it("buildColorDist: single attribute returns one entry", () => {
-    const mainDeck: DeckEntry[] = [
-      { card_no: "CARD-RED", count: 2 },
-      { card_no: "CARD-RED", count: 1 },
-    ];
-    const dist = buildColorDist(mainDeck, [], cardMap);
-    expect(dist.size).toBe(1);
-    const red = dist.get("1")!;
-    expect(red.name).toBe("科技");
-    expect(red.color).toBe("#ff0000");
-    expect(red.count).toBe(3);
-  });
-
-  it("buildColorDist: multiple attributes tracked separately", () => {
-    const mainDeck: DeckEntry[] = [
-      { card_no: "CARD-RED", count: 5 },
-      { card_no: "CARD-BLUE", count: 3 },
-    ];
-    const dist = buildColorDist(mainDeck, [], cardMap);
-    expect(dist.size).toBe(2);
-    expect(dist.get("1")!.count).toBe(5);
-    expect(dist.get("2")!.count).toBe(3);
-  });
-
-  it("buildColorDist: main + rush decks combined", () => {
-    const mainDeck: DeckEntry[] = [{ card_no: "CARD-RED", count: 1 }];
-    const rushDeck: DeckEntry[] = [{ card_no: "CARD-BLUE", count: 2 }];
-    const dist = buildColorDist(mainDeck, rushDeck, cardMap);
-    expect(dist.size).toBe(2);
-  });
-
-  it("DeckStatsView: costLabels are Lv0 through Lv6+", () => {
-    const costLabels = ["Lv0", "Lv1", "Lv2", "Lv3", "Lv4", "Lv5", "Lv6+"];
-    expect(costLabels.length).toBe(7);
-    expect(costLabels[0]).toBe("Lv0");
-    expect(costLabels[6]).toBe("Lv6+");
-  });
-
-  it("DeckStatsView: barGradient is a valid CSS gradient (MSA colors)", () => {
-    const barGradient = "linear-gradient(180deg, #c62828 0%, #b71c1c 100%)";
-    expect(barGradient).toContain("linear-gradient");
-    expect(barGradient).toContain("#c62828"); // MSA-500
-    expect(barGradient).toContain("#b71c1c"); // MSA-600
-  });
-
-  it("DeckStatsView: maxCostCount defaults to 1 to avoid div-by-zero", () => {
-    const costHist = new Map<number, number>(); // empty
-    const maxCostCount = Math.max(1, ...costHist.values());
-    expect(maxCostCount).toBe(1);
-  });
-});
-
-// ============================================================
-// Feature 3: Power/Distance Multi-dimensional Filters
-// ============================================================
+import type { Deck, CardDatabase } from "@hero-rush/game-core/card";
 
 describe("Feature 3: Power/Distance Multi-dimensional Filters (FilterSidebar)", () => {
-  // Replicate the filter logic from DeckBuilderPage and DeckPlazaPage
-  function applyPowerFilter(
-    card: { power: string | undefined },
-    powerMin: number | "all",
-    powerMax: number | "all"
-  ): boolean {
-    const cardPower = card.power ? parseInt(card.power) : null;
-    if (powerMin !== "all" && (cardPower == null || cardPower < powerMin)) return false;
-    if (powerMax !== "all" && (cardPower == null || cardPower > powerMax)) return false;
-    return true;
-  }
-
-  function applyDistanceFilter(
-    card: { r?: number },
-    distanceMin: number | "all",
-    distanceMax: number | "all"
-  ): boolean {
-    if (distanceMin !== "all" && (card.r == null || card.r < distanceMin)) return false;
-    if (distanceMax !== "all" && (card.r == null || card.r > distanceMax)) return false;
-    return true;
-  }
+  const applyPowerFilter = (card: { power?: string }, min: number | "all", max: number | "all") =>
+    inRange(card.power, min, max);
+  const applyDistanceFilter = (card: { r?: number }, min: number | "all", max: number | "all") =>
+    inRange(card.r, min, max);
 
   it("FilterState type includes powerMin/powerMax/distanceMin/distanceMax fields", () => {
     // Verify FilterState interface (imported from FilterSidebar) has the fields
     // We check this by testing DEFAULT_FILTERS
-    const DEFAULT_FILTERS = {
-      search: "",
-      filterType: "all" as const,
-      filterAttr: "all" as const,
-      filterRarity: "all" as const,
-      filterCost: "all" as const,
-      filterPackage: "all" as const,
-      sortBy: "card_no" as const,
-      powerMin: "all" as const,
-      powerMax: "all" as const,
-      distanceMin: "all" as const,
-      distanceMax: "all" as const,
-    };
     expect(DEFAULT_FILTERS).toHaveProperty("powerMin");
     expect(DEFAULT_FILTERS).toHaveProperty("powerMax");
     expect(DEFAULT_FILTERS).toHaveProperty("distanceMin");
@@ -363,41 +72,20 @@ describe("Feature 3: Power/Distance Multi-dimensional Filters (FilterSidebar)", 
   });
 
   it("parseRangeValue: empty string → 'all'", () => {
-    const parseRangeValue = (v: string): number | "all" => {
-      if (v.trim() === "") return "all";
-      const n = parseInt(v, 10);
-      return isNaN(n) ? "all" : n;
-    };
     expect(parseRangeValue("")).toBe("all");
     expect(parseRangeValue("   ")).toBe("all");
   });
 
   it("parseRangeValue: valid number string → number", () => {
-    const parseRangeValue = (v: string): number | "all" => {
-      if (v.trim() === "") return "all";
-      const n = parseInt(v, 10);
-      return isNaN(n) ? "all" : n;
-    };
     expect(parseRangeValue("500")).toBe(500);
     expect(parseRangeValue("0")).toBe(0);
   });
 
   it("parseRangeValue: non-numeric string → 'all'", () => {
-    const parseRangeValue = (v: string): number | "all" => {
-      if (v.trim() === "") return "all";
-      const n = parseInt(v, 10);
-      return isNaN(n) ? "all" : n;
-    };
     expect(parseRangeValue("abc")).toBe("all");
   });
 
   it("DEFAULT_FILTERS reset clears powerMin/powerMax/distanceMin/distanceMax to 'all'", () => {
-    const DEFAULT_FILTERS = {
-      powerMin: "all" as const,
-      powerMax: "all" as const,
-      distanceMin: "all" as const,
-      distanceMax: "all" as const,
-    };
     expect(DEFAULT_FILTERS.powerMin).toBe("all");
     expect(DEFAULT_FILTERS.powerMax).toBe("all");
     expect(DEFAULT_FILTERS.distanceMin).toBe("all");
@@ -436,7 +124,7 @@ describe("Feature 4: Import/Export — deckCode utilities", () => {
     expect(decoded).not.toBeNull();
     expect(decoded!.name).toBe("测试卡组");
     expect(decoded!.main_deck).toEqual(sampleDeck.main_deck);
-    // Incomplete legacy Rush selections use automatic resolution.
+    // Incomplete Rush selections use automatic resolution.
     expect(decoded!.rush_deck).toEqual([]);
   });
 
@@ -523,18 +211,32 @@ describe("Feature 4: Import/Export — deckCode utilities", () => {
 });
 
 describe("Feature 4: local storage operations", () => {
-  // Note: vitest runs in Node, localStorage may not be available.
-  // These tests verify the logic patterns.
+  const deck: Deck = { name: "Twin", main_deck: [{ card_no: "BP01-002", count: 1 }], rush_deck: [], created_at: "" };
+  afterEach(() => vi.unstubAllGlobals());
 
-  it("getLocalDecks returns [] when localStorage is empty or corrupted", () => {
-    // The function has try/catch that returns [] on any error
-    // We verify the pattern by checking the function signature
-    expect(typeof getLocalDecks).toBe("function");
+  it("saves, replaces and deletes only the specified local deck", () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: storage.get.bind(storage), setItem: storage.set.bind(storage) });
+    expect(getLocalDecks()).toEqual([]);
+    expect(saveDeckToLocal(deck)).toEqual([deck]);
+    const other = { ...deck, name: "Other" };
+    saveDeckToLocal(other);
+    const changed = { ...deck, description: "new" };
+    expect(saveDeckToLocal(changed)).toEqual([changed, other]);
+    expect(getLocalDecks()).toEqual([changed, other]);
+    expect(deleteLocalDeck("Twin")).toEqual([other]);
+    expect(getLocalDecks()).toEqual([other]);
   });
 
-  it("saveDeckToLocal and deleteLocalDeck are callable", () => {
-    expect(typeof saveDeckToLocal).toBe("function");
-    expect(typeof deleteLocalDeck).toBe("function");
+  it.each(["{", "null", "{}", "[null]", JSON.stringify([deck, { ...deck, main_deck: [null] }]),
+    JSON.stringify([{ ...deck, rush_deck: "invalid" }])])("protects damaged local data %s", raw => {
+    const setItem = vi.fn();
+    vi.stubGlobal("localStorage", { getItem: () => raw, setItem });
+    expect(getLocalDecks()).toEqual([]);
+    expect(() => saveDeckToLocal(deck)).toThrow();
+    expect(() => deleteLocalDeck(deck.name)).toThrow();
+    expect(ensureStarterDecks([], {} as CardDatabase)).toEqual([]);
+    expect(setItem).not.toHaveBeenCalled();
   });
 
   it("preconToDeck converts ID-list format to DeckEntry format", () => {

@@ -1,3 +1,4 @@
+import { loadCardCatalogResource, resetCardCatalogResourceForTests } from "../features/cards/cardCatalogResource";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CARD_IMAGE_PLACEHOLDER,
@@ -38,8 +39,42 @@ describe("card asset resolver", () => {
     vi.unstubAllGlobals();
   });
   beforeEach(() => {
+    resetCardCatalogResourceForTests();
     resetCardAssetManifestForTests();
     vi.restoreAllMocks();
+  });
+
+  it("shares the catalog while images are pending, then upgrades only mounted faces", async () => {
+    const cards = [{ id: "SP01-001-MR" }];
+    let release!: (response: Response) => void;
+    const pending = new Promise<Response>(done => { release = done; });
+    const fetch = vi.fn((path: string) => path === "/cards.json" ? Promise.resolve(Response.json({ cards })) : pending);
+    vi.stubGlobal("fetch", fetch);
+    const catalog = loadCardCatalogResource();
+    expect(loadCardCatalogResource()).toBe(catalog);
+    await expect(catalog).resolves.toEqual({ cards });
+    const display = vi.fn(), stale = vi.fn();
+    const dispose = resolveCardAssetsForDisplay(cards[0].id, undefined, "thumb", "zh", display);
+    resolveCardAssetsForDisplay(cards[0].id, undefined, "thumb", "zh", stale)();
+    expect(display).not.toHaveBeenCalled();
+    release(Response.json(manifest));
+    await loadCardAssetManifest();
+    expect(display).toHaveBeenCalledTimes(1);
+    expect(display.mock.calls[0][0][0].url).toBe("/card-assets/objects/bb/hash/thumb-240.webp");
+    expect(stale).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    dispose();
+  });
+
+  it("allows another catalog load after an invalid response without refetching the image index", async () => {
+    let reads = 0;
+    const fetch = vi.fn(async (path: string) => path === "/cards.json"
+      ? Response.json({ cards: ++reads > 2 ? [{ id: "recovered" }] : [] })
+      : Response.json(manifest));
+    vi.stubGlobal("fetch", fetch);
+    await expect(loadCardCatalogResource()).rejects.toThrow("卡牌目录");
+    await expect(loadCardCatalogResource()).resolves.toEqual({ cards: [{ id: "recovered" }] });
+    expect(fetch).toHaveBeenCalledTimes(4);
   });
 
   it("uses the English primary face for every locale if the print lacks Chinese art", async () => {

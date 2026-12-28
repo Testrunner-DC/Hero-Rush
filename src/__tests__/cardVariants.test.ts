@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Card } from "../types/card";
+import type { Card } from "@hero-rush/game-core/card";
 import { deckEligibleVariant, groupCardVariants, ORDINARY_CARD_VARIANT_ACCESS } from "../utils/cardVariants";
 
 function card(id: string, cardNo: string, rarity: number): Card {

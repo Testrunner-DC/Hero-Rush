@@ -1,11 +1,10 @@
 #!/usr/bin/env node
 // Render the real local projection, without joining or changing an existing room.
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
-import { resolve } from "node:path";
+import { battlePage, openBrowser } from "./battle_browser.mjs";
 import { readFileSync } from "node:fs";
 import { createGameV2, collectTriggeredEffectsV2, prepareEffectResolutionV2,
-  executeAuthoritativeCommandV2, projectBattleViewV2 } from "../packages/game-core/dist/index.js";
+  executeAuthoritativeCommandV2, projectBattleViewV2, effectiveValueV2 } from "../packages/game-core/dist/index.js";
 
 const data = name => JSON.parse(readFileSync(new URL("../public/" + name + ".json", import.meta.url), "utf8"));
 const deck = { mainDeck: data("precon_sd03").cards, rushDeck: Array(9).fill("SD03-019-U") };
@@ -47,35 +46,42 @@ function fixture(restricted) {
   return { hawk, submit, view: projectBattleViewV2(game, actor, "test") };
 }
 
-const origin = "http://127.0.0.1:5177";
-const [path = process.env.PLAYWRIGHT_PATH, executablePath = process.env.CHROME_PATH] = process.argv.slice(2);
-const { chromium } = createRequire(import.meta.url)(path ? resolve(path) : "playwright");
-const browser = await chromium.launch({ headless: true, executablePath });
+// 301.41.o/p. Enter the vanguard under two range changes and a simultaneous +1.
+function orderedRange() {
+  const numbers = ["BP01-097", "SP01-045", "SD06-013", "SD03-004"];
+  const rules = { ...deck, mainDeck: [...numbers.map(no => cardDefinitions.find(c => c.card_no === no).id),
+    ...deck.mainDeck.filter(id => !id.startsWith("SD03-004"))].slice(0, 50) };
+  const state = createGameV2({ matchId: "order", seed: "order", cardDefinitions,
+    players: [{ ...rules, name: "A" }, { ...rules, name: "B" }] });
+  const actor = state.activePlayer;
+  Object.assign(state, { status: "playing", turnNumber: 2, flow: { kind: "ACTION", actor }, decision: null });
+  const own = state.players[actor];
+  own.deck.push(...own.hand.splice(0));
+  const [namor, swarm, support, target] = numbers.map(no => {
+    const index = own.deck.findIndex(id => state.cards[id].cardNo === no);
+    assert.ok(index >= 0);
+    return own.deck.splice(index, 1)[0];
+  });
+  own.field.flankLeft.push(namor);
+  own.field.flankRight.push(swarm);
+  own.baseCards.push(support, target);
+  const submit = (s, command) => {
+    const result = executeAuthoritativeCommandV2(s, { actor, command, expectedRevision: s.revision, commandId: String(s.revision) });
+    assert.ok(result.ok, result.message);
+    return result.state;
+  };
+  const pending = submit(state, { type: "MOVE_BATTLE_BASE", cardId: target, from: "base", destination: "vanguard" });
+  assert.equal(pending.decision?.kind, "ORDER_CONTINUOUS");
+  return { view: projectBattleViewV2(pending, actor, "test"), confirm(command) {
+    assert.deepEqual(command.cardIds, [...pending.decision.choices].reverse());
+    assert.equal(effectiveValueV2(submit(pending, command), target, "range"), 3);
+  } };
+}
+
+const browser = await openBrowser();
 try {
   for (const [locale, label, mobile] of [["zh", "禁移", false], ["th", "ห้ามย้าย", true], ["en", "Locked", false]]) {
-    const context = await browser.newContext({ serviceWorkers: "block", hasTouch: mobile,
-      viewport: mobile ? { width: 390, height: 844 } : { width: 1680, height: 1050 } });
-    context.setDefaultTimeout(6500);
-    const page = await context.newPage();
-    const errors = [];
-    page.on("pageerror", e => { errors.push(e.message); console.error(e.message); });
-    await context.route("**/*", r => new URL(r.request().url()).origin === origin ? r.continue() : r.abort());
-    await context.routeWebSocket(url => url.origin !== "ws://127.0.0.1:5177", ws => ws.close());
-    await context.route(url => url.pathname === "/src/main.tsx", async route => {
-      const response = await route.fetch();
-      const imports = (await response.text()).split("\n").filter(line => line.startsWith("import ") || line.startsWith("var React")).join("\n");
-      await route.fulfill({ response, body: imports + `
-        import Battle from "/src/components/battle-v2/BattleScreenV2.tsx";
-        const db = await (await fetch("/cards.json")).json();
-        const root = ReactDOM.createRoot(document.getElementById("root"));
-        const h = React.createElement;
-        window.show = (view, key) => root.render(h(BrowserRouter, null, h(LocaleProvider, null,
-          h(Battle, {key, view, db, onSubmitGameCommand: c => window.command = c}))));
-      ` });
-    });
-    await page.addInitScript(l => localStorage.setItem("hero-rush:locale", l), locale);
-    await page.goto(origin + "/battle");
-    await page.waitForFunction(() => !!window.show);
+    const { context, page, errors } = await battlePage(browser, locale, mobile);
     const blocked = fixture(true);
     await page.evaluate(v => window.show(v, "blocked"), blocked.view);
     const tile = page.locator('button[data-card-id="' + blocked.hawk + '"]');
@@ -96,11 +102,87 @@ try {
     await page.locator('[data-card-id="' + legal.hawk + '"][aria-disabled="false"]').click();
     await page.locator('[data-ui-contract="hero-rush-v2-base-destination-hit-layer"]').click();
     await page.getByRole("button", { name: /确认目标|Confirm targets|ยืนยันเป้าหมาย/ }).click();
-    const command = await page.evaluate(() => window.command);
+    const commands = await page.evaluate(() => window.commands.splice(0));
+    assert.equal(commands.length, 1);
+    const [command] = commands;
+    assert.deepEqual(command, { type: "ANSWER_DECISION", decisionId: legal.view.pendingDecision.id,
+      cardIds: [legal.hawk, "zone:base"] });
     assert.ok(legal.submit(command).baseCards.includes(legal.hawk));
+    // Standalone destinations submit immediately. A mixed move above waits for confirmation.
+    for (const kind of ["SUMMON_DESTINATION", "EFFECT_TARGETS"]) {
+      const d = { ...legal.view.pendingDecision, id: kind, kind, min: 1, max: 1, choices: ["zone:base"] };
+      if (kind === "SUMMON_DESTINATION") {
+        delete d.choiceKind;
+        d.continuation = { kind: "RESUME_SUMMON_DESTINATION", cardId: legal.hawk, paymentCardIds: [],
+          retreatedCardIds: [], summonKind: "action" };
+      } else d.choiceKind = "field_location";
+      await page.evaluate(v => window.show(v, v.pendingDecision.id), {
+        ...legal.view, pendingDecision: d, decisionCards: [], availableActions: ["ANSWER_DECISION"],
+      });
+      await page.locator('[data-ui-contract="hero-rush-v2-base-destination-hit-layer"]').click();
+      assert.deepEqual(await page.evaluate(() => window.commands.splice(0)),
+        [{ type: "ANSWER_DECISION", decisionId: kind, cardIds: ["zone:base"] }]);
+    }
+    const order = orderedRange();
+    await page.evaluate(v => window.show(v, "order"), order.view);
+    await page.getByText(/常驻效果顺序|Continuous effect order|ลำดับเอฟเฟกต์ต่อเนื่อง/, { exact: true }).first().waitFor();
+    await page.getByRole("button", { name: /^(下移|Down|ลง)$/ }).first().click();
+    const originalSize = page.viewportSize();
+    const confirmOrder = page.getByRole("button", { name: /^(确认顺序|Confirm order|ยืนยันลำดับ)$/ });
+    const labels = () => page.getByRole("dialog").locator("li b").allTextContents();
+    const chosen = await labels();
+    const switchSize = async compact => {
+      await page.setViewportSize(compact ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+      await page.locator(compact ? '[data-ui-contract$="mobile-controls"]' : '[data-ui-contract$="match-controls"]').waitFor();
+    };
+    await switchSize(!mobile);
+    assert.deepEqual(await labels(), chosen, "switching layout must preserve the effect order");
+    await page.keyboard.press("Escape");
+    const restore = page.locator('[data-ui-contract$="restore-decision"]');
+    await restore.waitFor();
+    await switchSize(mobile);
+    await restore.click();
+    await confirmOrder.waitFor();
+    assert.deepEqual(await labels(), chosen);
+    await page.setViewportSize(originalSize);
+    await page.getByRole("button", { name: /^(确认顺序|Confirm order|ยืนยันลำดับ)$/ }).click();
+    const ordered = await page.evaluate(() => window.commands.splice(0));
+    assert.equal(ordered.length, 1);
+    order.confirm(ordered[0]);
+    // Same component and decision id. A retransmission preserves the player's
+    // order, but a new revision, seat, match or target starts a fresh draft.
+    const confirm = page.getByRole("button", { name: /^(确认顺序|Confirm order|ยืนยันลำดับ)$/ });
+    const rerender = async (v, busy = false) => page.evaluate(async ([v, busy]) => {
+      window.show(v, "order", busy);
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }, [v, busy]);
+    for (const busy of [true, false]) {
+      await rerender(busy ? order.view : { ...order.view, availableActions: [] }, busy);
+      await confirm.evaluate(button => button.click());
+      assert.deepEqual(await page.evaluate(() => window.commands.splice(0)), []);
+    }
+    await rerender(structuredClone(order.view));
+    await confirm.click();
+    assert.deepEqual(await page.evaluate(() => window.commands.splice(0)), ordered);
+    const revised = { ...order.view, revision: order.view.revision + 1 };
+    await rerender(revised);
+    await confirm.click();
+    const initial = { ...ordered[0], cardIds: order.view.pendingDecision.choices };
+    assert.deepEqual(await page.evaluate(() => window.commands.splice(0)), [initial], "new revision must reset draft order");
+    const otherSeat = 1 - revised.viewer;
+    const switched = { ...revised, viewer: otherSeat, pendingDecision: { ...revised.pendingDecision, actor: otherSeat } };
+    const otherMatch = { ...switched, matchId: "another-match" };
+    const otherTarget = structuredClone(otherMatch);
+    otherTarget.pendingDecision.continuation.targetCardId = otherTarget.pendingDecision.continuation.currentEffects[0].sourceCardId;
+    for (const next of [switched, otherMatch, otherTarget]) {
+      await page.getByRole("button", { name: /^(下移|Down|ลง)$/ }).first().click();
+      await rerender(next);
+      await confirm.click();
+      assert.deepEqual(await page.evaluate(() => window.commands.splice(0)), [initial]);
+    }
     assert.deepEqual(errors, []);
     await context.close();
-    console.log(locale, "movement hint and selection passed");
+    console.log(locale, "movement hint, selection and continuous R order passed");
   }
 } finally {
   await browser.close();

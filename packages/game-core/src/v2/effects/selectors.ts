@@ -2,6 +2,7 @@ import type { BattleBaseLocationV2, FieldZoneV2, GameEventV2, GameStateV2, Playe
 import type { EffectContextV2 } from "./registry";
 import { battleFieldZonesV2, locateBattleFieldCardV2 } from "../battleTargetRules";
 import { battleBaseDestinations as destinationsFor } from "../battleBaseRules";
+import { cardControllerV2 } from "../control";
 
 // The iteration order is observable in targeting prompts and replays.
 export const fieldZones = battleFieldZonesV2;
@@ -55,6 +56,13 @@ export function eventOf<T extends GameEventV2["type"]>(context: EffectContextV2 
 
 export function useKey(source: string, effectId: string, index?: number): string {
   return `${source}:${effectId}${index ? `:${index}` : ""}`;
+}
+
+/** A borrowed effect source can have left play by trigger collection. */
+export function prunedByOwnEffect(state: GameStateV2, actor: PlayerIndex, source: string, context: EffectContextV2) {
+  const event = eventOf(context, "CARDS_BANISHED");
+  if (!event?.fromRetreatCardIds?.includes(source) || !event.sourceCardId) return false;
+  return (event.effectController ?? cardControllerV2(state, event.sourceCardId)) === actor;
 }
 
 export function zoneChoice(zone: BattleBaseLocationV2): string {

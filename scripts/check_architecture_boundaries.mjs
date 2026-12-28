@@ -127,9 +127,9 @@ async function checkMatchRoomPorts() {
 
 async function checkReadOnlyProjection() {
   const base = resolve(root, "packages/game-core/src/v2");
-  for (const name of ["projection", "battleAdmission", "summonRules", "effects/activation"]) {
+  for (const name of ["projection", "battleAdmission", "summonRules", "effects/activation", "effects/effectiveValues", "effects/attachmentClosure"]) {
     const source = await readFile(resolve(base, name + ".ts"), "utf8");
-    const forbidden = importsOf(source).filter(path => /\/(kernel|stateHash|runtime|replay|index)(?:\.js)?$/.test(path));
+    const forbidden = importsOf(source).filter(path => /\/(kernel|stateHash|runtime|atomicOps|replay|index)(?:\.js)?$/.test(path));
     if (forbidden.length || /\b(?:execute(?:Authoritative)?CommandV2|hashStateV2|buildOperations|resolveEffectQueueV2)\s*\(/.test(source)) {
       problems.push(`${name} 必须只读，不能在动作查询中执行命令、结算卡效或计算整局哈希`);
     }

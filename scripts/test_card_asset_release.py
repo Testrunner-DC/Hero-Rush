@@ -157,6 +157,34 @@ class CardAssetReleaseTests(unittest.TestCase):
             import_faces(folder, self.assets, True)
         self.assertFalse(self.en.exists())
 
+    def test_staged_compact_objects_do_not_replace_current_or_originals(self):
+        legacy = self.build()
+        before = self.current.read_bytes()
+        digest = hashlib.sha256((self.original / "legacy(G).png").read_bytes()).hexdigest()
+        staged = release.build_release(self.assets, release.MAX_TOTAL_BYTES, 2, release.COMPACT_PROFILE, stage_only=True)
+        self.assertEqual(before, self.current.read_bytes())
+        self.assertNotEqual(staged["assetVersion"], legacy["assetVersion"])
+        face = staged["cards"][self.print_id]
+        self.assertEqual(face["sourceHash"], digest)
+        self.assertEqual(face["contentHash"], release.object_key(digest, release.COMPACT_PROFILE))
+        self.assertNotEqual(face["variants"], legacy["cards"][self.print_id]["variants"])
+        active = release.build_release(self.assets, release.MAX_TOTAL_BYTES, 2, release.COMPACT_PROFILE)
+        self.assertEqual(staged["assetVersion"], active["assetVersion"])
+        release.audit_release(self.assets)
+        self.assertEqual(self.build()["assetVersion"], legacy["assetVersion"])
+        self.assertEqual(digest, hashlib.sha256((self.original / "legacy(G).png").read_bytes()).hexdigest())
+
+    def test_compact_profile_identity_is_checked_before_reuse(self):
+        with self.assertRaisesRegex(RuntimeError, "profile"):
+            release.object_key("0" * 64, "unsupported")
+        manifest = release.build_release(self.assets, release.MAX_TOTAL_BYTES, 2, release.COMPACT_PROFILE)
+        for key, value in [("sourceHash", "f" * 64), ("encoding", "unknown")]:
+            broken = json.loads(json.dumps(manifest))
+            broken["cards"][self.print_id][key] = value
+            self.current.write_text(json.dumps(broken), encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "fingerprint"):
+                release.audit_release(self.assets)
+
     def test_legacy_version_partial_coverage_and_exact_unicode_id(self):
         legacy = self.build()
         self.assertTrue(all("localized" not in card for card in legacy["cards"].values()))

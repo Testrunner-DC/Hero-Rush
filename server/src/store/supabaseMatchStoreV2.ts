@@ -208,10 +208,11 @@ export class SupabaseMatchStoreV2 implements MatchStoreV2 {
         query = query.or(`finished_at.gt.${finishedAt},and(finished_at.eq.${finishedAt},match_id.gt.${matchId})`);
       }
       if (userId !== undefined) query = query.contains("fact", { players: [{ userId }] });
-      if (before?.matchId) {
+      if (page.replayVersions) query = query.contains("fact", page.replayVersions);
+      if (before) {
         const { finishedAt, matchId } = before;
         query = query.or(`finished_at.lt.${finishedAt},and(finished_at.eq.${finishedAt},match_id.lt.${matchId})`);
-      } else if (before) query = query.lt("finished_at", before.finishedAt);
+      }
       // Ratings are folded in chronological order. Replay pages always start with the newest match.
       query = page.rankedSeason
         ? query.order("finished_at", { ascending: true }).order("match_id", { ascending: true }).limit(limit)

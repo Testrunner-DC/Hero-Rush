@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Offline only. Do not persist source paragraphs or copy any catalog assets.
+import { printedLines } from "./english_headings.mjs";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -52,6 +53,8 @@ const stats = { impacts: impactNos.size, cards: admittedCardNos.length, register
 // One English line can produce two stages. Skip only these precise follow-up
 // identities when matching printed timing; still check their manifest links.
 const continuations = new Set([
+  "to-the-rescue-discard", "seek-alliances-return", "nine-realms-bonus", "guardian-of-earth-place",
+  "astral-return-place", "einherjar-rebirth-place", "executioner-attach",
   "thunder-call-select", "wisdom-curse-select", "shadow-dance-discard", "unload-rearm-place", "leave-cover-swap",
   "agent-foresight-reorder", "void-exile-witch-move", "quantum-superposition-place", "split-arrow-place",
   "quantum-collapse-enemy-base", "quantum-gate-move", "rear-guard-evacuation-move", "run-search-discard",
@@ -99,7 +102,7 @@ for (const no of admittedCardNos) {
   const ref = preferred[no] ? prints.find(c => c.rarity === preferred[no]) : prints[0];
   check(ref, no, "no matching English print");
   if (!ref) continue;
-  const lines = ref.effect.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const lines = printedLines(ref.effect);
   const kinds = lines.map(l => l.split(/[（(【]/)[0]);
   const local = cards.filter(c => c.card_no === no);
   check(local.every(c => c.abilityKinds === kinds.join(",")), no, "local ability headings");
@@ -120,7 +123,7 @@ for (const no of admittedCardNos) {
     const optional = heading === "TRIG" && /\bmay\b/i.test(line.split(/if (?:you|they) do/i)[0]);
     const once = limit === "ONCE PER TURN" || (no === "EB01-007" && limit === "ONCR PER TURN");
     const twice = limit === "TWICE PER TURN";
-    const conditional = /if (?:you|they) do\b/i.test(line);
+    const conditional = /if (?:you|they) do\b/i.test(line) || (no === "SD06-003" && /if you doand\b/i.test(line));
     stats[heading]++;
     stats.once += Number(once);
     stats.twice += Number(twice);
@@ -128,7 +131,9 @@ for (const no of admittedCardNos) {
     stats.optionalTrigger += Number(optional);
     stats.numeric += Number(/\b(?:Lv|Power|R)\s*\d/i.test(line));
     check(!limit || once || twice, no, "unknown limit " + limit);
-    const candidates = pending.filter(d => d.activation === timing[heading]);
+    // SD05-009 has two TRIGs in FIELD. Match timing, not registry order.
+    const candidates = pending.filter(d => d.activation === timing[heading]
+      && (no !== "SD05-009" || d.trigger === (/enters the field/i.test(line) ? "CHARACTER_PLACED" : "END_TRIGGERS_PROCESSED")));
     const exact = candidates.filter(d => zones.every(z => d.sourceZones.includes(z))
       && (zones[0] !== "attachment" || d.sourceZones.length === 1));
     const match = exact.length === 1 ? exact[0] : candidates.length === 1 ? candidates[0] : undefined;

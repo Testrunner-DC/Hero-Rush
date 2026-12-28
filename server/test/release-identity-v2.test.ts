@@ -1,3 +1,4 @@
+import { ENGINE_VERSION_V2 } from "@hero-rush/game-core";
 import { createHash } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -25,7 +26,7 @@ describe("P7 release identity", () => {
       versions: {
         rulesetVersion: "1.04",
         engineVersion,
-        cardDataVersion: "catalog-en-r2",
+        cardDataVersion: "catalog-en-r4",
         protocolVersion: 2,
         cardCatalogSourceSha256: "d".repeat(64),
         cardAssetVersion: "e".repeat(64),
@@ -45,18 +46,18 @@ describe("P7 release identity", () => {
   }
 
   it("validates and exposes the exact immutable manifest identity", async () => {
-    const manifestSha256 = await writeManifest("2.0.0-framework-rc6");
+    const manifestSha256 = await writeManifest(ENGINE_VERSION_V2);
     expect(loadReleaseIdentityV2()).toEqual(expect.objectContaining({
       commitSha: "a".repeat(40),
       manifestSha256,
       sourceTreeDirty: false,
-      versions: expect.objectContaining({ engineVersion: "2.0.0-framework-rc6" }),
+      versions: expect.objectContaining({ engineVersion: ENGINE_VERSION_V2 }),
     }));
   });
 
-  it.each(["rc2", "rc3"])("rejects a valid %s manifest in production before accepting matches", async (version) => {
+  it("rejects a mismatched engine manifest before accepting matches", async () => {
     vi.stubEnv("NODE_ENV", "production");
-    await writeManifest("2.0.0-framework-" + version);
+    await writeManifest("unsupported");
     expect(loadReleaseIdentityV2).toThrow("RELEASE_MANIFEST_INVALID");
   });
 });

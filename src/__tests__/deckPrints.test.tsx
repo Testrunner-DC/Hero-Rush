@@ -1,9 +1,10 @@
+import { getLocalDecks, saveDeckToLocal } from "../features/decks/localDecks";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CardDatabase, Deck } from "../types/card";
+import type { CardDatabase, Deck } from "@hero-rush/game-core/card";
 import { localBattleDecksV2 } from "../battle-v2/decksV2";
-import { decodeDeck, encodeDeck, getLocalDecks, preconToDeck, saveDeckToLocal } from "../utils/deckCode";
+import { decodeDeck, encodeDeck, preconToDeck } from "../utils/deckCode";
 import { countDeckCardsWithExactName, inspectMainDeck } from "../utils/deckBuilding";
 import { groupCardVariants } from "../utils/cardVariants";
 import { eligibleDeckMap, previewPrint, withDeckPrint } from "../features/decks/deckPrints";

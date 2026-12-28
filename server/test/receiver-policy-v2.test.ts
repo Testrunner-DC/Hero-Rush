@@ -1,9 +1,52 @@
 import { describe, expect, it } from "vitest";
 import type { GameEventV2, GameStateV2 } from "@hero-rush/game-core";
-import { playerEventsV2, publicReplayEventsV2 } from "../src/facts/matchFactsV2.js";
+import { playerEventsV2, publicReplayEventsV2 } from "../src/access/receiverEventsV2.js";
 import { RECEIVER_PERMISSION_MATRIX_V2, ReceiverAccessPolicyV2 } from "../src/access/receiverPolicyV2.js";
 
 describe("P11 receiver access policy", () => {
+  it("filters earlier references and keyed metadata when the same batch returns a card to a hidden zone", () => {
+    const id = "formerly-visible";
+    const state = {
+      cards: { [id]: { owner: 1 } },
+      players: [0, 1].map(seat => ({ hand: seat ? [id] : [], baseCovered: [], deck: [], rushDeck: [] })),
+    } as unknown as GameStateV2;
+    const events: GameEventV2[] = [
+      { type: "CARD_ATTACHED", cardId: id, hostCardId: "host" },
+      { type: "CARD_MOVE_FORBIDDEN", cardId: id },
+      { type: "CARDS_RETREATED", cardIds: ["visible", id], reason: "effect", directTargetId: id,
+        fromFieldCardIds: [id], previousControllers: { [id]: 1, visible: 0 }, fromFieldZones: { [id]: "rear" }, followedAttachmentCardIds: [id] },
+      { type: "CARDS_BANISHED", cardIds: [id], fromRetreatCardIds: [id] },
+      { type: "CARDS_PLACED_IN_BASE", actor: 1, face: "up", cardIds: [id] },
+      { type: "CARDS_RETURNED_TO_HAND", cardIds: [id] },
+    ];
+    const before = structuredClone(events);
+    const projected = playerEventsV2(events, 0, state);
+    expect(JSON.stringify(projected)).not.toContain(id);
+    expect(projected).toContainEqual(expect.objectContaining({ type: "CARDS_RETREATED", cardIds: ["visible", ""], previousControllers: { visible: 0 } }));
+    expect(playerEventsV2(events, 1, state)).toEqual(before);
+    expect(events).toEqual(before);
+  });
+
+  it("keeps visible combat references live but archives only actions, counts and positions", () => {
+    const state = { players: ["private-a", "private-b"].map(id => ({
+      hand: [id], deck: [], rushDeck: [], baseCovered: [],
+    })) } as unknown as GameStateV2;
+    const events: GameEventV2[] = [
+      { type: "CHARACTER_SUMMONED", actor: 0, cardId: "private-a", paymentCardIds: ["private-b", "visible"], destination: "rear", summonKind: "action" },
+      { type: "ATTACK_DECLARED", actor: 0, attackerId: "visible", target: { kind: "character", cardId: "private-b" } },
+      { type: "CHARACTER_BATTLE_RESOLVED", attackerId: "visible", targetId: "private-b", winnerCardId: "visible", defeatedCardIds: ["private-b"], tied: false },
+    ];
+    const live = publicReplayEventsV2(events, state);
+    expect(JSON.stringify(live)).not.toMatch(/private-/);
+    expect(live[0]).toMatchObject({ destination: "rear", paymentCardIds: ["", "visible"] });
+    expect(live[1]).toMatchObject({ attackerId: "visible", target: { kind: "character", cardId: "" } });
+    expect(playerEventsV2(events, 0, state)[0]).toMatchObject({ cardId: "private-a", paymentCardIds: ["", "visible"] });
+    expect(JSON.stringify(playerEventsV2(events, 0, state))).not.toContain("private-b");
+    const archived = publicReplayEventsV2(events);
+    expect(JSON.stringify(archived)).not.toMatch(/private-|visible/);
+    expect(archived.map(e => e.type)).toEqual(events.map(e => e.type));
+  });
+
   it("a covered card is visible only to the current base controller", () => {
     const state = {
       cards: { borrowed: { owner: 1 } },

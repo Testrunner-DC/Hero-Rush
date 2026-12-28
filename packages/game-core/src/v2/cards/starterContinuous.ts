@@ -18,11 +18,11 @@ function isBattlePhase(state: GameStateV2): boolean {
   return state.flow.kind.startsWith("BATTLE_");
 }
 
-/** Canonical continuous-value layer for SD01-SD04; returns deltas only. */
+/** Power and level deltas for SD01-SD04. R sources are tracked by continuousRangeV2. */
 export function starterContinuousDeltaV2(
   state: GameStateV2,
   targetCardId: string,
-  type: ModifierStateV2["type"],
+  type: Exclude<ModifierStateV2["type"], "range">,
   resolve: ValueResolverV2,
   powerLoss: (amount: number) => number = amount => amount,
 ): number {
@@ -37,8 +37,7 @@ export function starterContinuousDeltaV2(
     if (hostCardId !== targetCardId) continue;
     for (const attachedId of attachedIds) {
       if (isCardEffectSuppressedV2(state, attachedId) || isCardProtectedFromLevelOneEffectV2(state, targetCardId, attachedId)) continue;
-      if (cardHasEffectIdentityV2(state, attachedId, "SD01-002")) delta += type === "range" ? 2 : type === "power" ? 2500 : 0;
-      if (cardHasEffectIdentityV2(state, attachedId, "SD01-010") && type === "range") delta += 1;
+      if (cardHasEffectIdentityV2(state, attachedId, "SD01-002") && type === "power") delta += 2500;
       if (cardHasEffectIdentityV2(state, attachedId, "SD01-016") && type === "power") delta += 1000;
       if (cardHasEffectIdentityV2(state, attachedId, "SD04-001") && type === "power") delta += 1000;
     }
@@ -55,7 +54,6 @@ export function starterContinuousDeltaV2(
     if (!allFaceUp.some((id) => resolve(id, "level") >= 4)) delta -= 2;
   }
   if (targetEffectsActive && cardHasEffectIdentityV2(state, targetCardId, "SD02-001") && type === "power" && battleZoneCard(state, owner, targetCardId)) delta += state.players[owner].baseCovered.length * 1000;
-  if (targetEffectsActive && cardHasEffectIdentityV2(state, targetCardId, "SD02-002") && type === "range" && battleZoneCard(state, owner, targetCardId)) delta += state.players[owner].baseCovered.length;
 
   for (const sourceId of controlledFaceUpCardsV2(state, owner)) {
     const source = state.cards[sourceId];
@@ -76,7 +74,6 @@ export function starterContinuousDeltaV2(
     if (enemyVanguard && resolve(enemyVanguard, "range") === 1) delta += 1500;
   }
   if (targetEffectsActive && cardHasEffectIdentityV2(state, targetCardId, "SD03-004")) {
-    if (type === "range" && fieldZoneOf(state, owner, targetCardId) === "rear") delta += 2;
     if (type === "level" && state.players[owner].baseCards.includes(targetCardId)) delta += 1;
   }
   for (const sourceId of controlledFaceUpCardsV2(state, opponent)) {
@@ -93,8 +90,6 @@ export function starterContinuousDeltaV2(
   }
   return delta;
 }
-
-/** Printed continuous replacement effects are applied before all +/- deltas. */
 
 export function starterContinuousKeywordsV2(state: GameStateV2, cardId: string): OfficialKeywordV2[] {
   const card = state.cards[cardId];

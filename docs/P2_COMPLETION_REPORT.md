@@ -29,9 +29,9 @@
 - `eventSchemaVersion = 1`；
 - 结构化 `ProjectedStateV2Schema`；
 - 结构化 `GameEventEnvelopeV2Schema`；
-- 可执行的 `PROTOCOL_COMPATIBILITY_V2` 矩阵。
+- 协议常量和消息 Schema 共同定义当前版本。
 
-迁移窗口内仍接受缺少状态/事件版本字段的既有 V2 服务端负载；显式错误版本和旧客户端协议不会进入权威房间。完整规则见 [`PROTOCOL_COMPATIBILITY_V2.md`](PROTOCOL_COMPATIBILITY_V2.md)。
+状态与事件分别要求对应的版本字段，缺失或不匹配时拒绝。完整规则见 [`PROTOCOL_COMPATIBILITY_V2.md`](PROTOCOL_COMPATIBILITY_V2.md)。
 
 ## 4. 事务与失败语义
 

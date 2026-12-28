@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import assert from "node:assert/strict";
+import { newFaces, newColors, newTraits, reviewedPrints } from "./expansion_faces.mjs";
 
 const folder = "../downloads/en-official-20261227";
 const json = file => JSON.parse(readFileSync(file, "utf8"));
@@ -25,12 +26,32 @@ const exceptions = {
   "LP01-039": "into vs onto BATTLE",
 };
 const digest = value => createHash("sha256").update(value).digest("hex");
+names.PB02 = "PB02 推广包";
+Object.assign(db.attributes, newColors);
+Object.assign(db.feature_map, newTraits);
 
 function insert(no, original) {
   const all = rows(no);
   assert(all.length, no);
   const face = all[0];
-  const src = original ? base.find(c => c.card_no === original) : base.find(c => c.card_type === 2);
+  if (reviewedPrints[no]) {
+    const incoming = all.map(({name,feature,effect,level,attack_range,power,attribute,rarity,sha256}) =>
+      [name,feature,effect,level,attack_range,power,attribute,rarity,sha256]);
+    assert.equal(digest(JSON.stringify(incoming)),reviewedPrints[no],no+" review changed metadata");
+  }
+  const fresh = newFaces[no];
+  let src = original ? base.find(c => c.card_no === original) ?? next.find(c => c.card_no === original) : base.find(c => c.card_type === 2);
+  if (fresh) {
+    const [name,feature,abilityKinds,effect] = fresh;
+    const [color,attr] = Object.entries(db.attributes).find(([,a])=>a.en===face.attribute);
+    assert.equal(face.card_type, "character");
+    const traits = feature.split(",").map(k=>db.feature_map[k]);
+    assert(traits.every(Boolean));
+    src = {name,card_type:1,card_type_name:"角色卡",cost:+face.level,cost_name:"Lv"+face.level,
+      attribute:+color,attribute_name:attr.name,attribute_color:attr.color,
+      pp_value:+face.attack_range+1,dp_value:+face.power/500,power:face.power,r:+face.attack_range,
+      signal_color:1,signal_color_text:"有信号色（与属性同色宝石）",feature,feature_text:traits.join("/"),effect,abilityKinds};
+  }
   assert(src, no);
   if (original) {
     const from = rows(original)[0];
@@ -40,7 +61,7 @@ function insert(no, original) {
       if (!exceptions[no]) assert.equal(norm(v.effect),norm(from.effect),no);
     }
     aliases[no] = original;
-  } else {
+  } else if (!fresh) {
     assert.equal(face.name,"RUSH POINT");
     assert(face.card_type==="impact" || /^SD0[56]-019$/.test(no));
     assert(/^-?$/.test(face.effect.trim()));
@@ -63,6 +84,8 @@ for (const [i,no] of [27,26,25,43,23,42].entries()) insert(formatted("CB01",i+1)
 for (const [series,start,end] of [["EB01",1,3],["LP01",73,105],["BP02",101,120],["SD05",19,19],["SD06",19,19]]) {
   for (let i=start;i<=end;i++) insert(formatted(series,i));
 }
+for (const no of Object.keys(newFaces)) insert(no);
+insert("CB01-007","PB02-021");
 assert.equal(new Set(next.map(x=>x.card_no)).size,next.length);
 assert(!base.some(c=>next.some(v=>v.card_no===c.card_no)));
 db.cards=[...base,...next];
@@ -79,4 +102,5 @@ const out=(name,value)=> {
 };
 out("public/cards.json",db);
 out("packages/game-core/src/v2/cards/reprints.json",aliases);
+out("src/utils/expansionNumbers.json",Object.keys(newFaces).sort());
 console.log("Verified",next.length,"new faces,",Object.keys(aliases).length,"shared implementations.");

@@ -12,8 +12,8 @@
 
 ## 当前能力
 
-- [P31 至 P39 本地进度](docs/P31_P39_PROGRESS.md)已采用规则 1.04。开放 483/643 个官方卡号，内部共 485 个规则身份、595 个印次、14 个系列。
-- SD01—SD04 四套官方预组；
+- [P40 扩卡与验证](docs/P40_PROGRESS.md)采用规则 1.04。开放 525/643 个官方卡号，内部共 527 个规则身份、637 个印次、15 个系列。
+- SD01—SD04 四套官方预组，以及 SD05、SD06 两套 HRA 练习构筑。
 - 卡牌检索、筛选、变体展示和卡图资产清单；
 - 本地卡组、公开卡组、导入导出和构筑校验；
 - Supabase 注册、登录、资料、头像、牌库和收藏；
@@ -116,7 +116,11 @@ npm run dev -w hero-rush-server
 
 ## 验证
 
+[维护与扩展约定](docs/MAINTAINABILITY.md)列出每个模块的职责、数据来源、测试入口与复查方法。登录只恢复账号，保存在本机的卡组由玩家主动发布。
+
 ```powershell
+npm run maintainability:check    # 模块依赖、命令归属与测试约束，可离线执行
+npm run maintainability:report   # 增加本地改动频次和共同修改统计
 npm test                         # 构建工作区并运行当前测试
 npm run build                    # Web 生产构建和资产契约
 npm run cards:catalog:check      # 离线检查英文数值、技能类型与生成目录
@@ -128,7 +132,7 @@ npm run architecture:check       # 架构依赖方向门禁
 npm run rules:v2:effects         # 能力身份与唯一出口报告
 npm run state:contract           # 状态哈希与黄金快照契约
 npm run gate:p1                  # P1 黄金夹具和架构契约
-npm run gate:p2                  # P2 端口、协议兼容和房间事务门禁
+npm run gate:p2                  # P2 端口、协议版本和房间事务门禁
 npm run gate:p3                  # P3 幂等、检查点和重启恢复门禁
 npm run gate:p4                  # P4 终局事实、outbox、回放与统计门禁
 npm run gate:p5                  # P5 前端功能分层和权威展示门禁
@@ -161,7 +165,7 @@ npm run clean:generated
 - [核心契约目录](docs/CORE-CONTRACT-CATALOG.md)
 - [P1 权威内核冻结基线](docs/P1_AUTHORITY_BASELINE.md)
 - [P1 完成验收报告](docs/P1_COMPLETION_REPORT.md)
-- [V2 协议兼容矩阵](docs/PROTOCOL_COMPATIBILITY_V2.md)
+- [V2 协议版本边界](docs/PROTOCOL_COMPATIBILITY_V2.md)
 - [P2 完成验收报告](docs/P2_COMPLETION_REPORT.md)
 - [V2 活动对局恢复契约](docs/MATCH_RECOVERY_CONTRACT_V2.md)
 - [P3 完成验收报告](docs/P3_COMPLETION_REPORT.md)

@@ -245,7 +245,7 @@ describe("V2 WebSocket M1 端到端", () => {
     expect(storeV2.events.get(found[0].matchId)).toHaveLength(2);
   });
 
-  async function finishedRoom(mode: "private" | "casual" = "private", compatible = true) {
+  async function finishedRoom(mode: "private" | "casual" = "private") {
     const protocolVersion = PROTOCOL_VERSION_V2;
     const catalog = await loadCardCatalog();
     async function selection(series: string) {
@@ -253,15 +253,15 @@ describe("V2 WebSocket M1 端到端", () => {
       const rush = catalog.cards.find(card => card.card_type === 2 && card.card_no.startsWith(series))!;
       return { deck: starter.cards, rushDeck: Array(9).fill(rush.id) };
     }
-    async function connect(supportsRematch: boolean) {
+    async function connect() {
       const client = await V2Client.connect("ws://127.0.0.1:" + server.port);
       clients.push(client);
-      client.send({ type: "HELLO_V2", protocolVersion, supportsRematch });
+      client.send({ type: "HELLO_V2", protocolVersion });
       await client.waitFor("READY_V2");
       return client;
     }
-    const a = await connect(true);
-    const b = await connect(compatible);
+    const a = await connect();
+    const b = await connect();
     const payload = { protocolVersion, playerName: "A", deckSelection: await selection("SD01") };
     if (mode === "private") {
       a.send({ ...payload, type: "PRIVATE_ROOM_CREATE_V2", requestId: "create" });
@@ -347,7 +347,7 @@ describe("V2 WebSocket M1 端到端", () => {
     const { a, b, ready, selection, connect, matchId } = await finishedRoom();
     const status = "REMATCH_STATUS_V2";
     for (const client of [a, b]) expect((await client.waitFor(status)).status).toBe("available");
-    const outsider = await connect(true);
+    const outsider = await connect();
     outsider.send(ready);
     expect((await outsider.waitFor(status)).status).toBe("closed");
     const changed = await selection("SD02");
@@ -407,8 +407,8 @@ describe("V2 WebSocket M1 端到端", () => {
     expect(storeV2.matches.size).toBe(1);
   });
 
-  it.each([["private", false], ["casual", true]] as const)("不向旧客户端或休闲匹配开放再战 %s", async (mode, compatible) => {
-    const { a, ready } = await finishedRoom(mode, compatible);
+  it("不向休闲匹配开放再战", async () => {
+    const { a, ready } = await finishedRoom("casual");
     a.send(ready);
     expect((await a.waitFor("REMATCH_STATUS_V2")).status).toBe("closed");
   });

@@ -1,3 +1,4 @@
+import { RULESET_VERSION_V2, ENGINE_VERSION_V2 } from "@hero-rush/game-core/client";
 import type { BattleViewV2 } from "@hero-rush/game-core";
 import {
   PROTOCOL_VERSION_V2,
@@ -34,8 +35,7 @@ export const initialOnlineBattleStateV2: OnlineBattleStateV2 = {
 function isBattleViewV2(value: unknown, envelope: { matchId: string; revision: number; stateHash: string }, seat: 0 | 1 | null): value is BattleViewV2 {
   if (!value || typeof value !== "object") return false;
   const view = value as Partial<BattleViewV2>;
-  // Previous immutable projections remain readable. No client-side re-execution.
-  return (view.rulesetVersion === "1.04" || String(view.rulesetVersion) === "1.02")
+  return view.rulesetVersion === RULESET_VERSION_V2 && view.engineVersion === ENGINE_VERSION_V2
     && view.matchId === envelope.matchId
     && view.revision === envelope.revision
     && view.stateHash === envelope.stateHash
@@ -59,8 +59,7 @@ export function reduceOnlineBattleMessageV2(
     case "RESUME_OK_V2": {
       const resume = message.type === "RESUME_OK_V2" && current.matchId === message.matchId;
       if (resume && (message.revision < current.revision || current.seat !== message.seat || current.result)) return current;
-      if (!isBattleViewV2(message.state, message, message.seat)
-        || (resume && current.view && current.view.rulesetVersion !== message.state.rulesetVersion)) {
+      if (!isBattleViewV2(message.state, message, message.seat)) {
         return { ...current, lastError: { code: "INVALID_VIEW", message: "服务器返回的 V2 对局视图无效" } };
       }
       return {
@@ -78,8 +77,7 @@ export function reduceOnlineBattleMessageV2(
     case "STATE_UPDATED_V2":
     case "COMMAND_ACCEPTED_V2": {
       if (current.result || current.matchId !== message.matchId || message.revision < current.revision) return current;
-      if (!isBattleViewV2(message.state, message, current.seat)
-        || (current.view && current.view.rulesetVersion !== message.state.rulesetVersion)) {
+      if (!isBattleViewV2(message.state, message, current.seat)) {
         return { ...current, lastError: { code: "INVALID_VIEW", message: "服务器返回的 V2 对局视图无效" } };
       }
       return {

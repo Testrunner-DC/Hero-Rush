@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocale } from "../i18n/locale";
 import { cachedCardAssets, faceLanguageFor, resolveCardAssetsForDisplay, type CardAssetCandidate } from "../lib/cardAssets";
-import type { Card } from "../types/card";
+import type { Card } from "@hero-rush/game-core/card";
 import LocalizedCardFace from "./LocalizedCardFace";
 
 function hasBoth(sources: readonly CardAssetCandidate[] | undefined) {

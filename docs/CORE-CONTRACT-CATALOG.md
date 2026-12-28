@@ -33,8 +33,8 @@
 - 席位来自服务端会话绑定。
 - `commandId` 用于幂等，`expectedRevision` 防旧写。
 - `stateHash` 用于结果和恢复核验。
-- `stateSchemaVersion = 1` 与 `eventSchemaVersion = 1` 标识投影和事件信封；迁移窗口、旧客户端拒绝和字段兼容见 [`PROTOCOL_COMPATIBILITY_V2.md`](PROTOCOL_COMPATIBILITY_V2.md)。
-- `state` 与 `events` 已具备结构信封，具体联合类型后续只能按兼容矩阵逐步收紧。
+- `stateSchemaVersion = 1` 与 `eventSchemaVersion = 1` 标识投影和事件信封；必需版本与拒绝策略见 [`PROTOCOL_COMPATIBILITY_V2.md`](PROTOCOL_COMPATIBILITY_V2.md)。
+- `state` 与 `events` 已具备结构信封，读写双方同步切换版本。
 
 ## 4. 房间事务
 

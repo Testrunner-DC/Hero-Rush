@@ -40,8 +40,8 @@ try {
     }
     return { version: manifest.assetVersion, cards: entries.length, english, chinese, fallback: entries.length - english };
   });
-  assert.equal(summary.cards, 595);
-  assert.equal(summary.english, 576);
+  assert.equal(summary.cards, 637);
+  assert.equal(summary.english, 618);
   assert.equal(summary.chinese, 456);
   const urls = {};
   for (const locale of ["zh", "en", "th", "zh"]) {

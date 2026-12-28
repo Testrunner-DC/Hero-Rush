@@ -1,4 +1,5 @@
 // Run against the single local preview. Capture Web Audio starts without changing audio output.
+import { useFixture } from "./browser/entry.mjs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import assert from "node:assert/strict";
@@ -87,24 +88,7 @@ try {
     }
     if (!muted && !reduced) {
       // Isolate the presentation layer and remove a defeated target. Its previous zone must remain the anchor.
-      await context.route(url => url.origin === origin && url.pathname === "/src/main.tsx", async route => {
-        const response = await route.fetch();
-        const imports = (await response.text()).split("\n").filter(line => line.startsWith("import ") || line.startsWith("var React")).join("\n");
-        await route.fulfill({ response, body: imports + `
-          import Feedback from "/src/components/battle-v2/ArenaFeedback.tsx";
-          const h = React.createElement;
-          function Fixture() {
-            const [resolved, set] = React.useState(false);
-            const view = {matchId: "test", revision: Number(resolved), status: "playing", viewer: 0,
-              combat: resolved ? null : {target: {seat: 1, zone: "flankLeft"}}};
-            return h("main", {style:{position:"relative", width:480, height:600, transform:"scale(.7)", transformOrigin:"top left"}},
-              h("article", {"data-seat":1}, h("button", {"data-zone":"flankLeft", style:{position:"absolute",left:130,top:100,width:80,height:100},
-                onClick:()=>set(true)}, resolved ? "Empty" : "Target")),
-              h(Feedback, {view, bottomSeat:0, neutral:false, events:resolved?[{type:"CHARACTER_BATTLE_RESOLVED",targetId:"gone"}]:[]}));
-          }
-          ReactDOM.createRoot(document.getElementById("root")).render(h(Fixture));
-        ` });
-      });
+      await useFixture(context, "feedback.jsx");
       await page.goto(origin + "/battle");
       const zone = page.locator('[data-zone="flankLeft"]');
       await zone.tap();

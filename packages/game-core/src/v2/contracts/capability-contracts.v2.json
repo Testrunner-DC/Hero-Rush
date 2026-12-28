@@ -1,6 +1,6 @@
 {
   "contractVersion": 1,
-  "changeId": "P31-1.04-SP01-005-301.46",
+  "changeId": "P40-starters-02",
   "rulesetVersion": "1.04",
   "embeddedDimensionCounts": {
     "condition": 0,
@@ -9231,6 +9231,180 @@
       "structureHash": "a7f6fdd430c77057"
     },
     {
+      "identity": "BP02-037:continuous-ancestral-rear",
+      "cardNo": "BP02-037",
+      "effectId": "continuous-ancestral-rear",
+      "owner": "continuous-layer",
+      "ruleRefs": [
+        "301.40"
+      ],
+      "tests": [
+        "expansion.test.ts"
+      ],
+      "condition": "continuous-layer",
+      "cost": "catalog-defined",
+      "target": "catalog-or-rule-defined",
+      "resolution": "continuous-layer",
+      "duration": "while-condition-holds",
+      "visibility": "public-rule-result",
+      "dimensionSources": {
+        "condition": "declared",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "declared"
+      },
+      "runtime": null,
+      "structureHash": "6b92b9571fe2766a"
+    },
+    {
+      "identity": "BP02-037:continuous-ancestral-wing",
+      "cardNo": "BP02-037",
+      "effectId": "continuous-ancestral-wing",
+      "owner": "continuous-layer",
+      "ruleRefs": [
+        "301.40"
+      ],
+      "tests": [
+        "expansion.test.ts"
+      ],
+      "condition": "continuous-layer",
+      "cost": "catalog-defined",
+      "target": "catalog-or-rule-defined",
+      "resolution": "continuous-layer",
+      "duration": "while-condition-holds",
+      "visibility": "public-rule-result",
+      "dimensionSources": {
+        "condition": "declared",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "declared"
+      },
+      "runtime": null,
+      "structureHash": "c523e422ba9da64b"
+    },
+    {
+      "identity": "BP02-067:continuous-guerrilla",
+      "cardNo": "BP02-067",
+      "effectId": "continuous-guerrilla",
+      "owner": "continuous-layer",
+      "ruleRefs": [
+        "301.20",
+        "305.3",
+        "305.6"
+      ],
+      "tests": [
+        "expansion.test.ts"
+      ],
+      "condition": "continuous-layer",
+      "cost": "catalog-defined",
+      "target": "catalog-or-rule-defined",
+      "resolution": "continuous-layer",
+      "duration": "while-condition-holds",
+      "visibility": "public-rule-result",
+      "dimensionSources": {
+        "condition": "declared",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "declared"
+      },
+      "runtime": null,
+      "structureHash": "af9e76f038f64984"
+    },
+    {
+      "identity": "BP02-067:keyword-combo",
+      "cardNo": "BP02-067",
+      "effectId": "keyword-combo",
+      "owner": "keyword-catalog",
+      "ruleRefs": [
+        "301.20",
+        "305.3",
+        "305.6"
+      ],
+      "tests": [
+        "expansion.test.ts"
+      ],
+      "condition": "keyword-catalog",
+      "cost": "catalog-defined",
+      "target": "catalog-or-rule-defined",
+      "resolution": "keyword-catalog",
+      "duration": "owner-defined",
+      "visibility": "public-rule-result",
+      "dimensionSources": {
+        "condition": "declared",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "declared"
+      },
+      "runtime": null,
+      "structureHash": "3d787b5cdf4ec1af"
+    },
+    {
+      "identity": "BP02-067:keyword-unique",
+      "cardNo": "BP02-067",
+      "effectId": "keyword-unique",
+      "owner": "keyword-catalog",
+      "ruleRefs": [
+        "301.20",
+        "305.3",
+        "305.6"
+      ],
+      "tests": [
+        "expansion.test.ts"
+      ],
+      "condition": "keyword-catalog",
+      "cost": "catalog-defined",
+      "target": "catalog-or-rule-defined",
+      "resolution": "keyword-catalog",
+      "duration": "owner-defined",
+      "visibility": "public-rule-result",
+      "dimensionSources": {
+        "condition": "declared",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "declared"
+      },
+      "runtime": null,
+      "structureHash": "711b86950a036c3a"
+    },
+    {
+      "identity": "BP02-100:continuous-wail-of-death",
+      "cardNo": "BP02-100",
+      "effectId": "continuous-wail-of-death",
+      "owner": "continuous-layer",
+      "ruleRefs": [
+        "301.40"
+      ],
+      "tests": [
+        "expansion.test.ts"
+      ],
+      "condition": "continuous-layer",
+      "cost": "catalog-defined",
+      "target": "catalog-or-rule-defined",
+      "resolution": "continuous-layer",
+      "duration": "while-condition-holds",
+      "visibility": "public-rule-result",
+      "dimensionSources": {
+        "condition": "declared",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "declared"
+      },
+      "runtime": null,
+      "structureHash": "b33763430966e114"
+    },
+    {
       "identity": "EB01-006:suppressive-strike",
       "cardNo": "EB01-006",
       "effectId": "suppressive-strike",
@@ -10286,6 +10460,238 @@
         }
       },
       "structureHash": "f63ff9b13b489d76"
+    },
+    {
+      "identity": "PB02-020:hesitation",
+      "cardNo": "PB02-020",
+      "effectId": "hesitation",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.40",
+        "304.1"
+      ],
+      "tests": [
+        "expansion.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "none",
+      "target": "one-ally-on-battle",
+      "resolution": "range-and-power-bonus",
+      "duration": "turn",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "PB02-020:hesitation",
+        "cardNo": "PB02-020",
+        "effectId": "hesitation",
+        "label": "犹豫",
+        "activation": null,
+        "trigger": "CHARACTER_PLACED",
+        "sourceZones": [
+          "field",
+          "base"
+        ],
+        "optional": false,
+        "usage": null,
+        "ruleRefs": [
+          "301.40",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": true,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "none",
+          "target": "one-ally-on-battle",
+          "resolution": "range-and-power-bonus",
+          "duration": "turn",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "39157eb1560c6a64"
+    },
+    {
+      "identity": "PB02-021:continuous-fleeting-illusion",
+      "cardNo": "PB02-021",
+      "effectId": "continuous-fleeting-illusion",
+      "owner": "continuous-layer",
+      "ruleRefs": [
+        "301.17",
+        "304.2",
+        "305.1",
+        "305.6"
+      ],
+      "tests": [
+        "expansion.test.ts"
+      ],
+      "condition": "continuous-layer",
+      "cost": "catalog-defined",
+      "target": "catalog-or-rule-defined",
+      "resolution": "continuous-layer",
+      "duration": "while-condition-holds",
+      "visibility": "public-rule-result",
+      "dimensionSources": {
+        "condition": "declared",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "declared"
+      },
+      "runtime": null,
+      "structureHash": "5bfd38532df3f336"
+    },
+    {
+      "identity": "PB02-021:fleeting-illusion",
+      "cardNo": "PB02-021",
+      "effectId": "fleeting-illusion",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.17",
+        "304.2",
+        "305.1",
+        "305.6"
+      ],
+      "tests": [
+        "expansion.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "none",
+      "target": "one-human-in-own-retreat",
+      "resolution": "banish-selected",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "PB02-021:fleeting-illusion",
+        "cardNo": "PB02-021",
+        "effectId": "fleeting-illusion",
+        "label": "转瞬幻象",
+        "activation": "action",
+        "trigger": null,
+        "sourceZones": [
+          "base"
+        ],
+        "optional": false,
+        "usage": "turn_once",
+        "ruleRefs": [
+          "301.17",
+          "304.2"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": true,
+        "hasEventFilter": false,
+        "hasActivationGuard": true,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "none",
+          "target": "one-human-in-own-retreat",
+          "resolution": "banish-selected",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "c5dc5183be0befc7"
+    },
+    {
+      "identity": "PB02-021:keyword-counter",
+      "cardNo": "PB02-021",
+      "effectId": "keyword-counter",
+      "owner": "keyword-catalog",
+      "ruleRefs": [
+        "301.17",
+        "304.2",
+        "305.1",
+        "305.6"
+      ],
+      "tests": [
+        "expansion.test.ts"
+      ],
+      "condition": "keyword-catalog",
+      "cost": "catalog-defined",
+      "target": "catalog-or-rule-defined",
+      "resolution": "keyword-catalog",
+      "duration": "owner-defined",
+      "visibility": "public-rule-result",
+      "dimensionSources": {
+        "condition": "declared",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "declared"
+      },
+      "runtime": null,
+      "structureHash": "bdf908b35d74f037"
+    },
+    {
+      "identity": "PB02-021:keyword-unique",
+      "cardNo": "PB02-021",
+      "effectId": "keyword-unique",
+      "owner": "keyword-catalog",
+      "ruleRefs": [
+        "301.17",
+        "304.2",
+        "305.1",
+        "305.6"
+      ],
+      "tests": [
+        "expansion.test.ts"
+      ],
+      "condition": "keyword-catalog",
+      "cost": "catalog-defined",
+      "target": "catalog-or-rule-defined",
+      "resolution": "keyword-catalog",
+      "duration": "owner-defined",
+      "visibility": "public-rule-result",
+      "dimensionSources": {
+        "condition": "declared",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "declared"
+      },
+      "runtime": null,
+      "structureHash": "ee56e64f825053b4"
     },
     {
       "identity": "SD01-001:attachment-self-destruct",
@@ -15245,6 +15651,3565 @@
         }
       },
       "structureHash": "2e5a38318933459e"
+    },
+    {
+      "identity": "SD05-001:keyword-unique",
+      "cardNo": "SD05-001",
+      "effectId": "keyword-unique",
+      "owner": "keyword-catalog",
+      "ruleRefs": [
+        "301.16",
+        "301.40",
+        "303.2.a.6",
+        "304.1",
+        "305.6"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "keyword-catalog",
+      "cost": "catalog-defined",
+      "target": "catalog-or-rule-defined",
+      "resolution": "keyword-catalog",
+      "duration": "owner-defined",
+      "visibility": "public-rule-result",
+      "dimensionSources": {
+        "condition": "declared",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "declared"
+      },
+      "runtime": null,
+      "structureHash": "439506b5e0551f65"
+    },
+    {
+      "identity": "SD05-001:nine-realms",
+      "cardNo": "SD05-001",
+      "effectId": "nine-realms",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.16",
+        "301.40",
+        "303.2.a.6",
+        "304.1",
+        "305.6"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "none",
+      "target": "enemy-base-character",
+      "resolution": "subtract-current-power",
+      "duration": "turn",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD05-001:nine-realms",
+        "cardNo": "SD05-001",
+        "effectId": "nine-realms",
+        "label": "九界守护者",
+        "activation": null,
+        "trigger": "END_TRIGGERS_PROCESSED",
+        "sourceZones": [
+          "field"
+        ],
+        "optional": false,
+        "usage": null,
+        "ruleRefs": [
+          "301.40",
+          "303.2.a.6",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": false,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "none",
+          "target": "enemy-base-character",
+          "resolution": "subtract-current-power",
+          "duration": "turn",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "349cdca3548c10ea"
+    },
+    {
+      "identity": "SD05-001:nine-realms-bonus",
+      "cardNo": "SD05-001",
+      "effectId": "nine-realms-bonus",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.16",
+        "301.40",
+        "303.2.a.6",
+        "304.1",
+        "305.6"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "none",
+      "target": "controller",
+      "resolution": "draw-on-direct-retreat",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD05-001:nine-realms-bonus",
+        "cardNo": "SD05-001",
+        "effectId": "nine-realms-bonus",
+        "label": "九界守护者·额外抽卡",
+        "activation": null,
+        "trigger": "CARDS_RETREATED",
+        "sourceZones": [
+          "field",
+          "retreat"
+        ],
+        "optional": false,
+        "usage": null,
+        "ruleRefs": [
+          "301.16",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": false,
+        "hasCondition": false,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "none",
+          "target": "controller",
+          "resolution": "draw-on-direct-retreat",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "f067bb806222646c"
+    },
+    {
+      "identity": "SD05-002:guardian-of-cosmos",
+      "cardNo": "SD05-002",
+      "effectId": "guardian-of-cosmos",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.17",
+        "304.2",
+        "305.6"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "none",
+      "target": "enemy-field-character-not-stronger",
+      "resolution": "prune-self-and-target",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD05-002:guardian-of-cosmos",
+        "cardNo": "SD05-002",
+        "effectId": "guardian-of-cosmos",
+        "label": "宇宙守护者",
+        "activation": "response",
+        "trigger": null,
+        "sourceZones": [
+          "field"
+        ],
+        "optional": false,
+        "usage": "turn_once",
+        "ruleRefs": [
+          "301.17",
+          "304.2"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": false,
+        "hasEventFilter": false,
+        "hasActivationGuard": true,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "none",
+          "target": "enemy-field-character-not-stronger",
+          "resolution": "prune-self-and-target",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "43d5368af2c88573"
+    },
+    {
+      "identity": "SD05-002:keyword-unique",
+      "cardNo": "SD05-002",
+      "effectId": "keyword-unique",
+      "owner": "keyword-catalog",
+      "ruleRefs": [
+        "301.17",
+        "304.2",
+        "305.6"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "keyword-catalog",
+      "cost": "catalog-defined",
+      "target": "catalog-or-rule-defined",
+      "resolution": "keyword-catalog",
+      "duration": "owner-defined",
+      "visibility": "public-rule-result",
+      "dimensionSources": {
+        "condition": "declared",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "declared"
+      },
+      "runtime": null,
+      "structureHash": "c0e6e1694fa9373d"
+    },
+    {
+      "identity": "SD05-003:guardian-of-earth",
+      "cardNo": "SD05-003",
+      "effectId": "guardian-of-earth",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.12",
+        "301.15",
+        "301.38",
+        "304.1",
+        "305.6",
+        "305.7"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "resolution-first:discard-two",
+      "target": "own-hand",
+      "resolution": "remember-entrant-level",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD05-003:guardian-of-earth",
+        "cardNo": "SD05-003",
+        "effectId": "guardian-of-earth",
+        "label": "地球守护者",
+        "activation": null,
+        "trigger": "CHARACTER_PLACED",
+        "sourceZones": [
+          "field",
+          "base"
+        ],
+        "optional": true,
+        "usage": "turn_once",
+        "ruleRefs": [
+          "301.15",
+          "301.38",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": true,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "resolution-first:discard-two",
+          "target": "own-hand",
+          "resolution": "remember-entrant-level",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "354db1620cf7602f"
+    },
+    {
+      "identity": "SD05-003:guardian-of-earth-place",
+      "cardNo": "SD05-003",
+      "effectId": "guardian-of-earth-place",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.12",
+        "301.15",
+        "301.38",
+        "304.1",
+        "305.6",
+        "305.7"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "none",
+      "target": "own-orange-matching-level-and-slot",
+      "resolution": "place-from-retreat",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD05-003:guardian-of-earth-place",
+        "cardNo": "SD05-003",
+        "effectId": "guardian-of-earth-place",
+        "label": "地球守护者·返场",
+        "activation": null,
+        "trigger": "CARDS_DISCARDED",
+        "sourceZones": [
+          "field",
+          "base"
+        ],
+        "optional": false,
+        "usage": null,
+        "ruleRefs": [
+          "301.12",
+          "301.38",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": false,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "none",
+          "target": "own-orange-matching-level-and-slot",
+          "resolution": "place-from-retreat",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "b4ab594bbc002b8f"
+    },
+    {
+      "identity": "SD05-003:keyword-quickAttack",
+      "cardNo": "SD05-003",
+      "effectId": "keyword-quickAttack",
+      "owner": "keyword-catalog",
+      "ruleRefs": [
+        "301.12",
+        "301.15",
+        "301.38",
+        "304.1",
+        "305.6",
+        "305.7"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "keyword-catalog",
+      "cost": "catalog-defined",
+      "target": "catalog-or-rule-defined",
+      "resolution": "keyword-catalog",
+      "duration": "owner-defined",
+      "visibility": "public-rule-result",
+      "dimensionSources": {
+        "condition": "declared",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "declared"
+      },
+      "runtime": null,
+      "structureHash": "a6dd0f0540fbf3f0"
+    },
+    {
+      "identity": "SD05-003:keyword-unique",
+      "cardNo": "SD05-003",
+      "effectId": "keyword-unique",
+      "owner": "keyword-catalog",
+      "ruleRefs": [
+        "301.12",
+        "301.15",
+        "301.38",
+        "304.1",
+        "305.6",
+        "305.7"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "keyword-catalog",
+      "cost": "catalog-defined",
+      "target": "catalog-or-rule-defined",
+      "resolution": "keyword-catalog",
+      "duration": "owner-defined",
+      "visibility": "public-rule-result",
+      "dimensionSources": {
+        "condition": "declared",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "declared"
+      },
+      "runtime": null,
+      "structureHash": "7ed3ec0610d12bba"
+    },
+    {
+      "identity": "SD05-004:astral-return",
+      "cardNo": "SD05-004",
+      "effectId": "astral-return",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.12",
+        "301.15",
+        "301.16",
+        "301.38",
+        "304.1",
+        "305.6"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "none",
+      "target": "own-deck-top",
+      "resolution": "discard-top",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD05-004:astral-return",
+        "cardNo": "SD05-004",
+        "effectId": "astral-return",
+        "label": "星体归还术",
+        "activation": null,
+        "trigger": "CHARACTER_PLACED",
+        "sourceZones": [
+          "field",
+          "base"
+        ],
+        "optional": true,
+        "usage": null,
+        "ruleRefs": [
+          "301.15",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": false,
+        "hasCondition": true,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "none",
+          "target": "own-deck-top",
+          "resolution": "discard-top",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "4852a1aad3f58fd4"
+    },
+    {
+      "identity": "SD05-004:astral-return-place",
+      "cardNo": "SD05-004",
+      "effectId": "astral-return-place",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.12",
+        "301.15",
+        "301.16",
+        "301.38",
+        "304.1",
+        "305.6"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "none",
+      "target": "own-orange-human-up-to-three",
+      "resolution": "place-and-retreat-self",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD05-004:astral-return-place",
+        "cardNo": "SD05-004",
+        "effectId": "astral-return-place",
+        "label": "星体归还术·返场",
+        "activation": null,
+        "trigger": "CARDS_DISCARDED",
+        "sourceZones": [
+          "field",
+          "base"
+        ],
+        "optional": false,
+        "usage": null,
+        "ruleRefs": [
+          "301.12",
+          "301.16",
+          "301.38",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": false,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "none",
+          "target": "own-orange-human-up-to-three",
+          "resolution": "place-and-retreat-self",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "909224775827b11f"
+    },
+    {
+      "identity": "SD05-004:keyword-unique",
+      "cardNo": "SD05-004",
+      "effectId": "keyword-unique",
+      "owner": "keyword-catalog",
+      "ruleRefs": [
+        "301.12",
+        "301.15",
+        "301.16",
+        "301.38",
+        "304.1",
+        "305.6"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "keyword-catalog",
+      "cost": "catalog-defined",
+      "target": "catalog-or-rule-defined",
+      "resolution": "keyword-catalog",
+      "duration": "owner-defined",
+      "visibility": "public-rule-result",
+      "dimensionSources": {
+        "condition": "declared",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "declared"
+      },
+      "runtime": null,
+      "structureHash": "108749ec0202c503"
+    },
+    {
+      "identity": "SD05-005:einherjar-rebirth",
+      "cardNo": "SD05-005",
+      "effectId": "einherjar-rebirth",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.12",
+        "301.15",
+        "301.28",
+        "304.1",
+        "305.6"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "none",
+      "target": "top-three",
+      "resolution": "reveal-top-three",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD05-005:einherjar-rebirth",
+        "cardNo": "SD05-005",
+        "effectId": "einherjar-rebirth",
+        "label": "英灵重生",
+        "activation": null,
+        "trigger": "CHARACTER_PLACED",
+        "sourceZones": [
+          "field",
+          "base"
+        ],
+        "optional": false,
+        "usage": null,
+        "ruleRefs": [
+          "301.28",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": false,
+        "hasCondition": false,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "none",
+          "target": "top-three",
+          "resolution": "reveal-top-three",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "4f1ca473fd4fa422"
+    },
+    {
+      "identity": "SD05-005:einherjar-rebirth-place",
+      "cardNo": "SD05-005",
+      "effectId": "einherjar-rebirth-place",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.12",
+        "301.15",
+        "301.28",
+        "304.1",
+        "305.6"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "none",
+      "target": "revealed-orange-level-three-human-or-asgard",
+      "resolution": "place-then-discard-rest",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD05-005:einherjar-rebirth-place",
+        "cardNo": "SD05-005",
+        "effectId": "einherjar-rebirth-place",
+        "label": "英灵重生·选择",
+        "activation": null,
+        "trigger": "CARDS_REVEALED",
+        "sourceZones": [
+          "field",
+          "base"
+        ],
+        "optional": false,
+        "usage": null,
+        "ruleRefs": [
+          "301.12",
+          "301.15",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": false,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "none",
+          "target": "revealed-orange-level-three-human-or-asgard",
+          "resolution": "place-then-discard-rest",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "29325dcb0db70c15"
+    },
+    {
+      "identity": "SD05-005:keyword-unique",
+      "cardNo": "SD05-005",
+      "effectId": "keyword-unique",
+      "owner": "keyword-catalog",
+      "ruleRefs": [
+        "301.12",
+        "301.15",
+        "301.28",
+        "304.1",
+        "305.6"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "keyword-catalog",
+      "cost": "catalog-defined",
+      "target": "catalog-or-rule-defined",
+      "resolution": "keyword-catalog",
+      "duration": "owner-defined",
+      "visibility": "public-rule-result",
+      "dimensionSources": {
+        "condition": "declared",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "declared"
+      },
+      "runtime": null,
+      "structureHash": "b4833f0511cbd5c6"
+    },
+    {
+      "identity": "SD05-006:einherjar-guide",
+      "cardNo": "SD05-006",
+      "effectId": "einherjar-guide",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.15",
+        "301.38",
+        "304.2"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "flow-and-source-zone",
+      "cost": "resolution-first:discard-self",
+      "target": "own-orange-level-three-human-or-asgard",
+      "resolution": "return-to-hand",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD05-006:einherjar-guide",
+        "cardNo": "SD05-006",
+        "effectId": "einherjar-guide",
+        "label": "英灵引路人",
+        "activation": "action",
+        "trigger": null,
+        "sourceZones": [
+          "hand"
+        ],
+        "optional": false,
+        "usage": null,
+        "ruleRefs": [
+          "301.15",
+          "301.38",
+          "304.2"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": false,
+        "hasEventFilter": false,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "flow-and-source-zone",
+          "cost": "resolution-first:discard-self",
+          "target": "own-orange-level-three-human-or-asgard",
+          "resolution": "return-to-hand",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "a67eb2edb3bae576"
+    },
+    {
+      "identity": "SD05-007:continuous-elegant-choice",
+      "cardNo": "SD05-007",
+      "effectId": "continuous-elegant-choice",
+      "owner": "continuous-layer",
+      "ruleRefs": [
+        "301.15",
+        "301.33",
+        "301.38",
+        "304.2"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "continuous-layer",
+      "cost": "catalog-defined",
+      "target": "catalog-or-rule-defined",
+      "resolution": "continuous-layer",
+      "duration": "while-condition-holds",
+      "visibility": "public-rule-result",
+      "dimensionSources": {
+        "condition": "declared",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "declared"
+      },
+      "runtime": null,
+      "structureHash": "a7eeefd8688bf65a"
+    },
+    {
+      "identity": "SD05-007:elegant-choice",
+      "cardNo": "SD05-007",
+      "effectId": "elegant-choice",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.15",
+        "301.33",
+        "301.38",
+        "304.2"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "resolution-first:discard-one",
+      "target": "self",
+      "resolution": "lose-all-effects",
+      "duration": "turn",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD05-007:elegant-choice",
+        "cardNo": "SD05-007",
+        "effectId": "elegant-choice",
+        "label": "优雅抉择",
+        "activation": "action",
+        "trigger": null,
+        "sourceZones": [
+          "field"
+        ],
+        "optional": false,
+        "usage": "turn_once",
+        "ruleRefs": [
+          "301.15",
+          "301.33",
+          "301.38",
+          "304.2"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": false,
+        "hasEventFilter": false,
+        "hasActivationGuard": true,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "resolution-first:discard-one",
+          "target": "self",
+          "resolution": "lose-all-effects",
+          "duration": "turn",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "0798cc670baed361"
+    },
+    {
+      "identity": "SD05-008:sanctum-guardian",
+      "cardNo": "SD05-008",
+      "effectId": "sanctum-guardian",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.37",
+        "304.1"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "none",
+      "target": "own-retreat-human",
+      "resolution": "return-to-deck-bottom",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD05-008:sanctum-guardian",
+        "cardNo": "SD05-008",
+        "effectId": "sanctum-guardian",
+        "label": "圣殿守护者",
+        "activation": null,
+        "trigger": "CHARACTER_PLACED",
+        "sourceZones": [
+          "field",
+          "base"
+        ],
+        "optional": true,
+        "usage": "turn_once",
+        "ruleRefs": [
+          "301.37",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": true,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "none",
+          "target": "own-retreat-human",
+          "resolution": "return-to-deck-bottom",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "2205b5705acb3df0"
+    },
+    {
+      "identity": "SD05-009:mystic-reversal",
+      "cardNo": "SD05-009",
+      "effectId": "mystic-reversal",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.15",
+        "301.16",
+        "301.38",
+        "303.2.a.6",
+        "304.1"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "none",
+      "target": "own-deck-top",
+      "resolution": "discard-top",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD05-009:mystic-reversal",
+        "cardNo": "SD05-009",
+        "effectId": "mystic-reversal",
+        "label": "秘术逆转",
+        "activation": null,
+        "trigger": "CHARACTER_PLACED",
+        "sourceZones": [
+          "field",
+          "base"
+        ],
+        "optional": true,
+        "usage": null,
+        "ruleRefs": [
+          "301.15",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": false,
+        "hasCondition": true,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "none",
+          "target": "own-deck-top",
+          "resolution": "discard-top",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "64906e8bb5f524d7"
+    },
+    {
+      "identity": "SD05-009:mystic-reversal-retreat",
+      "cardNo": "SD05-009",
+      "effectId": "mystic-reversal-retreat",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.15",
+        "301.16",
+        "301.38",
+        "303.2.a.6",
+        "304.1"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "resolution-first:retreat-self",
+      "target": "enemy-level-three-battle",
+      "resolution": "retreat",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD05-009:mystic-reversal-retreat",
+        "cardNo": "SD05-009",
+        "effectId": "mystic-reversal-retreat",
+        "label": "秘术逆转·撤退",
+        "activation": null,
+        "trigger": "END_TRIGGERS_PROCESSED",
+        "sourceZones": [
+          "field",
+          "base"
+        ],
+        "optional": true,
+        "usage": null,
+        "ruleRefs": [
+          "301.16",
+          "301.38",
+          "303.2.a.6",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": true,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "resolution-first:retreat-self",
+          "target": "enemy-level-three-battle",
+          "resolution": "retreat",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "6ef56805ec6e7d74"
+    },
+    {
+      "identity": "SD05-010:banishing-judgment",
+      "cardNo": "SD05-010",
+      "effectId": "banishing-judgment",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.15",
+        "301.24",
+        "301.38",
+        "304.1"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "resolution-first:discard-deck-top",
+      "target": "enemy-battle-level-up-to-three",
+      "resolution": "move-to-base",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD05-010:banishing-judgment",
+        "cardNo": "SD05-010",
+        "effectId": "banishing-judgment",
+        "label": "驱逐裁决",
+        "activation": null,
+        "trigger": "CHARACTER_PLACED",
+        "sourceZones": [
+          "field",
+          "base"
+        ],
+        "optional": true,
+        "usage": null,
+        "ruleRefs": [
+          "301.15",
+          "301.24",
+          "301.38",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": true,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "resolution-first:discard-deck-top",
+          "target": "enemy-battle-level-up-to-three",
+          "resolution": "move-to-base",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "3b63a1ece54da0a0"
+    },
+    {
+      "identity": "SD05-011:exile-judgment",
+      "cardNo": "SD05-011",
+      "effectId": "exile-judgment",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.15",
+        "301.24",
+        "301.38",
+        "304.1",
+        "305.1"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "resolution-first:discard-one",
+      "target": "enemy-wing",
+      "resolution": "move-to-base",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD05-011:exile-judgment",
+        "cardNo": "SD05-011",
+        "effectId": "exile-judgment",
+        "label": "流放裁决",
+        "activation": null,
+        "trigger": "CHARACTER_PLACED",
+        "sourceZones": [
+          "field",
+          "base"
+        ],
+        "optional": true,
+        "usage": null,
+        "ruleRefs": [
+          "301.15",
+          "301.24",
+          "301.38",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": true,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "resolution-first:discard-one",
+          "target": "enemy-wing",
+          "resolution": "move-to-base",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "1b176ec7932c10ef"
+    },
+    {
+      "identity": "SD05-011:keyword-counter",
+      "cardNo": "SD05-011",
+      "effectId": "keyword-counter",
+      "owner": "keyword-catalog",
+      "ruleRefs": [
+        "301.15",
+        "301.24",
+        "301.38",
+        "304.1",
+        "305.1"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "keyword-catalog",
+      "cost": "catalog-defined",
+      "target": "catalog-or-rule-defined",
+      "resolution": "keyword-catalog",
+      "duration": "owner-defined",
+      "visibility": "public-rule-result",
+      "dimensionSources": {
+        "condition": "declared",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "declared"
+      },
+      "runtime": null,
+      "structureHash": "92e6bcbecdf2ec0d"
+    },
+    {
+      "identity": "SD05-012:continuous-shield-of-asgard",
+      "cardNo": "SD05-012",
+      "effectId": "continuous-shield-of-asgard",
+      "owner": "continuous-layer",
+      "ruleRefs": [
+        "301.19",
+        "301.28",
+        "301.38",
+        "304.2",
+        "305.2"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "continuous-layer",
+      "cost": "catalog-defined",
+      "target": "catalog-or-rule-defined",
+      "resolution": "continuous-layer",
+      "duration": "while-condition-holds",
+      "visibility": "public-rule-result",
+      "dimensionSources": {
+        "condition": "declared",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "declared"
+      },
+      "runtime": null,
+      "structureHash": "f2213a83b13ccf97"
+    },
+    {
+      "identity": "SD05-012:keyword-intercept",
+      "cardNo": "SD05-012",
+      "effectId": "keyword-intercept",
+      "owner": "keyword-catalog",
+      "ruleRefs": [
+        "301.19",
+        "301.28",
+        "301.38",
+        "304.2",
+        "305.2"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "keyword-catalog",
+      "cost": "catalog-defined",
+      "target": "catalog-or-rule-defined",
+      "resolution": "keyword-catalog",
+      "duration": "owner-defined",
+      "visibility": "public-rule-result",
+      "dimensionSources": {
+        "condition": "declared",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "declared"
+      },
+      "runtime": null,
+      "structureHash": "faf9d0ad7e6c9fe0"
+    },
+    {
+      "identity": "SD05-012:shield-of-asgard",
+      "cardNo": "SD05-012",
+      "effectId": "shield-of-asgard",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.19",
+        "301.28",
+        "301.38",
+        "304.2",
+        "305.2"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "flow-and-source-zone",
+      "cost": "resolution-first:reveal-self",
+      "target": "self",
+      "resolution": "return-to-deck-top",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD05-012:shield-of-asgard",
+        "cardNo": "SD05-012",
+        "effectId": "shield-of-asgard",
+        "label": "阿斯加德之盾",
+        "activation": "action",
+        "trigger": null,
+        "sourceZones": [
+          "hand"
+        ],
+        "optional": false,
+        "usage": null,
+        "ruleRefs": [
+          "301.28",
+          "301.38",
+          "304.2"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": false,
+        "hasCondition": false,
+        "hasEventFilter": false,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "flow-and-source-zone",
+          "cost": "resolution-first:reveal-self",
+          "target": "self",
+          "resolution": "return-to-deck-top",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "54c0f5de0435ae62"
+    },
+    {
+      "identity": "SD05-013:einherjar-blessing",
+      "cardNo": "SD05-013",
+      "effectId": "einherjar-blessing",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.15",
+        "301.38",
+        "301.40",
+        "304.2"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "resolution-first:discard-one",
+      "target": "own-field-character",
+      "resolution": "range-and-power-increase",
+      "duration": "turn",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD05-013:einherjar-blessing",
+        "cardNo": "SD05-013",
+        "effectId": "einherjar-blessing",
+        "label": "英灵祝福",
+        "activation": "action",
+        "trigger": null,
+        "sourceZones": [
+          "field"
+        ],
+        "optional": false,
+        "usage": "turn_once",
+        "ruleRefs": [
+          "301.15",
+          "301.38",
+          "301.40",
+          "304.2"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": true,
+        "hasEventFilter": false,
+        "hasActivationGuard": true,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "resolution-first:discard-one",
+          "target": "own-field-character",
+          "resolution": "range-and-power-increase",
+          "duration": "turn",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "c3c955e01bac37fe"
+    },
+    {
+      "identity": "SD05-014:banishing-bifrost",
+      "cardNo": "SD05-014",
+      "effectId": "banishing-bifrost",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.15",
+        "301.24",
+        "301.38",
+        "304.2"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "resolution-first:discard-one",
+      "target": "enemy-battle-not-stronger",
+      "resolution": "move-to-base",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD05-014:banishing-bifrost",
+        "cardNo": "SD05-014",
+        "effectId": "banishing-bifrost",
+        "label": "驱逐虹桥",
+        "activation": "action",
+        "trigger": null,
+        "sourceZones": [
+          "field"
+        ],
+        "optional": false,
+        "usage": "turn_once",
+        "ruleRefs": [
+          "301.15",
+          "301.24",
+          "301.38",
+          "304.2"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": true,
+        "hasEventFilter": false,
+        "hasActivationGuard": true,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "resolution-first:discard-one",
+          "target": "enemy-battle-not-stronger",
+          "resolution": "move-to-base",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "12f8b8c7ab639154"
+    },
+    {
+      "identity": "SD05-015:annihilating-bifrost",
+      "cardNo": "SD05-015",
+      "effectId": "annihilating-bifrost",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.15",
+        "301.38",
+        "304.2"
+      ],
+      "tests": [
+        "expansion.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "resolution-first:discard-one",
+      "target": "one-enemy-on-battle",
+      "resolution": "power-minus-1000",
+      "duration": "turn",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD05-015:annihilating-bifrost",
+        "cardNo": "SD05-015",
+        "effectId": "annihilating-bifrost",
+        "label": "歼灭虹桥",
+        "activation": "action",
+        "trigger": null,
+        "sourceZones": [
+          "field"
+        ],
+        "optional": false,
+        "usage": "turn_once",
+        "ruleRefs": [
+          "301.15",
+          "301.38",
+          "304.2"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": true,
+        "hasEventFilter": false,
+        "hasActivationGuard": true,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "resolution-first:discard-one",
+          "target": "one-enemy-on-battle",
+          "resolution": "power-minus-1000",
+          "duration": "turn",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "7ab8760e5c0bbdf2"
+    },
+    {
+      "identity": "SD05-016:continuous-nine-realms-executioner",
+      "cardNo": "SD05-016",
+      "effectId": "continuous-nine-realms-executioner",
+      "owner": "continuous-layer",
+      "ruleRefs": [
+        "301.15",
+        "301.25",
+        "301.38",
+        "301.40",
+        "304.1"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "continuous-layer",
+      "cost": "catalog-defined",
+      "target": "catalog-or-rule-defined",
+      "resolution": "continuous-layer",
+      "duration": "while-condition-holds",
+      "visibility": "public-rule-result",
+      "dimensionSources": {
+        "condition": "declared",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "declared"
+      },
+      "runtime": null,
+      "structureHash": "1081478da6317fe2"
+    },
+    {
+      "identity": "SD05-016:executioner-attach",
+      "cardNo": "SD05-016",
+      "effectId": "executioner-attach",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.15",
+        "301.25",
+        "301.38",
+        "301.40",
+        "304.1"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "none",
+      "target": "own-retreat-asgard",
+      "resolution": "attach-to-source",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD05-016:executioner-attach",
+        "cardNo": "SD05-016",
+        "effectId": "executioner-attach",
+        "label": "九界刽子手·结附",
+        "activation": null,
+        "trigger": "CARDS_DISCARDED",
+        "sourceZones": [
+          "field",
+          "base"
+        ],
+        "optional": false,
+        "usage": null,
+        "ruleRefs": [
+          "301.25",
+          "301.38",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": false,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "none",
+          "target": "own-retreat-asgard",
+          "resolution": "attach-to-source",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "13b95b19722a0761"
+    },
+    {
+      "identity": "SD05-016:nine-realms-executioner",
+      "cardNo": "SD05-016",
+      "effectId": "nine-realms-executioner",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.15",
+        "301.25",
+        "301.38",
+        "301.40",
+        "304.1"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "none",
+      "target": "own-deck-top",
+      "resolution": "discard-top",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD05-016:nine-realms-executioner",
+        "cardNo": "SD05-016",
+        "effectId": "nine-realms-executioner",
+        "label": "九界刽子手",
+        "activation": null,
+        "trigger": "CHARACTER_PLACED",
+        "sourceZones": [
+          "field",
+          "base"
+        ],
+        "optional": true,
+        "usage": null,
+        "ruleRefs": [
+          "301.15",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": false,
+        "hasCondition": true,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "none",
+          "target": "own-deck-top",
+          "resolution": "discard-top",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "bda39655b4a17ccd"
+    },
+    {
+      "identity": "SD05-017:reborn-from-hell",
+      "cardNo": "SD05-017",
+      "effectId": "reborn-from-hell",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.12",
+        "301.15",
+        "301.36",
+        "304.1"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "none",
+      "target": "own-retreat-character-and-field-slot",
+      "resolution": "place-from-retreat",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD05-017:reborn-from-hell",
+        "cardNo": "SD05-017",
+        "effectId": "reborn-from-hell",
+        "label": "地狱重生",
+        "activation": null,
+        "trigger": "CARDS_DISCARDED",
+        "sourceZones": [
+          "retreat"
+        ],
+        "optional": true,
+        "usage": null,
+        "ruleRefs": [
+          "301.12",
+          "301.15",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": true,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "none",
+          "target": "own-retreat-character-and-field-slot",
+          "resolution": "place-from-retreat",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "85a2a76c4517f572"
+    },
+    {
+      "identity": "SD05-018:animate-dead",
+      "cardNo": "SD05-018",
+      "effectId": "animate-dead",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.12",
+        "301.15",
+        "301.37",
+        "304.1"
+      ],
+      "tests": [
+        "soul.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "none",
+      "target": "own-retreat-character-and-field-slot",
+      "resolution": "place-from-retreat",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD05-018:animate-dead",
+        "cardNo": "SD05-018",
+        "effectId": "animate-dead",
+        "label": "死者苏生",
+        "activation": null,
+        "trigger": "CARDS_DISCARDED",
+        "sourceZones": [
+          "retreat"
+        ],
+        "optional": true,
+        "usage": null,
+        "ruleRefs": [
+          "301.12",
+          "301.15",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": true,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "none",
+          "target": "own-retreat-character-and-field-slot",
+          "resolution": "place-from-retreat",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "accdc2b25b78b27f"
+    },
+    {
+      "identity": "SD06-001:genius-burden",
+      "cardNo": "SD06-001",
+      "effectId": "genius-burden",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.16",
+        "301.17",
+        "301.38",
+        "304.1",
+        "305.6",
+        "305.8"
+      ],
+      "tests": [
+        "power.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "prune-purple-from-retreat",
+      "target": "敌方战区1张Lv4或以下角色",
+      "resolution": "retreat-enemy",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD06-001:genius-burden",
+        "cardNo": "SD06-001",
+        "effectId": "genius-burden",
+        "label": "天才的重负",
+        "activation": null,
+        "trigger": "CHARACTER_SUMMONED",
+        "sourceZones": [
+          "field"
+        ],
+        "optional": true,
+        "usage": null,
+        "ruleRefs": [
+          "301.17",
+          "301.38",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": true,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "prune-purple-from-retreat",
+          "target": "敌方战区1张Lv4或以下角色",
+          "resolution": "retreat-enemy",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "b48759dbd850dfbc"
+    },
+    {
+      "identity": "SD06-001:keyword-onslaught",
+      "cardNo": "SD06-001",
+      "effectId": "keyword-onslaught",
+      "owner": "keyword-catalog",
+      "ruleRefs": [
+        "301.16",
+        "301.17",
+        "301.38",
+        "304.1",
+        "305.6",
+        "305.8"
+      ],
+      "tests": [
+        "power.test.ts"
+      ],
+      "condition": "keyword-catalog",
+      "cost": "catalog-defined",
+      "target": "catalog-or-rule-defined",
+      "resolution": "keyword-catalog",
+      "duration": "owner-defined",
+      "visibility": "public-rule-result",
+      "dimensionSources": {
+        "condition": "declared",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "declared"
+      },
+      "runtime": null,
+      "structureHash": "49dc0f1474828893"
+    },
+    {
+      "identity": "SD06-001:keyword-unique",
+      "cardNo": "SD06-001",
+      "effectId": "keyword-unique",
+      "owner": "keyword-catalog",
+      "ruleRefs": [
+        "301.16",
+        "301.17",
+        "301.38",
+        "304.1",
+        "305.6",
+        "305.8"
+      ],
+      "tests": [
+        "power.test.ts"
+      ],
+      "condition": "keyword-catalog",
+      "cost": "catalog-defined",
+      "target": "catalog-or-rule-defined",
+      "resolution": "keyword-catalog",
+      "duration": "owner-defined",
+      "visibility": "public-rule-result",
+      "dimensionSources": {
+        "condition": "declared",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "declared"
+      },
+      "runtime": null,
+      "structureHash": "2ed66ed32290437e"
+    },
+    {
+      "identity": "SD06-002:peerless-blade",
+      "cardNo": "SD06-002",
+      "effectId": "peerless-blade",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.16",
+        "301.17",
+        "301.38",
+        "301.9",
+        "304.1"
+      ],
+      "tests": [
+        "power.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "prune-purple-from-retreat",
+      "target": "敌方战区1张Lv5或以下的受伤角色",
+      "resolution": "retreat-wounded-if-front",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD06-002:peerless-blade",
+        "cardNo": "SD06-002",
+        "effectId": "peerless-blade",
+        "label": "无双之刃",
+        "activation": null,
+        "trigger": "CHARACTER_SUMMONED",
+        "sourceZones": [
+          "field"
+        ],
+        "optional": true,
+        "usage": null,
+        "ruleRefs": [
+          "301.17",
+          "301.38",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": true,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "prune-purple-from-retreat",
+          "target": "敌方战区1张Lv5或以下的受伤角色",
+          "resolution": "retreat-wounded-if-front",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "94097a1f2bef6a54"
+    },
+    {
+      "identity": "SD06-003:peerless-spear",
+      "cardNo": "SD06-003",
+      "effectId": "peerless-spear",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.11",
+        "301.16",
+        "301.17",
+        "301.38",
+        "304.1"
+      ],
+      "tests": [
+        "power.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "prune-purple-from-retreat",
+      "target": "敌方战区1张R0角色",
+      "resolution": "retreat-zero-range-if-front",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD06-003:peerless-spear",
+        "cardNo": "SD06-003",
+        "effectId": "peerless-spear",
+        "label": "无双之矛",
+        "activation": null,
+        "trigger": "CHARACTER_SUMMONED",
+        "sourceZones": [
+          "field"
+        ],
+        "optional": true,
+        "usage": null,
+        "ruleRefs": [
+          "301.17",
+          "301.38",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": true,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "prune-purple-from-retreat",
+          "target": "敌方战区1张R0角色",
+          "resolution": "retreat-zero-range-if-front",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "d069e20149ffa1b4"
+    },
+    {
+      "identity": "SD06-004:black-tongue",
+      "cardNo": "SD06-004",
+      "effectId": "black-tongue",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.17",
+        "301.38",
+        "301.40",
+        "304.1"
+      ],
+      "tests": [
+        "power.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "prune-purple-from-retreat",
+      "target": "敌方战区1张角色",
+      "resolution": "reduce-power-by-1000-or-3000",
+      "duration": "turn",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD06-004:black-tongue",
+        "cardNo": "SD06-004",
+        "effectId": "black-tongue",
+        "label": "黑舌",
+        "activation": null,
+        "trigger": "CHARACTER_SUMMONED",
+        "sourceZones": [
+          "field"
+        ],
+        "optional": true,
+        "usage": null,
+        "ruleRefs": [
+          "301.17",
+          "301.38",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": true,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "prune-purple-from-retreat",
+          "target": "敌方战区1张角色",
+          "resolution": "reduce-power-by-1000-or-3000",
+          "duration": "turn",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "bbee92de1e8fe393"
+    },
+    {
+      "identity": "SD06-005:amass-cosmos",
+      "cardNo": "SD06-005",
+      "effectId": "amass-cosmos",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.17",
+        "301.38",
+        "301.40",
+        "304.1"
+      ],
+      "tests": [
+        "power.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "prune-purple-from-retreat",
+      "target": "我方战区1张角色参照战力",
+      "resolution": "boost-power-by-one-or-all",
+      "duration": "turn",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD06-005:amass-cosmos",
+        "cardNo": "SD06-005",
+        "effectId": "amass-cosmos",
+        "label": "汇聚宇宙",
+        "activation": null,
+        "trigger": "CHARACTER_SUMMONED",
+        "sourceZones": [
+          "field"
+        ],
+        "optional": true,
+        "usage": null,
+        "ruleRefs": [
+          "301.17",
+          "301.38",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": true,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "prune-purple-from-retreat",
+          "target": "我方战区1张角色参照战力",
+          "resolution": "boost-power-by-one-or-all",
+          "duration": "turn",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "ebd76a0d47c98958"
+    },
+    {
+      "identity": "SD06-006:shaping-axe",
+      "cardNo": "SD06-006",
+      "effectId": "shaping-axe",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.17",
+        "301.38",
+        "301.40",
+        "304.1"
+      ],
+      "tests": [
+        "power.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "prune-purple-from-retreat",
+      "target": "敌方战区1张角色",
+      "resolution": "reduce-range-by-1-or-3",
+      "duration": "turn",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD06-006:shaping-axe",
+        "cardNo": "SD06-006",
+        "effectId": "shaping-axe",
+        "label": "塑形巨斧",
+        "activation": null,
+        "trigger": "CHARACTER_SUMMONED",
+        "sourceZones": [
+          "field"
+        ],
+        "optional": true,
+        "usage": null,
+        "ruleRefs": [
+          "301.17",
+          "301.38",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": true,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "prune-purple-from-retreat",
+          "target": "敌方战区1张角色",
+          "resolution": "reduce-range-by-1-or-3",
+          "duration": "turn",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "fd0cb20068a977a8"
+    },
+    {
+      "identity": "SD06-007:super-hunter",
+      "cardNo": "SD06-007",
+      "effectId": "super-hunter",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.17",
+        "301.38",
+        "304.1"
+      ],
+      "tests": [
+        "power.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "prune-cabal-from-retreat",
+      "target": "敌方撤退区1张角色",
+      "resolution": "prune-opponent-retreat",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD06-007:super-hunter",
+        "cardNo": "SD06-007",
+        "effectId": "super-hunter",
+        "label": "超级猎手",
+        "activation": null,
+        "trigger": "CHARACTER_SUMMONED",
+        "sourceZones": [
+          "field"
+        ],
+        "optional": true,
+        "usage": null,
+        "ruleRefs": [
+          "301.17",
+          "301.38",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": true,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "prune-cabal-from-retreat",
+          "target": "敌方撤退区1张角色",
+          "resolution": "prune-opponent-retreat",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "c4e69c7b7950afa5"
+    },
+    {
+      "identity": "SD06-008:psychokinesis-spike",
+      "cardNo": "SD06-008",
+      "effectId": "psychokinesis-spike",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.17",
+        "301.38",
+        "301.40",
+        "304.2"
+      ],
+      "tests": [
+        "power.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "prune-cabal-from-retreat",
+      "target": "敌方战区1张角色",
+      "resolution": "reduce-power-by-500",
+      "duration": "turn",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD06-008:psychokinesis-spike",
+        "cardNo": "SD06-008",
+        "effectId": "psychokinesis-spike",
+        "label": "念力尖刺",
+        "activation": "action",
+        "trigger": null,
+        "sourceZones": [
+          "field"
+        ],
+        "optional": false,
+        "usage": "turn_once",
+        "ruleRefs": [
+          "301.17",
+          "301.38",
+          "304.2"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": true,
+        "hasEventFilter": false,
+        "hasActivationGuard": true,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "prune-cabal-from-retreat",
+          "target": "敌方战区1张角色",
+          "resolution": "reduce-power-by-500",
+          "duration": "turn",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "4a5af9312e4172c7"
+    },
+    {
+      "identity": "SD06-009:drain-cosmos",
+      "cardNo": "SD06-009",
+      "effectId": "drain-cosmos",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.17",
+        "301.38",
+        "302.13",
+        "304.1"
+      ],
+      "tests": [
+        "power.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "prune-cabal-from-retreat",
+      "target": "我方",
+      "resolution": "draw-one",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD06-009:drain-cosmos",
+        "cardNo": "SD06-009",
+        "effectId": "drain-cosmos",
+        "label": "汲取宇宙",
+        "activation": null,
+        "trigger": "CHARACTER_SUMMONED",
+        "sourceZones": [
+          "field"
+        ],
+        "optional": true,
+        "usage": null,
+        "ruleRefs": [
+          "301.17",
+          "301.38",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": true,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "prune-cabal-from-retreat",
+          "target": "我方",
+          "resolution": "draw-one",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "9a14b30274176077"
+    },
+    {
+      "identity": "SD06-010:red-eyes",
+      "cardNo": "SD06-010",
+      "effectId": "red-eyes",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.17",
+        "301.38",
+        "302.13",
+        "304.1"
+      ],
+      "tests": [
+        "power.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "prune-cabal-from-retreat",
+      "target": "我方撤退区1张与此卡名称不同的黑暗教团角色",
+      "resolution": "recover-black-order",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD06-010:red-eyes",
+        "cardNo": "SD06-010",
+        "effectId": "red-eyes",
+        "label": "红眼",
+        "activation": null,
+        "trigger": "CHARACTER_SUMMONED",
+        "sourceZones": [
+          "field"
+        ],
+        "optional": true,
+        "usage": null,
+        "ruleRefs": [
+          "301.17",
+          "301.38",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": true,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "prune-cabal-from-retreat",
+          "target": "我方撤退区1张与此卡名称不同的黑暗教团角色",
+          "resolution": "recover-black-order",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "ac3abf46b2960a02"
+    },
+    {
+      "identity": "SD06-011:swarming-assault",
+      "cardNo": "SD06-011",
+      "effectId": "swarming-assault",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.15",
+        "301.38",
+        "301.40",
+        "304.1"
+      ],
+      "tests": [
+        "power.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "discard-top-one",
+      "target": "one-enemy-on-battle",
+      "resolution": "swarming-assault",
+      "duration": "turn",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD06-011:swarming-assault",
+        "cardNo": "SD06-011",
+        "effectId": "swarming-assault",
+        "label": "蜂拥突袭",
+        "activation": null,
+        "trigger": "CHARACTER_PLACED",
+        "sourceZones": [
+          "field"
+        ],
+        "optional": true,
+        "usage": null,
+        "ruleRefs": [
+          "301.15",
+          "301.38",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": true,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "discard-top-one",
+          "target": "one-enemy-on-battle",
+          "resolution": "swarming-assault",
+          "duration": "turn",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "0aa83a00160814c4"
+    },
+    {
+      "identity": "SD06-012:giant-crash",
+      "cardNo": "SD06-012",
+      "effectId": "giant-crash",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.15",
+        "301.24",
+        "301.38",
+        "304.1"
+      ],
+      "tests": [
+        "power.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "discard-top-one",
+      "target": "one-enemy-on-battle",
+      "resolution": "giant-crash",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD06-012:giant-crash",
+        "cardNo": "SD06-012",
+        "effectId": "giant-crash",
+        "label": "巨兽冲撞",
+        "activation": null,
+        "trigger": "CHARACTER_PLACED",
+        "sourceZones": [
+          "field"
+        ],
+        "optional": true,
+        "usage": null,
+        "ruleRefs": [
+          "301.15",
+          "301.38",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": true,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "discard-top-one",
+          "target": "one-enemy-on-battle",
+          "resolution": "giant-crash",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "730278bfdd899616"
+    },
+    {
+      "identity": "SD06-013:continuous-interstellar-counter",
+      "cardNo": "SD06-013",
+      "effectId": "continuous-interstellar-counter",
+      "owner": "continuous-layer",
+      "ruleRefs": [
+        "301.40",
+        "305.1"
+      ],
+      "tests": [
+        "power.test.ts"
+      ],
+      "condition": "continuous-layer",
+      "cost": "catalog-defined",
+      "target": "catalog-or-rule-defined",
+      "resolution": "continuous-layer",
+      "duration": "while-condition-holds",
+      "visibility": "public-rule-result",
+      "dimensionSources": {
+        "condition": "declared",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "declared"
+      },
+      "runtime": null,
+      "structureHash": "7b79c9c5b5c08774"
+    },
+    {
+      "identity": "SD06-013:continuous-interstellar-range",
+      "cardNo": "SD06-013",
+      "effectId": "continuous-interstellar-range",
+      "owner": "continuous-layer",
+      "ruleRefs": [
+        "301.40",
+        "305.1"
+      ],
+      "tests": [
+        "power.test.ts"
+      ],
+      "condition": "continuous-layer",
+      "cost": "catalog-defined",
+      "target": "catalog-or-rule-defined",
+      "resolution": "continuous-layer",
+      "duration": "while-condition-holds",
+      "visibility": "public-rule-result",
+      "dimensionSources": {
+        "condition": "declared",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "declared"
+      },
+      "runtime": null,
+      "structureHash": "b9b15279c61a1dc1"
+    },
+    {
+      "identity": "SD06-014:to-the-rescue-discard",
+      "cardNo": "SD06-014",
+      "effectId": "to-the-rescue-discard",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.15",
+        "301.17",
+        "304.1"
+      ],
+      "tests": [
+        "expansion.test.ts"
+      ],
+      "condition": "drawn-by-source-and-actor-with-nonempty-hand",
+      "cost": "none",
+      "target": "one-from-current-hand",
+      "resolution": "discard-selected-card",
+      "duration": "instant",
+      "visibility": "private-choice-public-discard",
+      "dimensionSources": {
+        "condition": "declared",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "declared"
+      },
+      "runtime": {
+        "identity": "SD06-014:to-the-rescue-discard",
+        "cardNo": "SD06-014",
+        "effectId": "to-the-rescue-discard",
+        "label": "驰援·舍弃",
+        "activation": null,
+        "trigger": "TURN_CARDS_DRAWN",
+        "sourceZones": [
+          "void"
+        ],
+        "optional": false,
+        "usage": null,
+        "ruleRefs": [
+          "301.15",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": true,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "drawn-by-source-and-actor-with-nonempty-hand",
+          "cost": "none",
+          "target": "one-from-current-hand",
+          "resolution": "discard-selected-card",
+          "duration": "instant",
+          "visibility": "private-choice-public-discard",
+          "sources": {
+            "condition": "declared",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "declared"
+          }
+        }
+      },
+      "structureHash": "274bdca0881caed5"
+    },
+    {
+      "identity": "SD06-014:to-the-rescue-draw",
+      "cardNo": "SD06-014",
+      "effectId": "to-the-rescue-draw",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.15",
+        "301.17",
+        "304.1"
+      ],
+      "tests": [
+        "expansion.test.ts"
+      ],
+      "condition": "matching-trigger-with-nonempty-deck",
+      "cost": "none",
+      "target": "controller",
+      "resolution": "draw-one-with-source",
+      "duration": "instant",
+      "visibility": "public-count-private-hand",
+      "dimensionSources": {
+        "condition": "declared",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "declared"
+      },
+      "runtime": {
+        "identity": "SD06-014:to-the-rescue-draw",
+        "cardNo": "SD06-014",
+        "effectId": "to-the-rescue-draw",
+        "label": "驰援",
+        "activation": null,
+        "trigger": "CARDS_BANISHED",
+        "sourceZones": [
+          "void"
+        ],
+        "optional": false,
+        "usage": null,
+        "ruleRefs": [
+          "301.17",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": false,
+        "hasCondition": true,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "matching-trigger-with-nonempty-deck",
+          "cost": "none",
+          "target": "controller",
+          "resolution": "draw-one-with-source",
+          "duration": "instant",
+          "visibility": "public-count-private-hand",
+          "sources": {
+            "condition": "declared",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "declared"
+          }
+        }
+      },
+      "structureHash": "90b8ddf3bfe94e50"
+    },
+    {
+      "identity": "SD06-015:reversal-energy",
+      "cardNo": "SD06-015",
+      "effectId": "reversal-energy",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.17",
+        "301.38",
+        "301.40",
+        "304.1"
+      ],
+      "tests": [
+        "power.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "none",
+      "target": "one-enemy-on-battle",
+      "resolution": "power-minus-1000-then-self-to-deck-bottom",
+      "duration": "turn",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD06-015:reversal-energy",
+        "cardNo": "SD06-015",
+        "effectId": "reversal-energy",
+        "label": "能量逆转",
+        "activation": null,
+        "trigger": "CARDS_BANISHED",
+        "sourceZones": [
+          "void"
+        ],
+        "optional": false,
+        "usage": null,
+        "ruleRefs": [
+          "301.17",
+          "301.38",
+          "301.40",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": false,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "none",
+          "target": "one-enemy-on-battle",
+          "resolution": "power-minus-1000-then-self-to-deck-bottom",
+          "duration": "turn",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "55e3a597c653547b"
+    },
+    {
+      "identity": "SD06-016:interstellar-commander",
+      "cardNo": "SD06-016",
+      "effectId": "interstellar-commander",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.12",
+        "301.17",
+        "304.1"
+      ],
+      "tests": [
+        "power.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "none",
+      "target": "cabal-level-two-or-less-in-void-and-empty-battle",
+      "resolution": "place-from-void",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD06-016:interstellar-commander",
+        "cardNo": "SD06-016",
+        "effectId": "interstellar-commander",
+        "label": "星际指挥官",
+        "activation": null,
+        "trigger": "CARDS_BANISHED",
+        "sourceZones": [
+          "void"
+        ],
+        "optional": true,
+        "usage": null,
+        "ruleRefs": [
+          "301.12",
+          "301.17",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": false,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "none",
+          "target": "cabal-level-two-or-less-in-void-and-empty-battle",
+          "resolution": "place-from-void",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "631dcdafd46f835d"
+    },
+    {
+      "identity": "SD06-017:seek-alliances",
+      "cardNo": "SD06-017",
+      "effectId": "seek-alliances",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.15",
+        "301.38",
+        "302.13",
+        "304.1"
+      ],
+      "tests": [
+        "power.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "discard-top-one",
+      "target": "own-deck-top",
+      "resolution": "discard-then-optional-recovery",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD06-017:seek-alliances",
+        "cardNo": "SD06-017",
+        "effectId": "seek-alliances",
+        "label": "寻求结盟",
+        "activation": null,
+        "trigger": "CHARACTER_PLACED",
+        "sourceZones": [
+          "field",
+          "base"
+        ],
+        "optional": true,
+        "usage": null,
+        "ruleRefs": [
+          "301.15",
+          "301.38",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": false,
+        "hasCondition": true,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "discard-top-one",
+          "target": "own-deck-top",
+          "resolution": "discard-then-optional-recovery",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "13782c0b0fd621ed"
+    },
+    {
+      "identity": "SD06-017:seek-alliances-return",
+      "cardNo": "SD06-017",
+      "effectId": "seek-alliances-return",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.15",
+        "301.38",
+        "302.13",
+        "304.1"
+      ],
+      "tests": [
+        "power.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "none",
+      "target": "one-cabal-in-retreat",
+      "resolution": "return-to-hand",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD06-017:seek-alliances-return",
+        "cardNo": "SD06-017",
+        "effectId": "seek-alliances-return",
+        "label": "寻求结盟·回收",
+        "activation": null,
+        "trigger": "CARDS_DISCARDED",
+        "sourceZones": [
+          "field",
+          "base"
+        ],
+        "optional": true,
+        "usage": null,
+        "ruleRefs": [
+          "301.38",
+          "302.13",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": false,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "none",
+          "target": "one-cabal-in-retreat",
+          "resolution": "return-to-hand",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "a1322cc50c63bacf"
+    },
+    {
+      "identity": "SD06-018:arcane-explosion",
+      "cardNo": "SD06-018",
+      "effectId": "arcane-explosion",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "201.10",
+        "301.15",
+        "301.16",
+        "301.38",
+        "304.1"
+      ],
+      "tests": [
+        "power.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "discard-top-one",
+      "target": "one-enemy-on-battle",
+      "resolution": "arcane-explosion",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SD06-018:arcane-explosion",
+        "cardNo": "SD06-018",
+        "effectId": "arcane-explosion",
+        "label": "奥术爆破",
+        "activation": null,
+        "trigger": "CHARACTER_PLACED",
+        "sourceZones": [
+          "field",
+          "base"
+        ],
+        "optional": true,
+        "usage": null,
+        "ruleRefs": [
+          "301.15",
+          "301.38",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": true,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "discard-top-one",
+          "target": "one-enemy-on-battle",
+          "resolution": "arcane-explosion",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "2f8bcf7f9a2c668c"
     },
     {
       "identity": "SP01-001:keyword-unique",

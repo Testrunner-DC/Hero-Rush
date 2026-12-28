@@ -66,6 +66,13 @@ function verifyFace(identity, variants, metadata) {
   if (typeof contentHash !== 'string' || !/^[0-9a-f]{64}$/.test(contentHash)) fail(`卡图哈希无效：${identity}`)
   if (![width, height].every(value => Number.isSafeInteger(value) && value > 0)) fail(`卡图尺寸无效：${identity}`)
   if (Object.keys(variants || {}).length !== 3 || Object.keys(bytes || {}).length !== 3) fail(`卡图版本不完整：${identity}`)
+  if (Object.hasOwn(metadata, 'encoding') || Object.hasOwn(metadata, 'sourceHash')) {
+    const { encoding, sourceHash } = metadata
+    if (encoding !== 'webp-v2-70-74-77' || typeof sourceHash !== 'string' || !/^[0-9a-f]{64}$/.test(sourceHash)
+        || crypto.createHash('sha256').update(encoding + ':' + sourceHash).digest('hex') !== contentHash) {
+      fail(`卡图编码或原图指纹无效：${identity}`)
+    }
+  }
   rows.push(`${identity}:${contentHash}`)
   const objectBytes = {}
   for (const [variant, filename] of Object.entries(filenames)) {

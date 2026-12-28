@@ -105,7 +105,8 @@ export interface MatchFactPageQueryV2 {
   rankedSeason?: { start: string; end: string; after?: { finishedAt: string; matchId: string } };
   userId?: string;
   limit: number;
-  before?: { finishedAt: string; matchId?: string };
+  before?: { finishedAt: string; matchId: string };
+  replayVersions?: Pick<MatchFactV2, "rulesetVersion" | "engineVersion" | "cardDataVersion">;
 }
 
 export interface MatchPersistencePortV2 {

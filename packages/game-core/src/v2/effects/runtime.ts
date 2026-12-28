@@ -4,7 +4,7 @@ import { otherPlayerV2 } from "../invariants";
 import { cardControllerV2, effectSourceZoneV2 } from "../control";
 import { isCardEffectSuppressedV2 } from "./suppression";
 import { normalizeEffectTargetsV2 } from "./targeting";
-import type { GameEventV2, GameStateV2, PlayerIndex, QueuedEffectV2 } from "../model";
+import type { GameEventV2, GameStateV2, PlayerIndex, QueuedEffectV2, RangeEffectResumeV2 } from "../model";
 
 export function queueActivatedEffectV2(
   state: GameStateV2,
@@ -33,21 +33,27 @@ export function queueActivatedEffectV2(
   };
 }
 
+type Resume = RangeEffectResumeV2 & { events: GameEventV2[] };
+
 export function resolveEffectQueueV2(
   input: GameStateV2,
+  resume?: Resume,
 ): { state: GameStateV2; events: GameEventV2[] } {
   let state: GameStateV2 = { ...input, effects: { ...input.effects, resolving: true } };
+  if (resume) state.effects.queue = [resume.effect, ...state.effects.queue];
   const events: GameEventV2[] = [];
   while (state.effects.queue.length > 0 && state.status === "playing") {
     const [effect, ...remaining] = state.effects.queue;
     state = { ...state, effects: { ...state.effects, queue: remaining } };
     const sourceCard = state.cards[effect.sourceCardId];
     const definition = getEffectForCardInstanceV2(state, effect.sourceCardId, effect.effectId);
-    if (sourceCard) {
+    if (sourceCard && !resume) {
       // 304.1.g.2/g.4, 304.2.d: only a committed hand effect is shown.
       // No sourceCardId here: a rules reveal must not resume an effect's
       // own reveal-and-select operation (e.g. SD01-009).
-      if ((!definition?.sourceZones || definition.sourceZones.includes("hand"))
+      const first = effect.operations[0];
+      const revealsSelf = first?.kind === "REVEAL" && first.cardIds.includes(effect.sourceCardId);
+      if (!revealsSelf && (!definition?.sourceZones || definition.sourceZones.includes("hand"))
         && state.players[effect.controller].hand.includes(effect.sourceCardId)) {
         events.push({ type: "CARDS_REVEALED", presentationOnly: true, cards: [
           { instanceId: effect.sourceCardId, definitionId: sourceCard.definitionId },
@@ -65,9 +71,24 @@ export function resolveEffectQueueV2(
           : "trigger",
       });
     }
-    const applied = applyAtomicOperationsV2(state, effect.operations, effect.sourceCardId);
+    const applied = applyAtomicOperationsV2(state, effect.operations, effect.sourceCardId,
+      { previousSucceeded: resume?.previousSucceeded ?? true });
     state = applied.state;
-    events.push(...applied.events, { type: "EFFECT_RESOLVED", effectInstanceId: effect.id });
+    events.push(...applied.events);
+    if (state.rangeOrdering) {
+      const last = applied.trace.at(-1)!;
+      state = { ...state, rangeOrdering: {
+        ...state.rangeOrdering,
+        events: [...(resume?.events ?? []), ...events],
+        resume: {
+          effect: { ...effect, operations: effect.operations.slice(applied.trace.length) },
+          previousSucceeded: last.succeeded && !last.partial,
+        },
+      } };
+      break;
+    }
+    resume = undefined;
+    events.push({ type: "EFFECT_RESOLVED", effectInstanceId: effect.id });
     state = {
       ...state,
       effects: {
@@ -183,6 +204,14 @@ function scheduleTiming(
   afterOrder: readonly QueuedEffectV2[],
   orderedBefore: QueuedEffectV2[],
 ): Resolution | QueuedEffectV2[] {
+  // A payment can itself trigger cards. Finish the printed effect (including
+  // a resumed player choice) before ordering those derived triggers together.
+  if (candidates.length > 1) {
+    const next = candidates.find(item => getEffectForCardInstanceV2(state, item.sourceCardId, item.effectId)?.continuation);
+    if (next) return [...orderedBefore, {
+      ...next, deferredTriggers: [...(next.deferredTriggers ?? []), ...candidates.filter(item => item !== next)],
+    }, ...afterOrder];
+  }
   const controllers = [state.activePlayer, otherPlayerV2(state.activePlayer)] as const;
   const groups = controllers
     .map((actor) => ({ actor, effects: candidates.filter((effect) => effect.controller === actor) }))
@@ -231,10 +260,12 @@ export function prepareTriggerResolutionV2(
 }
 
 // 304.1.h–k: each effect produces its own timing. Drain it before moving
-// to an already ordered sibling. A prompt saves the tail, never the event log.
+// to an already ordered sibling. An interrupted effect stages only its own
+// timing, so earlier siblings cannot fire again after a player answers.
 export function prepareEffectResolutionV2(
   input: GameStateV2,
   effects: readonly QueuedEffectV2[],
+  resume?: Resume,
 ): Resolution {
   let state = input;
   const events: GameEventV2[] = [];
@@ -243,9 +274,20 @@ export function prepareEffectResolutionV2(
   while (pending.length && state.status === "playing") {
     const effect = pending.pop()!;
     const before = state;
-    const resolved = resolveOneTrigger(state, effect, pending);
+    const paused = resume;
+    resume = undefined;
+    const resolved = paused ? resolveEffectQueueV2(state, paused) : resolveOneTrigger(state, effect, pending);
     state = resolved.state;
-    if (!resolved.events.length) continue;
+    if (state.rangeOrdering?.resume) {
+      const trigger = paused?.trigger ?? {
+        pending: [...pending].reverse(),
+        hands: [before.players[0].hand, before.players[1].hand] as [string[], string[]],
+      };
+      state = { ...state, rangeOrdering: { ...state.rangeOrdering, resume: { ...state.rangeOrdering.resume, trigger } } };
+      events.push(...resolved.events);
+      break;
+    }
+    if (!resolved.events.length && !effect.deferredTriggers?.length) continue;
     if (state.decision || state.status !== "playing") {
       events.push(...resolved.events);
       break;
@@ -258,13 +300,13 @@ export function prepareEffectResolutionV2(
     events.push(...resolved.events);
     if (state.status !== "playing") break;
 
-    const children: QueuedEffectV2[] = [];
-    appendTriggers(state, resolved.events, children, pending);
+    const children: QueuedEffectV2[] = [...(effect.deferredTriggers ?? [])];
+    appendTriggers(state, paused ? [...paused.events, ...resolved.events] : resolved.events, children, pending);
     if (effect.triggerEvent) {
       // Only recheck entrants. Scanning the whole hand would re-fire the
       // original trigger when a draw or a return to hand changes the hand.
       for (const seat of [0, 1] as const) {
-        const old = before.players[seat].hand;
+        const old = paused?.trigger?.hands[seat] ?? before.players[seat].hand;
         const hand = state.players[seat].hand;
         if (old === hand) continue;
         const entrants = hand.filter(id => !old.includes(id)).map(id => state.cards[id]);
@@ -282,6 +324,13 @@ export function prepareEffectResolutionV2(
     pending = scheduled.reverse();
   }
   return { state, events };
+}
+
+export function resumeRangeEffectV2(state: GameStateV2, saved: RangeEffectResumeV2, events: GameEventV2[]): Resolution {
+  const resume = { ...saved, events };
+  return saved.trigger
+    ? prepareEffectResolutionV2(state, [saved.effect, ...saved.trigger.pending], resume)
+    : resolveEffectQueueV2(state, resume);
 }
 
 function resolveOneTrigger(

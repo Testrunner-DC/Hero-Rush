@@ -1,6 +1,6 @@
 import { useLocale } from "../i18n/locale";
 import { attributeLabel } from "../i18n/deck";
-import type { CardDatabase } from "../types/card";
+import type { CardDatabase } from "@hero-rush/game-core/card";
 
 interface Props {
   db: CardDatabase;

@@ -26,7 +26,11 @@ F:\Projects\Hero-Rush\
     └── transfer\                 # 可重建的上传临时包
 ```
 
-对象路径不含卡名或卡号，只由内容哈希决定：
+P40 起，构建命令默认使用 `webp-v2-70-74-77`，三档 WebP 质量依次为 70、74、77，最大宽度保持不变。原始文件的 SHA-256 写入 `sourceHash`。对象键 `contentHash` 为字符串 `encoding:sourceHash` 的 SHA-256。相同原图与编码只存一次，改编码后使用新地址，避免命中旧缓存。旧版没有这两个新增字段时，原图指纹就是对象键。
+
+使用 `build --stage-only` 可以生成版本并保留现用清单。正式切换本地清单前，普通 `build` 会先审计候选版本。使用 `build --legacy-encoding --stage-only` 可在相应卡表下重建旧地址。回收前先运行 `prune --keep 2`，检查现用和需保留版本。原图和下载包不在回收范围内。
+
+对象路径不含卡名或卡号。
 
 ```text
 objects/<哈希前两位>/<64位SHA-256>/thumb-240.webp

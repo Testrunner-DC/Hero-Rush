@@ -10,9 +10,7 @@ import {
   type PlayerIndex,
 } from "@hero-rush/game-core";
 import {
-  EVENT_SCHEMA_VERSION_V2,
   PROTOCOL_VERSION_V2,
-  STATE_SCHEMA_VERSION_V2,
   type GameCommandEnvelopeV2Message,
   type ServerMessageV2,
 } from "@hero-rush/protocol";
@@ -34,9 +32,8 @@ import {
   buildFinalizeMatchRecordV2,
   type FinalizeMatchRecordV2,
   type MatchFinishReasonV2,
-  playerEventsV2,
-  publicReplayEventsV2,
 } from "../facts/matchFactsV2.js";
+import { observerSnapshotV2, observerUpdateV2, playerSnapshotV2, playerUpdateV2 } from "../access/receiverStateV2.js";
 import type { OperationalContextV2, OperationalLevelV2 } from "../operations/telemetryV2.js";
 
 type MatchModeV2 = "casual" | "ranked" | "private";
@@ -259,10 +256,7 @@ export class MatchRoomV2 {
         matchId: this.id,
         seat,
         opponentName: this.players[1 - seat].name,
-        revision: this.state.revision,
-        stateHash,
-        stateSchemaVersion: STATE_SCHEMA_VERSION_V2,
-        state: this.kernel.project(this.state, seat, stateHash),
+        ...playerSnapshotV2(this.kernel, this.state, stateHash, seat),
       });
     }
     return true;
@@ -353,10 +347,7 @@ export class MatchRoomV2 {
       matchId: this.id,
       seat,
       opponentName: this.players[1 - seat].name,
-      revision: this.state.revision,
-      stateHash,
-      stateSchemaVersion: STATE_SCHEMA_VERSION_V2,
-      state: this.kernel.project(this.state, seat, stateHash),
+      ...playerSnapshotV2(this.kernel, this.state, stateHash, seat),
     });
     const opponent = seat === 0 ? 1 : 0;
     if (this.players[opponent].connection) {
@@ -424,11 +415,7 @@ export class MatchRoomV2 {
       protocolVersion: PROTOCOL_VERSION_V2,
       requestId,
       matchId: this.id,
-      viewpoint,
-      revision: this.state.revision,
-      stateHash,
-      stateSchemaVersion: STATE_SCHEMA_VERSION_V2,
-      state: this.kernel.projectObserver(this.state, viewpoint, stateHash),
+      ...observerSnapshotV2(this.kernel, this.state, stateHash, viewpoint),
     });
   }
 
@@ -594,12 +581,7 @@ export class MatchRoomV2 {
       requestId: envelope.requestId,
       matchId: this.id,
       commandId: envelope.commandId,
-      revision: this.state.revision,
-      stateHash,
-      stateSchemaVersion: STATE_SCHEMA_VERSION_V2,
-      eventSchemaVersion: EVENT_SCHEMA_VERSION_V2,
-      events: [],
-      state: this.kernel.project(this.state, seat, stateHash),
+      ...playerUpdateV2(this.kernel, this.state, stateHash, seat, []),
     });
   }
 
@@ -678,12 +660,7 @@ export class MatchRoomV2 {
       clock: this.clock.read(),
       protocolVersion: PROTOCOL_VERSION_V2,
       matchId: this.id,
-      revision: this.state.revision,
-      stateHash,
-      stateSchemaVersion: STATE_SCHEMA_VERSION_V2,
-      eventSchemaVersion: EVENT_SCHEMA_VERSION_V2,
-      events: playerEventsV2(events, seat, this.state),
-      state: this.kernel.project(this.state, seat, stateHash),
+      ...playerUpdateV2(this.kernel, this.state, stateHash, seat, events),
       acceptedCommandId,
     });
   }
@@ -704,13 +681,7 @@ export class MatchRoomV2 {
           type: "OBSERVED_STATE_UPDATED_V2",
           protocolVersion: PROTOCOL_VERSION_V2,
           matchId: this.id,
-          viewpoint: observer.viewpoint,
-          revision: this.state.revision,
-          stateHash,
-          stateSchemaVersion: STATE_SCHEMA_VERSION_V2,
-          eventSchemaVersion: EVENT_SCHEMA_VERSION_V2,
-          events: observer.viewpoint === "public" ? publicReplayEventsV2(events) : events,
-          state: this.kernel.projectObserver(this.state, observer.viewpoint, stateHash),
+          ...observerUpdateV2(this.kernel, this.state, stateHash, observer.viewpoint, events),
         };
         messages.set(observer.viewpoint, message);
       }

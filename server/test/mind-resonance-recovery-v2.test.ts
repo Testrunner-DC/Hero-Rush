@@ -342,7 +342,6 @@ it("BP01-112 在线随机撤退不向玩家发选卡请求，终局回放按席�
   const replay = new ReplayServiceV2(persistence, catalog);
   for (const viewer of [{ kind: "public" }, { kind: "player", userId: players[chooser].userId }, { kind: "referee" }] as const) {
     const doc = await replay.load(room.id, viewer);
-    expect(doc.verifiedWithCurrentRuntime).toBe(true);
     expect(doc.events.flat().find(event => event.type === "BASE_DEPLOYED")).toEqual({
       type: "BASE_DEPLOYED", actor: owner, drawnCount: 1, ...(viewer.kind === "referee" ? { cardId: covered } : {}),
     });

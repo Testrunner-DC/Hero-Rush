@@ -1,98 +1,52 @@
-import { useState, useEffect, useCallback } from 'react';
-import { useAuth } from './useAuth';
-import * as deckService from '../services/deckService';
-import type { DeckRow } from '../types/database';
+import { useState, useEffect, useCallback, useRef } from "react";
+import { useAuth } from "./useAuth";
+import * as deckService from "../services/deckService";
+import type { DeckRow } from "../types/database";
 
-interface UseDecksReturn {
-  publishedDecks: DeckRow[];
-  myDecks: DeckRow[];
-  isLoading: boolean;
-  error: string | null;
-  refreshPublished: () => Promise<void>;
-  refreshMyDecks: () => Promise<void>;
-  createDeck: (title: string, description: string, cardsJson: string, isPublished?: boolean) => Promise<DeckRow | null>;
-  deleteDeck: (deckId: string) => Promise<boolean>;
-}
+type Library = { owner: string | null; decks: DeckRow[]; loading: boolean; error?: string };
 
-/** Hook for managing deck data from Supabase */
-export function useDecks(): UseDecksReturn {
-  const { user, isAuthenticated } = useAuth();
-  const [publishedDecks, setPublishedDecks] = useState<DeckRow[]>([]);
-  const [myDecks, setMyDecks] = useState<DeckRow[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const refreshPublished = useCallback(async () => {
-    setError(null);
-    const { data, error: err } = await deckService.fetchPublishedDecks();
-    if (err) {
-      setError(err.message);
-      return;
-    }
-    setPublishedDecks((data || []) as unknown as DeckRow[]);
-  }, []);
-
-  const refreshMyDecks = useCallback(async () => {
-    if (!isAuthenticated || !user) {
-      setMyDecks([]);
-      return;
-    }
-    setError(null);
-    const { data, error: err } = await deckService.fetchMyDecks(user.id);
-    if (err) {
-      setError(err.message);
-      return;
-    }
-    setMyDecks(data || []);
-  }, [user, isAuthenticated]);
+// Public lists and private profile lists have different owners and lifetimes.
+// Neither is required to edit a local deck or submit a publication.
+export function useDecks(scope: "published" | "mine") {
+  const { user } = useAuth();
+  const owner = scope === "published" ? "public" : user?.id ?? null;
+  const [library, setLibrary] = useState<Library>({ owner: null, decks: [], loading: false });
+  const [version, setVersion] = useState(0);
+  const refresh = useCallback(() => setVersion(v => v + 1), []);
+  const sequence = useRef(0);
 
   useEffect(() => {
-    setIsLoading(true);
-    Promise.all([refreshPublished(), refreshMyDecks()]).finally(() => setIsLoading(false));
-  }, [refreshPublished, refreshMyDecks]);
-
-  const createDeckHandler = useCallback(
-    async (title: string, description: string, cardsJson: string, isPublished: boolean = false) => {
-      if (!user) return null;
-      const cards = JSON.parse(cardsJson);
-      const { data, error: err } = await deckService.createDeck(
-        user.id, title, description, cards, isPublished
-      );
-      if (err) {
-        setError(err.message);
-        return null;
+    const current = ++sequence.current;
+    if (!owner) {
+      setLibrary({ owner, decks: [], loading: false });
+      return;
+    }
+    setLibrary(previous => ({ owner, decks: previous.owner === owner ? previous.decks : [], loading: true }));
+    async function load() {
+      try {
+        const result = scope === "published" ? await deckService.fetchPublishedDecks() : await deckService.fetchMyDecks(owner!);
+        if (result.error) throw result.error;
+        if (current === sequence.current) setLibrary({ owner, decks: result.data ?? [], loading: false });
+      } catch (error) {
+        if (current === sequence.current) setLibrary(previous => ({ ...previous, loading: false, error: String(error) }));
       }
-      await refreshMyDecks();
-      if (isPublished) await refreshPublished();
-      return data;
-    },
-    [user, refreshMyDecks, refreshPublished]
-  );
-
-  const deleteDeckHandler = useCallback(async (deckId: string): Promise<boolean> => {
-    const expectedVersion = myDecks.find((deck) => deck.id === deckId)?.version;
-    if (expectedVersion === undefined) {
-      setError('卡组版本未知，请刷新后重试');
-      return false;
     }
-    const { error: err } = await deckService.deleteDeck(deckId, expectedVersion);
-    if (err) {
-      setError(err.message);
-      return false;
-    }
-    await refreshMyDecks();
-    await refreshPublished();
-    return true;
-  }, [myDecks, refreshMyDecks, refreshPublished]);
+    void load();
+    return () => { sequence.current++; };
+  }, [owner, scope, version]);
 
-  return {
-    publishedDecks,
-    myDecks,
-    isLoading,
-    error,
-    refreshPublished,
-    refreshMyDecks,
-    createDeck: createDeckHandler,
-    deleteDeck: deleteDeckHandler,
+  const decks = owner && library.owner === owner ? library.decks : [];
+  const deleteDeck = async (id: string) => {
+    const row = decks.find(deck => deck.id === id);
+    if (scope !== "mine" || !row || row.user_id !== owner || row.version === undefined) return false;
+    const current = sequence.current;
+    const { error } = await deckService.deleteDeck(id, row.version);
+    if (current === sequence.current) {
+      if (error) setLibrary(previous => ({ ...previous, error: error.message }));
+      else refresh();
+    }
+    return !error;
   };
+  return { decks, deleteDeck, refresh, isLoading: !!owner && (library.owner !== owner || library.loading),
+    error: library.owner === owner ? library.error : undefined };
 }

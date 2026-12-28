@@ -29,7 +29,6 @@ export interface ReplayDocumentV2 {
   frames?: ReplayBoardFrameV2[];
   finalView: unknown;
   viewpoint: "public" | "player" | "referee" | "admin";
-  verifiedWithCurrentRuntime: boolean;
 }
 
 async function request<T>(path: string, accessToken: string): Promise<T> {

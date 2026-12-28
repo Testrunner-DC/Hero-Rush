@@ -1,5 +1,6 @@
 import { useLocale } from "../../i18n/locale";
 import { useState } from "react";
+import { useBattleOverlay } from "./BattleOverlayV2";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useBattleFeedback } from "../../hooks/useBattleFeedback";
@@ -20,7 +21,9 @@ export default function GameResultOverlayV2({ view, events, omniscient, onReturn
   const navigate = useNavigate();
   const motion = allowBoardMotion(useBattleFeedback().motion);
   const [minimized, setMinimized] = useState(false);
-  if (view.status !== "finished" || view.winner === null) return null;
+  const visible = view.status === "finished" && view.winner !== null;
+  const dialog = useBattleOverlay<HTMLDivElement>("result", visible && !minimized, () => setMinimized(true));
+  if (!visible || view.winner === null) return null;
 
   const winner = view.winner;
   const loser = winner === 0 ? 1 : 0;
@@ -44,7 +47,7 @@ export default function GameResultOverlayV2({ view, events, omniscient, onReturn
   return createPortal(
     <div className="hero-game-result fixed inset-0 z-[150] grid place-items-center overflow-auto bg-slate-950/40 p-4"
       role="dialog" aria-modal="true" aria-label={t("Results", "对局结果", "ผลเกม")} data-ui-contract="hero-rush-v2-game-result"
-      onKeyDown={(event) => { if (event.key === "Escape") setMinimized(true); }}
+      ref={dialog} tabIndex={-1}
       data-arena-motion={motion ? "on" : "off"} data-result={outcome}>
       <section className="hra-result-sheet w-full max-w-md overflow-hidden rounded-xl bg-white px-6 pb-7 text-center text-slate-900 shadow-lg sm:px-9 sm:pb-9">
         <ResultHeading outcome={outcome} />

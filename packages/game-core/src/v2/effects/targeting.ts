@@ -1,6 +1,6 @@
 import type { GameStateV2, PlayerIndex } from "../model";
 import type { EffectContextV2, EffectDefinitionV2 } from "./registry";
-import { effectiveValueV2 } from "./atomicOps";
+import { effectiveValueV2 } from "./effectiveValues";
 import { isCardProtectedFromCharacterEffectV2 } from "./suppression";
 
 type Targets = ReturnType<NonNullable<EffectDefinitionV2["targeting"]>>;

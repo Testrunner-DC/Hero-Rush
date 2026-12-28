@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import type { CardDatabase } from "@hero-rush/game-core";
+import { type CardDatabase, ENGINE_VERSION_V2, RULESET_VERSION_V2, CARD_DATA_VERSION_V2 } from "@hero-rush/game-core";
 import { createGameServer } from "../src/index.js";
 import type { IdentityVerifierV2 } from "../src/auth/supabaseAuth.js";
 import { InMemoryMatchStoreV2 } from "../src/store/matchStoreV2.js";
@@ -19,9 +19,9 @@ const fact: MatchFactV2 = {
   schemaVersion: 1,
   matchId: "00000000-0000-4000-8000-000000000001",
   mode: "casual",
-  rulesetVersion: "1.02",
-  engineVersion: "test",
-  cardDataVersion: "test",
+  rulesetVersion: RULESET_VERSION_V2,
+  engineVersion: ENGINE_VERSION_V2,
+  cardDataVersion: CARD_DATA_VERSION_V2,
   players: [
     { seat: 0, userId: "player-0", displayName: "Alpha", firstPlayer: true, deckSnapshot: { mainDeck: ["secret-a"], rushDeck: [] }, deckHash: "a" },
     { seat: 1, userId: "player-1", displayName: "Beta", firstPlayer: false, deckSnapshot: { mainDeck: ["secret-b"], rushDeck: [] }, deckHash: "b" },
@@ -85,9 +85,12 @@ describe("P10 replay HTTP API", () => {
 
   it("uses the match ID to break timestamp ties, without leaking other players' rows", async () => {
     const store = new InMemoryMatchStoreV2();
-    for (const suffix of ["2", "4", "1", "3"]) {
+    for (const suffix of ["2", "4", "1", "3", "5", "6", "7"]) {
       const row = structuredClone(fact);
       row.matchId = fact.matchId.slice(0, -1) + suffix;
+      if (suffix === "5") row.engineVersion = "unsupported";
+      if (suffix === "6") row.cardDataVersion = "unsupported";
+      if (suffix === "7") row.rulesetVersion = "unsupported";
       if (suffix === "3") row.players[0].userId = "unrelated";
       if (suffix === "1") row.finishedAt = "2026-09-26T00:00:00.000Z";
       store.facts.set(row.matchId, row);
@@ -106,8 +109,7 @@ describe("P10 replay HTTP API", () => {
       cursor = page.nextBefore;
     }
     expect(cursor).toBeNull();
-    expect((await (await get(fact.finishedAt)).json() as any).items[0].matchId).toBe(fact.matchId);
-    for (const invalid of ["garbage", "2026-02-30T00:00:00.000Z", fact.finishedAt + "~bad"]) {
+    for (const invalid of ["garbage", fact.finishedAt, "2026-02-30T00:00:00.000Z~" + fact.matchId, fact.finishedAt + "~bad"]) {
       expect((await get(invalid)).status).toBe(400);
     }
   });

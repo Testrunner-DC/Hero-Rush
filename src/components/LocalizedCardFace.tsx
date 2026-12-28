@@ -2,7 +2,7 @@ import { cardTextFor } from "../i18n/cardText";
 import { useLocale } from "../i18n/locale";
 import { traitLabel } from "../i18n/deck";
 import { faceLanguageFor, type CardImageIntent, type FaceLanguage } from "../lib/cardAssets";
-import type { Card } from "../types/card";
+import type { Card } from "@hero-rush/game-core/card";
 import CardImage from "./CardImage";
 import "./LocalizedCardFace.css";
 

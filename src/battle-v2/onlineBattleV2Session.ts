@@ -85,6 +85,13 @@ export function startOnlineSessionV2(
     update({ ...initialSessionV2, status: "ended", battle, clock: clock && { ...clock, running: null } });
   }
 
+  function rejectInvalidSession() {
+    disconnect();
+    update({ ...initialSessionV2, status: "error", battle: {
+      ...initialOnlineBattleStateV2, lastError: { code: "INVALID_VIEW", message: "INVALID_VIEW" },
+    } });
+  }
+
   function reconnect() {
     disconnect();
     if (stopped) return;
@@ -198,7 +205,8 @@ export function startOnlineSessionV2(
       rematchRequest = undefined;
       leavingResult = false;
       const battle = reduceOnlineBattleMessageV2(current.battle, message);
-      if (battle === current.battle || battle.lastError) return reconnect();
+      if (battle === current.battle) return reconnect();
+      if (battle.lastError) return rejectInvalidSession();
       clearTimeout(timeout);
       attempt = 0;
       resumeRequest = lobbyRequest = commandRequest = undefined;
@@ -224,7 +232,7 @@ export function startOnlineSessionV2(
     if (message.type === "COMMAND_REJECTED_V2" && message.requestId !== commandRequest) return;
     const battle = reduceOnlineBattleMessageV2(current.battle, message);
     if (battle === current.battle) return;
-    if (battle.lastError?.code === "INVALID_VIEW") return reconnect();
+    if (battle.lastError?.code === "INVALID_VIEW") return rejectInvalidSession();
     clearTimeout(timeout);
     commandRequest = undefined;
     if (battle.view?.revision !== battle.revision || battle.view?.stateHash !== battle.stateHash) {
@@ -245,13 +253,15 @@ export function startOnlineSessionV2(
       try {
         const accessToken = await getAccessToken();
         if (socket === ws) send({ type: "HELLO_V2", protocolVersion, accessToken,
-          resumeToken: activeMatch ? resumeToken : undefined, supportsRematch: true });
+          resumeToken: activeMatch ? resumeToken : undefined });
       } catch { if (socket === ws) reconnect(); }
     };
     ws.onmessage = event => {
       if (socket !== ws) return;
-      try { receive(parseServerMessageV2(JSON.parse(event.data))); }
-      catch { reconnect(); }
+      let message: ServerMessageV2;
+      try { message = parseServerMessageV2(JSON.parse(event.data)); }
+      catch { return rejectInvalidSession(); }
+      receive(message);
     };
     ws.onclose = event => {
       if (socket !== ws) return;

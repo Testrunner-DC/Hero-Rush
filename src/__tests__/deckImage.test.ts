@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resetCardAssetManifestForTests } from "../lib/cardAssets";
 import { createDeckImageBlob } from "../utils/deckImage";
-import type { Card, Deck } from "../types/card";
+import type { Card, Deck } from "@hero-rush/game-core/card";
 
 const card = {
   card_no: "BP01-001", id: "BP01-001-MR", name: "钢铁侠", card_type: 1,

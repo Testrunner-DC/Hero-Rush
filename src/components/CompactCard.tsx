@@ -1,4 +1,4 @@
-import type { Card } from "../types/card";
+import type { Card } from "@hero-rush/game-core/card";
 import CardImage from "./CardImage";
 import "./CompactCard.css";
 

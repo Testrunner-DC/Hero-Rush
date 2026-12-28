@@ -1,5 +1,6 @@
 import { reprintNumbers as equivalents } from "@hero-rush/game-core/client";
-import type { Deck } from "../types/card";
+import expansionNumbers from "./expansionNumbers.json";
+import type { Deck } from "@hero-rush/game-core/card";
 
 // Compatible with aaronht88/marvel-hero-rush-deck (MIT, see /THIRD_PARTY_NOTICES.txt).
 // Keep the wire order stable even for series not yet in our catalog.
@@ -60,7 +61,7 @@ export function inspectMhrCompact(input: string): Deck | { unsupported: string[]
     const range = characters[set];
     const cardNo = `${set}-${part[2]}`;
     const equivalent = (equivalents as Record<string, string>)[cardNo];
-    if (!equivalent && (!range || number < range[0] || number > range[1])) unsupported.add(cardNo);
+    if (!equivalent && !expansionNumbers.includes(cardNo) && (!range || number < range[0] || number > range[1])) unsupported.add(cardNo);
     const identity = equivalent ?? cardNo;
     const shared = reprints[identity.slice(0, 4)]?.[Number(identity.slice(5)) - 14];
     const nameId = shared ? `BP01-${String(shared).padStart(3, "0")}` : identity;

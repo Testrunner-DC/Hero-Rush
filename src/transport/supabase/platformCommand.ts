@@ -1,4 +1,4 @@
-import { supabase } from "./client";
+import { loadClient } from "./access";
 
 export type PlatformCommandKindV1 = "deck.create" | "deck.delete" | "favorite.set" | "profile.update" | "avatar.publish";
 
@@ -27,6 +27,9 @@ export async function executePlatformCommandV1<TResult, TPayload extends Record<
   command: PlatformCommandV1<TPayload>,
 ): Promise<{ data: TResult | null; error: Error | null }> {
   if (!command.commandId || !command.scope || !command.kind) return { data: null, error: new Error("平台写命令不完整") };
+  let supabase;
+  try { supabase = await loadClient(); }
+  catch (error) { return { data: null, error: error as Error }; }
   const { data, error } = await supabase.rpc("execute_platform_command_v1", {
     p_command_id: command.commandId,
     p_scope: command.scope,

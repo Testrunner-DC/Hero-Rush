@@ -22,7 +22,7 @@ export default function ProfilePage() {
   const { t, locale } = useLocale();
   const { user } = useAuth();
   const { profile, isLoading: profileLoading, updateProfile, refresh: refreshProfile } = useProfile();
-  const { myDecks, isLoading: decksLoading, deleteDeck } = useDecks();
+  const { decks: myDecks, isLoading: decksLoading, deleteDeck } = useDecks("mine");
   const { favoriteDeckIds, isLoading: favsLoading, toggleFavorite } = useFavorites();
   const [activeTab, setActiveTab] = useState<ProfileTab>('decks');
   const [showEditor, setShowEditor] = useState(false);

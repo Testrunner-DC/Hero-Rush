@@ -5,7 +5,7 @@ import CompactCard from "../components/CompactCard";
 import CardGrid from "../components/CardGrid";
 import CardVariantImage from "../components/CardVariantImage";
 import { LocaleProvider } from "../i18n/locale";
-import type { CardDatabase } from "../types/card";
+import type { CardDatabase } from "@hero-rush/game-core/card";
 
 // The real resolver shows a placeholder until mounted. Verify which art each slice requests.
 vi.mock("../components/CardImage", () => ({

@@ -122,7 +122,7 @@ describe("301.1 卡牌禁止、免疫与规则动作的优先级", () => {
   });
 
   it("BP01-099 只剩费用而无合法敌方目标时不弹出选择，存在目标时保留所有手牌费用", () => {
-    const { s, actor, other, own, enemy, put } = fixture();
+    const { s, other, own, enemy, put } = fixture();
     const hawk = put("BP01-099", own.field.rear);
     const captain = put("BP01-062", enemy.baseCards, other);
     for (let i = 0; i < 3; i++) put("SD03-014", own.hand);

@@ -1,6 +1,6 @@
 import { eventOf, fieldZones, opponentOf } from "../effects/selectors";
 import type { GameStateV2, PlayerIndex } from "../model";
-import { effectiveValueV2 } from "../effects/atomicOps";
+import { effectiveValueV2 } from "../effects/effectiveValues";
 import { registerEffectV2, type EffectDefinitionV2 } from "../effects/registry";
 
 const cardNos = ["TB01-001", "TB01-001（金）", "TB01-001（银）"] as const;

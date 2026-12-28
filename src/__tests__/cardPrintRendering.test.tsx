@@ -6,7 +6,7 @@ import CardVariantImage from "../components/CardVariantImage";
 import CompactCard from "../components/CompactCard";
 import { LocaleProvider } from "../i18n/locale";
 import { cachedCardAssets, loadCardAssetManifest, resetCardAssetManifestForTests } from "../lib/cardAssets";
-import type { Card, CardDatabase } from "../types/card";
+import type { Card, CardDatabase } from "@hero-rush/game-core/card";
 import { detailVariants, displayedVariant, groupCardVariants } from "../utils/cardVariants";
 
 const low = {

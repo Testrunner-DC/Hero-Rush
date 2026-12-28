@@ -1241,7 +1241,8 @@ describe("SP01 结附/放置事件批次", () => {
     expect(effectiveValueV2(game, host, "power")).toBe(3000);
     const machine = place(game, actor, "retreat", "MACHINE", { features: ["机械"] });
     const retreated = applyAtomicOperationsV2(game, [{ kind: "RETREAT", cardIds: [host] }]);
-    const candidate = collectTriggeredEffectsV2(retreated.state, retreated.events).find((item) => item.effectId === "mecha-pilot-penny-return")!;
+    const candidate = collectTriggeredEffectsV2(retreated.state, retreated.events).find((item) => item.effectId === "mecha-pilot-penny-return");
+    expect(candidate).toBeDefined();
     const effect = PROMO_EFFECT_DEFINITIONS_SP01_V2.find((item) => item.effectId === "mecha-pilot-penny-return")!;
     expect(effect.validateTargets?.(retreated.state, actor, source, ["zone:rear", machine])).toBeNull();
     const resolved = applyAtomicOperationsV2(retreated.state, effect.buildOperations(retreated.state, actor, source, ["zone:rear", machine])).state;
@@ -1267,7 +1268,8 @@ describe("SP01 结附/放置事件批次", () => {
     const top = summonGame.players[summonActor].deck.slice(0, 3);
     summonGame.cards[top[0]].features = ["蛛网"];
     const event = { type: "CHARACTER_SUMMONED" as const, actor: summonActor, cardId: summoned, destination: "vanguard" as const, paymentCardIds: [], summonKind: "action" as const };
-    const candidate = collectTriggeredEffectsV2(summonGame, [event]).find((item) => item.effectId === "gunfire-negotiation-summon-search")!;
+    const candidate = collectTriggeredEffectsV2(summonGame, [event]).find((item) => item.effectId === "gunfire-negotiation-summon-search");
+    expect(candidate).toBeDefined();
     const effect = PROMO_EFFECT_DEFINITIONS_SP01_V2.find((item) => item.effectId === "gunfire-negotiation-summon-search")!;
     const resolved = applyAtomicOperationsV2(summonGame, effect.buildOperations(summonGame, summonActor, summoned, [top[0]])).state;
     expect(resolved.players[summonActor].hand).toContain(top[0]);
@@ -1311,7 +1313,8 @@ describe("SP01 结附/放置事件批次", () => {
     game.players[actor].field.vanguard = [];
     game.attachments[host] = [source];
     const event = { type: "CARD_ATTACHED" as const, cardId: source, hostCardId: host };
-    const candidate = collectTriggeredEffectsV2(game, [event]).find((item) => item.effectId === "symbiote-suit-detach")!;
+    const candidate = collectTriggeredEffectsV2(game, [event]).find((item) => item.effectId === "symbiote-suit-detach");
+    expect(candidate).toBeDefined();
     const effect = PROMO_EFFECT_DEFINITIONS_SP01_V2.find((item) => item.effectId === "symbiote-suit-detach")!;
     const resolved = applyAtomicOperationsV2(game, effect.buildOperations(game, actor, source, ["zone:vanguard"])).state;
     expect(resolved.players[actor].field.vanguard).toEqual([source]);
@@ -1326,7 +1329,8 @@ describe("SP01 结附/放置事件批次", () => {
     game.attachments[host] = [source];
     expect(effectiveValueV2(game, host, "range")).toBe(2);
     const retreated = applyAtomicOperationsV2(game, [{ kind: "RETREAT", cardIds: [host] }]);
-    const candidate = collectTriggeredEffectsV2(retreated.state, retreated.events).find((item) => item.effectId === "web-warrior-ultimate-return")!;
+    const candidate = collectTriggeredEffectsV2(retreated.state, retreated.events).find((item) => item.effectId === "web-warrior-ultimate-return");
+    expect(candidate).toBeDefined();
     const effect = PROMO_EFFECT_DEFINITIONS_SP01_V2.find((item) => item.effectId === "web-warrior-ultimate-return")!;
     const resolved = applyAtomicOperationsV2(retreated.state, effect.buildOperations(retreated.state, actor, source, ["zone:rear"])).state;
     expect(resolved.players[actor].field.rear).toEqual([source]);
@@ -1351,7 +1355,8 @@ describe("SP01 结附/放置事件批次", () => {
     const source = place(game, actor, "hand", "SP01-030");
     const web = place(game, actor, "retreat", "WEB", { features: ["蛛网"] });
     const attached = applyAtomicOperationsV2(game, [{ kind: "ATTACH", cardId: source, hostCardId: host }]);
-    const candidate = collectTriggeredEffectsV2(attached.state, attached.events).find((item) => item.effectId === "multiverse-invitation-attach-draw")!;
+    const candidate = collectTriggeredEffectsV2(attached.state, attached.events).find((item) => item.effectId === "multiverse-invitation-attach-draw");
+    expect(candidate).toBeDefined();
     const effect = PROMO_EFFECT_DEFINITIONS_SP01_V2.find((item) => item.effectId === "multiverse-invitation-attach-draw")!;
     const handBefore = attached.state.players[actor].hand.length;
     const resolved = applyAtomicOperationsV2(attached.state, effect.buildOperations(attached.state, actor, source, [web])).state;
@@ -1629,7 +1634,8 @@ describe("SP01 结附/放置事件批次", () => {
     place(game, actor, "base", "MACHINE", { features: ["机械"] });
     expect(effectiveValueV2(game, target, "range")).toBe(1);
     const event = { type: "CHARACTER_BATTLE_RESOLVED" as const, attackerId: source, targetId: "loser", winnerCardId: source, defeatedCardIds: ["loser"], tied: false };
-    const candidate = collectTriggeredEffectsV2(game, [event]).find((item) => item.effectId === "spider-nemesis-octopus-victory")!;
+    const candidate = collectTriggeredEffectsV2(game, [event]).find((item) => item.effectId === "spider-nemesis-octopus-victory");
+    expect(candidate).toBeDefined();
     const effect = PROMO_EFFECT_DEFINITIONS_SP01_V2.find((item) => item.effectId === "spider-nemesis-octopus-victory")!;
     const resolved = applyAtomicOperationsV2(game, effect.buildOperations(game, actor, source, [target])).state;
     expect(resolved.players[enemy].void).toContain(target);
@@ -1690,7 +1696,8 @@ describe("SP01 结附/放置事件批次", () => {
     const source = place(game, actor, "vanguard", "SP01-044", { range: 1, power: 2000 });
     const target = place(game, enemy, "base", "TARGET", { level: 3 });
     const event = { type: "CHARACTER_PLACED" as const, actor, cardId: source, destination: "vanguard" as const, placementKind: "effect" as const };
-    const candidate = collectTriggeredEffectsV2(game, [event]).find((item) => item.effectId === "spider-nemesis-electro-arrival")!;
+    const candidate = collectTriggeredEffectsV2(game, [event]).find((item) => item.effectId === "spider-nemesis-electro-arrival");
+    expect(candidate).toBeDefined();
     const effect = PROMO_EFFECT_DEFINITIONS_SP01_V2.find((item) => item.effectId === "spider-nemesis-electro-arrival")!;
     const resolved = applyAtomicOperationsV2(game, effect.buildOperations(game, actor, source, [target])).state;
     expect(resolved.players[enemy].baseCovered).toContain(target);
@@ -1718,7 +1725,8 @@ describe("SP01 结附/放置事件批次", () => {
     place(game, actor, "covered", "COVER-B");
     const target = place(game, enemy, "base", "TARGET", { level: 2 });
     const event = { type: "CHARACTER_PLACED" as const, actor, cardId: source, destination: "vanguard" as const, placementKind: "summon" as const };
-    const candidate = collectTriggeredEffectsV2(game, [event]).find((item) => item.effectId === "chaos-entropy-arrival")!;
+    const candidate = collectTriggeredEffectsV2(game, [event]).find((item) => item.effectId === "chaos-entropy-arrival");
+    expect(candidate).toBeDefined();
     const effect = PROMO_EFFECT_DEFINITIONS_SP01_V2.find((item) => item.effectId === "chaos-entropy-arrival")!;
     const resolved = applyAtomicOperationsV2(game, effect.buildOperations(game, actor, source, [target])).state;
     expect(resolved.players[enemy].void).toContain(target);
@@ -1970,7 +1978,8 @@ describe("SP01 结附/放置事件批次", () => {
     const covered = place(game, actor, "covered", "COVER", { level: 3 });
     const target = place(game, actor, "retreat", "MATCH", { level: 3 });
     const event = { type: "BATTLE_BASE_MOVED" as const, actor, cardId: source, from: "base" as const, destination: "vanguard" as const };
-    const candidate = collectTriggeredEffectsV2(game, [event]).find((item) => item.effectId === "spider-nemesis-lizard-move")!;
+    const candidate = collectTriggeredEffectsV2(game, [event]).find((item) => item.effectId === "spider-nemesis-lizard-move");
+    expect(candidate).toBeDefined();
     const effect = PROMO_EFFECT_DEFINITIONS_SP01_V2.find((item) => item.effectId === "spider-nemesis-lizard-move")!;
     expect(effect.validateTargets?.(game, actor, source, [covered, target])).toBeNull();
     const resolved = applyAtomicOperationsV2(game, effect.buildOperations(game, actor, source, [covered, target])).state;

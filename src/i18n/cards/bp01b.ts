@@ -10,7 +10,7 @@ export default {
   ],
   "BP01-078": [
     "[Desperate Airdrop] Falcon", "TRIG [RETREAT] When this retreats after losing a fight, you may reveal your top card. Put it in your BASE if it is a blue Lv4 character. Otherwise discard it.",
-    "[ทิ้งตัวฝ่าตาย] ฟอลคอน", "TRIG [กองถอยทัพ] เมื่อการ์ดนี้ถอยทัพเพราะแพ้การต่อสู้ คุณอาจเปิดใบบนสุดของเด็คคุณ หากเป็นตัวละครสีฟ้า Lv4 ให้วางในฐานของคุณ มิฉะนั้นให้ทิ้ง",
+    "[ทิ้งตัวฝ่าตาย] ฟอลคอน", "TRIG [กองถอยทัพ] เมื่อการ์ดนี้เข้ากองถอยทัพเพราะแพ้การต่อสู้ คุณอาจแสดงการ์ดใบบนสุดของเด็คคุณ หากเป็นตัวละครสีน้ำเงิน Lv4 ให้วางลงในฐานของคุณ มิฉะนั้นให้ทิ้งการ์ดนั้น",
   ],
   "BP01-079": [
     "[Eagle’s View] Hawkeye", "AUTO [FIELD] Your rear gains R+1 while any opposing character on the FIELD has at least 5000 Power.",
@@ -21,8 +21,8 @@ export default {
     "[สละชีพ] กัปตันอเมริกา", "TRIG [มือ] เมื่อฝ่ายตรงข้ามโจมตีด้วยตัวละคร Lv3 และผลรวม Lv ในสนามรบของคุณต่ำกว่าของอีกฝ่าย คุณอาจ PRUNE การ์ดนี้จากมือเพื่อให้ผู้โจมตีถอยทัพ",
   ],
   "BP01-081": [
-    "[Quantum Entanglement] Ant-Man", "TRIG [HAND] When your blue character is attacked, you may attach this card from hand to the attacker. AUTO [FIELD] The attached character’s R becomes 1.",
-    "[พัวพันควอนตัม] แอนท์แมน", "TRIG [มือ] เมื่อตัวละครสีฟ้าของคุณถูกโจมตี คุณอาจแนบการ์ดนี้จากมือกับผู้โจมตี AUTO [สนาม] ตัวละครที่การ์ดนี้แนบอยู่มีค่า R เป็น 1",
+    "[Quantum Entanglement] Ant-Man", "TRIG [HAND] When your blue character is attacked, you may attach this card from hand to the attacker.\nAUTO [FIELD] The host’s R becomes 1.",
+    "[พัวพันควอนตัม] แอนท์แมน", "TRIG [มือ] เมื่อตัวละครสีน้ำเงินของคุณถูกโจมตี คุณอาจแนบการ์ดนี้จากมือกับตัวละครที่โจมตี\nAUTO [สนาม] เปลี่ยนค่า R ของตัวละครที่การ์ดนี้แนบอยู่เป็น 1",
   ],
   "BP01-082": [
     "[Sensory Deprivation] Daredevil", "AUTO [BATTLE ZONE] The opposing Human vanguard gets −500 Power.",
@@ -37,8 +37,8 @@ export default {
     "[วิสัยทัศน์แห่งเสรีภาพ] กัปตันอเมริกาคนใหม่", "AUTO [สนามรบ] ตัวละครแนวหน้าของคุณได้ R+1 หากทั้งสองฝ่ายมีตัวละครในสนามรบเท่ากัน",
   ],
   "BP01-085": [
-    "[Void Banishment] Scarlet Witch", "TRIG [FIELD] At the end of either turn, you may PRUNE 1 character from your RETREAT. If you do, move 1 of your characters once between BATTLE ZONE and BASE.",
-    "[เนรเทศสู่วอยด์] สการ์เล็ตวิตช์", "TRIG [สนาม] เมื่อจบเทิร์นของฝ่ายใดก็ตาม คุณอาจ PRUNE ตัวละคร 1 ใบจากกองถอยทัพของคุณ หากทำ ให้ย้ายตัวละครของคุณ 1 ใบระหว่างสนามรบกับฐาน 1 ครั้ง",
+    "[Void Banish] Scarlet Witch", "TRIG [FIELD] At the end of either turn, you may PRUNE 1 character from your RETREAT. If you do, move 1 of your characters once between BATTLE ZONE and BASE.",
+    "[เนรเทศสู่วอยด์] สการ์เล็ตวิตช์", "TRIG [สนาม] เมื่อจบเทิร์นของฝ่ายใดก็ตาม คุณอาจตัดตัวละคร 1 ใบจากกองถอยทัพของคุณไปวอยด์ หากทำเช่นนั้น ให้ย้ายตัวละคร 1 ใบในสนามของคุณระหว่างสนามรบกับฐาน 1 ครั้ง",
   ],
   "BP01-086": [
     "[Tactical Training] Daredevil", "AUTO [FIELD] Your Human vanguard gains 500 Power.",
@@ -58,11 +58,11 @@ export default {
   ],
   "BP01-090": [
     "[Liberty’s Verdict] Captain America", "ACTI [HAND] PRUNE this card from hand. If you do, skip your Battle Phase this turn and give 1 opposing character in the BATTLE ZONE −X Power this turn. X is the total Power of your characters in the BATTLE ZONE.",
-    "[คำตัดสินแห่งเสรีภาพ] กัปตันอเมริกา", "ACTI [มือ] PRUNE การ์ดนี้จากมือ หากทำ ให้ข้ามช่วงต่อสู้ของคุณในเทิร์นนี้ และให้ตัวละคร 1 ใบในสนามรบของฝ่ายตรงข้ามได้พลัง −X ในเทิร์นนี้ โดย X คือพลังรวมของตัวละครในสนามรบของคุณ",
+    "[คำตัดสินแห่งเสรีภาพ] กัปตันอเมริกา", "ACTI [มือ] PRUNE การ์ดนี้จากมือ หากทำเช่นนั้น ให้ข้ามช่วงต่อสู้ของคุณในเทิร์นนี้ และให้ตัวละคร 1 ใบในสนามรบของฝ่ายตรงข้ามได้พลัง −X ในเทิร์นนี้ โดย X คือพลังรวมของตัวละครในสนามรบของคุณ",
   ],
   "BP01-091": [
-    "[Hacker Arrow] Hawkeye", "TRIG [FIELD, once per turn] When the card count in the opposing BASE increases, if all your characters on the FIELD are green, you may discard 1 card from hand to randomly retreat 2 face-down cards from that BASE.",
-    "[ลูกธนูแฮ็กเกอร์] ฮอว์คอาย", "TRIG [สนาม เทิร์นละครั้ง] เมื่อจำนวนการ์ดในฐานของฝ่ายตรงข้ามเพิ่มขึ้น หากตัวละครในสนามของคุณเป็นสีเขียวทั้งหมด คุณอาจทิ้งการ์ดจากมือ 1 ใบเพื่อสุ่มให้การ์ดคว่ำ 2 ใบในฐานนั้นถอยทัพ",
+    "[Hacker Arrow] Hawkeye", "TRIG [FIELD, once per turn] When the number of cards in the opposing BASE increases, if all characters on your FIELD are green, you may discard 1 card from hand. If you do, randomly retreat 2 face-down cards in the opposing BASE.",
+    "[ลูกธนูแฮ็กเกอร์] ฮอว์คอาย", "TRIG [สนาม เทิร์นละครั้ง] เมื่อจำนวนการ์ดในฐานฝ่ายตรงข้ามเพิ่มขึ้น หากตัวละครในสนามของคุณเป็นสีเขียวทั้งหมด คุณอาจทิ้งการ์ดจากมือ 1 ใบ หากทำเช่นนั้น ให้สุ่มการ์ดคว่ำในฐานฝ่ายตรงข้าม 2 ใบให้ถอยทัพ",
   ],
   "BP01-092": [
     "[Quantum Superposition] Ant-Man", "TRIG [RETREAT] When this goes from the FIELD to RETREAT, PRUNE it from RETREAT. If you do and your BASE holds at least 4 cards, you may put 1 Avengers character from hand into your BASE.",
@@ -70,11 +70,11 @@ export default {
   ],
   "BP01-093": [
     "[Thunder’s Kindred Spirit] Mighty Thor", "TRIG [FLANK] When this attacks, if your other flank character has at most 4000 Power and has not attacked this turn, add its Power to this card for the turn. If you do, that character cannot attack this turn.",
-    "[คู่ใจสายฟ้า] ไมตี้ธอร์", "TRIG [ปีก] เมื่อการ์ดนี้โจมตี หากตัวละครปีกอีกใบของคุณมีพลังไม่เกิน 4000 และยังไม่ได้โจมตีในเทิร์นนี้ ให้เพิ่มพลังของการ์ดนี้เท่าพลังของใบนั้นจนจบเทิร์น หากทำ ตัวละครใบนั้นโจมตีไม่ได้ในเทิร์นนี้",
+    "[คู่ใจสายฟ้า] ไมตี้ธอร์", "TRIG [ปีก] เมื่อการ์ดนี้โจมตี หากตัวละครปีกอีกใบของคุณมีพลังไม่เกิน 4000 และยังไม่ได้โจมตีในเทิร์นนี้ ให้เพิ่มพลังของการ์ดนี้เท่าพลังของใบนั้นจนจบเทิร์น หากทำเช่นนั้น ตัวละครใบนั้นโจมตีไม่ได้ในเทิร์นนี้",
   ],
   "BP01-094": [
-    "[God of Stories] Loki", "TRIG [FIELD] At the end of your turn, you may retreat 1 opposing LvX character on the FIELD or randomly retreat X set cards in the opposing BASE. X counts your BATTLE ZONE characters that did not attack this turn.",
-    "[เทพแห่งเรื่องเล่า] โลกิ", "TRIG [สนาม] เมื่อจบเทิร์นของคุณ คุณอาจให้ตัวละคร LvX 1 ใบในสนามฝ่ายตรงข้ามถอยทัพ หรือสุ่มให้การ์ดคว่ำ X ใบในฐานฝ่ายตรงข้ามถอยทัพ โดย X คือจำนวนตัวละครในสนามรบของคุณที่ไม่ได้โจมตีในเทิร์นนี้",
+    "[God Of Story] Loki", "TRIG [FIELD] At the end of your turn, you may retreat 1 opposing LvX character on the FIELD or randomly retreat X set cards in the opposing BASE. X counts your BATTLE ZONE characters that did not attack this turn.",
+    "[เทพแห่งเรื่องเล่า] โลกิ", "TRIG [สนาม] เมื่อจบเทิร์นของคุณ คุณอาจให้ตัวละคร LvX ในสนามฝ่ายตรงข้าม 1 ใบถอยทัพ หรือสุ่มการ์ดคว่ำในฐานฝ่ายตรงข้าม X ใบให้ถอยทัพ โดย X คือจำนวนตัวละครในสนามรบของคุณที่ไม่ได้โจมตีในเทิร์นนี้",
   ],
   "BP01-095": [
     "[For the Greater Good] Captain America", "TRIG [RETREAT] When an effect discards this card into RETREAT, you may PRUNE it from RETREAT to move 1 opposing Lv3 or lower character from the BATTLE ZONE to its BASE.",
@@ -82,7 +82,7 @@ export default {
   ],
   "BP01-096": [
     "[I Am the Shield] New Captain America", "COUNTER · ACTI [FIELD, once per turn] If another character in your BATTLE ZONE has Captain America in its name, discard 1 card from hand. If you do, swap this card with that character.",
-    "[ฉันคือโล่] กัปตันอเมริกาคนใหม่", "COUNTER · ACTI [สนาม เทิร์นละครั้ง] หากมีตัวละครอื่นที่มีคำว่ากัปตันอเมริกาในชื่อในสนามรบของคุณ ทิ้งการ์ดจากมือ 1 ใบ หากทำ ให้สลับตำแหน่งการ์ดนี้กับตัวละครนั้น",
+    "[ฉันคือโล่] กัปตันอเมริกาคนใหม่", "COUNTER · ACTI [สนาม เทิร์นละครั้ง] หากมีตัวละครอื่นที่มีคำว่ากัปตันอเมริกาในชื่อในสนามรบของคุณ ทิ้งการ์ดจากมือ 1 ใบ หากทำเช่นนั้น ให้สลับตำแหน่งการ์ดนี้กับตัวละครนั้น",
   ],
   "BP01-097": [
     "[First Mutant] Namor", "AUTO [BATTLE ZONE] Your vanguard’s R becomes 3.",
@@ -90,7 +90,7 @@ export default {
   ],
   "BP01-098": [
     "[Chaos Sight] Scarlet Witch", "TRIG [RETREAT] When discarded into RETREAT by an effect, you may attach this card from RETREAT to 1 opposing character on the FIELD. If you do, retreat all its other attachments. AUTO [FIELD] Its host may attack only opposing Lv6 characters.",
-    "[นิมิตแห่งความโกลาหล] สการ์เล็ตวิตช์", "TRIG [กองถอยทัพ] เมื่อเอฟเฟกต์ทำให้ทิ้งการ์ดนี้ลงกองถอยทัพ คุณอาจแนบการ์ดนี้จากกองถอยทัพกับตัวละคร 1 ใบในสนามฝ่ายตรงข้าม หากทำ ให้การ์ดแนบอื่นทั้งหมดของตัวละครนั้นถอยทัพ AUTO [สนาม] ตัวละครที่การ์ดนี้แนบอยู่โจมตีได้เฉพาะตัวละคร Lv6 ของอีกฝ่าย",
+    "[นิมิตแห่งความโกลาหล] สการ์เล็ตวิตช์", "TRIG [กองถอยทัพ] เมื่อเอฟเฟกต์ทำให้ทิ้งการ์ดนี้ลงกองถอยทัพ คุณอาจแนบการ์ดนี้จากกองถอยทัพกับตัวละคร 1 ใบในสนามฝ่ายตรงข้าม หากทำเช่นนั้น ให้การ์ดแนบอื่นทั้งหมดของตัวละครนั้นถอยทัพ AUTO [สนาม] ตัวละครที่การ์ดนี้แนบอยู่โจมตีได้เฉพาะตัวละคร Lv6 ของอีกฝ่าย",
   ],
   "BP01-099": [
     "[Pym Arrow] Hawkeye", "TRIG [FIELD] When an opposing Lv4 or higher character enters the FIELD, you may discard 2 cards from hand to PRUNE this card and 1 opposing character from the FIELD.",
@@ -101,12 +101,12 @@ export default {
     "[ปลดอาวุธด้วยเสียง] แดร์เดวิล", "COUNTER [มือ] คุณสามารถ CALL การ์ดนี้เพื่อโต้กลับได้ TRIG [สนาม] เมื่อลงสนาม ให้ตัวละครในสนามฝ่ายตรงข้าม 1 ใบได้ R−1 ในเทิร์นนี้",
   ],
   "BP01-101": [
-    "[Split Arrow] Hawkeye", "TRIG [FIELD, once per turn] When your weakness is attacked, you may retreat up to 3 cards from your BASE. If you do, you may put 1 character of original LvX from hand into your BATTLE ZONE. X counts cards retreated this way.",
-    "[ลูกธนูแยกเป้า] ฮอว์คอาย", "TRIG [สนาม เทิร์นละครั้ง] เมื่อจุดอ่อนของคุณถูกโจมตี คุณอาจให้การ์ดในฐานของคุณไม่เกิน 3 ใบถอยทัพ หากทำ คุณอาจวางตัวละคร Lv เดิมเท่ากับ X 1 ใบจากมือลงสนามรบของคุณ โดย X คือจำนวนการ์ดที่ถอยทัพด้วยวิธีนี้",
+    "[MIRV Arrow] Hawkeye", "TRIG [FIELD, once per turn] When your weakness is attacked, you may retreat up to 3 cards from your BASE. If you do, you may put 1 character of original LvX from hand into your BATTLE ZONE. X counts cards retreated this way.",
+    "[ลูกธนูแยกเป้า] ฮอว์คอาย", "TRIG [สนาม เทิร์นละครั้ง] เมื่อจุดอ่อนของคุณถูกโจมตี คุณอาจให้การ์ดในฐานของคุณไม่เกิน 3 ใบถอยทัพ หากทำเช่นนั้น คุณอาจวางตัวละคร 1 ใบที่มี Lv เดิมเท่ากับ X จากมือลงสนามรบของคุณ โดย X คือจำนวนการ์ดที่ถอยทัพด้วยเอฟเฟกต์นี้",
   ],
   "BP01-102": [
     "[Quantum Collapse] Ant-Man", "TRIG [RETREAT] When this goes from the FIELD to RETREAT, PRUNE it from RETREAT. If you do, PRUNE 1 Lv3 or lower character in the opposing BASE.",
-    "[การยุบตัวควอนตัม] แอนท์แมน", "TRIG [กองถอยทัพ] เมื่อการ์ดนี้เข้าสู่กองถอยทัพจากสนาม ให้ PRUNE การ์ดนี้จากกองถอยทัพ หากทำ ให้ PRUNE ตัวละคร Lv3 หรือต่ำกว่าในฐานของฝ่ายตรงข้าม 1 ใบ",
+    "[การยุบตัวควอนตัม] แอนท์แมน", "TRIG [กองถอยทัพ] เมื่อการ์ดนี้เข้าสู่กองถอยทัพจากสนาม ให้ PRUNE การ์ดนี้จากกองถอยทัพ หากทำเช่นนั้น ให้ PRUNE ตัวละคร Lv3 หรือต่ำกว่าในฐานของฝ่ายตรงข้าม 1 ใบ",
   ],
   "BP01-103": [
     "[Tactical Intimidation] Winter Soldier", "TRIG [FIELD] When this moves between BATTLE ZONE and BASE, you may move the opposing vanguard to its rear position.",
@@ -142,7 +142,7 @@ export default {
   ],
   "BP01-111": [
     "[Quantum Gate] Ant-Man", "TRIG [RETREAT] When this goes from the FIELD to RETREAT, PRUNE it from RETREAT. If you do, move 1 of your characters once between BATTLE ZONE and BASE.",
-    "[ประตูควอนตัม] แอนท์แมน", "TRIG [กองถอยทัพ] เมื่อการ์ดนี้เข้าสู่กองถอยทัพจากสนาม ให้ PRUNE การ์ดนี้จากกองถอยทัพ หากทำ ให้ย้ายตัวละครของคุณ 1 ใบระหว่างสนามรบกับฐาน 1 ครั้ง",
+    "[ประตูควอนตัม] แอนท์แมน", "TRIG [กองถอยทัพ] เมื่อการ์ดนี้เข้ากองถอยทัพจากสนาม ให้ตัดการ์ดนี้จากกองถอยทัพไปวอยด์ หากทำเช่นนั้น ให้ย้ายตัวละคร 1 ใบในสนามของคุณระหว่างสนามรบกับฐาน 1 ครั้ง",
   ],
   "BP01-112": [
     "[Cloaked in Darkness] Daredevil", "TRIG [FIELD] On entry, randomly retreat 1 set card in the opposing BASE.",
@@ -162,7 +162,7 @@ export default {
   ],
   "BP01-116": [
     "[Covering the Retreat] Falcon", "TRIG [FIELD] When an opposing flank attacks, you may move 1 of your characters from BATTLE ZONE to BASE. If you do, move this card once between BATTLE ZONE and BASE.",
-    "[คุ้มกันการถอนกำลัง] ฟอลคอน", "TRIG [สนาม] เมื่อตัวละครปีกของฝ่ายตรงข้ามโจมตี คุณอาจย้ายตัวละครของคุณ 1 ใบจากสนามรบไปฐาน หากทำ ให้ย้ายการ์ดนี้ระหว่างสนามรบกับฐาน 1 ครั้ง",
+    "[คุ้มกันการถอนกำลัง] ฟอลคอน", "TRIG [สนาม] เมื่อตัวละครปีกของฝ่ายตรงข้ามโจมตี คุณอาจย้ายตัวละครของคุณ 1 ใบจากสนามรบไปฐาน หากทำเช่นนั้น ให้ย้ายการ์ดนี้ระหว่างสนามรบกับฐาน 1 ครั้ง",
   ],
   "BP01-117": [
     "[Ancestral Blessing] New Black Panther", "AUTO [BATTLE ZONE] Your vanguard gains R+1 if the opposing vanguard is a different color from this card.",
@@ -178,6 +178,6 @@ export default {
   ],
   "BP01-120": [
     "[Quantum Tunneling] Ant-Man", "TRIG [RETREAT] When this goes from the FIELD to RETREAT, PRUNE it from RETREAT. If you do, return 1 Lv3 character from your Void to the top of your deck. Its name must not contain Ant-Man.",
-    "[อุโมงค์ควอนตัม] แอนท์แมน", "TRIG [กองถอยทัพ] เมื่อการ์ดนี้เข้าสู่กองถอยทัพจากสนาม ให้ PRUNE การ์ดนี้จากกองถอยทัพ หากทำ ให้นำตัวละคร Lv3 ที่ไม่มีคำว่าแอนท์แมนในชื่อ 1 ใบจากวอยด์ของคุณกลับไปบนสุดของเด็คของคุณ",
+    "[อุโมงค์ควอนตัม] แอนท์แมน", "TRIG [กองถอยทัพ] เมื่อการ์ดนี้เข้าสู่กองถอยทัพจากสนาม ให้ PRUNE การ์ดนี้จากกองถอยทัพ หากทำเช่นนั้น ให้นำตัวละคร Lv3 ที่ไม่มีคำว่าแอนท์แมนในชื่อ 1 ใบจากวอยด์ของคุณกลับไปบนสุดของเด็คของคุณ",
   ],
 } satisfies Record<string, [string, string, string, string]>;

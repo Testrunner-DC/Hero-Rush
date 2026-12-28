@@ -1,9 +1,6 @@
-import type { Deck, DeckEntry, CardDatabase } from "../types/card";
+import type { Deck, DeckEntry, CardDatabase } from "@hero-rush/game-core/card";
 import type { DeckPrintEntry } from "../features/decks/deckPrints";
 import { inspectMhrCompact } from "./mhrCompact";
-
-const LOCAL_DECKS_KEY = "marvel-tcg-decks";
-const STARTER_DECKS_MARKER_KEY = "hero-rush-starter-decks-v1";
 
 export const STARTER_PRECON_PATHS = [
   "/precon_sd01.json",
@@ -15,7 +12,7 @@ export const STARTER_PRECON_PATHS = [
 /**
  * Encode a deck into a compact base64 string for URL sharing.
  * Format: name|card_no:count,card_no:count,...
- * Keep automatic Rush decks byte-compatible. Explicit lists use an optional suffix.
+ * Only explicit Rush lists need a suffix.
  */
 export function encodeDeck(deck: Deck): string {
   const main = deck.main_deck.map((e) => `${e.card_no}:${e.count}`).join(",");
@@ -26,8 +23,23 @@ export function encodeDeck(deck: Deck): string {
   // Index by entry, not by expanded copy. No extra bytes for default artwork.
   const art = [...deck.main_deck, ...(explicit ? rush : [])].flatMap((entry: DeckPrintEntry, index) =>
     validPrintId(entry.printId) ? [index + ":" + entry.printId] : []);
-  const raw = `${deck.name || "未命名卡组"}|${main}${suffix}${art.length ? "|art=" + art.join(",") : ""}`;
+  const title = (deck.name || "未命名卡组").replace(/%/g, "%25").replace(/\|/g, "%7C");
+  const raw = `${title}|${main}${suffix}${art.length ? "|art=" + art.join(",") : ""}`;
   return btoa(unescape(encodeURIComponent(raw)));
+}
+
+export function deckShareLink(deck: Deck, origin: string): string {
+  return origin + "/builder#deck=" + encodeDeck(deck);
+}
+
+export async function copyDeckText(text: string, fallback: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    window.prompt(fallback, text);
+    return false;
+  }
 }
 
 export function decodeDeck(code: string): Deck | null {
@@ -37,14 +49,14 @@ export function decodeDeck(code: string): Deck | null {
 export function inspectDeckCode(code: string): { deck: Deck | null; unsupported: string[] } {
   const compact = inspectMhrCompact(code);
   if (compact && "unsupported" in compact) return { deck: null, unsupported: compact.unsupported };
-  return { deck: compact ?? decodeLegacyDeck(code), unsupported: [] };
+  return { deck: compact ?? decodeHraDeck(code), unsupported: [] };
 }
 
 function validPrintId(value: unknown): value is string {
   return typeof value === "string" && /^[\p{L}\p{N}_（）.()-]{1,96}$/u.test(value);
 }
 
-function decodeLegacyDeck(code: string): Deck | null {
+function decodeHraDeck(code: string): Deck | null {
   try {
     const raw = decodeURIComponent(escape(atob(code)));
     // A compact token with a typo can still be valid base64. Never treat
@@ -53,14 +65,9 @@ function decodeLegacyDeck(code: string): Deck | null {
     const parts = raw.split("|");
     const art = parts.length >= 3 && parts[parts.length - 1].startsWith("art=") ? parts.pop()!.slice(4) : "";
     const rush = parts.length >= 3 && parts[parts.length - 1].startsWith("rush=") ? parts.pop()!.slice(5) : "";
-    // Legacy links can end in |rush entries. Keep that layout when the
-    // preceding field is a deck, otherwise a literal | belongs to the title.
-    const previous = parts[parts.length - 2];
-    const last = parts[parts.length - 1];
-    if (parts.length > 2 && (/^[A-Z]+\d+-[^:|,]+:\d+/.test(previous)
-        || (!previous && /^[A-Z]+\d+-R\d+:/.test(last)))) parts.pop();
-    const main = parts.pop() ?? "";
-    const name = parts.join("|") || "未命名卡组";
+    if (parts.length !== 2) return null;
+    const [title, main] = parts;
+    const name = decodeURIComponent(title) || "未命名卡组";
     const parseEntries = (str: string): DeckEntry[] => {
       if (!str) return [];
       return str
@@ -93,29 +100,11 @@ function decodeLegacyDeck(code: string): Deck | null {
   }
 }
 
-export function saveDeckToLocal(deck: Deck): void {
-  const decks = getLocalDecks();
-  const idx = decks.findIndex((d) => d.name === deck.name);
-  if (idx >= 0) {
-    decks[idx] = deck;
-  } else {
-    decks.push(deck);
-  }
-  localStorage.setItem(LOCAL_DECKS_KEY, JSON.stringify(decks));
-}
-
-export function getLocalDecks(): Deck[] {
-  try {
-    const raw = localStorage.getItem(LOCAL_DECKS_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-export function deleteLocalDeck(name: string): void {
-  const decks = getLocalDecks().filter((d) => d.name !== name);
-  localStorage.setItem(LOCAL_DECKS_KEY, JSON.stringify(decks));
+// Check shape before expanding copies or rendering the library. Construction
+// legality stays in deckBuilding so incomplete drafts can still be edited.
+export function isDeckEntries(value: unknown): value is DeckEntry[] {
+  return Array.isArray(value) && value.every(entry => entry && typeof entry.card_no === "string"
+    && entry.card_no.length > 0 && Number.isSafeInteger(entry.count) && entry.count > 0 && entry.count <= 50);
 }
 
 /** Precon deck data format as stored in public/precon_sdXX.json files. */
@@ -177,28 +166,8 @@ export function preconToDeck(precon: PreconDeckData, db: CardDatabase): Deck {
 }
 
 /**
- * Give a new local player the four official starter decks exactly once.
- * Existing players keep their own deck list untouched, and deleted starters
- * stay deleted because the marker is retained after first initialization.
- */
-export function ensureStarterDecks(precons: PreconDeckData[], db: CardDatabase): Deck[] {
-  let decks = getLocalDecks();
-  try {
-    if (localStorage.getItem(STARTER_DECKS_MARKER_KEY) === "1") return decks;
-    if (decks.length === 0) {
-      decks = precons.map((precon) => preconToDeck(precon, db));
-      localStorage.setItem(LOCAL_DECKS_KEY, JSON.stringify(decks));
-    }
-    localStorage.setItem(STARTER_DECKS_MARKER_KEY, "1");
-  } catch {
-    // Browsers with blocked localStorage can still use the in-memory editor.
-  }
-  return decks;
-}
-
-/**
  * Extract a deck code from user input.
- * Keep literal + in legacy base64. For MHR links unwrap the URL parameter
+ * Keep literal + in HRA base64. For MHR links unwrap the URL parameter
  * once, leaving the separately encoded title for the compact decoder.
  */
 export function extractDeckCode(input: string): string {

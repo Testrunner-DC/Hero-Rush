@@ -10,6 +10,7 @@ describe("scene music", () => {
     }
     expect(routeMusic("/admin/")).toBeNull();
     expect(routeMusic("/battle")).toBe("rally");
+    expect(routeMusic("/battle-v2")).toBe(routeMusic("/unknown"));
     expect(routeMusic("/battle/sandbox")).toBe("duel");
     expect(routeMusic("/observe/room")).toBe("duel");
   });

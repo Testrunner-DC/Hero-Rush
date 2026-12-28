@@ -1,0 +1,269 @@
+{
+  "answerOwner": "src/features/battle/presentation/decisionBindingV2.ts",
+  "testReads": {},
+  "reviewPairs": [
+    [
+      "src/components/battle-v2/BattleScreenV2.tsx",
+      "src/components/battle-v2/PlayerBoardV2.tsx"
+    ],
+    [
+      "src/components/battle-v2/BattleScreenV2.tsx",
+      "src/components/battle-v2/ActionPanelV2.tsx"
+    ],
+    [
+      "packages/game-core/src/v2/kernel.ts",
+      "packages/game-core/src/v2/effects/atomicOps.ts"
+    ]
+  ],
+  "boundaries": {
+    "src/features/": [
+      "src/pages/",
+      "src/app/",
+      "src/transport/supabase/",
+      "src/contexts/",
+      "src/hooks/",
+      "src/services/",
+      "src/components/",
+      "src/battle-v2/"
+    ],
+    "src/transport/": [
+      "src/pages/",
+      "src/components/",
+      "src/app/",
+      "src/services/",
+      "src/features/",
+      "src/hooks/",
+      "src/contexts/"
+    ],
+    "src/services/": [
+      "src/pages/",
+      "src/components/",
+      "src/app/",
+      "src/features/",
+      "src/hooks/",
+      "src/contexts/"
+    ],
+    "src/components/": [
+      "src/pages/",
+      "src/app/",
+      "src/transport/supabase/",
+      "src/services/deckService",
+      "src/features/decks/localDecks",
+      "src/utils/deckImage"
+    ],
+    "src/lib/": [
+      "src/pages/",
+      "src/components/",
+      "src/app/",
+      "src/services/",
+      "src/hooks/",
+      "src/transport/supabase/"
+    ],
+    "src/utils/": [
+      "src/pages/",
+      "src/components/",
+      "src/app/",
+      "src/services/",
+      "src/hooks/",
+      "src/transport/supabase/"
+    ],
+    "src/i18n/": [
+      "src/pages/",
+      "src/components/",
+      "src/app/",
+      "src/services/",
+      "src/hooks/",
+      "src/transport/supabase/"
+    ],
+    "src/battle-v2/": [
+      "src/pages/",
+      "src/components/",
+      "src/app/",
+      "src/hooks/",
+      "src/transport/supabase/"
+    ],
+    "server/src/facts/matchFactsV2": [
+      "server/src/access/",
+      "server/src/game/",
+      "server/src/replay/"
+    ],
+    "packages/game-core/src/v2/effects/rangeLifecycle": [
+      "packages/game-core/src/v2/kernel",
+      "packages/game-core/src/v2/projection",
+      "packages/game-core/src/v2/effects/atomicOps",
+      "packages/game-core/src/v2/effects/rangeOrder",
+      "packages/game-core/src/v2/effects/runtime"
+    ],
+    "server/src/ports/": [
+      "server/src/store/",
+      "server/src/game/",
+      "server/src/matchmaking/",
+      "server/src/index"
+    ],
+    "server/src/game/": [
+      "server/src/store/",
+      "server/src/matchmaking/",
+      "server/src/index"
+    ],
+    "server/src/store/": [
+      "server/src/game/",
+      "server/src/matchmaking/",
+      "server/src/index"
+    ],
+    "packages/game-core/src/v2/cards/": [
+      "packages/game-core/src/v2/kernel",
+      "packages/game-core/src/v2/commands/",
+      "packages/game-core/src/v2/projection",
+      "packages/game-core/src/v2/effects/atomicOps",
+      "packages/game-core/src/v2/effects/operations/",
+      "packages/game-core/src/v2/effects/runtime"
+    ],
+    "src/contexts/AuthContext.tsx": [
+      "src/services/deckService",
+      "src/features/decks/",
+      "src/utils/deckCode",
+      "src/hooks/useDecks"
+    ],
+    "src/services/authSession.ts": [
+      "src/services/deckService",
+      "src/features/decks/",
+      "src/utils/deckCode",
+      "src/hooks/useDecks"
+    ],
+    "src/services/authService.ts": [
+      "src/services/deckService",
+      "src/features/decks/",
+      "src/utils/deckCode",
+      "src/hooks/useDecks"
+    ],
+    "src/hooks/": [
+      "src/transport/supabase/"
+    ],
+    "src/pages/": [
+      "src/transport/supabase/",
+      "src/services/deckService",
+      "src/features/decks/localDecks",
+      "src/utils/deckImage"
+    ],
+    "src/contexts/": [
+      "src/transport/supabase/"
+    ],
+    "src/design/": [
+      "src/transport/supabase/"
+    ],
+    "src/app/": [
+      "src/transport/supabase/"
+    ],
+    "src/features/battle/": [
+      "src/transport/"
+    ],
+    "src/features/audio/": [
+      "src/transport/"
+    ],
+    "src/features/music/": [
+      "src/transport/"
+    ],
+    "src/features/decks/": [
+      "src/transport/"
+    ],
+    "src/features/catalog/": [
+      "src/transport/"
+    ],
+    "server/src/replay/": [
+      "server/src/game/",
+      "server/src/matchmaking/",
+      "server/src/store/",
+      "server/src/index"
+    ],
+    "server/src/matchmaking/": [
+      "server/src/store/",
+      "server/src/index"
+    ],
+    "packages/game-core/src/v2/legalActions": [
+      "packages/game-core/src/v2/kernel",
+      "packages/game-core/src/v2/commands/",
+      "packages/game-core/src/v2/effects/atomicOps",
+      "packages/game-core/src/v2/effects/operations/",
+      "packages/game-core/src/v2/projection",
+      "packages/game-core/src/v2/effects/runtime"
+    ],
+    "packages/game-core/src/v2/projection": [
+      "packages/game-core/src/v2/kernel",
+      "packages/game-core/src/v2/commands/",
+      "packages/game-core/src/v2/effects/atomicOps",
+      "packages/game-core/src/v2/effects/operations/",
+      "packages/game-core/src/v2/effects/runtime"
+    ],
+    "packages/game-core/src/v2/effects/operations/": [
+      "packages/game-core/src/v2/kernel",
+      "packages/game-core/src/v2/commands/",
+      "packages/game-core/src/v2/projection",
+      "packages/game-core/src/v2/effects/runtime",
+      "packages/game-core/src/v2/effects/atomicOps"
+    ],
+    "packages/game-core/src/v2/commands/": [
+      "packages/game-core/src/v2/kernel",
+      "packages/game-core/src/v2/projection"
+    ],
+    "server/src/access/": [
+      "server/src/game/",
+      "server/src/facts/",
+      "server/src/store/",
+      "server/src/replay/",
+      "server/src/matchmaking/",
+      "server/src/index"
+    ],
+    "server/src/matchmaking/opponentSelectionV2": [
+      "server/src/game/",
+      "server/src/matchmaking/",
+      "server/src/ports/",
+      "server/src/access/"
+    ],
+    "src/components/battle-v2/BattleCardV2": [
+      "src/components/battle-v2/BattleScreenV2",
+      "src/components/battle-v2/PlayerBoardV2",
+      "src/components/battle-v2/ActionPanelV2"
+    ],
+    "src/components/battle-v2/BaseZoneV2": [
+      "src/components/battle-v2/BattleScreenV2",
+      "src/components/battle-v2/PlayerBoardV2",
+      "src/components/battle-v2/ActionPanelV2"
+    ],
+    "src/components/battle-v2/BoardPilesV2": [
+      "src/components/battle-v2/BattleScreenV2",
+      "src/components/battle-v2/PlayerBoardV2",
+      "src/components/battle-v2/ActionPanelV2"
+    ],
+    "src/components/battle-v2/HandAreaV2": [
+      "src/components/battle-v2/BattleScreenV2",
+      "src/components/battle-v2/PlayerBoardV2",
+      "src/components/battle-v2/ActionPanelV2"
+    ],
+    "src/components/battle-v2/BattleStatusV2": [
+      "src/components/battle-v2/BattleScreenV2",
+      "src/components/battle-v2/PlayerBoardV2",
+      "src/components/battle-v2/ActionPanelV2"
+    ],
+    "src/components/battle-v2/BattleCombatV2": [
+      "src/components/battle-v2/BattleScreenV2",
+      "src/components/battle-v2/PlayerBoardV2",
+      "src/components/battle-v2/ActionPanelV2"
+    ],
+    "src/components/battle-v2/useBattleViewport": [
+      "src/components/battle-v2/BattleScreenV2",
+      "src/components/battle-v2/PlayerBoardV2",
+      "src/components/battle-v2/ActionPanelV2"
+    ]
+  },
+  "featureDependencies": {
+    "battle": [
+      "audio"
+    ],
+    "music": [
+      "audio"
+    ],
+    "decks": [
+      "cards"
+    ]
+  }
+}

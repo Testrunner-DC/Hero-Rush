@@ -108,6 +108,32 @@ function cloneState(state: GameStateV2): GameStateV2 {
 }
 
 describe("V2 M2 行动阶段", () => {
+  it("逐格比较移动候选与实际命令，覆盖盖卡、禁止移动、已移动和本回合入场", () => {
+    const state = createActionState();
+    const actor = state.activePlayer;
+    const player = state.players[actor];
+    const [base, covered, front, rear] = player.hand.splice(0, 4);
+    player.baseCards.push(base);
+    player.baseCovered.push(covered);
+    player.field.vanguard.push(front);
+    player.field.rear.push(rear);
+    for (const blocked of [[], [base, front], [covered, rear]]) {
+      state.usage.movementBlockedCardIds = blocked;
+      state.usage.enteredThisTurn = blocked.length ? [base] : [];
+      state.usage.movedCardIds = blocked.length ? [rear] : [];
+      const hash = hashStateV2(state);
+      const moves = projectBattleViewV2(state, actor, hash).legalActions.filter(a => a.type === "MOVE_BATTLE_BASE");
+      for (const [cardId, from] of [[base, "base"], [covered, "base"], [front, "vanguard"], [rear, "rear"]] as const) {
+        const move = moves.find(m => m.cardId === cardId && m.from === from);
+        for (const destination of ["base", "vanguard", "flankLeft", "flankRight", "rear"] as const) {
+          const result = execute(state, actor, { type: "MOVE_BATTLE_BASE", cardId, from, destination });
+          expect(result.ok).toBe(move?.destinations.includes(destination) ?? false);
+        }
+      }
+      expect(hashStateV2(state)).toBe(hash);
+    }
+  });
+
   it("练习房只投影操作席的动作，双手牌可见性不会传到联机玩家", () => {
     const game = createActionState();
     const opponent = game.activePlayer === 0 ? 1 : 0;

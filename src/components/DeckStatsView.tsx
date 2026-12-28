@@ -13,7 +13,7 @@ import { attributeLabel, traitLabel } from "../i18n/deck";
  */
 
 import { useMemo } from "react";
-import type { Card, DeckEntry } from "../types/card";
+import type { Card, DeckEntry } from "@hero-rush/game-core/card";
 
 interface Props {
   mainDeck: DeckEntry[];

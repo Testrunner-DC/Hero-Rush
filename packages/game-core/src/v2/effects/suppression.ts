@@ -3,7 +3,7 @@ import { cardHasEffectIdentityV2 } from "./copying";
 
 /** Shared rule predicate for effects such as SP01-067 Anti-Venom. */
 export function isCardEffectSuppressedV2(state: GameStateV2, cardId: CardInstanceIdV2): boolean {
-  return (state.attachments[cardId] ?? []).some((attachedId) => cardHasEffectIdentityV2(state, attachedId, "SP01-067"));
+  return state.usage.suppressedCardIds?.includes(cardId) || (state.attachments[cardId] ?? []).some((attachedId) => cardHasEffectIdentityV2(state, attachedId, "SP01-067"));
 }
 
 /** Shared immunity predicate. Character-effect immunity never blocks a card's own effect. */

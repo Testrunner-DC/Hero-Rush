@@ -4,14 +4,7 @@ import { battleLabel } from "../../../i18n/battle";
 import type { useCardText } from "../../../i18n/cardText";
 import type { Translate } from "../../../i18n/locale";
 
-type TriggerDecision = Extract<NonNullable<BattleViewV2["pendingDecision"]>, { kind: "ORDER_TRIGGERS" | "OPTIONAL_EFFECT" }>;
-
-// Stable across retransmissions and translations. Only the identity uses a
-// sorted copy. A fresh panel always starts in the server's original order.
-export function triggerPanelKey(matchId: string, decision: TriggerDecision): string {
-  const candidates = decision.kind === "ORDER_TRIGGERS" ? [...decision.choices].sort() : decision.continuation.effect.id;
-  return JSON.stringify([matchId, decision.actor, decision.kind, decision.id, candidates]);
-}
+import { decisionAnswer } from "./decisionBindingV2";
 
 export function moveTrigger(order: string[], index: number, delta: -1 | 1): string[] {
   const destination = index + delta;
@@ -187,6 +180,25 @@ export function effectDestinations(view: EffectSelectionView, selection: Readonl
   return zones.map(zone => zone.slice(5) as BattleBaseLocationV2);
 }
 
+// Board and panel consume the same projected destinations. Only a standalone
+// location answers immediately. Mixed choices stay editable until confirmation.
+export function decisionDestinations(view: EffectSelectionView, selection: ReadonlySet<string>): BattleBaseLocationV2[] {
+  const d = view.pendingDecision;
+  return d?.kind === "SUMMON_DESTINATION"
+    ? d.choices.filter(id => id.startsWith("zone:")).map(id => id.slice(5) as BattleBaseLocationV2)
+    : effectDestinations(view, selection);
+}
+
+export function destinationIntent(view: EffectSelectionView, selection: ReadonlySet<string>, destination: BattleBaseLocationV2) {
+  const d = view.pendingDecision;
+  if (!d || !decisionDestinations(view, selection).includes(destination)) return null;
+  const choice = `zone:${destination}`;
+  if (d.kind === "SUMMON_DESTINATION" || (d.kind === "EFFECT_TARGETS" && d.choiceKind === "field_location")) {
+    return decisionAnswer(d, [choice]);
+  }
+  return { type: "TOGGLE_CHOICE" as const, choice };
+}
+
 export function effectSelectionReady(view: EffectSelectionView, selection: ReadonlySet<string>): boolean {
   const decision = view.pendingDecision;
   if (decision?.kind !== "EFFECT_TARGETS" || selection.size < decision.min || selection.size > decision.max
@@ -207,8 +219,8 @@ export function effectSelectionReady(view: EffectSelectionView, selection: Reado
 }
 
 export function effectSelectionAnswer(view: EffectSelectionView, selection: ReadonlySet<string>) {
-  if (!view.pendingDecision || !effectSelectionReady(view, selection)) return null;
-  return { type: "ANSWER_DECISION" as const, decisionId: view.pendingDecision.id, cardIds: [...selection] };
+  if (view.pendingDecision?.kind !== "EFFECT_TARGETS" || !effectSelectionReady(view, selection)) return null;
+  return decisionAnswer(view.pendingDecision, selection);
 }
 
 export function toggleEffectSelection(view: EffectSelectionView, current: ReadonlySet<string>, choice: string): Set<string> {

@@ -1,6 +1,6 @@
 import { useLocale } from "../i18n/locale";
 import { useState } from "react";
-import type { Card } from "../types/card";
+import type { Card } from "@hero-rush/game-core/card";
 import LocalizedCardFace from "./LocalizedCardFace";
 
 interface Props {

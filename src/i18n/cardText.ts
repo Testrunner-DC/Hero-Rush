@@ -1,15 +1,16 @@
 import { useMemo } from "react";
-import type { Card } from "../types/card";
+import type { Card } from "@hero-rush/game-core/card";
 import { useLocale, type Locale } from "./locale";
 import bp01a from "./cards/bp01a";
 import bp01b from "./cards/bp01b";
 import sp01a from "./cards/sp01a";
 import sp01b from "./cards/sp01b";
 import { reprintNumbers as reprints } from "@hero-rush/game-core/client";
+import expansion from "./cards/expansion";
 import starter from "./cards/starter";
 
 type Summary = readonly [enName: string, en: string, thName: string, th: string];
-const summaries: Readonly<Record<string, Summary>> = {...bp01a, ...bp01b, ...sp01a, ...sp01b, ...starter};
+const summaries: Readonly<Record<string, Summary>> = {...bp01a, ...bp01b, ...sp01a, ...sp01b, ...starter, ...expansion};
 // Only equivalent display text is shared. A reprint keeps its own rule and print IDs.
 export const summaryRefs: Readonly<Record<string, string>> = {
   "SD01-014": "BP01-018",

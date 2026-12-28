@@ -1,4 +1,4 @@
-import type { Card } from "../types/card";
+import type { Card } from "@hero-rush/game-core/card";
 import type { Translate } from "./locale";
 
 export function deckImportError(unsupported: string[], t: Translate): string {
@@ -26,6 +26,11 @@ const attributes: Glossary = {
 };
 
 const traits: Glossary = {
+  "惊奇联盟": ["The Marvels", "เดอะมาร์เวลส์"], "尼福尔海姆": ["Niffleheim", "นิฟล์เฮม"],
+  "永恒泰坦": ["Eternal Titan", "ไททันนิรันดร์"], "黑暗教团": ["Black Order", "แบล็กออร์เดอร์"],
+  "克里帝国": ["Kree Empire", "จักรวรรดิครี"],
+  "秘密内阁": ["The Cabal", "เดอะคาบาล"], "X战警": ["X-Men", "เอ็กซ์เมน"],
+  "女巫": ["Witch", "แม่มด"], "齐塔瑞": ["Chitauri", "ชิทอรี"],
   "人类": ["Human", "มนุษย์"], "复仇者联盟": ["Avengers", "อเวนเจอร์ส"],
   "阿斯加德": ["Asgard", "แอสการ์ด"], "瓦坎达": ["Wakanda", "วากานดา"],
   "机械": ["Machine", "เครื่องจักร"], "费恩拉": ["Zenn-La", "เซนน์ลา"],

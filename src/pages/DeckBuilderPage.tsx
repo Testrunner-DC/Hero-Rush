@@ -4,26 +4,26 @@ import { loadSettings } from "../lib/displaySettings";
 import { LocalizedEffect } from "../components/CardDetailSidebar";
 import { useLocale } from "../i18n/locale";
 import { useCardText } from "../i18n/cardText";
-import { deckLabel, matchesCardSearch } from "../i18n/deck";
+import { deckLabel } from "../i18n/deck";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import type { Card, CardDatabase, Deck, DeckEntry } from "../types/card";
+import type { Card, CardDatabase, Deck, DeckEntry } from "@hero-rush/game-core/card";
 import CardDetailModal from "../components/CardDetailModal";
 import CardImage from "../components/CardImage";
 import CardVariantImage from "../components/CardVariantImage";
 import LocalizedCardFace from "../components/LocalizedCardFace";
 import ColumnSelector from "../components/ColumnSelector";
-import FilterSidebar, { DEFAULT_FILTERS, type FilterState } from "../components/FilterSidebar";
+import FilterSidebar from "../components/FilterSidebar";
+import { compareCards, DEFAULT_FILTERS, filterCardGroups, type FilterState } from "../features/cards/cardFilters";
 import ImportDeckModal from "../components/ImportDeckModal";
 import PaginationControls from "../components/PaginationControls";
 import PublishDeckModal from "../components/PublishDeckModal";
 import { useAuth } from "../hooks/useAuth";
-import { useDecks } from "../hooks/useDecks";
-import { encodeDeck } from "../utils/deckCode";
-import { downloadDeckImage } from "../utils/deckImage";
-import { compareCardsByDefaultDeckOrder, countDeckCardsWithExactName } from "../utils/deckBuilding";
+import { copyDeckText, encodeDeck } from "../utils/deckCode";
+import { exportDeckImage } from "../features/decks/exportDeckImage";
+import { countDeckCardsWithExactName } from "../utils/deckBuilding";
 import { deckEligibleVariant, groupCardVariants, ORDINARY_CARD_VARIANT_ACCESS } from "../utils/cardVariants";
-import { eligibleDeckMap, previewPrint } from "../features/decks/deckPrints";
+import { previewPrint } from "../features/decks/deckPrints";
 import { CARD_PAGE_SIZE, paginateItems } from "../utils/pagination";
 
 import type { DeckStats } from "../features/decks/DeckWorkspaceProvider";
@@ -44,7 +44,7 @@ interface Props {
   onClear: () => void;
   onSave: () => void;
   onSaveAs: (name: string) => void;
-  onLoad: (deck: Deck) => void;
+  onLoad: (deck: Deck, source: "local" | "external") => void;
   onDelete: (name: string) => void;
   onShare: () => void;
 }
@@ -91,7 +91,6 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
   const [showPublish, setShowPublish] = useState(false);
   const [generatingImage, setGeneratingImage] = useState(false);
   const { isAuthenticated } = useAuth();
-  const { createDeck } = useDecks();
   const actionClass = "rounded border border-[var(--msa-border-strong)] bg-[var(--msa-surface)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--msa-text-secondary)] transition hover:border-red-300 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-35";
 
   const countFor = useCallback((card: Card) => mainDeck.find((entry) => entry.card_no === card.card_no)?.count || 0, [mainDeck]);
@@ -109,33 +108,15 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
     setPreviews(current => new Map(current).set(card.card_no, card.id));
     if (card.card_type === 1 && preferences.has(card.card_no)) onSelectPrint(card);
   };
-  const filteredGroups = useMemo(() => {
-    const keyword = filters.search.trim().toLocaleLowerCase(locale);
-    const matched = db.cards.filter((card) => {
-      if (pickerTab === "main" && card.card_type !== 1) return false;
-      if (pickerTab === "impact" && card.card_type !== 2) return false;
-      if (filters.selectedAttrs.length && !filters.selectedAttrs.includes(card.attribute)) return false;
-      if (filters.selectedRarities.length && !filters.selectedRarities.includes(card.rarity)) return false;
-      if (filters.selectedCosts.length && !filters.selectedCosts.includes(card.cost)) return false;
-      if (filters.filterPackage !== "all" && card.package_short !== filters.filterPackage) return false;
-      if (filters.powerMin !== "all" && Number(card.power || 0) < filters.powerMin) return false;
-      if (filters.powerMax !== "all" && Number(card.power || 0) > filters.powerMax) return false;
-      if (filters.distanceMin !== "all" && (card.r ?? 0) < filters.distanceMin) return false;
-      if (filters.distanceMax !== "all" && (card.r ?? 0) > filters.distanceMax) return false;
-      if (keyword && !matchesCardSearch(card, cardText(card), keyword, locale)) return false;
-      return true;
-    });
-    return groupCardVariants(matched).sort((left, right) => filters.sortBy === "deck_order" ? compareCardsByDefaultDeckOrder(left.lowest, right.lowest) : filters.sortBy === "name" ? cardText(left.lowest).name.localeCompare(cardText(right.lowest).name, locale) : filters.sortBy === "cost" ? left.lowest.cost - right.lowest.cost || left.cardNo.localeCompare(right.cardNo) : filters.sortBy === "power" ? Number(right.lowest.power || 0) - Number(left.lowest.power || 0) : left.cardNo.localeCompare(right.cardNo));
-  }, [db.cards, pickerTab, filters, locale, cardText]);
+  const filteredGroups = useMemo(() => filterCardGroups(db.cards, {
+    ...filters, filterType: pickerTab === "main" ? 1 : pickerTab === "impact" ? 2 : "all",
+  }, locale, cardText), [db.cards, pickerTab, filters, locale, cardText]);
   const pagination = useMemo(() => paginateItems(filteredGroups, page, CARD_PAGE_SIZE), [filteredGroups, page]);
 
   const deckEntries = useMemo(() => [...mainDeck].sort((left, right) => {
     const a = cardMap.get(left.card_no); const b = cardMap.get(right.card_no);
     if (!a || !b) return 0;
-    if (deckSort === "deck_order") return compareCardsByDefaultDeckOrder(a, b);
-    if (deckSort === "name") return cardText(a).name.localeCompare(cardText(b).name, locale);
-    if (deckSort === "power") return Number(b.power || 0) - Number(a.power || 0) || a.card_no.localeCompare(b.card_no);
-    return a.cost - b.cost || a.card_no.localeCompare(b.card_no);
+    return compareCards(a, b, deckSort === "energy" ? "cost" : deckSort, locale, cardText);
   }), [mainDeck, cardMap, deckSort, locale, cardText]);
   const curve = useMemo(() => {
     const values = Array(9).fill(0) as number[];
@@ -181,17 +162,18 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
     while (savedDecks.some((deck) => deck.name === candidate)) candidate = `${base} ${index++}`;
     onSaveAs(candidate);
   };
-  const handleImport = (deck: Deck) => {
-    onLoad(deck); setSelectedCard(null); setPreviews(new Map()); setHoveredCard(null);
+  const handleImport = (deck: Deck, source: "local" | "external" = "external") => {
+    onLoad(deck, source); setSelectedCard(null); setPreviews(new Map()); setHoveredCard(null);
   };
-  const copyCode = () => {
+  const copyCode = async () => {
     const code = encodeDeck({ name: deckName, main_deck: mainDeck, rush_deck: rushDeck, created_at: new Date().toISOString() });
-    navigator.clipboard.writeText(code).then(() => alert(t("Deck code copied.", "卡组码已复制", "คัดลอกรหัสเด็คแล้ว"))).catch(() => prompt(t("Copy this deck code", "复制以下卡组码：", "คัดลอกรหัสเด็คนี้"), code));
+    if (await copyDeckText(code, t("Copy this deck code", "复制以下卡组码：", "คัดลอกรหัสเด็คนี้"))) {
+      alert(t("Deck code copied.", "卡组码已复制", "คัดลอกรหัสเด็คแล้ว"));
+    }
   };
-  const publish = async (title: string, description: string) => { const created = await createDeck(title, description, JSON.stringify(mainDeck), true); if (created) setShowPublish(false); };
   const handleDeckImageDownload = async () => {
     setGeneratingImage(true);
-    try { await downloadDeckImage({ name: deckName, main_deck: mainDeck, rush_deck: rushDeck, created_at: new Date().toISOString() }, eligibleDeckMap(db, cardMap, mainDeck), locale); }
+    try { await exportDeckImage({ name: deckName, main_deck: mainDeck, rush_deck: rushDeck, created_at: new Date().toISOString() }, db, cardMap, locale); }
     finally { setGeneratingImage(false); }
   };
 
@@ -219,7 +201,7 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
           <FilterSidebar db={db} state={filters} onChange={(patch) => setFilters((current) => ({ ...current, ...patch }))} onReset={() => setFilters(DEFAULT_FILTERS)} resultCount={filteredGroups.length} multiSelect />
           <div className="my-4 border-t border-[var(--msa-border)]" />
           <div className="mb-2 flex items-center justify-between"><div><p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[var(--msa-text-muted)]">{t("Saved Decks", "已保存", "บันทึกแล้ว")}</p><h2 className="text-sm font-bold text-[var(--msa-text-primary)]">{t("My decks", "我的卡组", "เด็คของฉัน")}</h2></div><span className="text-[10px] text-[var(--msa-text-muted)]">{savedDecks.length}</span></div>
-          <div className="space-y-1.5">{savedDecks.length ? savedDecks.map((deck) => <article key={`${deck.name}-${deck.created_at}`} className={`flex items-center rounded-lg border ${deck.name === deckName ? "border-red-300 bg-red-50" : "border-[var(--msa-border)] bg-[var(--msa-bg-alt)]"}`}><button onClick={() => handleImport(deck)} className="min-w-0 flex-1 px-2 py-2 text-left"><b className="block truncate text-xs text-[var(--msa-text-primary)]">{deckLabel(deck.name, locale)}</b><span className="text-[9px] text-[var(--msa-text-muted)]">{deck.main_deck.reduce((sum, entry) => sum + entry.count, 0)} {t("cards", "张", "ใบ")}</span></button><button onClick={() => confirm(t(`Delete “${deck.name}”?`, `确定删除「${deck.name}」吗？`, `ลบ “${deck.name}” หรือไม่`)) && onDelete(deck.name)} className="px-2 py-2 text-stone-400 hover:text-red-600">×</button></article>) : <p className="py-3 text-center text-[10px] text-[var(--msa-text-muted)]">{t("No saved decks", "暂无本地卡组", "ยังไม่มีเด็คที่บันทึกไว้")}</p>}</div>
+          <div className="space-y-1.5">{savedDecks.length ? savedDecks.map((deck) => <article key={`${deck.name}-${deck.created_at}`} className={`flex items-center rounded-lg border ${deck.name === deckName ? "border-red-300 bg-red-50" : "border-[var(--msa-border)] bg-[var(--msa-bg-alt)]"}`}><button onClick={() => handleImport(deck, "local")} className="min-w-0 flex-1 px-2 py-2 text-left"><b className="block truncate text-xs text-[var(--msa-text-primary)]">{deckLabel(deck.name, locale)}</b><span className="text-[9px] text-[var(--msa-text-muted)]">{deck.main_deck.reduce((sum, entry) => sum + entry.count, 0)} {t("cards", "张", "ใบ")}</span></button><button onClick={() => confirm(t(`Delete “${deck.name}”?`, `确定删除「${deck.name}」吗？`, `ลบ “${deck.name}” หรือไม่`)) && onDelete(deck.name)} className="px-2 py-2 text-stone-400 hover:text-red-600">×</button></article>) : <p className="py-3 text-center text-[10px] text-[var(--msa-text-muted)]">{t("No saved decks", "暂无本地卡组", "ยังไม่มีเด็คที่บันทึกไว้")}</p>}</div>
         </aside>
 
         <section ref={pool} className={`hra-pool ${panel === "pool" ? "" : "max-[779px]:hidden"} flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--msa-border)] bg-[var(--msa-surface)]`}>
@@ -280,7 +262,7 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
 
       {expandedPrint && <CardDetailModal card={expandedPrint} db={db} onClose={() => setExpandedPrint(null)} />}
       {(showImport || initialCode) && <ImportDeckModal initialCode={initialCode} onImport={handleImport} onClose={closeImport} />}
-      {showPublish && <PublishDeckModal open={showPublish} deckName={deckName} onPublish={publish} onClose={() => setShowPublish(false)} />}
+      {showPublish && <PublishDeckModal deckName={deckName} cards={mainDeck} onClose={() => setShowPublish(false)} />}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import type { Card, CardDatabase } from "../types/card";
+import type { Card, CardDatabase } from "@hero-rush/game-core/card";
 
 export interface CardVariantGroup {
   cardNo: string;

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { CardDatabase } from "../types/card";
+import type { CardDatabase } from "@hero-rush/game-core/card";
 import { decodeDeck, encodeDeck, extractDeckCode, inspectDeckCode } from "../utils/deckCode";
 import { decodeMhrCompact } from "../utils/mhrCompact";
 
@@ -9,9 +9,9 @@ const read = (input: string) => decodeDeck(extractDeckCode(input));
 
 describe("MHR compact imports", () => {
   it("lists every unsupported main card once without importing the valid prefix", () => {
-    const input = "/builder?code=" + encodeURIComponent("1|Test|A0011J0011J001v121P0032B0191");
+    const input = "/builder?code=" + encodeURIComponent("1|Test|A0011M0011M001v121P0032B0191");
     const code = extractDeckCode(input);
-    expect(inspectDeckCode(code)).toEqual({ deck: null, unsupported: ["SD05-001", "BP02-003", "SD01-019"] });
+    expect(inspectDeckCode(code)).toEqual({ deck: null, unsupported: ["PB02-001", "BP02-003", "SD01-019"] });
     expect(decodeDeck(code)).toBeNull();
   });
 
@@ -58,7 +58,7 @@ describe("MHR compact imports", () => {
     for (const code of [
       "", "1|a|", "1|%xx|A0012", "1||A0011", "2|a|A0011", "A001", "A001v2", "A0010",
       "A0014", "A001a", "A0011.", "A0012,A0021", "A0011A002", "A0011?deck=bad",
-      "A0001", "A0011A9992", "B0191", "A1211", "I0811", "J0011", "P0013", "Z0011",
+      "A0001", "A0011A9992", "B0191", "A1211", "I0811", "M0011", "P0013", "Z0011",
       "A0012A0012", "A001v23A0011", "A0182B0142", "1|Test|B0143A0181",
     ]) expect(decodeDeck(code), code).toBeNull();
   });
@@ -89,16 +89,14 @@ describe("MHR compact imports", () => {
     }
   });
 
-  it("keeps legacy base64 and raw or percent-encoded #deck links usable", () => {
-    const deck = { name: "🥳 中文", main_deck: [{ card_no: "BP01-001", count: 2 }], rush_deck: [], created_at: "" };
+  it("accepts HRA base64 and raw or percent-encoded #deck links usable", () => {
+    const deck = { name: "🥳 中文|100%|BP01-001:2", main_deck: [{ card_no: "BP01-001", count: 2 }], rush_deck: [], created_at: "" };
     const code = encodeDeck(deck);
     for (const input of [code, `https://example.com/#deck=${code}`, `#deck=${encodeURIComponent(code)}`]) {
       expect(read(input)).toMatchObject({ name: deck.name, main_deck: deck.main_deck });
     }
     expect(extractDeckCode("#deck=a+b/==")).toBe("a+b/==");
-    expect(read(btoa("Old|BP01-001:2|BP01-R01:1"))).toMatchObject({
-      name: "Old", main_deck: deck.main_deck, rush_deck: [],
-    });
+    expect(read(btoa("Old|BP01-001:2|BP01-R01:1"))).toBeNull();
     expect(extractDeckCode("?deck=%ZZ")).toBe("");
   });
 });

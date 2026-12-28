@@ -46,6 +46,16 @@ VARIANTS = {
     "detailWebp": {"filename": "detail-960.webp", "width": 960, "quality": 88, "max_bytes": 2_500_000},
 }
 MAX_TOTAL_BYTES = 300 * 1024 * 1024
+COMPACT_PROFILE = "webp-v2-70-74-77"
+COMPACT_QUALITY = {"thumbWebp": 70, "boardWebp": 74, "detailWebp": 77}
+
+
+def object_key(source_hash: str, profile: str | None) -> str:
+    if profile is None:
+        return source_hash
+    if profile != COMPACT_PROFILE or not re.fullmatch(r"[0-9a-f]{64}", source_hash):
+        raise RuntimeError("invalid object profile or source hash")
+    return sha256_bytes(f"{profile}:{source_hash}".encode("ascii"))
 SUPPORTED_SOURCE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
 
 
@@ -275,9 +285,10 @@ def object_relative(hash_value: str, filename: str) -> str:
     return f"objects/{hash_value[:2]}/{hash_value}/{filename}"
 
 
-def ensure_object(store_root: Path, source: bytes, source_hash: str) -> dict[str, int]:
+def ensure_object(store_root: Path, source: bytes, source_hash: str, profile: str | None = None) -> dict[str, int]:
     if sha256_bytes(source) != source_hash:
         raise RuntimeError(f"source changed during build: {source_hash}")
+    source_hash = object_key(source_hash, profile)
     objects = child(store_root, "objects")
     object_dir = child(child(objects, source_hash[:2]), source_hash)
     sizes: dict[str, int] = {}
@@ -300,7 +311,8 @@ def ensure_object(store_root: Path, source: bytes, source_hash: str) -> dict[str
     try:
         sizes = {}
         for name, config in VARIANTS.items():
-            encoded = encode_variant(source, int(config["width"]), int(config["quality"]))
+            quality = COMPACT_QUALITY[name] if profile else int(config["quality"])
+            encoded = encode_variant(source, int(config["width"]), quality)
             if len(encoded) > int(config["max_bytes"]):
                 raise RuntimeError(
                     f"{source_hash}:{name} is {len(encoded)} bytes, "
@@ -346,6 +358,11 @@ def version_and_hashes(entries: dict[str, Any]) -> tuple[str, set[str]]:
         content_hash = metadata.get("contentHash")
         if not isinstance(content_hash, str) or not re.fullmatch("[0-9a-f]{64}", content_hash):
             raise RuntimeError(f"{key}: invalid content hash")
+        if "encoding" in metadata or "sourceHash" in metadata:
+            if metadata.get("encoding") != COMPACT_PROFILE or object_key(
+                str(metadata.get("sourceHash")), metadata["encoding"]
+            ) != content_hash:
+                raise RuntimeError(f"{key}: inconsistent object fingerprint")
         if variants != variant_paths(content_hash):
             raise RuntimeError(f"{key}: non-canonical variant paths")
         rows.append(f"{key}:{content_hash}")
@@ -360,7 +377,8 @@ def variant_paths(content_hash: str) -> dict[str, str]:
     }
 
 
-def build_release(asset_root: Path, max_total_bytes: int, concurrency: int) -> dict[str, Any]:
+def build_release(asset_root: Path, max_total_bytes: int, concurrency: int,
+                  profile: str | None = None, *, stage_only: bool = False) -> dict[str, Any]:
     document, cards = read_database()
     source_dir = child(asset_root, "original")
     store_root = child(asset_root, "store")
@@ -375,7 +393,8 @@ def build_release(asset_root: Path, max_total_bytes: int, concurrency: int) -> d
         source_hash = sha256_bytes(source)
         width, height = inspect_source(source, key)
         object_sources.setdefault(source_hash, source_path)
-        return {"contentHash": source_hash, "width": width, "height": height}
+        return {"contentHash": object_key(source_hash, profile), "width": width, "height": height,
+                **({"sourceHash": source_hash, "encoding": profile} if profile else {})}
 
     for card in cards:
         card_id = str(card["id"])
@@ -400,7 +419,7 @@ def build_release(asset_root: Path, max_total_bytes: int, concurrency: int) -> d
 
     def build_object(item: tuple[str, Path]) -> tuple[str, dict[str, int]]:
         source_hash, source_path = item
-        return source_hash, ensure_object(store_root, source_path.read_bytes(), source_hash)
+        return object_key(source_hash, profile), ensure_object(store_root, source_path.read_bytes(), source_hash, profile)
 
     with ThreadPoolExecutor(max_workers=max(1, min(12, concurrency))) as executor:
         futures = [executor.submit(build_object, item) for item in object_sources.items()]
@@ -449,6 +468,10 @@ def build_release(asset_root: Path, max_total_bytes: int, concurrency: int) -> d
     release_root.mkdir(parents=True, exist_ok=True)
     atomic_json(release_root / "card-assets.manifest.json", manifest)
     atomic_json(release_root / "card-assets.preload.json", preload)
+    if stage_only:
+        print(f"Staged {asset_version} bytes={total_bytes} without changing current")
+        return manifest
+    audit_release(asset_root, release_root / "card-assets.manifest.json")
     current_root.mkdir(parents=True, exist_ok=True)
     atomic_json(current_root / "card-assets.manifest.json", manifest)
     atomic_json(current_root / "card-assets.preload.json", preload)
@@ -498,7 +521,7 @@ def audit_release(asset_root: Path, manifest_path: Path | None = None) -> dict[s
         failures.append("manifest card ids do not match public/cards.json")
     for card in cards:
         entry = entries.get(card["id"], {})
-        if card.get("archiveFace") and (entry.get("primaryLanguage") != "en" or entry.get("contentHash") != card["archiveFace"]):
+        if card.get("archiveFace") and (entry.get("primaryLanguage") != "en" or entry.get("sourceHash", entry.get("contentHash")) != card["archiveFace"]):
             failures.append(f"{card['id']}: wrong English original")
 
     calculated_version, _ = version_and_hashes(entries)
@@ -638,6 +661,8 @@ def main() -> int:
     build_parser = subparsers.add_parser("build", help="build a content-addressed derived release")
     build_parser.add_argument("--max-total-bytes", type=int, default=MAX_TOTAL_BYTES)
     build_parser.add_argument("--concurrency", type=int, default=min(8, os.cpu_count() or 4))
+    build_parser.add_argument("--legacy-encoding", action="store_true", help="reproduce the original v1 URLs")
+    build_parser.add_argument("--stage-only", action="store_true", help="build without switching current")
     audit_parser = subparsers.add_parser("audit", help="audit the current or selected release")
     audit_parser.add_argument("--manifest", type=Path)
     prune_parser = subparsers.add_parser("prune", help="remove unreferenced derived objects, never originals")
@@ -649,7 +674,8 @@ def main() -> int:
     if args.command == "archive":
         archive_sources(asset_root)
     elif args.command == "build":
-        build_release(asset_root, args.max_total_bytes, args.concurrency)
+        build_release(asset_root, args.max_total_bytes, args.concurrency,
+                      None if args.legacy_encoding else COMPACT_PROFILE, stage_only=args.stage_only)
     elif args.command == "audit":
         audit_release(asset_root, args.manifest)
     elif args.command == "prune":

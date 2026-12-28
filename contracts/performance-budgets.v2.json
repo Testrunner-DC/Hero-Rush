@@ -9,7 +9,13 @@
   "acceptedCommandDbTransactionsMax": 1,
   "checkpointIntervalMax": 10,
   "initialDataRequestsMax": 6,
-  "entryJsGzipMaxBytes": 140000,
+  "entryJsGzipMaxBytes": 85000,
+  "guestRouteJsGzipMaxBytes": {
+    "/": 90000,
+    "/search": 140000,
+    "/builder": 145000,
+    "/battle": 145000
+  },
   "entryCssGzipMaxBytes": 16000,
   "samples": 120
 }

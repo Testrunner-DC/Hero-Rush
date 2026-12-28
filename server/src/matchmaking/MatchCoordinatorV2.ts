@@ -1,3 +1,4 @@
+import { nearestOpponentV2, type MatchCriteriaV2 } from "./opponentSelectionV2.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { WebSocket } from "ws";
 import type { CardDatabase } from "@hero-rush/game-core";
@@ -22,14 +23,11 @@ import { ReceiverAccessPolicyV2 } from "../access/receiverPolicyV2.js";
 
 import { RankedSeasonV2 } from "./RankedSeasonV2.js";
 
-interface WaitingEntryV2 {
-  rating?: number;
-  since?: number;
+interface WaitingEntryV2 extends MatchCriteriaV2 {
   session: ClientSession;
   name: string;
   deck: string[];
   rushDeck: string[];
-  mode: "casual" | "ranked";
 }
 
 interface PrivateRoomEntryV2 extends Omit<WaitingEntryV2, "mode"> {
@@ -306,21 +304,9 @@ export class MatchCoordinatorV2 {
   }
 
   private nearest(entry: WaitingEntryV2, now: number) {
-    let opponentIndex = -1;
-    let nearest = Infinity;
-    for (const [index, other] of this.queue.entries()) {
-      if (other.mode !== entry.mode || other.session.userId === entry.session.userId
-        || other.session.matchId || other.session.ws.readyState !== WebSocket.OPEN) continue;
-      const distance = Math.abs((other.rating ?? 0) - (entry.rating ?? 0));
-      const waited = now - Math.min(other.since ?? now, entry.since ?? now);
-      if (entry.mode === "ranked" && waited < 60_000 && distance > 150 + 100 * Math.floor(waited / 10_000)) continue;
-      if (distance < nearest) {
-        opponentIndex = index;
-        nearest = distance;
-        if (distance === 0) break;
-      }
-    }
-    return opponentIndex;
+    return nearestOpponentV2(this.queue, entry, now, other =>
+      other.session.userId !== entry.session.userId && !other.session.matchId && other.session.ws.readyState === WebSocket.OPEN,
+    );
   }
 
   private reconsiderRanked() {

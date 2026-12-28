@@ -1,6 +1,7 @@
 import { useLocale } from "../../i18n/locale";
 import { useCardText } from "../../i18n/cardText";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
+import { useDecisionOverlay } from "./BattleOverlayV2";
 import { createPortal } from "react-dom";
 import type { BattleViewV2, Card, VisibleCardV2 } from "@hero-rush/game-core";
 import LocalizedCardFace from "../LocalizedCardFace";
@@ -32,9 +33,8 @@ export default function MulliganPanelV2({
 }: MulliganPanelV2Props) {
   const { t } = useLocale();
   const cardText = useCardText();
-  const [minimized, setMinimized] = useState(false);
+
   const decision = view.pendingDecision?.kind === "MULLIGAN" ? view.pendingDecision : null;
-  useEffect(() => setMinimized(false), [decision?.id]);
   const choiceCards = useMemo(() => {
     if (!decision) return [];
     const visibleHand = new Map(view.players.flatMap((player) => player.hand).map((card) => [card.instanceId, card]));
@@ -44,18 +44,12 @@ export default function MulliganPanelV2({
     });
   }, [decision, view.players]);
 
+  const { ref, restore, minimize } = useDecisionOverlay(t("Resume mulligan", "恢复起始手牌调度", "กลับไปเปลี่ยนมือ"), false, !!decision);
   if (!decision) return null;
-  if (minimized) return createPortal(
-    <button type="button" onClick={() => setMinimized(false)}
-      className="fixed bottom-4 right-4 z-[125] min-h-10 rounded-lg bg-[#d73723] px-4 text-[13px] font-semibold text-white shadow-md hover:bg-[#b72b1a]"
-      data-ui-contract="hero-rush-v2-restore-decision">
-      {t("Resume mulligan", "恢复起始手牌调度", "กลับไปเปลี่ยนมือ")}
-    </button>,
-    document.body,
-  );
+  if (restore) return restore;
 
   return createPortal(
-    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/35 py-3 pr-3 max-lg:z-[125] max-lg:!pl-3"
+    <div ref={ref} tabIndex={-1} className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/35 py-3 pr-3 max-lg:z-[125] max-lg:!pl-3"
       style={{ paddingLeft: "calc(var(--hero-rush-v2-detail-inset, 232px) + 16px)" }}
       data-ui-contract="hero-rush-v2-mulligan-modal">
       <section role="dialog" aria-modal="true" aria-labelledby="mulligan-title"
@@ -67,7 +61,7 @@ export default function MulliganPanelV2({
               {t("Card details", "查看卡牌", "ดูการ์ด")}
             </button>
           )}
-          <button type="button" onClick={() => setMinimized(true)}
+          <button type="button" onClick={minimize}
             className="min-h-9 rounded-md px-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">
             {t("Minimize", "最小化", "ย่อ")}
           </button>

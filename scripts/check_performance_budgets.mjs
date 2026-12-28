@@ -12,6 +12,9 @@ import {
   projectBattleViewV2,
   projectObserverBattleViewV2,
 } from "../packages/game-core/dist/index.js";
+import { MatchRoomV2 } from "../server/dist/game/MatchRoomV2.js";
+import { InMemoryMatchStoreV2 } from "../server/dist/store/matchStoreV2.js";
+import { PROTOCOL_VERSION_V2 } from "../packages/protocol/dist/index.js";
 import { recoverMatchV2 } from "../server/dist/recovery/recoverMatchV2.js";
 import { GameCoreKernelPortV2 } from "../server/dist/ports/kernelPortV2.js";
 import {
@@ -224,11 +227,54 @@ for (let index = 0; index < budgets.samples; index += 1) {
   recoveryDurations.push(performance.now() - started);
 }
 
-const roomSource = await readFile(resolve(root, "server/src/game/MatchRoomV2.ts"), "utf8");
+// Measure the persistence port, including an identical delivery retry. This
+// counts accepted writes at the room boundary, not remote SQL statements.
+async function acceptedBatches() {
+  let writes = 0;
+  class CounterStore extends InMemoryMatchStoreV2 {
+    appendEvent(record) {
+      writes++;
+      return super.appendEvent(record);
+    }
+  }
+  const players = recoveryRecord.creation.players.map(({ userId, name, mainDeck, rushDeck }) => ({
+    userId, name, deck: mainDeck, rushDeck, connection: { connectionId: userId, generation: 1 },
+  }));
+  const replies = [];
+  const room = new MatchRoomV2({
+    id: input.matchId, mode: "private", seed: input.seed, catalog, players,
+    cardDataVersion: input.cardDataVersion, engineVersion: input.engineVersion,
+    persistence: new CounterStore(),
+    connections: { isOpen: () => true, close() {}, send(binding, message) {
+      if (binding === players[actor].connection) replies.push(message);
+    } },
+  });
+  try {
+    const envelope = {
+      protocolVersion: PROTOCOL_VERSION_V2, requestId: "perf-first", matchId: input.matchId,
+      commandId: "perf-commit", expectedRevision: initialState.revision,
+      command: { type: "SUBMIT_MULLIGAN", cardIds: [] },
+    };
+    await room.whenIdle();
+    room.enqueueCommand(actor, players[actor].connection, envelope);
+    await room.whenIdle();
+    if (writes !== 1 || replies.at(-1)?.acceptedCommandId !== envelope.commandId) {
+      throw Error("Accepted command must commit exactly once");
+    }
+    room.enqueueCommand(actor, players[actor].connection, { ...envelope, requestId: "perf-retry" });
+    await room.whenIdle();
+    if (writes !== 1 || replies.at(-1)?.type !== "COMMAND_ACCEPTED_V2") {
+      throw Error("Retry must acknowledge the existing receipt without another commit");
+    }
+    return writes;
+  } finally {
+    await room.prepareForShutdown();
+  }
+}
+const acceptedCommandDbTransactions = await acceptedBatches();
 const deckSource = await readFile(resolve(root, "src/utils/deckCode.ts"), "utf8");
 const catalogSource = await readFile(resolve(root, "src/features/cards/cardCatalogResource.ts"), "utf8");
 const assetSource = await readFile(resolve(root, "src/lib/cardAssets.ts"), "utf8");
-const acceptedCommandDbTransactions = (roomSource.match(/this\.persistence\.appendEvent\s*\(/g) ?? []).length;
 const preconRequests = new Set(deckSource.match(/\/precon_sd\d+\.json/g) ?? []).size;
 const initialDataRequests = preconRequests
   + (catalogSource.includes('fetch("/cards.json"') ? 1 : 0)

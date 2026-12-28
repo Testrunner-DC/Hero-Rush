@@ -27,7 +27,7 @@ export default function ReplayTimeline({ replay, target }: { replay: ReplayDocum
   // One command can emit several events. All rows in that group show the
   // same verified post-command board. Never fill gaps with the final state.
   const step = rows[position - 1]?.step ?? 0;
-  const frame = replay.verifiedWithCurrentRuntime && replay.frames?.length === replay.events.length + 1
+  const frame = replay.frames?.length === replay.events.length + 1
     ? replay.frames[step] : undefined;
   const board = frame && frame.step === step ? <PublicBoardV2 board={frame}
     names={replay.fact.players.map(player => player.displayName)} onInspect={() => setPlaying(false)} /> : null;
@@ -94,7 +94,7 @@ export default function ReplayTimeline({ replay, target }: { replay: ReplayDocum
     </div>
     {sharing}
     {board}
-    {!board && replay.verifiedWithCurrentRuntime && <p className="py-2 text-xs text-stone-500">{t("Action log only", "本局仅提供操作记录", "มีเฉพาะบันทึกการเล่น")}</p>}
+    {!board && <p className="py-2 text-xs text-stone-500">{t("Action log only", "本局仅提供操作记录", "มีเฉพาะบันทึกการเล่น")}</p>}
     {!position && !board && <p className="mt-10 text-center text-sm text-stone-500">{t("Start of match", "起始状态", "เริ่มเกม")}</p>}
     <ol reversed start={position} className="divide-y divide-stone-100 text-sm">
       {rows.slice(Math.max(0, position - 12), position).reverse().map((row, index) =>

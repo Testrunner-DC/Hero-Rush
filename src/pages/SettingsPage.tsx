@@ -56,12 +56,11 @@ export default function SettingsPage() {
 
   const handleClearData = useCallback(() => {
     if (!confirm(t(
-      "Delete legacy decks and chat history on this device and reset theme, music, battle, card and deck settings? This cannot be undone.",
-      "删除此设备上的旧版卡组和聊天记录，并恢复主题、音乐、对战、卡牌与组卡默认设置吗？此操作不可撤销。",
-      "ลบเด็คเก่าและประวัติแชตในอุปกรณ์นี้ พร้อมคืนค่าธีม เพลง การต่อสู้ การแสดงการ์ดและการจัดเด็คหรือไม่? การดำเนินการนี้ย้อนกลับไม่ได้",
+      "Delete chat history on this device and reset theme, music, battle, card and deck settings? This cannot be undone.",
+      "删除此设备上的聊天记录，并恢复主题、音乐、对战、卡牌与组卡默认设置吗？此操作不可撤销。",
+      "ลบประวัติแชตในอุปกรณ์นี้ พร้อมคืนค่าธีม เพลง การต่อสู้ การแสดงการ์ดและการจัดเด็คหรือไม่? การดำเนินการนี้ย้อนกลับไม่ได้",
     ))) return;
     try {
-      localStorage.removeItem("marvel_tcg_decks");
       localStorage.removeItem("marvel_tcg_chat_messages");
       localStorage.removeItem(STORAGE_KEY);
     } catch {
@@ -210,10 +209,6 @@ export default function SettingsPage() {
         <SettingsSection title={t("Data on this device", "数据管理", "ข้อมูลในอุปกรณ์นี้")} icon="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3">
           <div className="space-y-3">
             <DataRow
-              label={t("Legacy decks", "旧版卡组", "เด็คเก่า")}
-              value={String(getLocalDeckCount())}
-            />
-            <DataRow
               label={t("Chat messages", "聊天记录", "ข้อความแชต")}
               value={String(getChatMessageCount())}
             />
@@ -245,19 +240,6 @@ export default function SettingsPage() {
 // ─────────────────────────────────────────────────────────────────────────
 // Helper functions for data display
 // ─────────────────────────────────────────────────────────────────────────
-
-function getLocalDeckCount(): number {
-  try {
-    const raw = localStorage.getItem("marvel_tcg_decks");
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed.length;
-    }
-  } catch {
-    // ignore
-  }
-  return 0;
-}
 
 function getChatMessageCount(): number {
   try {

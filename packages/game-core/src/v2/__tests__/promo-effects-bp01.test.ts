@@ -656,6 +656,7 @@ describe("BP01-001～009 首批效果", () => {
     const human = place(game, enemy, "vanguard", "HUMAN", { power: 5000, features: ["人类"] });
     const summon = { type: "CHARACTER_SUMMONED" as const, actor, cardId: panther, destination: "vanguard" as const, paymentCardIds: [], summonKind: "action" as const };
     const move = collectTriggeredEffectsV2(game, [summon])[0];
+    expect(move).toMatchObject({ effectId: "wakanda-forever-cover", sourceCardId: panther });
     const moveDef = PROMO_EFFECT_DEFINITIONS_BP01_V2.find((item) => item.effectId === "wakanda-forever-cover")!;
     const covered = applyAtomicOperationsV2(game, moveDef.buildOperations(game, actor, panther, [human])).state;
     expect(covered.players[enemy].baseCovered).toContain(human);
@@ -756,7 +757,7 @@ describe("BP01-001～009 首批效果", () => {
   });
 
   it("同步瞄准、雷霆狂怒与协同作战的持续层按战区布局实时生效", () => {
-    const game = state(); const actor = game.activePlayer; const enemy = (actor === 0 ? 1 : 0) as PlayerIndex;
+    const game = state(); const actor = game.activePlayer;
     place(game, actor, "rear", "BP01-024");
     const ironMan = place(game, actor, "vanguard", "IRON", { name: "钢铁侠 MK", range: 4 });
     expect(effectiveValueV2(game, ironMan, "range")).toBe(2);
@@ -832,6 +833,7 @@ describe("BP01-001～009 首批效果", () => {
     const tied = place(game, enemy, "vanguard", "TIED", { power: 3000 });
     const battle = { type: "CHARACTER_BATTLE_RESOLVED" as const, attackerId: yellow, targetId: tied, winnerCardId: null, defeatedCardIds: [yellow, tied], tied: true };
     const arrival = collectTriggeredEffectsV2(game, [battle]).find((item) => item.effectId === "multiple-strikes-panther")!;
+    expect(arrival.sourceCardId).toBe(panther);
     expect(arrival.optional).toBe(true);
     const rear = place(game, actor, "rear", "BP01-033");
     const avenger = place(game, actor, "flankLeft", "AVENGER", { features: ["复仇者联盟"] });
@@ -876,6 +878,7 @@ describe("BP01-037～045 黄色体系效果", () => {
     const widow = place(returned, actor, "rear", "BP01-042");
     const yellow = place(returned, actor, "retreat", "LOW-YELLOW", { level: 2, attribute: 2 });
     const widowEvent = { ...summon, cardId: widow, destination: "rear" as const };
+    expect(collectTriggeredEffectsV2(returned, [widowEvent])).toContainEqual(expect.objectContaining({ effectId: "family-oath-widow", sourceCardId: widow }));
     const widowEffect = PROMO_EFFECT_DEFINITIONS_BP01_V2.find((item) => item.effectId === "family-oath-widow")!;
     const deployed = applyAtomicOperationsV2(returned, widowEffect.buildOperations(returned, actor, widow, [yellow, "zone:flankLeft"]), widow).state;
     expect(deployed.players[actor].field.flankLeft).toEqual([yellow]);
@@ -928,7 +931,8 @@ describe("BP01-037～045 黄色体系效果", () => {
     const draw = collectTriggeredEffectsV2(game, [breach]).find((item) => item.effectId === "shadow-dance-draw")!;
     const drawn = applyAtomicOperationsV2(game, draw.operations, source);
     expect(drawn.state.players[actor].hand).toHaveLength(handBefore + 1);
-    const discard = collectTriggeredEffectsV2(drawn.state, drawn.events).find((item) => item.effectId === "shadow-dance-discard")!;
+    const discard = collectTriggeredEffectsV2(drawn.state, drawn.events).find((item) => item.effectId === "shadow-dance-discard");
+    expect(discard).toBeDefined();
     const discardEffect = PROMO_EFFECT_DEFINITIONS_BP01_V2.find((item) => item.effectId === "shadow-dance-discard")!;
     const discarded = applyAtomicOperationsV2(drawn.state, discardEffect.buildOperations(drawn.state, actor, source, [drawn.state.players[actor].hand[0]]), source).state;
     expect(discarded.players[actor].hand).toHaveLength(handBefore);
@@ -940,7 +944,8 @@ describe("BP01-037～045 黄色体系效果", () => {
     const ultron = place(game, actor, "base", "ALLY-ULTRON", { name: "奥创·盟友" });
     const machine = place(game, actor, "hand", "LOW-MACHINE", { level: 3, features: ["机械"] });
     const event = { type: "CHARACTER_SUMMONED" as const, actor, cardId: source, destination: "vanguard" as const, paymentCardIds: [], summonKind: "action" as const };
-    const first = collectTriggeredEffectsV2(game, [event]).find((item) => item.effectId === "unload-rearm-vision")!;
+    const first = collectTriggeredEffectsV2(game, [event]).find((item) => item.effectId === "unload-rearm-vision");
+    expect(first).toBeDefined();
     const firstEffect = PROMO_EFFECT_DEFINITIONS_BP01_V2.find((item) => item.effectId === "unload-rearm-vision")!;
     const drew = applyAtomicOperationsV2(game, firstEffect.buildOperations(game, actor, source, [ultron]), source);
     expect(drew.state.players[actor].retreat).toContain(ultron);
@@ -1186,7 +1191,7 @@ describe("BP01-055～063 蓝黄战术效果", () => {
   });
 
   it("自由意志一次完成自身战基移动和战区增幅，且在基地免疫 Lv4 或以下外部角色效果", () => {
-    const game = state(); const actor = game.activePlayer; const enemy = opponent(actor);
+    const game = state(); const actor = game.activePlayer;
     const captain = place(game, actor, "base", "BP01-062", { level: 3, power: 2500 });
     const effect = PROMO_EFFECT_DEFINITIONS_BP01_V2.find((item) => item.effectId === "free-will-captain")!;
     expect(effect.canActivate?.(game, actor, captain)).toBe(true);
@@ -1701,7 +1706,8 @@ describe("BP01-100～108 绿色战术效果", () => {
     const retreat = { type: "CARDS_RETREATED" as const, cardIds: [antMan], reason: "battle" as const, fromFieldCardIds: [antMan] };
     const self = collectTriggeredEffectsV2(game, [retreat]).find((item) => item.effectId === "quantum-collapse-self")!;
     const banishedSelf = applyAtomicOperationsV2(game, self.operations, antMan);
-    const collapse = collectTriggeredEffectsV2(banishedSelf.state, banishedSelf.events).find((item) => item.effectId === "quantum-collapse-enemy-base")!;
+    const collapse = collectTriggeredEffectsV2(banishedSelf.state, banishedSelf.events).find((item) => item.effectId === "quantum-collapse-enemy-base");
+    expect(collapse).toBeDefined();
     const collapsed = applyAtomicOperationsV2(banishedSelf.state, PROMO_EFFECT_DEFINITIONS_BP01_V2.find((item) => item.effectId === "quantum-collapse-enemy-base")!.buildOperations(banishedSelf.state, actor, antMan, [lowBase]), antMan).state;
     expect(collapsed.players[actor].void).toContain(antMan);
     expect(collapsed.players[enemy].void).toContain(lowBase);

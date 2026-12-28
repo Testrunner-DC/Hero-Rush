@@ -5,7 +5,7 @@ import { readEnglishMetadata } from "./english_catalog_cache.mjs";
 
 // Compare fields, headings and reviewed fingerprints. Never fetch art or retain rule paragraphs.
 const { cards } = JSON.parse(await readFile(new URL("../public/cards.json", import.meta.url), "utf8"));
-const expectedDigest = "42d88590957a5e8a71af62dcda2f808b8cf1201d37bc59e537da8e02097d09cf";
+const expectedDigest = "b6e549c7d3bc6692498e843e66aacb6ca7a3384e8e87a11944d2d085b7d83ba9";
 const rules = new Map();
 for (const card of cards.filter(item => item.card_type === 1)) {
   const row = [card.cost, card.attribute, Number(card.power), card.r, card.abilityKinds];
@@ -28,15 +28,29 @@ if (process.argv.includes("--online") || process.argv.includes("--offline")) {
   const conflicts = reviewPrintExceptions(upstream);
   for (const [id, local] of sorted) {
     const variants = upstream.get(id.replace(/（[金银]）$/, "")) ?? [];
-    // The cached scraper did not recognize the bracketed BLOCK on CB01-005.
-    const same = row => JSON.stringify(id === "CB01-005" && row[4] === "TRIG,COUNTER·ACTI"
-      ? [...row.slice(0, 4), "BLOCK," + row[4]] : row) === JSON.stringify(local);
+    // Legacy v3 metadata omitted leading bracketed keywords on these reviewed prints.
+    const legacy = {
+      "SD05-001": ["TRIG", "UNIQUE", "43663730b80d11f718e3f417"],
+      "SD05-002": ["COUNTER·ACTI", "UNIQUE", "b29c29c1d41bd4d4147c5010"],
+      "SD05-003": ["TRIG", "UNIQUE,QUICK ATTACK", "c16b7e3c2976b1ab23a129cc"],
+      "SD05-004": ["TRIG", "UNIQUE", "146c9eced2632de3c0a0f300"],
+      "SD05-005": ["TRIG", "UNIQUE", "e7ae862369807d4f0e14fc85"],
+      "SD05-011": ["TRIG", "COUNTER", "ad765df21d68ec8606839704"],
+      "SD05-012": ["AUTO,ACTI", "BLOCK", "f8a97f13a466ffa9bd1c4d92"],
+      "SD06-001": ["TRIG", "UNIQUE,ONSLAUGHT", "8a2a304ebaff5340ddbbdb55"],
+      "CB01-005": ["TRIG,COUNTER·ACTI", "BLOCK", "351ed04e1916a731f0ed7d6f"],
+      "CB01-007": ["AUTO,ACTI", "UNIQUE,COUNTER", "e8f7260a0f0d93145cdfac40"],
+      "PB02-021": ["AUTO,ACTI", "UNIQUE,COUNTER", "e8f7260a0f0d93145cdfac40"],
+      "BP02-067": ["AUTO", "UNIQUE,DOUBLE ATTACK", "eea6a27971add02aa0f7e901"],
+    }[id];
+    const same = (row, fingerprint) => JSON.stringify(legacy && fingerprint === legacy[2] && row[4] === legacy[0]
+      ? [...row.slice(0, 4), legacy[1] + "," + row[4]] : row) === JSON.stringify(local);
     // SP01-009 MR currently lacks the SR's TRIG line. Check the precise exception, not a blanket skip.
-    if (!variants.some(v => same(v.row))) conflicts.push(id);
-    for (const { rarity, row } of variants) {
-      if (same(row)) continue;
+    if (!variants.some(v => same(v.row, v.fingerprint))) conflicts.push(id);
+    for (const { rarity, row, fingerprint } of variants) {
+      if (same(row, fingerprint)) continue;
       if (id === "SP01-009" && rarity === "MR" && row[4] === "ACTI" && local[4] === "ACTI,TRIG"
-          && same([...row.slice(0, 4), local[4]]) && variants.some(v => v.rarity === "SR" && same(v.row))) {
+          && same([...row.slice(0, 4), local[4]]) && variants.some(v => v.rarity === "SR" && same(v.row, v.fingerprint))) {
         console.warn("SP01-009 MR lacks TRIG, using the English SR for both prints pending clarification.");
       } else conflicts.push(`${id} ${rarity}`);
     }

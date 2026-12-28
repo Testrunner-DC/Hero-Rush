@@ -10,7 +10,8 @@ import { GameCoreKernelPortV2 } from "../ports/kernelPortV2.js";
 import type { MatchPersistencePortV2, MatchReplayArchiveV2 } from "../ports/matchPersistencePortV2.js";
 import { rebuildGameV2WithEvents, validateCommandHistoryV2, validateCreationV2 } from "../recovery/recoverMatchV2.js";
 import { MATCH_RECOVERY_CONTRACT_V2 } from "../recovery/recoveryContractV2.js";
-import { publicReplayEventsV2, type MatchFactV2, type ReceiverEventV2 } from "../facts/matchFactsV2.js";
+import type { MatchFactV2 } from "../facts/matchFactsV2.js";
+import { publicReplayEventsV2, type ReceiverEventV2 } from "../access/receiverEventsV2.js";
 
 export type ReplayViewerV2 =
   | { kind: "public" }
@@ -43,7 +44,6 @@ export interface ReplayDocumentV2 {
   events: ReceiverEventV2[][];
   finalView: PublicReplaySummaryV2 | BattleViewV2 | GameStateV2;
   viewpoint: "public" | "player" | "referee" | "admin";
-  verifiedWithCurrentRuntime: boolean;
   frames?: ReplayBoardFrameV2[];
 }
 
@@ -54,10 +54,9 @@ export class ReplayAccessErrorV2 extends Error {
   }
 }
 
-// Keep accepting legacy ISO-only cursors. Only canonical UTC dates and UUIDs
-// may reach PostgREST's compound comparison.
+// A timestamp and match ID together define a stable page boundary.
 function parseCursor(raw: string) {
-  const match = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z)(?:~([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}))?$/.exec(raw);
+  const match = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z)~([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/.exec(raw);
   if (!match || !Number.isFinite(Date.parse(match[1])) || new Date(match[1]).toISOString() !== match[1]) {
     throw new ReplayAccessErrorV2("INVALID_REPLAY_CURSOR", "无效的回放分页位置");
   }
@@ -74,8 +73,10 @@ export class ReplayServiceV2 {
   async list(viewer: ReplayViewerV2, limit = 20, before?: string): Promise<ReplayListPageV2> {
     if (viewer.kind === "public") throw new ReplayAccessErrorV2("REPLAY_FORBIDDEN", "请登录后查看对局记录");
     const boundedLimit = Number.isFinite(limit) ? Math.max(1, Math.min(50, Math.trunc(limit))) : 20;
+    const { rulesetVersion, engineVersion, cardDataVersion } = MATCH_RECOVERY_CONTRACT_V2;
     const facts = (await this.persistence.loadMatchFacts({
       userId: viewer.kind === "player" ? viewer.userId : undefined,
+      replayVersions: { rulesetVersion, engineVersion, cardDataVersion },
       limit: boundedLimit + 1,
       before: before === undefined ? undefined : parseCursor(before),
     })).filter((fact) => viewer.kind !== "player" || fact.players.some((player) => player.userId === viewer.userId));
@@ -100,7 +101,7 @@ export class ReplayServiceV2 {
     if (viewer.kind === "player" && playerSeat === null) {
       throw new ReplayAccessErrorV2("REPLAY_FORBIDDEN", "只有对局参与者可以使用玩家视角");
     }
-    const { accepted, currentRuntime, frames } = this.verifyArchive(matchId, archive, playerSeat !== null || viewer.kind === "referee");
+    const { accepted, frames } = this.verifyArchive(matchId, archive, playerSeat !== null || viewer.kind === "referee");
 
     const summary = publicSummary(archive.fact);
     const privileged = viewer.kind === "referee" || viewer.kind === "admin";
@@ -118,7 +119,6 @@ export class ReplayServiceV2 {
       events,
       finalView,
       viewpoint: viewer.kind,
-      verifiedWithCurrentRuntime: currentRuntime,
       ...(frames ? { frames } : {}),
     };
   }
@@ -141,31 +141,26 @@ export class ReplayServiceV2 {
         || this.kernel.hash(finalState) !== finalStateHash) {
         throw new ReplayAccessErrorV2("REPLAY_INTEGRITY_FAILED", "录像的对局信息、席位或终态不一致");
       }
-      const currentRuntime = fact.rulesetVersion === MATCH_RECOVERY_CONTRACT_V2.rulesetVersion
-        && fact.engineVersion === MATCH_RECOVERY_CONTRACT_V2.engineVersion
-        && fact.cardDataVersion === MATCH_RECOVERY_CONTRACT_V2.cardDataVersion;
       let frames: ReplayBoardFrameV2[] | undefined;
-      if (currentRuntime) {
-        const initial = this.kernel.create({ ...creation.setup, cardDefinitions: this.catalog.cards });
-        if (this.kernel.hash(initial) !== creation.initialStateHash) {
-          throw new ReplayAccessErrorV2("REPLAY_INTEGRITY_FAILED", "回放创建参数与初态不一致");
-        }
-        // Produce public frames during verification only. No extra replay pass
-        // or stored snapshots. Oversize games retain the event-only viewer.
-        if (includeBoard && accepted.length <= 512) frames = [];
-        let bytes = 0;
-        const capture = (state: GameStateV2, hash: string) => {
-          if (!frames) return;
-          const board = publicBoardV2(this.kernel.projectObserver(state, "public", hash));
-          const frame = { step: frames.length, ...board };
-          bytes += Buffer.byteLength(JSON.stringify(frame)) + 1;
-          if (bytes > 512 * 1024) frames = undefined;
-          else frames.push(frame);
-        };
-        capture(initial, creation.initialStateHash);
-        rebuildGameV2WithEvents(initial, accepted, this.kernel, frames ? capture : undefined);
+      const initial = this.kernel.create({ ...creation.setup, cardDefinitions: this.catalog.cards });
+      if (this.kernel.hash(initial) !== creation.initialStateHash) {
+        throw new ReplayAccessErrorV2("REPLAY_INTEGRITY_FAILED", "回放创建参数与初态不一致");
       }
-      return { accepted, currentRuntime, frames };
+      // Produce public frames during verification only. No extra replay pass
+      // or stored snapshots. Oversize games retain the event-only viewer.
+      if (includeBoard && accepted.length <= 512) frames = [];
+      let bytes = 0;
+      const capture = (state: GameStateV2, hash: string) => {
+        if (!frames) return;
+        const board = publicBoardV2(this.kernel.projectObserver(state, "public", hash));
+        const frame = { step: frames.length, ...board };
+        bytes += Buffer.byteLength(JSON.stringify(frame)) + 1;
+        if (bytes > 512 * 1024) frames = undefined;
+        else frames.push(frame);
+      };
+      capture(initial, creation.initialStateHash);
+      rebuildGameV2WithEvents(initial, accepted, this.kernel, frames ? capture : undefined);
+      return { accepted, frames };
     } catch (error) {
       if (error instanceof ReplayAccessErrorV2) throw error;
       // Never expose private command contents or raw recovery errors through the API.

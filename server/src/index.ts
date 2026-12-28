@@ -218,7 +218,6 @@ export async function createGameServer(options: GameServerOptions = {}) {
             session.userId = identity.userId;
             session.authenticated = identity.authenticated;
             session.helloComplete = true;
-            session.supportsRematch = message.supportsRematch;
             session.protocolVersion = 2;
             telemetry.increment("authentication.succeeded");
             sendV2(ws, {

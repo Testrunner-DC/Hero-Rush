@@ -1,3 +1,4 @@
+import { stableDeckHash } from "../src/facts/matchFactsV2.js";
 import { describe, expect, it, vi } from "vitest";
 import type { Card, CardDatabase } from "@hero-rush/game-core";
 import { PROTOCOL_VERSION_V2, type ServerMessageV2 } from "@hero-rush/protocol";
@@ -81,6 +82,13 @@ async function recordedMatch(engineVersion?: string) {
 }
 
 describe("P4 match facts, outbox and replay", () => {
+  it("卡组摘要忽略顺序，保留张数和主卡组、冲击卡组边界", () => {
+    const digest = stableDeckHash(["a", "b", "a"], ["x", "y"]);
+    expect(stableDeckHash(["b", "a", "a"], ["y", "x"])).toBe(digest);
+    expect(stableDeckHash(["a", "b"], ["x", "y"])).not.toBe(digest);
+    expect(stableDeckHash(["a", "b"], ["a", "x", "y"])).not.toBe(digest);
+  });
+
   it("终局事实、outbox 与对局结束以 matchId 幂等保存", async () => {
     const { room, store, players } = fixture();
     await room.sendInitial();
@@ -112,7 +120,6 @@ describe("P4 match facts, outbox and replay", () => {
     const replay = new ReplayServiceV2(store, catalog);
 
     const publicView = await replay.load(room.id, { kind: "public" });
-    expect(publicView.verifiedWithCurrentRuntime).toBe(true);
     expect(JSON.stringify(publicView)).not.toContain("FACT-P0-M-0");
 
     const playerView = await replay.load(room.id, { kind: "player", userId: "fact-user-0" });
@@ -140,7 +147,6 @@ describe("P4 match facts, outbox and replay", () => {
   it("相同命令号按席位区分，终态未变也拒绝事件不一致的回放", async () => {
     const { room, results, replay } = await recordedMatch();
     const intact = await replay.load(room.id, { kind: "public" });
-    expect(intact.verifiedWithCurrentRuntime).toBe(true);
     expect(intact.events).toHaveLength(2);
     results[0].events = [{ type: "MULLIGAN_SUBMITTED", actor: results[0].seat, replacedCount: 5 }];
     await expect(replay.load(room.id, { kind: "public" })).rejects.toMatchObject({ code: "REPLAY_INTEGRITY_FAILED" });
@@ -159,16 +165,26 @@ describe("P4 match facts, outbox and replay", () => {
     await expect(replay.load(room.id, { kind: "referee" })).rejects.toMatchObject({ code: "REPLAY_INTEGRITY_FAILED" });
   });
 
-  it("历史回放只读存档，事件日志缺失仍须拒绝", async () => {
-    const { room, results, kernel, replay } = await recordedMatch("historical-runtime");
+  it("版本不符的对局不列出，也不会复算或返回未核验事件", async () => {
+    const { room, kernel, replay } = await recordedMatch("unsupported");
+    const create = vi.spyOn(kernel, "create");
     const execute = vi.spyOn(kernel, "execute");
-    expect((await replay.load(room.id, { kind: "player", userId: "fact-user-0" })).frames).toBeUndefined();
-    const doc = await replay.load(room.id, { kind: "public" });
-    expect(doc.verifiedWithCurrentRuntime).toBe(false);
-    expect(doc.events).toHaveLength(2);
+    const hash = vi.spyOn(kernel, "hash");
+    expect(await replay.list({ kind: "referee" })).toEqual({ items: [], nextBefore: null });
+    for (const viewer of [{ kind: "player", userId: "fact-user-0" }, { kind: "public" }, { kind: "admin" }, { kind: "referee" }] as const) {
+      await expect(replay.load(room.id, viewer)).rejects.toMatchObject({ code: "REPLAY_INTEGRITY_FAILED" });
+    }
+    expect(create).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+    expect(hash).not.toHaveBeenCalled();
+  });
+
+  it("拒绝缺失命令的录像和缺少对局编号的游标", async () => {
+    const { room, results, replay } = await recordedMatch();
     results.pop();
     await expect(replay.load(room.id, { kind: "public" })).rejects.toMatchObject({ code: "REPLAY_INTEGRITY_FAILED" });
-    expect(execute).not.toHaveBeenCalled();
+    await expect(replay.list({ kind: "referee" }, 1, new Date().toISOString()))
+      .rejects.toMatchObject({ code: "INVALID_REPLAY_CURSOR" });
   });
 
   it("中间版本的命令摘要冲突只返回统一回放错误", async () => {

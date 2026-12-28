@@ -1,3 +1,4 @@
+import { printedLines } from "./english_headings.mjs";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
@@ -23,7 +24,7 @@ function metadata(card) {
   if (card.image && !image) throw Error("Unexpected English image metadata");
   const key = [card.card_no, card.rarity, image];
   if (card.card_type !== "character") return key;
-  const headings = (card.effect?.match(/^[A-Z][A-Z· ]*/gm) ?? []).map(s => s.trim()).join(",");
+  const headings = printedLines(card.effect).flatMap(line => line.match(/^[A-Z][A-Z· ]*/) ?? []).map(s => s.trim()).join(",");
   // Catalog entries outside the local pool can have non-numeric stats. Keep them
   // distinguishable from zero so a local match always triggers review.
   const numeric = value => value != null && String(value).trim() !== "" && Number.isFinite(+value) ? +value : null;

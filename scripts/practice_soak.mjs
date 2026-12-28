@@ -1,7 +1,10 @@
 // Run after building game-core. No network, full game snapshots or traces retained.
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { effectRegistrySnapshotV2 } from "@hero-rush/game-core";
 import { createSandboxGameV2, executeAuthoritativeCommandV2, allowedCommandTypesV2,
   projectBattleViewV2, hashStateV2, validateStateInvariantsV2 } from "@hero-rush/game-core";
+import { practiceLineups } from "../src/features/decks/practiceLineups.ts";
 import { choosePracticeCommand } from "../server/src/game/practiceOpponentV2.ts";
 
 const rounds = Number(process.argv[2] ?? 4);
@@ -11,6 +14,9 @@ if (!Number.isSafeInteger(rounds) || rounds < 1 || rounds > 100) throw Error("Ex
 const read = file => JSON.parse(readFileSync(new URL("../public/" + file + ".json", import.meta.url)));
 const { cards } = read("cards");
 const expanded = process.argv.includes("--catalog");
+// Compare two builds without keeping hands, board snapshots or replay files.
+const digest = process.argv.includes("--digest") ? createHash("sha256") : null;
+if (digest) digest.update(JSON.stringify(effectRegistrySnapshotV2()));
 const seenCards = new Set();
 const seenDecks = new Set();
 // Count committed effect presentations separately from cards that only entered a hand.
@@ -19,7 +25,7 @@ const presentedNumbers = new Set();
 const presentedEffects = new Set();
 let presentations = 0;
 const byId = new Map(cards.map(c => [c.id, c]));
-// Deterministic mono-colour decks rotate the full catalog, including reprints.
+// Rotate the full catalog. A small colour pool may use one other colour for filler.
 // Select a different name for each spare slot. Never bypass deck validation.
 function catalogDecks() {
   const unique = Array.from(new Map(cards.map(c => [c.card_no, c])).values());
@@ -31,23 +37,29 @@ function catalogDecks() {
     for (let j = 0; j < count; j++) {
       const batch = pool.filter((_, i) => i % count === j);
       const names = new Set(batch.map(c => c.name));
-      for (const candidate of pool) {
+      const filler = pool.length < 50 ? unique.filter(c => c.card_type === 1 && c.attribute === (color === 2 ? 1 : 2)) : pool;
+      for (const candidate of filler) {
         if (batch.length === 50) break;
         if (!names.has(candidate.name)) {
           batch.push(candidate);
           names.add(candidate.name);
         }
       }
+      if (batch.length !== 50 || new Set(batch.map(c => c.attribute)).size > 2) throw Error("Invalid test deck");
       result.push({ name: "pool-" + color + "-" + j, mainDeck: batch.map(c => c.id),
         rushDeck: Array.from({length: 9}, (_, k) => impacts[(result.length * 9 + k) % impacts.length].id) });
     }
   }
   return result;
 }
-const decks = expanded ? catalogDecks() : ["SD01", "SD02", "SD03", "SD04"].map(name => ({
+const newStarters = process.argv.includes("--training");
+if (expanded && newStarters) throw Error("Choose either --catalog or --training");
+const decks = newStarters ? practiceLineups(cards).map(({ id, mainDeck, rushDeck }) => ({name: id.slice(9), mainDeck, rushDeck}))
+  : expanded ? catalogDecks() : ["SD01", "SD02", "SD03", "SD04"].map(name => ({
   name, mainDeck: read("precon_" + name.toLowerCase()).cards,
   rushDeck: Array(9).fill(cards.find(c => c.card_type === 2 && c.card_no.startsWith(name)).id),
 }));
+if (newStarters && decks.length !== 2) throw Error("Incomplete HRA training deck");
 const matchups = [
   ["advanced", "advanced"], ["advanced", "standard"], ["standard", "advanced"],
   ["easy", "advanced"], ["advanced", "easy"], ["standard", "standard"],
@@ -80,6 +92,8 @@ for (let round = offset; round < offset + rounds; round++) {
         if (view.pendingDecision?.kind === "EFFECT_TARGETS") targets++;
         const result = executeAuthoritativeCommandV2(state, { actor, command, commandId: String(step), expectedRevision: state.revision });
         if (!result.ok) throw Error(result.code + " " + result.message);
+        if (digest) digest.update(JSON.stringify([seed, step, actor, view.legalActions, view.pendingDecision,
+          command, result.events, result.stateHash]) + "\n");
         if (expanded) for (const event of result.events) {
           if (event.type !== "EFFECT_PRESENTED") continue;
           const number = byId.get(event.definitionId)?.card_no;
@@ -114,3 +128,4 @@ if (expanded) {
   if (seenDecks.size !== total) throw Error("Catalog incomplete");
 }
 if (failed.length) process.exitCode = 1;
+else if (digest) console.log("Behavior digest:", digest.digest("hex"));

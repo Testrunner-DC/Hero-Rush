@@ -92,6 +92,24 @@ export function validateStateInvariantsV2(state: GameStateV2): string[] {
       if (state.decision.choices.some((id) => !hand.has(id))) errors.push("弃牌候选必须仍在决策者手牌");
       if (state.decision.min !== state.decision.max) errors.push("弃至上限必须选择固定数量");
     }
+    if (state.decision?.kind === "ORDER_CONTINUOUS") {
+      const { actor, choices, min, max, continuation, id } = state.decision;
+      const group = state.rangeOrdering?.groups[0];
+      const resume = state.rangeOrdering?.resume;
+      if (resume && (!state.cards[resume.effect.sourceCardId] || typeof resume.previousSucceeded !== "boolean"
+        || state.effects.resolvedEffectIds.includes(resume.effect.id)
+        || resume.trigger?.pending.some(item => !state.cards[item.sourceCardId] || item.id === resume.effect.id)
+        || resume.trigger?.hands.flat().some(id => !state.cards[id]))) {
+        errors.push("常驻排序的效果续段无效");
+      }
+      if (group?.decision.id !== id || group?.sources.length !== choices.length
+        || !Object.values(state.players[actor].field).flat().includes(continuation.targetCardId)
+        || min < 2 || min !== choices.length || max !== min || new Set(choices).size !== min
+        || continuation.currentEffects.length !== min
+        || continuation.currentEffects.some((item, i) => item.id !== choices[i] || !state.cards[item.sourceCardId])) {
+        errors.push("常驻效果排序的目标、来源或顺序无效");
+      }
+    } else if (state.rangeOrdering) errors.push("常驻效果排序缺少对应决策");
     if (state.decision?.kind === "ORDER_TRIGGERS") {
       const { currentEffects: current, orderedBefore, remainingEffects, afterOrder = [] } = state.decision.continuation;
       const pending = [...orderedBefore, ...current, ...remainingEffects, ...afterOrder];
@@ -147,6 +165,7 @@ export function validateStateInvariantsV2(state: GameStateV2): string[] {
   }
   if ((state.usage.attackedTargetCardIdsThisTurn ?? []).some((id) => !state.cards[id])) errors.push("本回合被攻击目标记录包含无效卡牌");
   if ((state.usage.characterOnlyAdditionalAttackCardIds ?? []).some((id) => !state.cards[id])) errors.push("限制为角色目标的额外攻击记录包含无效卡牌");
+  if (state.usage.suppressedCardIds?.some(id => !state.cards[id])) errors.push("效果失效记录包含无效卡牌");
   if ((state.usage.attackBlockedCardIds ?? []).some((id) => !state.cards[id])) errors.push("禁止攻击记录包含无效卡牌");
   if ((state.usage.summonPaymentBlockedCardIds ?? []).some((id) => !state.cards[id])) errors.push("禁止作为号召素材的记录包含无效卡牌");
   if (!Array.isArray(state.usage.minimumSummonPaymentLevelBlockedThisTurn) || state.usage.minimumSummonPaymentLevelBlockedThisTurn.length !== 2 || state.usage.minimumSummonPaymentLevelBlockedThisTurn.some((value) => value !== null && (!Number.isInteger(value) || value < 1))) errors.push("高等级号召素材限制记录非法");

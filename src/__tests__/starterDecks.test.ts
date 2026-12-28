@@ -1,7 +1,8 @@
+import { ensureStarterDecks } from "../features/decks/localDecks";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CardDatabase } from "../types/card";
-import { ensureStarterDecks, type PreconDeckData } from "../utils/deckCode";
+import type { CardDatabase } from "@hero-rush/game-core/card";
+import { type PreconDeckData } from "../utils/deckCode";
 
 const publicFile = (name: string) => new URL(`../../public/${name}`, import.meta.url);
 const database = JSON.parse(readFileSync(publicFile("cards.json"), "utf8")) as CardDatabase;

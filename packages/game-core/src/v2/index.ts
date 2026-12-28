@@ -1,3 +1,6 @@
+import { registerSoulEffectsV2 } from "./cards/soulEffects";
+import { registerPowerEffectsV2 } from "./cards/powerEffects";
+import { registerExpansionEffectsV2 } from "./cards/expansionEffects";
 import { registerStarterEffectsV2 } from "./cards/starterEffects";
 import { registerStarterEffectsSd03Sd04V2 } from "./cards/starterEffectsSd03Sd04";
 import { registerPromoEffectsEb01V2 } from "./cards/promoEffectsEb01";
@@ -13,6 +16,9 @@ registerPromoEffectsPb01V2();
 registerPromoEffectsTb01V2();
 registerPromoEffectsSp01V2();
 registerPromoEffectsBp01V2();
+registerExpansionEffectsV2();
+registerPowerEffectsV2();
+registerSoulEffectsV2();
 
 export * from "./model";
 export * from "./version";

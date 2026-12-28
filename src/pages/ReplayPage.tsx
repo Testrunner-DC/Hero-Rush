@@ -159,9 +159,6 @@ function AccountHistory({ token }: { token: string }) {
             <h2 className="min-w-0 break-all font-bold text-stone-800">{selected.fact.players.map(player => player.displayName).join(" vs ")}</h2>
             <span className="text-xs text-stone-500">{REASON_LABELS[selected.fact.finishReason]}</span>
           </div>
-          {!selected.verifiedWithCurrentRuntime && <p className="mt-2 text-xs text-amber-700">
-            {t("Archived match", "历史版本对局", "การแข่งขันรุ่นเก่า")}
-          </p>}
           <ReplayTimeline key={hash} target={target} replay={selected} />
         </>}
         {detailError && <p role="alert" className="mt-3 rounded bg-red-50 px-3 py-2 text-sm text-red-700">

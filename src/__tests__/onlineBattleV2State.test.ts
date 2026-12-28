@@ -1,6 +1,7 @@
+import { RULESET_VERSION_V2, ENGINE_VERSION_V2 } from "@hero-rush/game-core/client";
 import { describe, expect, it } from "vitest";
 import type { BattleViewV2, PlayerViewV2 } from "@hero-rush/game-core";
-import { PROTOCOL_VERSION_V2, type ServerMessageV2 } from "@hero-rush/protocol";
+import { STATE_SCHEMA_VERSION_V2, EVENT_SCHEMA_VERSION_V2, PROTOCOL_VERSION_V2, type ServerMessageV2 } from "@hero-rush/protocol";
 import {
   buildGameCommandV2,
   buildMulliganCommandV2,
@@ -37,8 +38,8 @@ function view(revision = 0): BattleViewV2 {
   ];
   return {
     matchId: "match-v2",
-    rulesetVersion: "1.04",
-    engineVersion: "test",
+    rulesetVersion: RULESET_VERSION_V2,
+    engineVersion: ENGINE_VERSION_V2,
     revision,
     stateHash: "1234567890abcdef",
     status: "setup",
@@ -72,6 +73,7 @@ function view(revision = 0): BattleViewV2 {
 function matchFound(): ServerMessageV2 {
   return {
     type: "MATCH_FOUND_V2",
+    stateSchemaVersion: STATE_SCHEMA_VERSION_V2,
     protocolVersion: PROTOCOL_VERSION_V2,
     matchId: "match-v2",
     seat: 0,
@@ -92,23 +94,26 @@ describe("V2 浏览器契约状态", () => {
     expect(state.lastError).toBeNull();
   });
 
-  it("允许只读旧版本投影，拒绝同局跨规则升级与未知版本", () => {
-    const legacy = { ...matchFound(), state: { ...view(), rulesetVersion: "1.02" } };
-    const previous = reduceOnlineBattleMessageV2(initialOnlineBattleStateV2, parseServerMessageV2(legacy));
-    expect(previous.view?.rulesetVersion).toBe("1.02");
-    const next = reduceOnlineBattleMessageV2(previous, parseServerMessageV2({
-      ...matchFound(), type: "STATE_UPDATED_V2", events: [], state: view(1), revision: 1,
+  it.each(["rulesetVersion", "engineVersion"])("在初始连接和更新时拒绝不匹配的 %s", (key) => {
+    const invalid = parseServerMessageV2({ ...matchFound(), state: { ...view(), [key]: "unsupported" } });
+    expect(reduceOnlineBattleMessageV2(initialOnlineBattleStateV2, invalid)).toMatchObject({
+      view: null, lastError: { code: "INVALID_VIEW" },
+    });
+    const current = reduceOnlineBattleMessageV2(initialOnlineBattleStateV2, matchFound());
+    const next = reduceOnlineBattleMessageV2(current, parseServerMessageV2({
+      ...matchFound(), type: "STATE_UPDATED_V2", events: [], eventSchemaVersion: EVENT_SCHEMA_VERSION_V2,
+      state: { ...view(1), [key]: "unsupported" }, revision: 1,
     }));
     expect(next.lastError?.code).toBe("INVALID_VIEW");
-    expect(next.view).toBe(previous.view);
-    const unknown = parseServerMessageV2({ ...legacy, state: { ...legacy.state, rulesetVersion: "0.0" } });
-    expect(reduceOnlineBattleMessageV2(initialOnlineBattleStateV2, unknown).lastError?.code).toBe("INVALID_VIEW");
+    expect(next.view).toBe(current.view);
   });
 
   it("忽略其他对局及较旧 revision 的更新", () => {
     const current = reduceOnlineBattleMessageV2(initialOnlineBattleStateV2, matchFound());
     const stale: ServerMessageV2 = {
       type: "STATE_UPDATED_V2",
+      stateSchemaVersion: STATE_SCHEMA_VERSION_V2,
+      eventSchemaVersion: EVENT_SCHEMA_VERSION_V2,
       protocolVersion: PROTOCOL_VERSION_V2,
       matchId: "match-v2",
       revision: 0,
@@ -125,6 +130,8 @@ describe("V2 浏览器契约状态", () => {
     const current = reduceOnlineBattleMessageV2(initialOnlineBattleStateV2, matchFound());
     const updated: ServerMessageV2 = {
       type: "STATE_UPDATED_V2",
+      stateSchemaVersion: STATE_SCHEMA_VERSION_V2,
+      eventSchemaVersion: EVENT_SCHEMA_VERSION_V2,
       protocolVersion: PROTOCOL_VERSION_V2,
       matchId: "match-v2",
       revision: 1,

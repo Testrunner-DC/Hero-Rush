@@ -15,7 +15,7 @@ import {
   type GameEventV2,
   type GameStateV2,
 } from "@hero-rush/game-core";
-import { playerEventsV2 } from "../facts/matchFactsV2.js";
+import { playerEventsV2 } from "../access/receiverEventsV2.js";
 import { choosePracticeCommand, type PracticeLevel } from "./practiceOpponentV2.js";
 import { MATCH_RECOVERY_CONTRACT_V2 } from "../recovery/recoveryContractV2.js";
 import {

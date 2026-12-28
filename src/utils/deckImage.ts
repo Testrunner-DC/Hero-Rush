@@ -1,7 +1,7 @@
 import { cardTextFor } from "../i18n/cardText";
 import { translator, type Locale } from "../i18n/locale";
 import { faceLanguageFor, resolveCardAssets, type FaceLanguage } from "../lib/cardAssets";
-import type { Card, Deck } from "../types/card";
+import type { Card, Deck } from "@hero-rush/game-core/card";
 
 const cardWidth = 132;
 const cardHeight = 184;

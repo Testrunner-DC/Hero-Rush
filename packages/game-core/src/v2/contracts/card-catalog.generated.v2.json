@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "source": "public/cards.json",
-  "sourceHash": "e912b83f63a00668b7394044de9ae37e40044eb58b19576fd9e4af04f69b28b6",
+  "sourceHash": "0be04b93424c0d001258e26e2a12af591738f1f5f90eca63c2827b5ad9c32c57",
   "rulesetVersion": "1.04",
   "counts": {
-    "ruleCards": 485,
-    "prints": 595,
-    "capabilities": 426
+    "ruleCards": 527,
+    "prints": 637,
+    "capabilities": 495
   },
   "ruleCards": [
     {
@@ -1708,6 +1708,39 @@
       ]
     },
     {
+      "ruleCardId": "BP02-037",
+      "canonicalPrintId": "BP02-037-SR",
+      "ruleContentHash": "20461ba5934b96d25c0bea1c292c771efe71b8ecc5c3019d6f61b22746d91690",
+      "printIds": [
+        "BP02-037-SR"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-067",
+      "canonicalPrintId": "BP02-067-R",
+      "ruleContentHash": "b17909565bb64f6a3f8229c932cf9246b8d809dd14d70effc77974e2cf80f397",
+      "printIds": [
+        "BP02-067-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
+      "ruleCardId": "BP02-100",
+      "canonicalPrintId": "BP02-100-R",
+      "ruleContentHash": "963fedb1fcc26b2701441fe0ae05e9bf1df609e828e7e1ada9a4b08c32b013d5",
+      "printIds": [
+        "BP02-100-R"
+      ],
+      "productIds": [
+        "BP02 末日"
+      ]
+    },
+    {
       "ruleCardId": "BP02-101",
       "canonicalPrintId": "BP02-101-C",
       "ruleContentHash": "d003258c4ddebe9713af987996ff145835e94f3ff48aac3cffaa7c9e348d0278",
@@ -1994,6 +2027,18 @@
       "ruleContentHash": "6d8967162145516ed3f4ed919b6b438e5d854565e4aba21d67188cddba3336c0",
       "printIds": [
         "CB01-006-CR-v1"
+      ],
+      "productIds": [
+        "CB01 命运交汇"
+      ]
+    },
+    {
+      "ruleCardId": "CB01-007",
+      "effectCardNo": "PB02-021",
+      "canonicalPrintId": "CB01-007-CR-v1",
+      "ruleContentHash": "161694d6f5e78d8ad9e6b18272fb54fa198582843b3d9aa48df54dc788014096",
+      "printIds": [
+        "CB01-007-CR-v1"
       ],
       "productIds": [
         "CB01 命运交汇"
@@ -3483,6 +3528,28 @@
       ]
     },
     {
+      "ruleCardId": "PB02-020",
+      "canonicalPrintId": "PB02-020-PR",
+      "ruleContentHash": "327dc8dbe6c8b505b3ea77752e00fe20d3e99cd96a20e36086e0a8543a9fbd45",
+      "printIds": [
+        "PB02-020-PR"
+      ],
+      "productIds": [
+        "PB02 推广包"
+      ]
+    },
+    {
+      "ruleCardId": "PB02-021",
+      "canonicalPrintId": "PB02-021-PR",
+      "ruleContentHash": "1034cc845bf56a1b8ca5ee90386152505f9d29b1dd0ea998fbb8db37da87d5c6",
+      "printIds": [
+        "PB02-021-PR"
+      ],
+      "productIds": [
+        "PB02 推广包"
+      ]
+    },
+    {
       "ruleCardId": "SD01-001",
       "canonicalPrintId": "SD01-001-UR",
       "ruleContentHash": "1736e06c1f34dc5867d975ceb8fc7a02be29284314c19e2825b9b08d4e696d65",
@@ -4327,6 +4394,204 @@
       ]
     },
     {
+      "ruleCardId": "SD05-001",
+      "canonicalPrintId": "SD05-001-UR",
+      "ruleContentHash": "8898fa840df1f451b759c6d74d135c50d81c56f11027634620f771fe66905b9c",
+      "printIds": [
+        "SD05-001-UR"
+      ],
+      "productIds": [
+        "SD05 灵魂"
+      ]
+    },
+    {
+      "ruleCardId": "SD05-002",
+      "canonicalPrintId": "SD05-002-GR",
+      "ruleContentHash": "e668d1907f574609f9f7690bcd3a8bf5dce83fe094a320cf0ec4bef8557ec8ae",
+      "printIds": [
+        "SD05-002-GR"
+      ],
+      "productIds": [
+        "SD05 灵魂"
+      ]
+    },
+    {
+      "ruleCardId": "SD05-003",
+      "canonicalPrintId": "SD05-003-GR",
+      "ruleContentHash": "69e29cea716ee8bb49965793fb98a146757d5d05c6b71d20567b7f05b0db40ea",
+      "printIds": [
+        "SD05-003-GR"
+      ],
+      "productIds": [
+        "SD05 灵魂"
+      ]
+    },
+    {
+      "ruleCardId": "SD05-004",
+      "canonicalPrintId": "SD05-004-SR",
+      "ruleContentHash": "d53a57a27681b370d6c37f29c60cb01332200f11df2db83210108c1545da5928",
+      "printIds": [
+        "SD05-004-SR"
+      ],
+      "productIds": [
+        "SD05 灵魂"
+      ]
+    },
+    {
+      "ruleCardId": "SD05-005",
+      "canonicalPrintId": "SD05-005-SR",
+      "ruleContentHash": "78fbc3ed2dd6b9750b55e32d91f5b130d09c7dfe4be8db0c7188b025524ab346",
+      "printIds": [
+        "SD05-005-SR"
+      ],
+      "productIds": [
+        "SD05 灵魂"
+      ]
+    },
+    {
+      "ruleCardId": "SD05-006",
+      "canonicalPrintId": "SD05-006-SR",
+      "ruleContentHash": "1beb9f146a7ace05cb7bdd6f00a0bae262034488a51eaba2550399cce975fdae",
+      "printIds": [
+        "SD05-006-SR"
+      ],
+      "productIds": [
+        "SD05 灵魂"
+      ]
+    },
+    {
+      "ruleCardId": "SD05-007",
+      "canonicalPrintId": "SD05-007-R",
+      "ruleContentHash": "b3921e69c081235cec59db8071c9a7158620e27f92ac4fdc4d4be4c2874e9bfa",
+      "printIds": [
+        "SD05-007-R"
+      ],
+      "productIds": [
+        "SD05 灵魂"
+      ]
+    },
+    {
+      "ruleCardId": "SD05-008",
+      "canonicalPrintId": "SD05-008-R",
+      "ruleContentHash": "61c61e5a86868ae85b6104864331172c6ec3cba5186ce99d98b48be8358e6f10",
+      "printIds": [
+        "SD05-008-R"
+      ],
+      "productIds": [
+        "SD05 灵魂"
+      ]
+    },
+    {
+      "ruleCardId": "SD05-009",
+      "canonicalPrintId": "SD05-009-R",
+      "ruleContentHash": "cc41055fd5989b9fd38a348d0997488a05b88302399a68d466e37020f70d288b",
+      "printIds": [
+        "SD05-009-R"
+      ],
+      "productIds": [
+        "SD05 灵魂"
+      ]
+    },
+    {
+      "ruleCardId": "SD05-010",
+      "canonicalPrintId": "SD05-010-R",
+      "ruleContentHash": "bec6c3e3535b62af4b5f84e351c7e8d6c8480ca8719b09750344a7310237d3cc",
+      "printIds": [
+        "SD05-010-R"
+      ],
+      "productIds": [
+        "SD05 灵魂"
+      ]
+    },
+    {
+      "ruleCardId": "SD05-011",
+      "canonicalPrintId": "SD05-011-R",
+      "ruleContentHash": "e75ada3cbbd054334cb7b4294c2a2f1c3e3b2ce42437e00880c07a617383f477",
+      "printIds": [
+        "SD05-011-R"
+      ],
+      "productIds": [
+        "SD05 灵魂"
+      ]
+    },
+    {
+      "ruleCardId": "SD05-012",
+      "canonicalPrintId": "SD05-012-R",
+      "ruleContentHash": "f4bda0061af288c4bfb345f1665e5a107d9904effe97d7ac62b1abbdbf86fd99",
+      "printIds": [
+        "SD05-012-R"
+      ],
+      "productIds": [
+        "SD05 灵魂"
+      ]
+    },
+    {
+      "ruleCardId": "SD05-013",
+      "canonicalPrintId": "SD05-013-R",
+      "ruleContentHash": "90060933f31dc5a27e4fd0a0e4888f29f0c10228f4511068b9fd4609826e1aa5",
+      "printIds": [
+        "SD05-013-R"
+      ],
+      "productIds": [
+        "SD05 灵魂"
+      ]
+    },
+    {
+      "ruleCardId": "SD05-014",
+      "canonicalPrintId": "SD05-014-R",
+      "ruleContentHash": "28a7d33ab737aee57cf120bc1da95b363861e5e21d7e3e790ad4df8f8d14ce16",
+      "printIds": [
+        "SD05-014-R"
+      ],
+      "productIds": [
+        "SD05 灵魂"
+      ]
+    },
+    {
+      "ruleCardId": "SD05-015",
+      "canonicalPrintId": "SD05-015-R",
+      "ruleContentHash": "bc0aad3cd5b1379f249d2ba6eb14252af7a74abc8cf4a23605d9967bb0090b40",
+      "printIds": [
+        "SD05-015-R"
+      ],
+      "productIds": [
+        "SD05 灵魂"
+      ]
+    },
+    {
+      "ruleCardId": "SD05-016",
+      "canonicalPrintId": "SD05-016-R",
+      "ruleContentHash": "ca8b16fcda8648c3e4e894089282fdc754634f1971ff1708ab5bc38c7909712a",
+      "printIds": [
+        "SD05-016-R"
+      ],
+      "productIds": [
+        "SD05 灵魂"
+      ]
+    },
+    {
+      "ruleCardId": "SD05-017",
+      "canonicalPrintId": "SD05-017-R",
+      "ruleContentHash": "33ecffb8d420ec1e993fd238efd3aeb804d4fceffff0ad29d55a77a69fda1518",
+      "printIds": [
+        "SD05-017-R"
+      ],
+      "productIds": [
+        "SD05 灵魂"
+      ]
+    },
+    {
+      "ruleCardId": "SD05-018",
+      "canonicalPrintId": "SD05-018-R",
+      "ruleContentHash": "1d408864608208b49b91feb25b18537cd2b81de45695ebb6fd49de09684e7cec",
+      "printIds": [
+        "SD05-018-R"
+      ],
+      "productIds": [
+        "SD05 灵魂"
+      ]
+    },
+    {
       "ruleCardId": "SD05-019",
       "canonicalPrintId": "SD05-019-C",
       "ruleContentHash": "d7c3b091f5bb5129839e31c3e2f9a81ea8b6df2fa56bb3f2feaeefec8b6514da",
@@ -4335,6 +4600,204 @@
       ],
       "productIds": [
         "SD05 灵魂"
+      ]
+    },
+    {
+      "ruleCardId": "SD06-001",
+      "canonicalPrintId": "SD06-001-UR",
+      "ruleContentHash": "2b9cd28a850dcb3b4d15628211e16eb7d62a1864e752005e5bea705f12610085",
+      "printIds": [
+        "SD06-001-UR"
+      ],
+      "productIds": [
+        "SD06 力量"
+      ]
+    },
+    {
+      "ruleCardId": "SD06-002",
+      "canonicalPrintId": "SD06-002-GR",
+      "ruleContentHash": "239fb1a091cca70dabcc7f1082d6316bfc7987083b2872ccb7098b4ce25b3878",
+      "printIds": [
+        "SD06-002-GR"
+      ],
+      "productIds": [
+        "SD06 力量"
+      ]
+    },
+    {
+      "ruleCardId": "SD06-003",
+      "canonicalPrintId": "SD06-003-GR",
+      "ruleContentHash": "4fcfb254d4fee0bcd4b0122fd68085f8836ced379c180cd5299b4c0696e8a4c5",
+      "printIds": [
+        "SD06-003-GR"
+      ],
+      "productIds": [
+        "SD06 力量"
+      ]
+    },
+    {
+      "ruleCardId": "SD06-004",
+      "canonicalPrintId": "SD06-004-SR",
+      "ruleContentHash": "048e55b0e621fc51b0ab2429f64d327c9c32cd06a2d862a08876d7ca14ac9f52",
+      "printIds": [
+        "SD06-004-SR"
+      ],
+      "productIds": [
+        "SD06 力量"
+      ]
+    },
+    {
+      "ruleCardId": "SD06-005",
+      "canonicalPrintId": "SD06-005-SR",
+      "ruleContentHash": "e96979c0f08d81b42abaef99fafc0bae52cc0e3b2c8ac10e8ad883853549a93c",
+      "printIds": [
+        "SD06-005-SR"
+      ],
+      "productIds": [
+        "SD06 力量"
+      ]
+    },
+    {
+      "ruleCardId": "SD06-006",
+      "canonicalPrintId": "SD06-006-SR",
+      "ruleContentHash": "2ca58d88839b03a52efe7ac80d0ccdb38cff8f0e5792e16ef0d60c872ca43e60",
+      "printIds": [
+        "SD06-006-SR"
+      ],
+      "productIds": [
+        "SD06 力量"
+      ]
+    },
+    {
+      "ruleCardId": "SD06-007",
+      "canonicalPrintId": "SD06-007-R",
+      "ruleContentHash": "1630001574f41cf9ae0079577a6c35dcaa983b0dbcc19c1f4cb3554ff2a3d9aa",
+      "printIds": [
+        "SD06-007-R"
+      ],
+      "productIds": [
+        "SD06 力量"
+      ]
+    },
+    {
+      "ruleCardId": "SD06-008",
+      "canonicalPrintId": "SD06-008-R",
+      "ruleContentHash": "8f2f51dee40e88ece998852f782923e73973959404a7c023a8a4076e613d5d23",
+      "printIds": [
+        "SD06-008-R"
+      ],
+      "productIds": [
+        "SD06 力量"
+      ]
+    },
+    {
+      "ruleCardId": "SD06-009",
+      "canonicalPrintId": "SD06-009-R",
+      "ruleContentHash": "6ddfa5fd0a71c6c87205351c2714984bb8c533d1129b6e7e44285fa7bcfc6e97",
+      "printIds": [
+        "SD06-009-R"
+      ],
+      "productIds": [
+        "SD06 力量"
+      ]
+    },
+    {
+      "ruleCardId": "SD06-010",
+      "canonicalPrintId": "SD06-010-R",
+      "ruleContentHash": "807a81b4e81589345d541fd7ea4e508652782bb58176aaa73287a5c9c308c15a",
+      "printIds": [
+        "SD06-010-R"
+      ],
+      "productIds": [
+        "SD06 力量"
+      ]
+    },
+    {
+      "ruleCardId": "SD06-011",
+      "canonicalPrintId": "SD06-011-R",
+      "ruleContentHash": "09ca0c9dcfd2554dfe0d0d588a7c564844547280c1d765e451dddc382d1478ab",
+      "printIds": [
+        "SD06-011-R"
+      ],
+      "productIds": [
+        "SD06 力量"
+      ]
+    },
+    {
+      "ruleCardId": "SD06-012",
+      "canonicalPrintId": "SD06-012-R",
+      "ruleContentHash": "5c727235af5f29e09330a15ccacc0b9dd6589af9da4d734aa89f64d03fef1a74",
+      "printIds": [
+        "SD06-012-R"
+      ],
+      "productIds": [
+        "SD06 力量"
+      ]
+    },
+    {
+      "ruleCardId": "SD06-013",
+      "canonicalPrintId": "SD06-013-R",
+      "ruleContentHash": "7496ca470853bffff84267edd2c4102eb1f9e09c9128c13cda1e9177ae3f8c68",
+      "printIds": [
+        "SD06-013-R"
+      ],
+      "productIds": [
+        "SD06 力量"
+      ]
+    },
+    {
+      "ruleCardId": "SD06-014",
+      "canonicalPrintId": "SD06-014-R",
+      "ruleContentHash": "d98b8df16aafb532fb5f107640e174a914d97d1e83aef89fb5f53f66f3503e1d",
+      "printIds": [
+        "SD06-014-R"
+      ],
+      "productIds": [
+        "SD06 力量"
+      ]
+    },
+    {
+      "ruleCardId": "SD06-015",
+      "canonicalPrintId": "SD06-015-R",
+      "ruleContentHash": "8887966968c91c886587f146081c67e74f9d46b97fd3d990577c802c0b9d15c2",
+      "printIds": [
+        "SD06-015-R"
+      ],
+      "productIds": [
+        "SD06 力量"
+      ]
+    },
+    {
+      "ruleCardId": "SD06-016",
+      "canonicalPrintId": "SD06-016-R",
+      "ruleContentHash": "75cdee07ac69cee2d2d43bc37aebe50de87edad08d6629d1aefb8f38b79ede25",
+      "printIds": [
+        "SD06-016-R"
+      ],
+      "productIds": [
+        "SD06 力量"
+      ]
+    },
+    {
+      "ruleCardId": "SD06-017",
+      "canonicalPrintId": "SD06-017-R",
+      "ruleContentHash": "3d7a4abdde51fd9bf2d50fe5467974bf229a6778bd25073f156ea767b6c622dc",
+      "printIds": [
+        "SD06-017-R"
+      ],
+      "productIds": [
+        "SD06 力量"
+      ]
+    },
+    {
+      "ruleCardId": "SD06-018",
+      "canonicalPrintId": "SD06-018-R",
+      "ruleContentHash": "acad8c037e90870a6c36dc3e96b84bb6af3c5256359d246a6bf605aa2cc617f8",
+      "printIds": [
+        "SD06-018-R"
+      ],
+      "productIds": [
+        "SD06 力量"
       ]
     },
     {
@@ -7122,6 +7585,30 @@
       "legacyImageRef": "/cards/BP01-150-U.png"
     },
     {
+      "printId": "BP02-037-SR",
+      "ruleCardId": "BP02-037",
+      "assetId": "BP02-037-SR",
+      "productId": "BP02 末日",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-067-R",
+      "ruleCardId": "BP02-067",
+      "assetId": "BP02-067-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "BP02-100-R",
+      "ruleCardId": "BP02-100",
+      "assetId": "BP02-100-R",
+      "productId": "BP02 末日",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
       "printId": "BP02-101-C",
       "ruleCardId": "BP02-101",
       "assetId": "BP02-101-C",
@@ -7325,6 +7812,14 @@
       "printId": "CB01-006-CR-v1",
       "ruleCardId": "CB01-006",
       "assetId": "CB01-006-CR-v1",
+      "productId": "CB01 命运交汇",
+      "rarityCode": "CR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "CB01-007-CR-v1",
+      "ruleCardId": "CB01-007",
+      "assetId": "CB01-007-CR-v1",
       "productId": "CB01 命运交汇",
       "rarityCode": "CR",
       "legacyImageRef": ""
@@ -8354,6 +8849,22 @@
       "legacyImageRef": "/cards/PB01-011-PR.png"
     },
     {
+      "printId": "PB02-020-PR",
+      "ruleCardId": "PB02-020",
+      "assetId": "PB02-020-PR",
+      "productId": "PB02 推广包",
+      "rarityCode": "PR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "PB02-021-PR",
+      "ruleCardId": "PB02-021",
+      "assetId": "PB02-021-PR",
+      "productId": "PB02 推广包",
+      "rarityCode": "PR",
+      "legacyImageRef": ""
+    },
+    {
       "printId": "SD01-001-MR",
       "ruleCardId": "SD01-001",
       "assetId": "SD01-001-MR",
@@ -9026,11 +9537,299 @@
       "legacyImageRef": "/cards/SD04-019-U.png"
     },
     {
+      "printId": "SD05-001-UR",
+      "ruleCardId": "SD05-001",
+      "assetId": "SD05-001-UR",
+      "productId": "SD05 灵魂",
+      "rarityCode": "UR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD05-002-GR",
+      "ruleCardId": "SD05-002",
+      "assetId": "SD05-002-GR",
+      "productId": "SD05 灵魂",
+      "rarityCode": "GR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD05-003-GR",
+      "ruleCardId": "SD05-003",
+      "assetId": "SD05-003-GR",
+      "productId": "SD05 灵魂",
+      "rarityCode": "GR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD05-004-SR",
+      "ruleCardId": "SD05-004",
+      "assetId": "SD05-004-SR",
+      "productId": "SD05 灵魂",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD05-005-SR",
+      "ruleCardId": "SD05-005",
+      "assetId": "SD05-005-SR",
+      "productId": "SD05 灵魂",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD05-006-SR",
+      "ruleCardId": "SD05-006",
+      "assetId": "SD05-006-SR",
+      "productId": "SD05 灵魂",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD05-007-R",
+      "ruleCardId": "SD05-007",
+      "assetId": "SD05-007-R",
+      "productId": "SD05 灵魂",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD05-008-R",
+      "ruleCardId": "SD05-008",
+      "assetId": "SD05-008-R",
+      "productId": "SD05 灵魂",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD05-009-R",
+      "ruleCardId": "SD05-009",
+      "assetId": "SD05-009-R",
+      "productId": "SD05 灵魂",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD05-010-R",
+      "ruleCardId": "SD05-010",
+      "assetId": "SD05-010-R",
+      "productId": "SD05 灵魂",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD05-011-R",
+      "ruleCardId": "SD05-011",
+      "assetId": "SD05-011-R",
+      "productId": "SD05 灵魂",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD05-012-R",
+      "ruleCardId": "SD05-012",
+      "assetId": "SD05-012-R",
+      "productId": "SD05 灵魂",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD05-013-R",
+      "ruleCardId": "SD05-013",
+      "assetId": "SD05-013-R",
+      "productId": "SD05 灵魂",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD05-014-R",
+      "ruleCardId": "SD05-014",
+      "assetId": "SD05-014-R",
+      "productId": "SD05 灵魂",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD05-015-R",
+      "ruleCardId": "SD05-015",
+      "assetId": "SD05-015-R",
+      "productId": "SD05 灵魂",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD05-016-R",
+      "ruleCardId": "SD05-016",
+      "assetId": "SD05-016-R",
+      "productId": "SD05 灵魂",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD05-017-R",
+      "ruleCardId": "SD05-017",
+      "assetId": "SD05-017-R",
+      "productId": "SD05 灵魂",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD05-018-R",
+      "ruleCardId": "SD05-018",
+      "assetId": "SD05-018-R",
+      "productId": "SD05 灵魂",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
       "printId": "SD05-019-C",
       "ruleCardId": "SD05-019",
       "assetId": "SD05-019-C",
       "productId": "SD05 灵魂",
       "rarityCode": "C",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD06-001-UR",
+      "ruleCardId": "SD06-001",
+      "assetId": "SD06-001-UR",
+      "productId": "SD06 力量",
+      "rarityCode": "UR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD06-002-GR",
+      "ruleCardId": "SD06-002",
+      "assetId": "SD06-002-GR",
+      "productId": "SD06 力量",
+      "rarityCode": "GR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD06-003-GR",
+      "ruleCardId": "SD06-003",
+      "assetId": "SD06-003-GR",
+      "productId": "SD06 力量",
+      "rarityCode": "GR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD06-004-SR",
+      "ruleCardId": "SD06-004",
+      "assetId": "SD06-004-SR",
+      "productId": "SD06 力量",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD06-005-SR",
+      "ruleCardId": "SD06-005",
+      "assetId": "SD06-005-SR",
+      "productId": "SD06 力量",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD06-006-SR",
+      "ruleCardId": "SD06-006",
+      "assetId": "SD06-006-SR",
+      "productId": "SD06 力量",
+      "rarityCode": "SR",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD06-007-R",
+      "ruleCardId": "SD06-007",
+      "assetId": "SD06-007-R",
+      "productId": "SD06 力量",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD06-008-R",
+      "ruleCardId": "SD06-008",
+      "assetId": "SD06-008-R",
+      "productId": "SD06 力量",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD06-009-R",
+      "ruleCardId": "SD06-009",
+      "assetId": "SD06-009-R",
+      "productId": "SD06 力量",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD06-010-R",
+      "ruleCardId": "SD06-010",
+      "assetId": "SD06-010-R",
+      "productId": "SD06 力量",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD06-011-R",
+      "ruleCardId": "SD06-011",
+      "assetId": "SD06-011-R",
+      "productId": "SD06 力量",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD06-012-R",
+      "ruleCardId": "SD06-012",
+      "assetId": "SD06-012-R",
+      "productId": "SD06 力量",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD06-013-R",
+      "ruleCardId": "SD06-013",
+      "assetId": "SD06-013-R",
+      "productId": "SD06 力量",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD06-014-R",
+      "ruleCardId": "SD06-014",
+      "assetId": "SD06-014-R",
+      "productId": "SD06 力量",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD06-015-R",
+      "ruleCardId": "SD06-015",
+      "assetId": "SD06-015-R",
+      "productId": "SD06 力量",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD06-016-R",
+      "ruleCardId": "SD06-016",
+      "assetId": "SD06-016-R",
+      "productId": "SD06 力量",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD06-017-R",
+      "ruleCardId": "SD06-017",
+      "assetId": "SD06-017-R",
+      "productId": "SD06 力量",
+      "rarityCode": "R",
+      "legacyImageRef": ""
+    },
+    {
+      "printId": "SD06-018-R",
+      "ruleCardId": "SD06-018",
+      "assetId": "SD06-018-R",
+      "productId": "SD06 力量",
+      "rarityCode": "R",
       "legacyImageRef": ""
     },
     {
@@ -10452,6 +11251,12 @@
     "BP01-119:fair-justice-captain",
     "BP01-120:quantum-tunneling-banish",
     "BP01-120:quantum-tunneling-return",
+    "BP02-037:continuous-ancestral-rear",
+    "BP02-037:continuous-ancestral-wing",
+    "BP02-067:continuous-guerrilla",
+    "BP02-067:keyword-combo",
+    "BP02-067:keyword-unique",
+    "BP02-100:continuous-wail-of-death",
     "EB01-006:suppressive-strike",
     "EB01-007:mind-resonance",
     "EB01-008:chaos-origin",
@@ -10469,6 +11274,11 @@
     "PB01-010:behind-enemy-lines-deploy",
     "PB01-010:behind-enemy-lines-retreat",
     "PB01-011:astral-visitor",
+    "PB02-020:hesitation",
+    "PB02-021:continuous-fleeting-illusion",
+    "PB02-021:fleeting-illusion",
+    "PB02-021:keyword-counter",
+    "PB02-021:keyword-unique",
     "SD01-001:attachment-self-destruct",
     "SD01-002:continuous-remote-specialization",
     "SD01-002:remote-specialization-attach",
@@ -10559,6 +11369,64 @@
     "SD04-017:hit-and-run",
     "SD04-018:run-and-search-discard",
     "SD04-018:run-and-search-draw",
+    "SD05-001:keyword-unique",
+    "SD05-001:nine-realms",
+    "SD05-001:nine-realms-bonus",
+    "SD05-002:guardian-of-cosmos",
+    "SD05-002:keyword-unique",
+    "SD05-003:guardian-of-earth",
+    "SD05-003:guardian-of-earth-place",
+    "SD05-003:keyword-quickAttack",
+    "SD05-003:keyword-unique",
+    "SD05-004:astral-return",
+    "SD05-004:astral-return-place",
+    "SD05-004:keyword-unique",
+    "SD05-005:einherjar-rebirth",
+    "SD05-005:einherjar-rebirth-place",
+    "SD05-005:keyword-unique",
+    "SD05-006:einherjar-guide",
+    "SD05-007:continuous-elegant-choice",
+    "SD05-007:elegant-choice",
+    "SD05-008:sanctum-guardian",
+    "SD05-009:mystic-reversal",
+    "SD05-009:mystic-reversal-retreat",
+    "SD05-010:banishing-judgment",
+    "SD05-011:exile-judgment",
+    "SD05-011:keyword-counter",
+    "SD05-012:continuous-shield-of-asgard",
+    "SD05-012:keyword-intercept",
+    "SD05-012:shield-of-asgard",
+    "SD05-013:einherjar-blessing",
+    "SD05-014:banishing-bifrost",
+    "SD05-015:annihilating-bifrost",
+    "SD05-016:continuous-nine-realms-executioner",
+    "SD05-016:executioner-attach",
+    "SD05-016:nine-realms-executioner",
+    "SD05-017:reborn-from-hell",
+    "SD05-018:animate-dead",
+    "SD06-001:genius-burden",
+    "SD06-001:keyword-onslaught",
+    "SD06-001:keyword-unique",
+    "SD06-002:peerless-blade",
+    "SD06-003:peerless-spear",
+    "SD06-004:black-tongue",
+    "SD06-005:amass-cosmos",
+    "SD06-006:shaping-axe",
+    "SD06-007:super-hunter",
+    "SD06-008:psychokinesis-spike",
+    "SD06-009:drain-cosmos",
+    "SD06-010:red-eyes",
+    "SD06-011:swarming-assault",
+    "SD06-012:giant-crash",
+    "SD06-013:continuous-interstellar-counter",
+    "SD06-013:continuous-interstellar-range",
+    "SD06-014:to-the-rescue-discard",
+    "SD06-014:to-the-rescue-draw",
+    "SD06-015:reversal-energy",
+    "SD06-016:interstellar-commander",
+    "SD06-017:seek-alliances",
+    "SD06-017:seek-alliances-return",
+    "SD06-018:arcane-explosion",
     "SP01-001:keyword-unique",
     "SP01-001:spider-nemesis-carnage-pressure",
     "SP01-001:spider-nemesis-carnage-return",

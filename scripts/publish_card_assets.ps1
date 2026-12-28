@@ -39,6 +39,10 @@ function Get-CardAssetInventory {
   $englishSample = $null
   foreach ($card in $Manifest.cards.PSObject.Properties.Value) {
     $faces = @(@{ Paths = $card.variants; Metadata = $card })
+    if ($card.PSObject.Properties['primaryLanguage'] -and $card.primaryLanguage -eq 'en') {
+      $englishCount++
+      if (-not $englishSample) { $englishSample = $card.variants.thumbWebp }
+    }
     if ($card.PSObject.Properties['localized'] -or $card.PSObject.Properties['localizedMetadata']) {
       if (($card.localized.PSObject.Properties.Name -join ',') -cne 'en' -or
           ($card.localizedMetadata.PSObject.Properties.Name -join ',') -cne 'en') {

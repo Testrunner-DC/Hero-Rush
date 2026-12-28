@@ -1,59 +1,83 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { createElement as h, type ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LocaleProvider } from "../i18n/locale";
+import CardSearchPage from "../pages/CardSearchPage";
+import DeckBuilderPage from "../pages/DeckBuilderPage";
+import DeckPlazaPage from "../pages/DeckPlazaPage";
+import ColumnSelector from "../components/ColumnSelector";
+import type { CardDatabase } from "@hero-rush/game-core/card";
+import { inspectMainDeck } from "../utils/deckBuilding";
 
-const readPage = (name: string) => readFileSync(new URL(`../pages/${name}`, import.meta.url), "utf8");
+vi.mock("../hooks/useAuth", () => ({ useAuth: () => ({ isAuthenticated: false, user: null }) }));
+vi.mock("../features/decks/DeckWorkspaceProvider", () => ({ useDeckWorkspace: () => ({ savedDecks: [] }) }));
+vi.mock("../hooks/useFavorites", () => ({ useFavorites: () => ({ isFavorited: () => false }) }));
+vi.mock("../services/deckService", () => ({ deckPublisher: vi.fn() }));
+vi.mock("../hooks/useDecks", () => ({
+  useDecks: () => ({
+    decks: Array.from({ length: 31 }, (_, i) => ({
+      id: String(i), title: "Public " + i, is_published: true, users: { nickname: "Pilot" },
+      created_at: "2026-01-01", cards_json: '[{"card_no":"BP01-002","count":3}]',
+    })),
+  }),
+}));
 
-describe("Legion12 reference workspace contracts", () => {
-  it.each(["CardSearchPage.tsx", "DeckBuilderPage.tsx"])("keeps %s at full-card proportions without a battle layout switch", (page) => {
-    const source = readPage(page);
-    expect(source).toContain("aspect-[746/1041]");
-    expect(source).not.toMatch(/746\/759|CompactCard|CardLayoutToggle|\bcompact=/);
+const db: CardDatabase = JSON.parse(readFileSync(new URL("../../public/cards.json", import.meta.url), "utf8"));
+const cardMap = new Map(db.cards.map(card => [card.card_no, card]));
+const render = (child: ReactElement) => renderToStaticMarkup(h(MemoryRouter, {}, h(LocaleProvider, { children: child })));
+const noop = () => {};
+beforeEach(() => {
+  vi.stubGlobal("localStorage", { getItem: (key: string) => key === "hero-rush:locale" ? "en" : null });
+  vi.stubGlobal("window", { location: { search: "" } });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("Archive, library and editor rendering", () => {
+  it.each([2, 3, 4, 5, 6, 8, 10])("offers only fitting columns through %i and marks one active choice", columns => {
+    const html = render(h(ColumnSelector, { columns, maxColumns: columns, onChange: noop }));
+    const buttons = [...html.matchAll(/<button aria-pressed="(true|false)"[^>]*>(\d+)<\/button>/g)];
+    expect(buttons.map(b => Number(b[2]))).toEqual([2,3,4,5,6,8,10].filter(n => n <= columns));
+    expect(buttons.filter(b => b[1] === "true").map(b => Number(b[2]))).toEqual([columns]);
   });
 
-  it("keeps card search as archive toolbar, paged pool, and resident detail", () => {
-    const source = readPage("CardSearchPage.tsx");
-    expect(source).toContain("Card Archive");
-    expect(source).toContain("全部类型");
-    expect(source).toContain('aria-label={t("Card search results", "卡牌搜索结果", "ผลการค้นหาการ์ด")}');
-    expect(source).toContain("matchesCardSearch(card, cardText(card), keyword, locale)");
-    expect(source).toContain("<CardDetailSidebar");
-    expect(source).toContain("<PaginationControls");
-    expect(source).toContain("var(--msa-bg)");
-    expect(source).toContain("<CardVariantImage");
-    expect(source).toContain("onVariantChange={setSelectedCard}");
-    expect(source).not.toContain('absolute left-1 top-1 grid h-6 min-w-6');
+  it("displays the full card archive, controls, page count and resident details", () => {
+    const html = render(h(CardSearchPage, { db, cardMap }));
+    for (const text of ["Card Archive", "All types", 'aria-label="Card search results"', "Card details",
+      'aria-label="Pages"', "aspect-[746/1041]"]) expect(html.includes(text), text).toBe(true);
+    expect(html.match(/<article\b/g)).toHaveLength(30);
+    expect(html.includes("746/759")).toBe(false);
   });
 
-  it("keeps the deck library split between plaza and local decks", () => {
-    const source = readPage("DeckPlazaPage.tsx");
-    expect(source).toContain('type LibraryTab = "plaza" | "mine"');
-    expect(source).toContain('useState<LibraryTab>("plaza")');
-    expect(source).toContain('(["plaza", "mine"] as LibraryTab[])');
-    expect(source).toContain('>{t("Decks", "卡组", "เด็ค")}</h1>');
-    expect(source).toContain("搜索卡组名称、作者或代表卡牌");
-    expect(source).toContain("生成卡组图");
-    expect(source).toContain("bannerCards");
-    expect(source).toContain("<PaginationControls");
+  it("applies an incoming card number to the actual results", () => {
+    window.location.search = "?q=BP01-002";
+    const html = render(h(CardSearchPage, { db, cardMap }));
+    expect(html.match(/<article\b/g)).toHaveLength(1);
+    expect(html.includes('aria-label="Pages"')).toBe(false);
   });
 
-  it("keeps deck building in persistent filter, pool, and deck columns", () => {
-    const source = readPage("DeckBuilderPage.tsx");
-    const filter = source.indexOf('>{t("Filter",');
-    const pool = source.indexOf('>{t("Card Pool",');
-    const deck = source.indexOf('>{t("Deck List",');
-    expect(filter).toBeGreaterThan(-1);
-    expect(pool).toBeGreaterThan(filter);
-    expect(deck).toBeGreaterThan(pool);
-    expect(source).toContain("onDoubleClick");
-    expect(source).toContain("生成卡组图");
-    expect(source).toContain('${t("Add", "增加", "เพิ่ม")} ${cardText(card).name}');
-    expect(source).toContain("countDeckCardsWithExactName(mainDeck, cardMap, card.name)");
-    expect(source).toContain("object-[center_28%]");
-    expect(source).toContain("const detailCard = hoveredCard ?? selectedCard");
-    expect(source).toContain('<LocalizedCardFace card={detailCard} intent="detail"');
-    expect(source).toContain("grid-cols-[238px_minmax(420px,1fr)_350px]");
-    expect(source).toContain("ORDINARY_CARD_VARIANT_ACCESS");
-    expect(source).toContain("deckEligibleVariant");
-    expect(source).toContain("lockedToLowest");
+  it("opens the community shelf, renders author and banner and paginates the result", () => {
+    const html = render(h(DeckPlazaPage, { db, cardMap, onLoadDeck: noop }));
+    for (const text of [">Decks</h1>", "My decks (0)", "Search decks, authors or cards", "Pilot", "<img", "1–30 / 31"])
+      expect(html.includes(text), text).toBe(true);
+    expect(/aria-pressed="true"[^>]*>Community decks</.test(html)).toBe(true);
+    expect(html.includes(">Public 30<")).toBe(false);
+  });
+
+  it("keeps full cards and caps copies in the three-column editor", () => {
+    const mainDeck = [{ card_no: "BP01-002", count: 3 }];
+    const stats = { ...inspectMainDeck(mainDeck, cardMap), colors: [], rushValid: true };
+    const html = render(h(DeckBuilderPage, {
+      db, cardMap, mainDeck, stats, deckName: "Test", setDeckName: noop, rushDeck: [], resetRush: noop,
+      savedDecks: [], onAdd: noop, onSelectPrint: noop, onRemove: noop, onClear: noop, onSave: noop,
+      onSaveAs: noop, onLoad: noop, onDelete: noop, onShare: noop,
+    }));
+    expect(/>Filter<.*>Card Pool<.*>Deck List</s.test(html)).toBe(true);
+    expect(html.includes("aspect-[746/1041]")).toBe(true);
+    expect(html.includes("746/759")).toBe(false);
+    expect(/aria-label="Add [^"]+"[^>]*disabled/.test(html)).toBe(true);
+    expect(/<button[^>]+disabled[^>]*>Export image</.test(html)).toBe(true);
+    expect(/aria-pressed="true"[^>]*>6</.test(html)).toBe(true);
   });
 });

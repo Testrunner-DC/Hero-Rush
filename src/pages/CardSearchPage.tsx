@@ -4,14 +4,14 @@ import { loadSettings } from "../lib/displaySettings";
 import CardDetailModal from "../components/CardDetailModal";
 import { useLocale } from "../i18n/locale";
 import { useCardText } from "../i18n/cardText";
-import { attributeLabel, matchesCardSearch } from "../i18n/deck";
+import { attributeLabel } from "../i18n/deck";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import type { Card, CardDatabase } from "../types/card";
+import type { Card, CardDatabase } from "@hero-rush/game-core/card";
 import CardDetailSidebar from "../components/CardDetailSidebar";
 import CardVariantImage from "../components/CardVariantImage";
 import PaginationControls from "../components/PaginationControls";
-import { getCostOptions, getPackageOptions } from "../components/FilterSidebar";
-import { displayedVariant, groupCardVariants } from "../utils/cardVariants";
+import { DEFAULT_FILTERS, filterCardGroups, getCostOptions, getPackageOptions, parseRangeValue } from "../features/cards/cardFilters";
+import { displayedVariant } from "../utils/cardVariants";
 import { CARD_PAGE_SIZE, paginateItems } from "../utils/pagination";
 
 interface Props {
@@ -50,26 +50,11 @@ export default function CardSearchPage({ db, cardMap }: Props) {
 
   const packageOptions = useMemo(() => getPackageOptions(db), [db]);
   const costOptions = useMemo(() => getCostOptions(db), [db]);
-  const cardGroups = useMemo(() => {
-    const keyword = query.trim().toLocaleLowerCase(locale);
-    const minimumPower = powerMin.trim() ? Number(powerMin) : null;
-    const matched = db.cards.filter((card) => {
-      if (type !== "all" && card.card_type !== type) return false;
-      if (attribute !== "all" && card.attribute !== attribute) return false;
-      if (cardPackage !== "all" && card.package_short !== cardPackage) return false;
-      if (cost !== "all" && card.cost !== cost) return false;
-      if (rarity !== "all" && card.rarity !== rarity) return false;
-      if (distance !== "all" && card.r !== distance) return false;
-      if (minimumPower != null && Number.isFinite(minimumPower) && Number(card.power || 0) < minimumPower) return false;
-      return !keyword || matchesCardSearch(card, cardText(card), keyword, locale);
-    });
-    return groupCardVariants(matched).sort((left, right) => {
-      if (sort === "name") return cardText(left.lowest).name.localeCompare(cardText(right.lowest).name, locale);
-      if (sort === "cost") return left.lowest.cost - right.lowest.cost || left.cardNo.localeCompare(right.cardNo);
-      if (sort === "power") return Number(right.lowest.power || 0) - Number(left.lowest.power || 0) || left.cardNo.localeCompare(right.cardNo);
-      return left.cardNo.localeCompare(right.cardNo);
-    });
-  }, [db.cards, query, type, attribute, cardPackage, cost, rarity, distance, powerMin, sort, locale, cardText]);
+  const cardGroups = useMemo(() => filterCardGroups(db.cards, {
+    ...DEFAULT_FILTERS, search: query, filterType: type, filterAttr: attribute, filterPackage: cardPackage,
+    filterCost: cost, filterRarity: rarity, distanceMin: distance, distanceMax: distance,
+    powerMin: parseRangeValue(powerMin), sortBy: sort,
+  }, locale, cardText), [db.cards, query, type, attribute, cardPackage, cost, rarity, distance, powerMin, sort, locale, cardText]);
 
   const pagination = useMemo(() => paginateItems(cardGroups, page, CARD_PAGE_SIZE), [cardGroups, page]);
   const selectedGroup = selectedCard && cardGroups.find(group => group.cardNo === selectedCard.card_no);

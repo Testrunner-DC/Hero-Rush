@@ -1,4 +1,4 @@
-import type { Card, CardDatabase, DeckEntry } from "../../types/card";
+import type { Card, CardDatabase, DeckEntry } from "@hero-rush/game-core/card";
 import { detailVariants, deckEligibleVariant, ORDINARY_CARD_VARIANT_ACCESS, type CardVariantAccess } from "../../utils/cardVariants";
 
 // Artwork is a preference attached to a card number. No image data or rule
