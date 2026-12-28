@@ -3,35 +3,16 @@ import { isCardEffectSuppressedV2, isCardProtectedFromCharacterEffectV2 } from "
 import type { AttackTargetV2, FieldZoneV2, GameStateV2, PlayerIndex } from "./model";
 
 import { effectiveValueV2 } from "./effects/effectiveValues";
+import { battleDistanceV2 } from "./battleNumbers";
 import { battleFieldZonesV2, locateBattleFieldCardV2, zoneCardsV2 } from "./fieldSelectors";
 export { battleFieldZonesV2, locateBattleFieldCardV2 } from "./fieldSelectors";
+export { battleDistanceV2 };
 
 // 301.51 records becoming a target, regardless of how the target was chosen.
 export function recordAttackTargetV2(usage: GameStateV2["usage"], target: AttackTargetV2) {
   return target.kind === "character"
     ? { ...usage, attackedTargetCardIdsThisTurn: [...usage.attackedTargetCardIdsThisTurn, target.cardId] }
     : usage;
-}
-
-function battleRankV2(owner: PlayerIndex, zone: FieldZoneV2, activePlayer: PlayerIndex): number {
-  const own = owner === activePlayer;
-  if (own && zone === "rear") return 0;
-  if (own && zone === "vanguard") return 2;
-  if (zone === "flankLeft" || zone === "flankRight") return own ? 1 : 4;
-  if (zone === "vanguard") return 3;
-  return 5;
-}
-
-export function battleDistanceV2(
-  activePlayer: PlayerIndex,
-  attackerZone: FieldZoneV2,
-  targetOwner: PlayerIndex,
-  targetZone: FieldZoneV2,
-): number {
-  return Math.abs(
-    battleRankV2(activePlayer, attackerZone, activePlayer)
-      - battleRankV2(targetOwner, targetZone, activePlayer),
-  );
 }
 
 /** BP01-049 changes only this character pair's distance. Rear breaches use the board distance. */

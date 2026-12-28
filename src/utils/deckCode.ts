@@ -118,10 +118,9 @@ export interface PreconDeckData {
 
 /**
  * Convert a precon deck (ID list format) into a standard Deck (DeckEntry format).
- * Groups cards by card_no and counts duplicates.
- * rush_deck is always empty (impact cards are display-only).
+ * Groups cards by card_no and counts duplicates in each deck.
  */
-export function preconToDeck(precon: PreconDeckData, db: CardDatabase): Deck {
+export function preconToDeck(precon: PreconDeckData, db: CardDatabase, rushCards: readonly string[] = []): Deck {
   // Build id -> card_no lookup for efficient resolution
   const idToCardNo = new Map<string, string>();
   for (const card of db.cards) {
@@ -156,11 +155,17 @@ export function preconToDeck(precon: PreconDeckData, db: CardDatabase): Deck {
     card_no,
     count,
   }));
+  const rushCounts = new Map<string, number>();
+  for (const id of rushCards) {
+    const cardNo = idToCardNo.get(id);
+    if (!cardNo) throw new Error(`Unknown starter Rush print: ${id}`);
+    rushCounts.set(cardNo, (rushCounts.get(cardNo) ?? 0) + 1);
+  }
 
   return {
     name: precon.name,
     main_deck,
-    rush_deck: [],
+    rush_deck: Array.from(rushCounts, ([card_no, count]) => ({ card_no, count })),
     created_at: new Date().toISOString(),
   };
 }

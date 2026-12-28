@@ -1,5 +1,7 @@
 import type { MatchFactV2 } from "../facts/matchFactsV2.js";
 import type { MatchPersistencePortV2 } from "../ports/matchPersistencePortV2.js";
+import { RankedEnvironmentV2 } from "./RankedEnvironmentV2.js";
+import type { RankedPrintMap } from "./rankedArchetypesV2.js";
 
 const initial = 1500;
 const pageSize = 200;
@@ -17,7 +19,10 @@ export class Standings {
   private readonly scores = new Map<string, Score>();
   private readonly seen = new Set<string>();
   private lastKey = "";
-  constructor(readonly season: string) {}
+  private readonly environment: RankedEnvironmentV2;
+  constructor(readonly season: string, prints: RankedPrintMap = new Map()) {
+    this.environment = new RankedEnvironmentV2(prints);
+  }
 
   record(fact: MatchFactV2) {
     if (fact.mode !== "ranked" || fact.finishedAt.slice(0, 7) !== this.season
@@ -28,6 +33,7 @@ export class Standings {
     if (key < this.lastKey) return false; // A delayed receipt requires replay in canonical order.
     this.seen.add(fact.matchId);
     this.lastKey = key;
+    this.environment.record(fact);
     const first = this.scores.get(a.userId) ?? fresh();
     const second = this.scores.get(b.userId) ?? fresh();
     const result = fact.winnerSeat === null ? 0.5 : fact.winnerSeat === a.seat ? 1 : 0;
@@ -56,6 +62,7 @@ export class Standings {
       season: this.season, players: sorted.length,
       me: row(mine + 1, this.scores.get(id) ?? fresh()),
       leaders: sorted.slice(0, 50).map(([, score], i) => row(i + 1, score)),
+      environment: this.environment.summary(),
     };
   }
 }
@@ -64,7 +71,10 @@ export class RankedSeasonV2 {
   private current?: Standings;
   private loading?: Promise<Standings>;
   private generation = 0;
-  constructor(private readonly store: Pick<MatchPersistencePortV2, "loadMatchFacts">) {}
+  constructor(
+    private readonly store: Pick<MatchPersistencePortV2, "loadMatchFacts">,
+    private readonly prints: RankedPrintMap,
+  ) {}
 
   finished(fact: MatchFactV2) {
     if (fact.mode !== "ranked") return;
@@ -82,7 +92,7 @@ export class RankedSeasonV2 {
 
   private async load(bounds: ReturnType<typeof seasonBounds>) {
     const version = this.generation;
-    const standings = new Standings(bounds.season);
+    const standings = new Standings(bounds.season, this.prints);
     let after: { finishedAt: string; matchId: string } | undefined;
     for (;;) {
       const page = await this.store.loadMatchFacts({ limit: pageSize, rankedSeason: { ...bounds, after } });

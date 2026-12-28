@@ -1,5 +1,5 @@
 import { uniqueConflict, conflictsWithUniqueV2 } from "../keywords";
-import { cardControllerV2, controlledFaceUpCardsV2 } from "../../control";
+import { cardControllerV2, controlledFaceUpCardsV2, isAttachmentV2 } from "../../control";
 import { canMoveByEffect } from "../selectors";
 import { swapFieldStateV2 } from "../fieldState";
 import type { GameStateV2 } from "../../model";
@@ -8,7 +8,7 @@ import type { OperationHandlers } from "./types";
 import { fieldLocationV2 } from "./zones";
 
 export const swapOperations = {
-  SWAP_POSITIONS({ state, events, validationIssues, eventOffset }, operation) {
+  SWAP_POSITIONS({ input, state, events, validationIssues, eventOffset }, operation) {
     let operationSucceeded = true;
     const [firstId, secondId] = operation.cardIds;
     const beforeSwap = state;
@@ -41,7 +41,7 @@ export const swapOperations = {
           ...p, hand: [...p.hand.filter(id => id !== incoming), ...(seat === state.cards[outgoing].owner ? [outgoing] : [])],
         })) as GameStateV2["players"] };
         events.push({ type: "CARDS_RETURNED_TO_HAND", cardIds: [outgoing] },
-          { type: "CARD_ATTACHED", enteredFor: actor, cardId: incoming, hostCardId, sourceCardId: operation.sourceCardId });
+          { type: "CARD_ATTACHED", previousAttachmentCount: beforeSwap.attachments[hostCardId]?.length ?? 0, enteredFor: actor, cardId: incoming, hostCardId, sourceCardId: operation.sourceCardId });
       }
     } else if (firstHost === secondId || secondHost === firstId) {
       const attachedId = firstHost === secondId ? firstId : secondId;
@@ -59,7 +59,7 @@ export const swapOperations = {
         state = { ...state, players: seat === 0 ? [updated, state.players[1]] : [state.players[0], updated] };
         events.push(
           { type: "CARD_DETACHED", cardId: attachedId, destination: hostField?.zone ?? "base", swap: true },
-          { type: "CARD_ATTACHED", cardId: hostId, hostCardId: attachedId, ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) },
+          { type: "CARD_ATTACHED", previousAttachmentCount: beforeSwap.attachments[attachedId]?.length ?? 0, cardId: hostId, hostCardId: attachedId, ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) },
         );
       }
     } else if (firstField?.controller === secondBase || secondField?.controller === firstBase) {
@@ -113,7 +113,9 @@ export const swapOperations = {
         const origin = operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {};
         events.push(destination === "base"
           ? { type: "CARDS_PLACED_IN_BASE", actor: incomingOwner, cardIds: [incomingId], face: "up", swap: true, ...origin }
-          : { type: "CARD_PLACED_FIELD_BY_EFFECT", actor: incomingOwner, cardId: incomingId, destination, fromZone: incomingFromHand ? "hand" : "retreat", ...origin });
+          : { type: "CARD_PLACED_FIELD_BY_EFFECT",
+              ...(operation.sourceCardId && isAttachmentV2(input, operation.sourceCardId) ? { sourceWasAttachment: true as const } : {}),
+              actor: incomingOwner, cardId: incomingId, destination, fromZone: incomingFromHand ? "hand" : "retreat", ...origin });
         events.push({ type: "CHARACTER_PLACED", actor: incomingOwner, cardId: incomingId, destination, placementKind: "effect" });
       }
     }

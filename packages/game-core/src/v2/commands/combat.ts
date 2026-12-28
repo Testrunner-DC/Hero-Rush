@@ -11,6 +11,7 @@ import type {
   PlayerStateV2,
 } from "../model";
 import { preventsTieRetreatV2 } from "../cards/starterContinuous";
+import { battleNumbersV2 } from "../battleNumbers";
 import { attackIssueV2, attackTargetsV2, inspectInterceptV2 } from "../battleAdmission";
 import { battleFieldZonesV2, locateBattleFieldCardV2 as locateFieldCardV2, recordAttackTargetV2 } from "../battleTargetRules";
 import {
@@ -19,7 +20,7 @@ import {
   applyVictoryConditionsV2,
   consumedAttackOpportunitiesV2,
   effectiveValueV2,
-  hasKeywordV2,
+  effectiveKeywordsV2,
   retreatCardsV2,
   retreatClosureCardIdsV2,
 } from "../effects/index";
@@ -34,20 +35,17 @@ function resolveBattleJudgmentV2(state: GameStateV2, actor: PlayerIndex): Comman
   if (!battle?.attackerId || !battle.target) return rejectV2(state, "INVALID_FLOW", "缺少待判定战斗");
   const events: GameEventV2[] = [];
   let settled = state;
-  let scoresBreach = battle.target.kind !== "character";
-  let wonCharacterBattle = false;
+  const attackerPower = battle.target.kind === "character" ? effectiveValueV2(state, battle.attackerId, "power") : 0;
+  const targetPower = battle.target.kind === "character" ? effectiveValueV2(state, battle.target.cardId, "power") : null;
+  const { won: wonCharacterBattle, tied, scoresBreach, protectedByQuickAttack, rushCount } = battleNumbersV2(
+    attackerPower, targetPower, effectiveKeywordsV2(state, battle.attackerId), state.players[actor].rushDeck.length,
+  );
 
   if (battle.target.kind === "character") {
-    const attackerPower = effectiveValueV2(state, battle.attackerId, "power");
-    const targetPower = effectiveValueV2(state, battle.target.cardId, "power");
-    const attackerWon = attackerPower > targetPower;
-    wonCharacterBattle = attackerWon;
-    const retreated = attackerPower === targetPower
+    const retreated = tied
       ? [battle.attackerId, battle.target.cardId].filter((id) => !preventsTieRetreatV2(state, id)
-          && !(id === battle.attackerId && hasKeywordV2(state, id, "quickAttack")))
-      : attackerPower < targetPower
-        ? [battle.attackerId]
-        : [battle.target.cardId];
+          && !(id === battle.attackerId && protectedByQuickAttack))
+      : [wonCharacterBattle ? battle.target.cardId : battle.attackerId];
     const fromFieldZones = Object.fromEntries(retreated.flatMap((id) => {
       const controller = id === battle.attackerId ? actor : otherPlayerV2(actor);
       const zone = locateFieldCardV2(state.players[controller], id);
@@ -55,8 +53,7 @@ function resolveBattleJudgmentV2(state: GameStateV2, actor: PlayerIndex): Comman
     }));
     const allRetreated = retreatClosureCardIdsV2(state, retreated);
     settled = retreatCardsV2(state, retreated);
-    const tied = attackerPower === targetPower;
-    const winnerCardId = tied ? null : attackerPower > targetPower ? battle.attackerId : battle.target.cardId;
+    const winnerCardId = tied ? null : wonCharacterBattle ? battle.attackerId : battle.target.cardId;
     // 303.2.a.4.3.3.1.3: both characters lose a tie. 305.7 and
     // similar protections prevent retreat, not the defeat itself.
     const defeatedCardIds = tied ? [battle.attackerId, battle.target.cardId] : retreated;
@@ -72,13 +69,12 @@ function resolveBattleJudgmentV2(state: GameStateV2, actor: PlayerIndex): Comman
     });
     events.push({ type: "CHARACTERS_RETREATED_BY_BATTLE", cardIds: allRetreated });
     events.push({ type: "CHARACTER_BATTLE_RESOLVED", attackingPlayer: actor, attackerId: battle.attackerId, targetId: battle.target.cardId, winnerCardId, defeatedCardIds, tied });
-    scoresBreach = attackerWon && hasKeywordV2(state, battle.attackerId, "assault");
   }
   if (scoresBreach) {
     const defender = otherPlayerV2(actor);
     const attackerState = settled.players[actor];
     // 305.8 modifies the award, not the number of successful hits.
-    const awarded = attackerState.rushDeck.slice(0, hasKeywordV2(state, battle.attackerId, "onslaught") ? 2 : 1);
+    const awarded = attackerState.rushDeck.slice(0, rushCount);
     const rushCardId = awarded[0];
     if (!rushCardId) return rejectV2(state, "INVALID_FLOW", "进攻方冲击卡组为空");
     const nextAttacker: PlayerStateV2 = {

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { RankedDeckClassificationV2 } from "../matchmaking/rankedArchetypesV2.js";
 import type {
   AcceptedJournalEntryV2,
   GameStateV2,
@@ -22,6 +23,7 @@ export interface MatchFactPlayerV2 {
   firstPlayer: boolean;
   deckSnapshot: { mainDeck: string[]; rushDeck: string[] };
   deckHash: string;
+  rankedDeck?: RankedDeckClassificationV2 | null;
 }
 
 export interface CardUsageFactV2 {
@@ -81,6 +83,7 @@ export interface MatchFactBuildInputV2 {
   winnerSeat: PlayerIndex | null;
   reason: MatchFinishReasonV2;
   finishedAt?: string;
+  rankedDecks?: readonly [RankedDeckClassificationV2 | null, RankedDeckClassificationV2 | null];
 }
 
 export function buildMatchFactV2(input: MatchFactBuildInputV2): MatchFactV2 {
@@ -110,6 +113,7 @@ export function buildMatchFactV2(input: MatchFactBuildInputV2): MatchFactV2 {
       firstPlayer: input.state.firstPlayer === seat,
       deckSnapshot: { mainDeck: [...player.mainDeck], rushDeck: [...player.rushDeck] },
       deckHash: stableDeckHash(player.mainDeck, player.rushDeck),
+      ...(input.rankedDecks ? { rankedDeck: input.rankedDecks[seat] } : {}),
     })) as [MatchFactPlayerV2, MatchFactPlayerV2],
     winnerSeat: input.winnerSeat,
     finishReason: input.reason,

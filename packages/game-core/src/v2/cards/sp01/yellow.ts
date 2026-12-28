@@ -24,7 +24,7 @@ import { effectTargetFilter } from "../../effects/targeting";
 import { battleControllerV2, battleRetreatV2 } from "../../control";
 import { type EffectDefinitionV2 } from "../../effects/registry";
 
-import { modifier, sourceAttached, followedHostToRetreat, hostAttacked, sourceSummoned, machineTargets, ownWebCardPlaced, stateRetreatBySource } from "./mechanisms";
+import { modifier, sourceAttached, followedHostToRetreat, hostAttacked, sourceSummoned, machineContinuation, ownWebCardPlaced, stateRetreatBySource } from "./mechanisms";
 
 const webOfDestiny = attachmentPairs("web-of-destiny-attach", (state, actor) => {
   const hosts = [...faceUpRoles(state, actor), ...faceUpRoles(state, opponentOf(actor))];
@@ -175,7 +175,7 @@ export const yellowEffects: EffectDefinitionV2[] = [
     cardNo: "SP01-024",
     effectId: "mecha-pilot-penny-return",
     contract: {
-      cost: "resolution-first:place-self-from-retreat", target: "open-battle-zone-and-another-own-machine-in-retreat",
+      cost: "resolution-first:place-self-from-retreat", target: "open-battle-zone",
       resolution: "attach-machine-to-self-after-placement", duration: "instant",
     },
     label: "驾驶机甲·潘妮回归",
@@ -184,15 +184,13 @@ export const yellowEffects: EffectDefinitionV2[] = [
     optional: true,
     ruleRefs: ["301.12", "301.25", "301.32", "304.1", "305.6"],
     eventFilter: followedHostToRetreat,
-    condition: (state, actor, source) => openFieldZones(state, actor).length > 0 && !conflictsWithUniqueV2(state, actor, source) && machineTargets(state, actor, source).length > 0,
-    targeting: (state, actor, source) => ({ choices: [...openFieldZones(state, actor).map(zoneChoice), ...machineTargets(state, actor, source)], min: 2, max: 2, prompt: "选择此卡的放置战区，并选择我方撤退区 1 张【机械】角色结附于此卡", choiceKind: "mixed" as const }),
-    validateTargets: (state, actor, source, selected) => selected.filter((id) => id.startsWith("zone:") && openFieldZones(state, actor).includes(parseZone(id))).length === 1 && selected.filter((id) => id !== source && state.players[actor].retreat.includes(id) && hasFeature(state, id, "机械")).length === 1 ? null : "必须选择 1 个空战区和 1 张撤退区【机械】角色",
-    buildOperations: (state, actor, source, selected) => {
-      const zone = parseZone(selected.find((id) => id.startsWith("zone:"))!);
-      const machine = selected.find((id) => state.players[actor].retreat.includes(id) && id !== source)!;
-      return [{ kind: "PLACE_FIELD", cardId: source, destination: zone, sourceCardId: source }, { kind: "ATTACH", cardId: machine, hostCardId: source, sourceCardId: source, requiresPreviousSuccess: true }];
-    },
+    condition: (state, actor, source) => openFieldZones(state, actor).length > 0 && !conflictsWithUniqueV2(state, actor, source),
+    targeting: (state, actor) => ({ choices: openFieldZones(state, actor).map(zoneChoice), min: 1, max: 1, prompt: "选择此卡的放置战区", choiceKind: "mixed" }),
+    buildOperations: (_state, _actor, source, [zone]) => [
+      { kind: "PLACE_FIELD", cardId: source, destination: parseZone(zone), sourceCardId: source },
+    ],
   },
+  machineContinuation("SP01-024", "mecha-pilot-penny-attach", "CARD_PLACED_FIELD_BY_EFFECT"),
   {
     cardNo: "SP01-025",
     effectId: "gunfire-negotiation-attack-banish",

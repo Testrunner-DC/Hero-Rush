@@ -1,5 +1,6 @@
 export * from "./implementation";
 export * from "./coverage";
+export { effectNumberV2 } from "./reprints";
 export * from "./starterContinuous";
 export * from "./starterEffects";
 export * from "./starterEffectsSd03Sd04";

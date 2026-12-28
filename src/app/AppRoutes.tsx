@@ -14,6 +14,7 @@ const cardRoutes = {
   "/search": () => import("../pages/CardSearchPage"),
   "/builder": () => import("../pages/DeckBuilderPage"),
   "/plaza": () => import("../pages/DeckPlazaPage"),
+  "/plaza/detail": () => import("../pages/PublicDeckPage"),
   "/battle": () => import("../pages/BattlePageV2"),
   "/battle/sandbox": () => import("../pages/BattleSandboxPageV2"),
 };
@@ -24,6 +25,7 @@ const CardSearchPage = lazy(cardRoutes["/search"]);
 const ChatPage = lazy(() => import("../pages/ChatPage"));
 const DeckBuilderPage = lazy(cardRoutes["/builder"]);
 const DeckPlazaPage = lazy(cardRoutes["/plaza"]);
+const PublicDeckPage = lazy(cardRoutes["/plaza/detail"]);
 const HelpPage = lazy(() => import("../pages/HelpPage"));
 const ProfilePage = lazy(() => import("../pages/ProfilePage"));
 const SettingsPage = lazy(() => import("../pages/SettingsPage"));
@@ -51,7 +53,7 @@ export default function AppRoutes() {
   const cardRoute = needsCards(pathname);
   useEffect(() => {
     if (db || !cardRoute) return;
-    const route = pathname.toLowerCase().replace(/\/+$/, "") as keyof typeof cardRoutes;
+    const route = (pathname.startsWith("/plaza/") ? "/plaza/detail" : pathname.toLowerCase().replace(/\/+$/, "")) as keyof typeof cardRoutes;
     void cardRoutes[route]?.().catch(() => {});
   }, [db, pathname, cardRoute]);
   if (restoreFailed) return <RetryPage />;
@@ -63,6 +65,8 @@ export default function AppRoutes() {
     <Route path="/login" element={<AuthPage />} /><Route path="/chat" element={<ChatPage />} />
     <Route path="/search" element={db && <CardSearchPage db={db} cardMap={cardMap} />} />
     <Route path="/plaza" element={db && <DeckPlazaPage db={db} cardMap={cardMap} onLoadDeck={decks.loadDeckFromPlaza} />} />
+    <Route path="/plaza/:source/:deckId" element={db && <PublicDeckPage db={db} cardMap={cardMap} />} />
+    <Route path="/plaza/:source/:deckId/image" element={db && <PublicDeckPage db={db} cardMap={cardMap} legacyImageLink />} />
     <Route path="/builder" element={db && <DeckBuilderPage db={db} cardMap={cardMap} deckName={decks.deckName} setDeckName={decks.setDeckName} mainDeck={decks.mainDeck} rushDeck={decks.rushDeck} resetRush={decks.resetRush} stats={decks.stats} savedDecks={decks.savedDecks} onAdd={decks.addToDeck} onSelectPrint={decks.selectPrint} onRemove={decks.removeFromDeck} onClear={decks.clearDeck} onSave={decks.saveDeck} onSaveAs={decks.saveDeckAs} onLoad={decks.loadDeck} onDelete={decks.deleteDeck} onShare={decks.shareDeck} />} />
     <Route path="/battle" element={db && <BattlePageV2 db={db} savedDecks={decks.savedDecks} cardMap={cardMap} />} />
     <Route path="/battle/sandbox" element={db && <BattleSandboxPageV2 db={db} />} />

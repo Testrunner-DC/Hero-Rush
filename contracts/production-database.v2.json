@@ -4,12 +4,14 @@
     "003_match_recovery_v2.sql",
     "004_match_facts_replay_outbox_v2.sql",
     "005_platform_write_governance_v1.sql",
-    "006_production_readiness_v2.sql"
+    "006_production_readiness_v2.sql",
+    "007_match_replay_retention_v2.sql"
   ],
   "tables": [
     "match_command_results",
     "match_facts_v2",
     "match_outbox_v2",
+    "match_replay_holds_v2",
     "platform_command_receipts_v1",
     "platform_write_audit_v1"
   ],
@@ -21,6 +23,7 @@
     "claim_match_outbox_v2",
     "complete_match_outbox_v2",
     "prune_match_replay_v2",
+    "run_match_replay_retention_v2",
     "execute_platform_command_v1",
     "hero_rush_schema_preflight_v2"
   ],

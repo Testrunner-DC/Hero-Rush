@@ -1,3 +1,4 @@
+import { abilityCaption } from "../../features/battle/presentation/abilityCaption";
 import LocalizedCardFace from "../LocalizedCardFace";
 import CompactCard from "../CompactCard";
 import { useLocale } from "../../i18n/locale";
@@ -6,10 +7,11 @@ import { useCardText } from "../../i18n/cardText";
 import type { Card, OfficialKeywordV2, VisibleCardV2 } from "@hero-rush/game-core";
 import { type ZoneEffectAction } from "../../features/battle/presentation/decisionPresentationV2";
 
+export const RUSH_CARD_BACK_URL = "/assets/battle/card-back-rush.png";
 export const MAIN_CARD_BACK_URL = "/assets/battle/card-back-main.png";
 const BATTLE_CARD_WIDTH = 64;
 const ATTACHMENT_OFFSET = 18;
-const KEYWORD_LABELS: Record<OfficialKeywordV2, string> = {
+export const KEYWORD_LABELS: Record<OfficialKeywordV2, string> = {
   counter: "应对",
   intercept: "拦截",
   combo: "连击",
@@ -34,6 +36,7 @@ export interface SharedCardProps {
   selectedCardIds: ReadonlySet<string>;
   selectableCardIds: ReadonlySet<string>;
   cardEmphasis: ReadonlyMap<string, CardEmphasisV2>;
+  fieldPower?: (id: string) => (() => void) | undefined;
   onCardClick?: (instanceId: string) => void;
   onCardFocus?: (card: VisibleCardV2) => void;
   exhaustedCardIds: ReadonlySet<string>;
@@ -50,7 +53,7 @@ export function CardActionMenu({ cardId, actions }: { cardId: string; actions: C
       data-ui-contract="hero-rush-v2-card-actions">
       {actions.canDeploy && <button type="button" onClick={(event) => { event.stopPropagation(); actions.onDeploy(); }} className="whitespace-nowrap rounded bg-amber-300 px-3 py-2 text-xs font-bold text-stone-950">{t("Deploy", "基地部署", "วางฐาน")}</button>}
       {actions.canSummon && <button type="button" onClick={(event) => { event.stopPropagation(); actions.onSummon(); }} className="whitespace-nowrap rounded bg-cyan-600 px-3 py-2 text-xs font-bold text-white">{t("Call", "号召", "เรียก")}</button>}
-      {actions.effectIds.map((effectId, index) => <button key={effectId} type="button" onClick={(event) => { event.stopPropagation(); actions.onActivateEffect(effectId); }} className="whitespace-nowrap rounded bg-emerald-600 px-3 py-2 text-xs font-bold text-white">{actions.effectIds.length === 1 ? battleLabel(actions.effectLabel ?? "起动效果", t) : `${battleLabel(actions.effectLabel ?? "效果", t)} ${index + 1}`}</button>)}
+      {actions.effectIds.map((effectId, index) => <button key={effectId} data-ability={index} aria-label={actions.effectIds.length === 1 ? battleLabel(actions.effectLabel ?? "起动效果", t) : undefined} type="button" onClick={(event) => { event.stopPropagation(); actions.onActivateEffect(effectId); }} className="whitespace-nowrap rounded bg-emerald-600 px-3 py-2 text-xs font-bold text-white">{abilityCaption(effectId, t) ?? (actions.effectIds.length === 1 ? battleLabel(actions.effectLabel ?? "起动效果", t) : `${battleLabel(actions.effectLabel ?? "效果", t)} ${index + 1}`)}</button>)}
     </div>
   );
 }
@@ -137,7 +140,7 @@ export function CardTile({ card, definition, selected, selectable, emphasis: mar
         </span>}
       </span>
       {restriction && <span className="hra-move-reason" aria-hidden="true">{moveRestrictionText(card, t, true)}</span>}
-      {badge && <span aria-hidden="true" className={`absolute right-0 top-0 rounded-bl px-1 py-0.5 text-[9px] font-black text-stone-950 ${emphasis === "attacker" ? "bg-amber-300" : emphasis === "battle-target" ? "bg-rose-300" : emphasis === "adjustable" ? "bg-violet-300" : "bg-cyan-300"}`}>{badge}</span>}
+      {badge && emphasis !== "effect-target" && emphasis !== "response" && <span aria-hidden="true" className={`absolute right-0 top-0 rounded-bl px-1 py-0.5 text-[9px] font-black text-stone-950 ${emphasis === "attacker" ? "bg-amber-300" : emphasis === "battle-target" ? "bg-rose-300" : emphasis === "adjustable" ? "bg-violet-300" : "bg-cyan-300"}`}>{badge}</span>}
     </button>
   );
 }
@@ -148,6 +151,11 @@ export function CardWithAttachments({ card, attachmentIds, attachedById, base = 
   attachedById: ReadonlyMap<string, VisibleCardV2>;
   base?: boolean;
 }) {
+  const { t } = useLocale();
+  const copy = useCardText();
+  const start = common.fieldPower?.(card.instanceId);
+  const definition = common.cardByDefinitionId.get(card.definitionId);
+  const label = start && [t("Activate", "发动效果", "ใช้เอฟเฟกต์"), definition && copy(definition).name].filter(Boolean).join(" · ");
   const useShortFace = common.compactBattleCards;
   const width = useShortFace && !base ? 86 : BATTLE_CARD_WIDTH;
   const height = useShortFace ? Math.ceil(width * 759 / 746) : 92;
@@ -155,7 +163,16 @@ export function CardWithAttachments({ card, attachmentIds, attachedById, base = 
   return (
     <div className="relative shrink-0 overflow-visible" data-attachment-host={card.instanceId} data-ui-contract="hero-rush-v2-horizontal-attachments" style={{ width: `calc(var(--unit-width, ${width}px) + ${attachedCards.length * ATTACHMENT_OFFSET}px)`, height: `var(--unit-height, ${height}px)` }}>
       {attachedCards.map((attached, index) => <div key={attached.instanceId} className="absolute left-0 top-0" style={{ transform: `translateX(${(index + 1) * ATTACHMENT_OFFSET}px)`, zIndex: index + 1 }} data-attached-to={card.instanceId}><CardTile card={attached} definition={common.cardByDefinitionId.get(attached.definitionId)} selected={common.selectedCardIds.has(attached.instanceId)} selectable={common.selectableCardIds.has(attached.instanceId)} emphasis={common.cardEmphasis.get(attached.instanceId)} onClick={() => common.onCardClick?.(attached.instanceId)} onFocus={() => common.onCardFocus?.(attached)} useShortFace={useShortFace} exhausted={common.exhaustedCardIds.has(attached.instanceId)} /></div>)}
-      <div className="absolute left-0 top-0 z-40"><CardTile card={card} definition={common.cardByDefinitionId.get(card.definitionId)} selected={common.selectedCardIds.has(card.instanceId)} selectable={common.selectableCardIds.has(card.instanceId)} emphasis={common.cardEmphasis.get(card.instanceId)} onClick={() => common.onCardClick?.(card.instanceId)} onFocus={() => common.onCardFocus?.(card)} useShortFace={useShortFace} exhausted={common.exhaustedCardIds.has(card.instanceId)} /></div>
+      <div className="absolute left-0 top-0 z-40"><CardTile card={card} definition={common.cardByDefinitionId.get(card.definitionId)} selected={common.selectedCardIds.has(card.instanceId)} selectable={common.selectableCardIds.has(card.instanceId)} emphasis={common.cardEmphasis.get(card.instanceId)} onClick={() => common.onCardClick?.(card.instanceId)} onFocus={() => common.onCardFocus?.(card)} useShortFace={useShortFace} exhausted={common.exhaustedCardIds.has(card.instanceId)} />
+        {start && <button type="button" className="hra-power-button" title={label} aria-label={label}
+          aria-haspopup="dialog" onClick={start}>
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M8 1H31L27 23 20 31H1L4 8Z" fill="#101831" stroke="#fece46" strokeWidth="1.5"/>
+            <path d="M17 5H25L18 14H24L9 28 13 18H7Z" fill="#ffdb59"/>
+            <path d="M17 5H25L18 14H11Z" fill="#fff0a5"/>
+          </svg>
+        </button>}
+      </div>
     </div>
   );
 }

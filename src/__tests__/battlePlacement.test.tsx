@@ -103,7 +103,8 @@ describe("rendered battle workspace", () => {
     const html = renderToStaticMarkup(<MemoryRouter><LocaleProvider>
       <BattleScreen db={db} view={view} events={[{ type: "GAME_WON", winner: 1 }]} onSubmitMulligan={vi.fn()} onSubmitGameCommand={vi.fn()} />
     </LocaleProvider></MemoryRouter>);
-    expect(html.split('class="hra-match-log')[1].split("</aside>")[0]).toContain("LogWinner");
+    expect(html.split('hero-rush-v2-match-controls')[1].split("</aside>")[0]).toContain("LogWinner");
+    expect(html.split('hero-rush-v2-card-detail-reserved-column')[1].split("</aside>")[0]).not.toContain("LogWinner");
     expect(html).not.toContain("private-state");
     expect(html).not.toContain(">" + view.rulesetVersion + "<");
     expect(html.match(/aria-current="step"/g)).toHaveLength(1);
@@ -111,6 +112,7 @@ describe("rendered battle workspace", () => {
     expect(html.match(/data-phase-role="reminder"/g)).toHaveLength(1);
     expect(html.match(/data-counter=/g)).toHaveLength(2);
     const pitch = html.split("<main ")[1].split("</main>")[0];
+    expect(pitch).toContain("hero-rush-v2-phase-strip");
     expect(pitch.match(/data-perspective=/g)).toHaveLength(2);
     expect(pitch).not.toContain("data-counter=");
     for (const zone of ["vanguard", "rear", "flankLeft", "flankRight"]) {
@@ -128,7 +130,8 @@ describe("rendered battle workspace", () => {
     </LocaleProvider>);
     expect(render()).toBe("");
     view.viewer = 1;
-    expect(render()).toMatch(/Pass|否，跳过应对|ผ่าน/);
+    expect(render()).toMatch(/Pass|跳过应对|ผ่าน/);
+    expect(render()).toContain('aria-keyshortcuts="Space"');
     view.availableActions = [];
     expect(render()).toBe("");
   });

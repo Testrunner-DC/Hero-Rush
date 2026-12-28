@@ -66,7 +66,9 @@ describe("player-facing battle lobby", () => {
   ])("shows guidance only when needed in %s", (locale, practice, reconnect, invalidMove) => {
     vi.stubGlobal("localStorage", { getItem: () => locale });
     const lobby = render();
-    expect(lobby).toContain("HeroRushArena");
+    expect(lobby).toContain("<h1>");
+    expect(lobby).toContain('class="hra-duel"');
+    expect(lobby).not.toContain('href="/"');
     expect(lobby).toContain(practice);
     expect(lobby).not.toMatch(/role="status"|V2|连接|Connected|เชื่อมต่อ|服务器|server|快照|SANDBOX/i);
     online.status = "reconnecting";

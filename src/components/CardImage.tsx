@@ -16,8 +16,9 @@ import {
 } from "../lib/cardAssets";
 import { useLocale } from "../i18n/locale";
 
+import "./CardImage.css";
+
 interface CardImageProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, "src"> {
-  faceLanguage?: FaceLanguage;
   cardId: string;
   legacyUrl?: string;
   intent?: CardImageIntent;
@@ -25,7 +26,7 @@ interface CardImageProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, "src"
 
 export default function CardImage(props: CardImageProps) {
   const { locale } = useLocale();
-  const faceLanguage = props.faceLanguage ?? faceLanguageFor(locale);
+  const faceLanguage = faceLanguageFor(locale);
   const key = JSON.stringify([props.cardId, props.legacyUrl, props.intent, faceLanguage]);
   return <PrintImage key={key} {...props} faceLanguage={faceLanguage} />;
 }
@@ -61,7 +62,8 @@ function PrintImage({
       decoding={decoding}
       data-card-asset-source={active.kind}
       data-face-pending={!sources || undefined}
-      data-face-language={active.faceLanguage ?? (active.kind === "legacy" ? "zh" : undefined)}
+      data-art-only={active.artOnly}
+      data-face-language={active.artOnly ? undefined : active.faceLanguage ?? (active.kind === "legacy" ? "zh" : undefined)}
       onLoad={(event) => {
         if (!sources) return;
         markCardAssetLoaded(active);

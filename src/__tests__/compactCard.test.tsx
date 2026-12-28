@@ -45,7 +45,7 @@ describe("compact card presentation", () => {
 
   it("never crops Rush Point art on the board", () => {
     const rush = db.cards.find((card) => card.card_type === 2)!;
-    const rushHtml = renderToStaticMarkup(<CompactCard card={rush} intent="board" />);
+    const rushHtml = renderToStaticMarkup(<LocaleProvider><CompactCard card={rush} intent="board" /></LocaleProvider>);
     expect(rushHtml).toContain("hr-rush-art");
     expect(rushHtml).not.toContain("hr-compact-card__stats");
   });

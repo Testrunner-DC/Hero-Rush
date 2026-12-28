@@ -92,7 +92,7 @@ describe("BP02 role and zone interactions", () => {
     expect(answer(location, "zone:flankLeft").players[actor].field.flankLeft).toEqual([id]);
   });
 
-  it.each([3, 4])("BP02-027 resolves placement before rechecking the BP02-026 hand trigger (BASE %i)", count => {
+  it.each([3, 4])("BP02-027 resolves placement then keeps the BP02-026 trigger earned in hand (BASE %i)", count => {
     const { state, own, foe, actor, putPrinted, put } = fixture();
     const id = putPrinted(own.field.rear, "BP02-027");
     const torch = putPrinted(own.hand, "BP02-026");
@@ -107,8 +107,10 @@ describe("BP02 role and zone interactions", () => {
     expect(location.decision?.choices).toContain("zone:vanguard");
     const loss = answer(location, "zone:vanguard");
     expect(loss.players[actor].field.vanguard).toContain(torch);
-    expect(loss.decision).toBeNull();
-    expect(effectiveValueV2(loss, enemy, "power")).toBe(5000);
+    expect(loss.decision?.choices).toEqual([enemy]);
+    const after = answer(loss, enemy);
+    expect(effectiveValueV2(after, enemy, "power")).toBe(4000);
+    expect(after.decision).toBeNull();
   });
 
   it("BP02-029 can redeploy the same character to its former slot", () => {

@@ -19,13 +19,13 @@
 :root[data-theme=dark] :where(input,select,textarea):not([class*="bg-"]){background-color:var(--surface)}
 :root[data-theme=dark] option{color:var(--ink);background:var(--surface)}
 .scrollbar-thin::-webkit-scrollbar-thumb{background:var(--line)}
-.hra-shell:where(:not([data-page=battle],[data-page=home])) main h1 {
+:is(.hra-shell:where(:not([data-page=battle],[data-page=home])) main, .hra-lobby-cover) h1 {
   color:var(--ink);font-size:clamp(1.4rem,2.15vw,2.1rem);line-height:1.22;font-weight:950;
   font-style:italic;text-transform:uppercase;letter-spacing:-.025em;
 }
-.hra-shell:where(:not([data-page=battle],[data-page=home])) main h1::before{
+:is(.hra-shell:where(:not([data-page=battle],[data-page=home])) main, .hra-lobby-cover) h1::before{
   content:"";display:inline-block;vertical-align:-.1em;transform:skewX(-18deg);
-  height:.93em;width:.21em;background:var(--ink);box-shadow:.28em 0 var(--gold);margin-inline:.09em .55em;
+  height:.93em;width:.21em;background:currentColor;box-shadow:.28em 0 var(--gold);margin-inline:.09em .55em;
 }
 .hra-shell:is([data-page=help],[data-page=settings],[data-page=login],[data-page=profile],[data-page=replays],[data-page=chat],[data-page=admin],[data-page=observe]) main>div{
   background:var(--facets),var(--paper);
@@ -43,11 +43,9 @@
 .hra-shell:is([data-page=help],[data-page=login],[data-page=chat],[data-page=profile]) main :is(a,button):is(.bg-red-700,.bg-red-500,.bg-red-600,.bg-\[\#b71c1c\]):hover{
   background:#ffed88;
 }
-[data-page=help] main header{
-  padding:clamp(18px,4vw,36px);background:linear-gradient(90deg,#141830 0%,#101633da 58%,transparent),url("./storm.webp") center/cover;border-left:6px solid var(--gold);
-}
+
 .hra-shell[data-page=help] main header h1{color:white;font-size:clamp(1.9rem,3.4vw,3rem)}
-[data-page=help] main header p.text-slate-600{color:#e3e9ff;max-width:75%;text-shadow:0 1px 3px #02041f}
+[data-page=help] main header p.text-slate-600{color:#e3e9ff;text-shadow:0 1px 3px #02041f}
 [data-page=help] main ul{counter-reset:step}
 [data-page=help] main ul li:last-child{grid-column:1/-1}
 [data-page=help] main header h1::before{background:#fff}
@@ -80,5 +78,6 @@ main[data-result] {background:var(--facets),var(--paper);color:var(--ink)}
 :where([role=dialog],dialog) :is(h2,h3){font-weight:900}
 :where([role=dialog],dialog) button.rounded-lg{border-radius:3px}
 @media(prefers-reduced-motion:reduce){
-  :where(.hra-shell, [role=dialog]) *{transition-duration:0s!important;animation-duration:0s!important;animation-iteration-count:1!important}
+  /* The battle root already resolves the system preference and explicit player override. */
+  :where(.hra-shell, [role=dialog]) *:not(:where([data-arena-motion=on], [data-arena-motion=on] *)){transition-duration:0s!important;animation-duration:0s!important;animation-iteration-count:1!important}
 }

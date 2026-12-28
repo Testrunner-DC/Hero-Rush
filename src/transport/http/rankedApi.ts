@@ -14,6 +14,24 @@ export interface RankedTable {
   players: number;
   me: Standing;
   leaders: Standing[];
+  environment: RankedEnvironment;
+  attributes: Record<string, { name: string; color: string }>;
+}
+
+export interface RankedEnvironment {
+  matches: number;
+  totalAppearances: number;
+  classifiedAppearances: number;
+  minimumDecided: number;
+  rows: {
+    id: string;
+    name: Record<"en" | "zh" | "th", string>;
+    colorVariants: { colors: number[]; appearances: number }[];
+    appearances: number;
+    decided: number;
+    playRate: number;
+    winRate: number | null;
+  }[];
 }
 
 export async function loadRankings(token: string, signal: AbortSignal): Promise<RankedTable> {

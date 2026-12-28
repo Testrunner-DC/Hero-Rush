@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "source": "public/cards.json",
-  "sourceHash": "3fdc35a555382847055fa0244c39f5afa5a87e183a0d2e00f7d93b800e56b62f",
+  "sourceHash": "9d2e9b047faca01e099014726a626116a68df7d9cd8f96cca6591026a120de49",
   "rulesetVersion": "1.04",
   "counts": {
     "ruleCards": 645,
@@ -6848,8 +6848,9 @@
     },
     {
       "ruleCardId": "SP01-065",
+      "effectCardNo": "EB01-014",
       "canonicalPrintId": "SP01-065-GR",
-      "ruleContentHash": "3eeed61aa5a3327e5501f4b66497a7d4f2c70260917ebbd1a8e22b3d527451ff",
+      "ruleContentHash": "84ba8085f9ce42e1bd500bfdd3432bc2ad7f5e49c43ee4de0af29b04019ff5f9",
       "printIds": [
         "SP01-065-GR",
         "SP01-065-MR"
@@ -13963,6 +13964,7 @@
     "SP01-023:spider-nemesis-venom-boost",
     "SP01-023:spider-nemesis-venom-knull",
     "SP01-024:continuous-mecha-pilot-machine-penalty",
+    "SP01-024:mecha-pilot-penny-attach",
     "SP01-024:mecha-pilot-penny-return",
     "SP01-025:gunfire-negotiation-attack-banish",
     "SP01-025:gunfire-negotiation-summon-search",
@@ -14027,6 +14029,7 @@
     "SP01-053:spider-nemesis-riot-attach",
     "SP01-054:spider-nemesis-lash-banish",
     "SP01-054:spider-nemesis-lash-move",
+    "SP01-055:spider-nemesis-vulture-attach",
     "SP01-055:spider-nemesis-vulture-move",
     "SP01-056:spider-nemesis-rhino-move",
     "SP01-057:burn-loot-hand",
@@ -14044,8 +14047,6 @@
     "SP01-063:spider-companion-black-cat-random-cover",
     "SP01-064:dual-destiny-action-swap",
     "SP01-064:dual-destiny-turn-swap",
-    "SP01-065:destiny-resonance-action-swap",
-    "SP01-065:destiny-resonance-turn-swap",
     "SP01-066:keyword-unique",
     "SP01-066:multiverse-repair-strange",
     "SP01-067:continuous-anti-venom-effect-loss",

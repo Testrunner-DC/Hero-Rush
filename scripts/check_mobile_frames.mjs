@@ -114,10 +114,12 @@ async function measure(page, session, phase, action) {
     await page.evaluate(({ phase, hand, base, ready }) => {
       const frames = [], values = new Set();
       const before = document.querySelector(hand)?.scrollLeft ?? 0;
-      let start = 0, tick, firstChange, pulseFrames = 0, visibleCards = 0, ended = false;
+      let start = 0, tick, firstChange, flightFrames = 0, pulseFrames = 0, visibleCards = 0, ended = false;
       const frame = () => {
         frames.push(performance.now() - start);
         const row = document.querySelector(hand);
+        const flight = document.querySelector(".hra-flight");
+        if (flight && Number(getComputedStyle(flight).opacity) > .1) flightFrames++;
         const pulse = document.querySelector('[data-arena-cue="deploy"]');
         if (pulse) {
           const r = pulse.getBoundingClientRect();
@@ -153,7 +155,7 @@ async function measure(page, session, phase, action) {
           const r = card.getBoundingClientRect();
           if (r.left < innerWidth && r.right > 0 && r.bottom > 0 && r.top < innerHeight) visibleCards++;
         }
-        return { frames, firstChange, changes: values.size, pulseFrames, visibleCards, duration: performance.now() - start };
+        return { frames, firstChange, changes: values.size, flightFrames, pulseFrames, visibleCards, duration: performance.now() - start };
       };
     }, { phase, hand, base, ready });
     await action();
@@ -213,11 +215,11 @@ async function run(browser, threads) {
     await page.goto(origin + "/battle", { waitUntil: "domcontentloaded" });
     await button(page, "Practice").tap();
     await button(page, "Start practice").tap();
-    const modal = page.locator(ui("mulligan-modal"));
-    const keep = button(modal, "Keep hand");
+    const openingHand = page.locator(ui("opening-hand"));
+    const keep = button(openingHand, "Keep hand");
     stage = "first mulligan";
     await keep.waitFor();
-    const first = await modal.locator(ui("mulligan-six-card-grid") + " button").first().elementHandle();
+    const first = await openingHand.locator(ui("mulligan-six-card-grid") + " button").first().elementHandle();
     await keep.tap();
     await first.waitForElementState("hidden");
     await first.dispose();
@@ -233,7 +235,8 @@ async function run(browser, threads) {
     });
     assert(open.visibleCards > 0);
     const on = threads > 2;
-    assert.equal(await page.locator(".hra-match").getAttribute("data-arena-motion"), on ? "on" : "off");
+    assert.equal(await page.locator(".hra-match").getAttribute("data-arena-motion"), "on");
+    assert.equal(await page.locator(".hra-match").getAttribute("data-motion-quality"), on ? "full" : "lite");
     stage = "swipe";
     const row = page.locator(hand);
     const scroll = await measure(page, session, "swipe", async () => swipe(session, row));
@@ -254,6 +257,7 @@ async function run(browser, threads) {
       await page.locator(base).waitFor();
       await delay(460);
     });
+    assert(effect.flightFrames > 0, JSON.stringify(effect));
     assert(on ? effect.changes > 1 && effect.pulseDraws > 0 : !effect.pulseFrames, JSON.stringify(effect));
     await page.locator('[data-arena-cue]').waitFor({ state: "detached" });
     assert.equal(wire.commands, 3);
@@ -269,7 +273,7 @@ async function run(browser, threads) {
     assert.equal(detail.variant, "detail-960.webp");
     assert(detail.width > 480 && detail.height > detail.width);
     assert.deepEqual(errors, []);
-    console.log(JSON.stringify({ viewport, cpu, threads, motion: on, seed, browser: browser.version(),
+    console.log(JSON.stringify({ viewport, cpu, threads, quality: on ? 'full' : 'lite', seed, browser: browser.version(),
       opening, deployed, detail, simulatedWebSocket: wire, open, scroll, effect }, (_, item) =>
       typeof item === "number" ? Number(item.toFixed(2)) : item, 2));
   } finally {

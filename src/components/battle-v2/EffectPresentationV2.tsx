@@ -1,88 +1,133 @@
+import { useEffect, useMemo, useRef, useState, type RefObject, type ReactNode } from "react";
+import type { BattleViewV2, CardDatabase } from "@hero-rush/game-core";
 import { useLocale } from "../../i18n/locale";
 import { useCardText } from "../../i18n/cardText";
 import { battleLabel } from "../../i18n/battle";
-import { useEffect, useRef, useState } from "react";
-import { type CardDatabase, type GameEventV2 } from "@hero-rush/game-core";
 import LocalizedCardFace from "../LocalizedCardFace";
+import { effectExcerpt } from "../../features/battle/presentation/effectExcerpt";
+import { playEffectSound } from "../../features/battle/presentation/battleSound";
+import { useBattleFeedback, useBattleMotion } from "../../hooks/useBattleFeedback";
+import { effectOrigin, useEffectEntrance } from "./useEffectEntrance";
+import { effectBeats, isOwnActivation, openPrints, pendingEffect, type EffectBeat } from "../../features/battle/presentation/effectHistory";
 import { newBattleEvents } from "../../features/battle/presentation/newBattleEvents";
+import { KEYWORD_LABELS } from "./BattleCardV2";
+import "./effectTrace.css";
 
-type EffectPresentedEventV2 = Extract<GameEventV2, { type: "EFFECT_PRESENTED" }>;
+const activationLabels = { action: "起动效果", response: "应对·起动", trigger: "触发效果" };
 
-const activationLabels: Record<EffectPresentedEventV2["activation"], string> = {
-  action: "起动效果",
-  response: "应对起动",
-  trigger: "触发效果",
-};
-
-function isEffectPresentedEvent(event: unknown): event is EffectPresentedEventV2 {
-  return Boolean(event && typeof event === "object" && (event as { type?: unknown }).type === "EFFECT_PRESENTED");
-}
-
-export default function EffectPresentationV2({ events, db }: { events: readonly unknown[]; db: CardDatabase }) {
-  const { locale, t } = useLocale();
-  const cardText = useCardText();
-  const cursorRef = useRef(events);
-  const [queue, setQueue] = useState<EffectPresentedEventV2[]>([]);
-  const [active, setActive] = useState<EffectPresentedEventV2 | null>(null);
+// This queue is only a presentation cursor over events already received.
+// Decisions are shown immediately, independently of animation or playback.
+function useEffectPlayback(events: readonly unknown[], view: BattleViewV2) {
+  const cursor = useRef({ events, revision: view.revision });
+  const [beats, setBeats] = useState<EffectBeat[]>([]);
+  const waiting = useMemo(() => pendingEffect(view), [view]);
+  const active = waiting ?? beats[0];
+  const duration = beats.length > 8 ? 380 : beats.length > 1 ? 830 : 2200;
+  const sequence = useRef(0);
 
   useEffect(() => {
-    function dropHiddenEffects() {
-      if (!document.hidden) return;
-      setQueue([]);
-      setActive(null);
-    }
-    document.addEventListener("visibilitychange", dropHiddenEffects);
-    return () => document.removeEventListener("visibilitychange", dropHiddenEffects);
+    function hide() { if (document.hidden) setBeats([]); }
+    document.addEventListener("visibilitychange", hide);
+    return () => document.removeEventListener("visibilitychange", hide);
   }, []);
 
   useEffect(() => {
-    const previous = cursorRef.current;
-    cursorRef.current = events;
-    if (document.hidden) return;
-    const incoming = newBattleEvents(previous, events).filter(isEffectPresentedEvent);
-    if (incoming.length > 0) setQueue(current => [...current, ...incoming].slice(-4));
-  }, [events]);
+    const previous = cursor.current;
+    cursor.current = { events, revision: view.revision };
+    if (document.hidden || view.revision < previous.revision || view.status !== "playing" || !events.length) {
+      setBeats(current => current.length ? [] : current);
+      return;
+    }
+    const incoming = effectBeats(newBattleEvents(previous.events, events)).filter(beat => !isOwnActivation(beat, view.viewer));
+    if (!incoming.length) return;
+    setBeats(current => {
+      // Obsolete events already evicted from the rolling log must not extend
+      // playback indefinitely, especially during a replay fast-forward.
+      const next = [...current, ...incoming];
+      return next.length > events.length ? next.slice(-events.length) : next;
+    });
+  }, [events, view.revision, view.status, view.viewer]);
 
   useEffect(() => {
-    if (active || queue.length === 0 || document.hidden) return;
-    setActive(queue[0]);
-    setQueue((current) => current.slice(1));
-  }, [active, queue]);
-
-  const duration = queue.length ? 1200 : 3000;
-  useEffect(() => {
-    if (!active) return;
-    const timer = window.setTimeout(() => setActive(null), duration);
+    if (!active || waiting) return;
+    const timer = window.setTimeout(() => {
+      sequence.current++;
+      setBeats(current => current[0] === active ? current.slice(1) : current);
+    }, duration);
     return () => window.clearTimeout(timer);
-  }, [active, duration]);
+  }, [active, duration, waiting]);
 
-  if (!active) return null;
-  const card = db.cards.find((item) => item.id === active.definitionId);
+  return { active, duration, waiting: !!waiting, following: waiting ? [] : beats.slice(1), sequence: sequence.current };
+}
+
+function Playback({ children, pitch, origin, fast, compact }: {
+  children: ReactNode; pitch: RefObject<HTMLElement>; origin?: string; fast: boolean; compact: boolean;
+}) {
+  const panel = useRef<HTMLDivElement>(null);
+  const { motion } = useBattleMotion();
+  useEffectEntrance(panel, pitch, origin, motion, false, fast);
+  return <div className="hra-playback" data-compact={compact || undefined}>
+    <div ref={panel} className="hra-cast">{children}</div>
+  </div>;
+}
+
+export default function EffectPresentationV2({ events, db, view, hidden, pitch, compact = false }: {
+  pitch: RefObject<HTMLElement>;
+  events: readonly unknown[]; db: CardDatabase; view: BattleViewV2; compact?: boolean; hidden?: boolean;
+}) {
+  const { t } = useLocale();
+  const cardText = useCardText();
+  const { active, duration, waiting, following, sequence } = useEffectPlayback(events, view);
+  const { sound, volume } = useBattleFeedback();
+  const heard = useRef<EffectBeat>();
+  useEffect(() => {
+    if (!active || waiting || heard.current === active) return;
+    heard.current = active;
+    if (sound) void playEffectSound(active.activation, volume);
+  }, [active, waiting, sound, volume]);
+  if (!active || hidden) return null;
+
+  const card = db.cards.find(item => item.id === active.definitionId);
   const display = card && cardText(card);
-  const effectText = display?.effect.trim() || t("Resolving effect…", "卡牌效果正在处理。", "กำลังใช้เอฟเฟกต์…");
+  const excerpt = effectExcerpt(display?.effect ?? "", active.effectId, t);
+  const label = waiting
+    ? t("Choose", "选择中", "กำลังเลือก")
+    : battleLabel(activationLabels[active.activation], t);
 
-  return (
-    <div
-      key={`${active.sourceCardId}:${active.effectId}`}
-      style={{ animationDuration: duration + "ms" }}
-      data-activation={active.activation}
-      className="hero-effect-presentation pointer-events-none absolute inset-x-1 top-1 z-10 overflow-hidden rounded-lg bg-slate-950/95 p-2 text-white shadow-lg"
-      data-ui-contract="hero-rush-v2-effect-presentation"
-      aria-live="polite"
-    >
-      <div className="flex gap-2">
-        <div className="relative h-[74px] w-[53px] shrink-0 overflow-hidden rounded-[5px] bg-stone-800 shadow-lg">
-          {card ? <LocalizedCardFace card={card} intent="board" className="h-full w-full object-contain" /> : <span className="grid h-full place-items-center px-1 text-center text-[11px] text-white/55">{t("Card", "效果卡牌", "การ์ด")}</span>}
-          <span className="hero-effect-presentation-shine absolute inset-0" />
-        </div>
-        <div className="min-w-0 flex-1 py-0.5">
-          <span className="hra-effect-tag text-[11px] font-black tracking-wide">{battleLabel(activationLabels[active.activation], t)}</span>
-          <strong className="mt-0.5 block truncate text-[13px] text-white">{display?.name ?? t("Card effect", "卡牌效果", "เอฟเฟกต์การ์ด")}</strong>
-          {locale === "zh" && <p className="mt-0.5 text-xs font-bold leading-4 text-amber-100">{active.effectLabel}</p>}
-          <p className="mt-1 text-[11px] leading-4 text-white/65" style={{ display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{effectText}</p>
-        </div>
-      </div>
-      <div style={{ animationDuration: duration + "ms" }} className="hero-effect-presentation-progress absolute inset-x-0 bottom-0 h-[2px]" />
+  const result = active.results[0];
+  const targetId = result && ("targetCardId" in result ? result.targetCardId
+    : "cardId" in result ? result.cardId : "cardIds" in result ? result.cardIds[0] : null);
+  const print = targetId && openPrints(view).get(targetId);
+  const target = print && db.cards.find(item => item.id === print);
+  const value = result?.type === "CARD_VALUE_CHANGED" ? battleLabel(result.valueType, t) + " " + (result.delta > 0 ? "+" : "") + result.delta
+    : result?.type === "KEYWORD_GRANTED" ? "+ " + battleLabel(KEYWORD_LABELS[result.keyword], t)
+    : result?.type === "TURN_CARDS_DRAWN" ? t("Draw", "抽卡", "จั่ว") + " ×" + result.count
+    : result?.type === "BATTLE_BASE_MOVED" ? "→ " + battleLabel(result.destination, t)
+    : result ? battleLabel(result.type, t) + " ×" + result.cardIds.length : "";
+
+  const copy = <section className="hero-effect-presentation hra-fx-history hra-cast-copy"
+    data-compact={compact || undefined} data-waiting={waiting || undefined}
+    data-ui-contract="hero-rush-v2-effect-presentation" data-activation={active.activation}
+    aria-live="polite" aria-atomic="true">
+    <div className="hra-fx-lead">
+      <span className="hra-effect-tag">{label}</span>
+      <strong>{display?.name ?? t("Card effect", "卡牌效果", "เอฟเฟกต์การ์ด")}</strong>
+      {following.length > 0 && <b>› {following.length}</b>}
     </div>
-  );
+    {!waiting && excerpt && <p>{excerpt}</p>}
+    {result && <div className="hra-fx-result">
+      <span>{target ? cardText(target).name : t("Result", "结算", "ผล")}</span>
+      <b>{value}{active.results.length > 1 && " · +" + (active.results.length - 1)}</b>
+    </div>}
+    {!waiting && <div key={duration} style={{ animationDuration: duration + "ms" }}
+      className="hero-effect-presentation-progress absolute inset-x-0 bottom-0 h-[2px]" />}
+  </section>;
+
+  // Let the player see all possible targets as soon as a decision is due.
+  if (waiting) return copy;
+  return <Playback key={sequence} pitch={pitch} compact={compact} fast={duration < 900}
+    origin={effectOrigin(view, active.sourceCardId)}>
+    {card && <div className="hra-cast-face"><LocalizedCardFace card={card} intent="detail" loading="eager" /></div>}
+    {copy}
+  </Playback>;
 }

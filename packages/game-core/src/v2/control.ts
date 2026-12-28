@@ -40,6 +40,11 @@ export function cardControllerV2(state: GameStateV2, cardId: CardInstanceIdV2): 
   }
 }
 
+/** 301.25.a/o: an attached card keeps its printed features, but is not a character. */
+export function isAttachmentV2(state: GameStateV2, id: CardInstanceIdV2): boolean {
+  return Object.values(state.attachments).some(ids => ids.includes(id));
+}
+
 export function controlledAttachmentsV2(state: GameStateV2, seat: PlayerIndex): CardInstanceIdV2[] {
   return Object.entries(state.attachments)
     .flatMap(([host, cards]) => cardControllerV2(state, host) === seat ? cards : []);

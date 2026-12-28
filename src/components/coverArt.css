@@ -1,0 +1,12 @@
+/* Decorative artwork only. Reserve the upper panel of the print and let
+   the underlying page artwork carry the remaining space. */
+.hra-cover-slice {
+  aspect-ratio: 746 / 1041;
+  overflow: hidden;
+  pointer-events: none;
+  clip-path: inset(0 0 58% 0);
+}
+.hra-cover-slice > img { height: 100%; }
+.hra-deck-art .hra-cover-slice {
+  mask-image: linear-gradient(black 29%, transparent 40%);
+}

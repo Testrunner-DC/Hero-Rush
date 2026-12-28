@@ -19,6 +19,23 @@ else:
 
 
 class CardAssetReleaseTests(unittest.TestCase):
+    def test_portrait_removes_invisible_margins_in_all_sizes(self):
+        for landscape in (False, True):
+            card = Image.new("RGBA", (784, 1100), (0, 0, 0, 1))
+            card.paste("navy", (19, 29, 765, 1070))
+            if landscape:
+                card = card.transpose(Image.Transpose.ROTATE_270)
+            raw = io.BytesIO()
+            card.save(raw, "PNG")
+            for variant in release.VARIANTS.values():
+                data = release.encode_variant(raw.getvalue(), variant["width"], 74, framed=True)
+                with Image.open(io.BytesIO(data)) as result:
+                    width = min(746, variant["width"])
+                    self.assertEqual(result.size, (width, round(width * 1041 / 746)))
+                    self.assertEqual(result.convert("RGBA").getchannel("A").getextrema(), (255, 255))
+        with self.assertRaisesRegex(RuntimeError, "empty card"):
+            release.portrait_box(Image.new("RGBA", (20, 20)))
+
     def setUp(self):
         sandbox = tempfile.TemporaryDirectory()
         self.addCleanup(sandbox.cleanup)
@@ -81,6 +98,56 @@ class CardAssetReleaseTests(unittest.TestCase):
         self.image(image, "red")
         with self.assertRaisesRegex(RuntimeError, "English original changed"):
             register_archive(folder, self.assets)
+
+    def test_reviewed_chinese_archive_adds_only_ready_faces_to_the_candidate(self):
+        english_folder = self.root / "downloads/en-official-20261227/images/BP02"
+        ready, pending = "BP02-035-R", "BP02-036-R"
+        for print_id in (ready, pending):
+            self.cards.append({
+                "id": print_id, "card_no": print_id.rsplit("-", 1)[0], "rarity_code": "R",
+                "archiveFace": self.image(english_folder / f"{print_id}.png", "blue"),
+            })
+        self.write_database()
+        active = self.build()
+        folder = self.root / "downloads/reviewed-zh"
+        relative = f"images/BP02/{ready}.png"
+        image = folder / relative
+        digest = self.image(image, "green")
+        row = {"print_id": ready, "series": "BP02", "card_no": "BP02-035", "file": relative,
+               "rarity": "R", "zh_rarity": "R", "status": "ready",
+               "sha256": digest, "bytes": image.stat().st_size, "width": 248, "height": 350}
+        archive_manifest = {
+            "schema": 1, "source": {"language": "zh-CN"},
+            "counts": {"images_ready_for_precheck": 1, "pending_prints": 1, "prints_archived": 2,
+                       "bytes_ready": row["bytes"]},
+            "images": [row], "pending": [{"print_id": pending, "status": "pending-verification"}],
+        }
+        manifest_path = folder / "manifest.json"
+        release.atomic_json(manifest_path, archive_manifest)
+        index = self.original / "chinese-archive.json"
+        self.assertEqual(release.register_chinese_archive(self.assets, folder, False)["ready"], 1)
+        self.assertFalse(index.exists())
+        row["zh_rarity"] = "C"
+        release.atomic_json(manifest_path, archive_manifest)
+        with self.assertRaisesRegex(RuntimeError, "Invalid or duplicate Chinese archive print"):
+            release.register_chinese_archive(self.assets, folder, True)
+        self.assertFalse(index.exists())
+        row["zh_rarity"] = "R"
+        release.atomic_json(manifest_path, archive_manifest)
+        self.assertEqual(release.register_chinese_archive(self.assets, folder, True)["registered"], 1)
+        self.assertFalse((self.original / image.name).exists())
+        candidate = release.build_release(self.assets, release.MAX_TOTAL_BYTES, 2, stage_only=True)
+        output = self.assets / "releases" / candidate["assetVersion"] / self.current.name
+        self.assertEqual(release.audit_release(self.assets, output)["english"], 2)
+        self.assertEqual(release.read_manifest(self.current), active)
+        self.assertEqual(candidate["cards"][pending], active["cards"][pending])
+        self.assertEqual(candidate["cards"][ready]["contentHash"], digest)
+        self.assertEqual(candidate["cards"][ready]["localizedMetadata"]["en"]["contentHash"],
+                         active["cards"][ready]["contentHash"])
+        self.image(image, "red")
+        with self.assertRaisesRegex(RuntimeError, "Chinese archive checksum mismatch"):
+            release.build_release(self.assets, release.MAX_TOTAL_BYTES, 2, stage_only=True)
+        self.assertEqual(release.read_manifest(self.current), active)
 
     def test_archive_registered_in_place_and_revalidated(self):
         from scripts.import_english_faces import register_archive

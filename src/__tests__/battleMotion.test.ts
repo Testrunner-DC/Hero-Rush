@@ -56,6 +56,14 @@ describe("projected combat motion", () => {
       .toEqual({ kind: "hit", seat: 1, zone: "vanguard", card: "a" });
   });
 
+  it("only shows both impact sites for two actual defeats", () => {
+    const tie = { type: "CHARACTER_BATTLE_RESOLVED", targetId: "t", tied: true };
+    expect(cue({ ...tie, defeatedCardIds: ["t", "a"] })).toMatchObject({
+      seat: 1, card: "a", pairedHit: { seat: 0, card: "t", zone: "rear" },
+    });
+    expect(cue({ ...tie, defeatedCardIds: ["t"] })).toEqual({ kind: "hit", seat: 0, zone: "rear", card: "t" });
+  });
+
   it("links only a projected stat change from the active source", () => {
     const effect = { type: "EFFECT_PRESENTED", actor: 1, sourceCardId: "a" };
     const change = { type: "CARD_VALUE_CHANGED", targetCardId: "t" };

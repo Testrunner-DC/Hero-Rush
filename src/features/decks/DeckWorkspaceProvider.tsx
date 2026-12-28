@@ -45,6 +45,7 @@ interface DeckWorkspaceValue {
   saveDeckAs: (name: string) => void;
   loadDeck: (deck: Deck, source: "local" | "external") => void;
   loadDeckFromPlaza: (deck: Deck, source: "local" | "external") => void;
+  newDeckFromPlaza: () => void;
   deleteDeck: (name: string) => boolean;
   importDeck: (deck: Deck) => Deck | null;
   shareDeck: () => void;
@@ -67,7 +68,7 @@ export function DeckWorkspaceProvider({ children }: { children: ReactNode }) {
   const { db, cardMap } = useCardCatalog();
   const { t } = useLocale();
   const { pathname, search, hash } = useLocation();
-  const needsDecks = /^\/(builder|battle|plaza)(?:\/|$)/i.test(pathname);
+  const needsDecks = /^\/(?:builder|plaza)\/?$/i.test(pathname) || /^\/battle(?:\/|$)/i.test(pathname);
   const untitled = t("Untitled deck", "未命名卡组", "เด็คไม่มีชื่อ");
   const [draft] = useState(initialDraft);
   const [customName, setDeckName] = useState<string | null>(draft?.name ?? null);
@@ -88,8 +89,8 @@ export function DeckWorkspaceProvider({ children }: { children: ReactNode }) {
     if (!db || !needsDecks) return;
     let cancelled = false;
     setSavedDecks(getLocalDecks());
-    loadStarters()
-      .then((precons) => { if (!cancelled) setSavedDecks(ensureStarterDecks(precons, db)); })
+    loadStarters(db)
+      .then((starters) => { if (!cancelled) setSavedDecks(ensureStarterDecks(starters, db)); })
       .catch(() => { if (!cancelled) setSavedDecks(getLocalDecks()); });
     return () => { cancelled = true; };
   }, [db, needsDecks]);
@@ -182,6 +183,15 @@ export function DeckWorkspaceProvider({ children }: { children: ReactNode }) {
       colors: [...info.colors].map(attribute => db?.attributes[String(attribute)]?.name ?? "未知") };
   }, [cardMap, db, mainDeck, rushDeck]);
 
+  const newDeckFromPlaza = useCallback(() => {
+    if ((mainDeck.length || rushDeck.length) && loadSettings().confirmClearDeck && !window.confirm(t(
+      "Start a new deck and clear the current draft?", "新建卡组并清空当前草稿？", "สร้างเด็คใหม่และล้างฉบับร่างปัจจุบันหรือไม่?"))) return;
+    setDeckName(null);
+    setMainDeck([]);
+    setRushDeck([]);
+    navigate("/builder");
+  }, [mainDeck.length, rushDeck.length, navigate, t]);
+
   const value = useMemo<DeckWorkspaceValue>(() => ({
     deckName,
     setDeckName,
@@ -198,6 +208,7 @@ export function DeckWorkspaceProvider({ children }: { children: ReactNode }) {
     saveDeckAs: (name) => { const saved = persistDeck(name); if (saved) window.alert(t(`Saved as ${saved}`, `已另存为「${saved}」`, `บันทึกเป็น ${saved}`)); },
     loadDeck,
     loadDeckFromPlaza: (deck, source) => { loadDeck(deck, source); navigate("/builder"); },
+    newDeckFromPlaza,
     deleteDeck: name => writeLibrary(() => deleteLocalDeck(name)),
     importDeck,
     shareDeck: async () => {
@@ -206,7 +217,7 @@ export function DeckWorkspaceProvider({ children }: { children: ReactNode }) {
         window.alert(t("Link copied", "分享链接已复制到剪贴板", "คัดลอกลิงก์แล้ว"));
       }
     },
-  }), [loadDeck, importDeck, writeLibrary, addToDeck, selectPrint, deckName, mainDeck, rushDeck, navigate, persistDeck, removeFromDeck, savedDecks, stats, t]);
+  }), [loadDeck, importDeck, writeLibrary, addToDeck, selectPrint, deckName, mainDeck, rushDeck, navigate, newDeckFromPlaza, persistDeck, removeFromDeck, savedDecks, stats, t]);
 
   return <DeckWorkspaceContext.Provider value={value}>{children}</DeckWorkspaceContext.Provider>;
 }

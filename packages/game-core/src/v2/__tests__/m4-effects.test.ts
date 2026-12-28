@@ -703,6 +703,47 @@ describe("V2 M4 效果运行时骨架", () => {
     expect(ordered.events.some((event) => event.type === "TRIGGERS_ORDERED")).toBe(true);
   });
 
+  it("同时触发仅能跳过指定可选实例，恢复后保留排序和必发效果", () => {
+    const initial = actionState();
+    const actor = initial.activePlayer;
+    const player = initial.players[actor];
+    const source = player.hand.shift()!;
+    player.baseCards = [source];
+    for (const effectId of ["one", "two", "mandatory"]) {
+      registerEffectV2({
+        cardNo: initial.cards[source].cardNo, effectId, trigger: "BASE_DEPLOYED",
+        sourceZones: ["base"], optional: effectId !== "mandatory",
+        buildOperations: () => [{ kind: "DRAW", actor, count: 1 }],
+      });
+    }
+    const pending = submit(initial, actor, { type: "DEPLOY_BASE", cardId: player.hand[0] });
+    if (!pending.ok || pending.state.decision?.kind !== "ORDER_TRIGGERS") throw new Error("缺少触发排序");
+    const decision = pending.state.decision;
+    const preview = projectBattleViewV2(pending.state, actor, pending.stateHash).pendingDecision;
+    if (preview?.kind !== "ORDER_TRIGGERS") throw new Error("缺少排序信息");
+    const [one, two, mandatory] = ["one", "two", "mandatory"].map(effectId =>
+      preview.continuation.currentEffects.find(item => item.effectId === effectId)!);
+    expect([one.optional,two.optional,mandatory.optional]).toEqual([true,true,undefined]);
+    const order = (skippedTriggerIds: string[]) => submit(pending.state, actor, {
+      type: "ANSWER_DECISION", decisionId: decision.id, cardIds: [two.id,one.id,mandatory.id], skippedTriggerIds,
+    });
+    for (const invalid of [[mandatory.id], [one.id,one.id], ["unknown"]]) expect(order(invalid).ok).toBe(false);
+    const result = order([one.id]);
+    if (!result.ok || result.state.decision?.kind !== "OPTIONAL_EFFECT") throw new Error("错误地跳过另一效果");
+    expect(result.state.decision.continuation.effect.id).toBe(two.id);
+    const answer = { type:"ANSWER_DECISION" as const, decisionId:result.state.decision.id, cardIds:["resolve"] };
+    expect(submit(result.state,actor,{...answer,skippedTriggerIds:[one.id]}).ok).toBe(false);
+    const resumed = submit(JSON.parse(JSON.stringify(result.state)), actor, answer);
+    if (!resumed.ok) throw new Error(resumed.message);
+    expect(resumed.state.decision).toBeNull();
+    expect(resumed.state.effects.resolvedEffectIds.slice(-2)).toEqual([two.id,mandatory.id]);
+    expect(resumed.events).toContainEqual({type:"OPTIONAL_EFFECT_CHOSEN",actor,effectInstanceId:one.id,resolved:false});
+    const skipBoth = order([one.id,two.id]);
+    if (!skipBoth.ok) throw new Error(skipBoth.message);
+    expect(skipBoth.state.decision).toBeNull();
+    expect(skipBoth.state.effects.resolvedEffectIds.slice(-1)).toEqual([mandatory.id]);
+  });
+
   it("可选触发效果必须由控制者显式处理或跳过", () => {
     const initial = actionState();
     const actor = initial.activePlayer;

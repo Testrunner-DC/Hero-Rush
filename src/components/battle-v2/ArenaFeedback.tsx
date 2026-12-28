@@ -1,12 +1,19 @@
+import { isOwnActivation } from "../../features/battle/presentation/effectHistory";
+import { travelPlan } from "../../features/battle/presentation/travelPlan";
+import { playTravel } from "../../features/battle/presentation/cardTravel";
+import { playTimelineTravel } from "../../features/battle/presentation/timelineTravel";
+import { MAIN_CARD_BACK_URL, RUSH_CARD_BACK_URL } from "./BattleCardV2";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { BattleViewV2, PlayerIndex } from "@hero-rush/game-core";
 import { useLocale } from "../../i18n/locale";
 import { changeFeedback, useBattleFeedback } from "../../hooks/useBattleFeedback";
 import { newBattleEvents } from "../../features/battle/presentation/newBattleEvents";
 import { battleCue } from "../../features/battle/presentation/battleCues";
-import { playSound, stopSound, unlockSound } from "../../features/battle/presentation/battleSound";
-import { locateMotion, cardFrames, durationMs, type StageMark } from "../../features/battle/presentation/battleMotion";
+import { playCardSounds, playEffectSound, playSound, stopSound, unlockSound } from "../../features/battle/presentation/battleSound";
+import { playCue, type StageMark } from "../../features/battle/presentation/battleMotion";
 import { ImpactMark } from "./ImpactMark";
+import { OutcomeMarks } from "./OutcomeMarks";
+import { locateOutcomes, outcomeGroups, type LocatedOutcome } from "../../features/battle/presentation/outcomeMarks";
 import "./arenaFeedback.css";
 
 export function SoundToggle() {
@@ -29,17 +36,23 @@ export function SoundToggle() {
   </button>;
 }
 
-export default function ArenaFeedback({ view, events, bottomSeat, neutral, motion }: {
-  view: BattleViewV2; events: readonly unknown[]; bottomSeat: PlayerIndex; neutral: boolean; motion: boolean;
+export default function ArenaFeedback({ view, events, bottomSeat, neutral, motion, lite = false }: {
+  view: BattleViewV2; events: readonly unknown[]; bottomSeat: PlayerIndex; neutral: boolean; motion: boolean; lite?: boolean;
 }) {
   const { sound, volume } = useBattleFeedback();
   const layer = useRef<HTMLDivElement>(null);
-  const previous = useRef({ view, events });
-  const [pulse, setPulse] = useState<{ id: number; mark: StageMark }>();
+  const previous = useRef({ view, events, neutral });
+  const [pulse, setPulse] = useState<{ id: number; mark: StageMark; second?: StageMark }>();
+  const [outcomes, setOutcomes] = useState<{ id:number; marks:LocatedOutcome[] }>();
+  const active = useRef(new Set<() => void>());
+  const stopTravel = () => {
+    active.current.forEach(cancel => cancel());
+    active.current.clear();
+  };
   const tileAnimation = useRef<Animation>();
   useEffect(() => {
     function unlock() { if (sound && volume) unlockSound(); }
-    function hide() { if (document.hidden) { stopSound(); setPulse(undefined); tileAnimation.current?.cancel(); } }
+    function hide() { if (document.hidden) { stopSound(); setPulse(undefined); setOutcomes(undefined); tileAnimation.current?.cancel(); } }
     window.addEventListener("pointerdown", unlock, true);
     window.addEventListener("click", unlock, true);
     window.addEventListener("keydown", unlock, true);
@@ -52,54 +65,81 @@ export default function ArenaFeedback({ view, events, bottomSeat, neutral, motio
     };
   }, [sound, volume]);
   useEffect(() => () => {
+    stopTravel();
     tileAnimation.current?.cancel();
     stopSound();
   }, []);
 
-  useEffect(() => {
-    const media = matchMedia("(prefers-reduced-motion: reduce)");
-    function cancelMotion() {
-      if (!motion || media.matches) {
-        tileAnimation.current?.cancel();
-        setPulse(undefined);
-      }
+  useLayoutEffect(() => {
+    if (!motion) {
+      stopTravel();
+      tileAnimation.current?.cancel();
+      setPulse(undefined);
+      setOutcomes(undefined);
     }
-    cancelMotion();
-    media.addEventListener?.("change", cancelMotion);
-    return () => media.removeEventListener?.("change", cancelMotion);
   }, [motion]);
 
   useLayoutEffect(() => {
     const before = previous.current;
-    previous.current = { view, events };
-    if (before.view.matchId !== view.matchId || before.view.revision > view.revision) {
+    previous.current = { view, events, neutral };
+    const seatChanged = before.view.viewer !== view.viewer && !neutral;
+    if (before.neutral !== neutral || seatChanged || before.view.matchId !== view.matchId || before.view.revision > view.revision) {
+      stopTravel();
       tileAnimation.current?.cancel();
       stopSound();
       setPulse(undefined);
+      setOutcomes(undefined);
       return;
     }
     if (before.view.revision === view.revision || document.hidden) return;
-    tileAnimation.current?.cancel();
-    setPulse(undefined);
     if (!sound && !motion) return;
-    const cue = battleCue(newBattleEvents(before.events, events), before.view, view, neutral);
-    if (!cue) return;
-    if (sound) void playSound(cue.kind, volume);
-    const board = layer.current?.parentElement;
-    if (!board || !motion || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const self = cue.seat === bottomSeat;
-    const position = locateMotion(board, cue, self);
-    if (!position) return;
-    const { face, mark } = position;
-    const frames = cardFrames(mark, self);
-    if (face?.animate && frames) {
-      tileAnimation.current = face.animate(frames, { duration: durationMs[mark.kind] });
+    const added = newBattleEvents(before.events, events);
+    const manual = added.find(e => isOwnActivation(e, view.viewer));
+    if (manual && sound) void playEffectSound(manual.activation, volume);
+    const feedback = manual ? added.filter(e => !isOwnActivation(e, view.viewer)) : added;
+    const plan = travelPlan(before.view, view, added, neutral);
+    const travel = motion && layer.current
+      ? playTravel(layer.current, plan, MAIN_CARD_BACK_URL, lite)
+      : undefined;
+    const timeline = motion && layer.current
+      ? playTimelineTravel(layer.current, before.view, view, RUSH_CARD_BACK_URL, lite) : undefined;
+    for (const beat of [travel, timeline]) {
+      if (!beat) continue;
+      active.current.add(beat.cancel);
+      void beat.finished.then(() => active.current.delete(beat.cancel));
     }
-    setPulse({ id: view.revision, mark });
-  }, [events, view, bottomSeat, neutral, sound, volume, motion]);
+    const board = layer.current?.parentElement;
+    if (board && motion) {
+      const groups = outcomeGroups(before.view, view, feedback);
+      const marks = locateOutcomes(board, lite ? groups.slice(0,2) : groups, travel?.contactAt);
+      setOutcomes(marks.length ? { id:view.revision, marks } : undefined);
+    }
+    const cue = battleCue(feedback, before.view, view, neutral);
+    if (sound && view.status !== "finished") {
+      const draws = plan.flights.filter(f => f.from.area === "deck" && f.to.area === "hand");
+      // On a shared screen the next opening hand starts immediately after an
+      // exchange. Play one return beat instead of two overlapping deals.
+      if (draws.length && view.pendingDecision?.kind === "MULLIGAN") void playSound("deal", volume);
+      else if (draws.length) void playCardSounds(draws.map(f => f.delay), volume);
+    }
+    if (!cue) return;
+    const contact = travel?.contactAt(cue.seat, cue.card, cue.zone);
+    if (sound && cue.kind !== "deal" && cue.kind !== "effect") void playSound(cue.kind, volume, false, contact, cue.power);
+    if (!board || !motion) return;
+    if (lite && !["attack","hit","intercept","breach","effect"].includes(cue.kind)) return;
+    const played = playCue(board, cue.kind === "intercept"
+      ? { ...cue, target: before.view.combat?.attacker?.cardId } : cue, bottomSeat, contact);
+    if (!played) return;
+    tileAnimation.current?.cancel();
+    tileAnimation.current = played.tile;
+    setPulse({ id: view.revision, mark: played.mark, second: played.second });
+  }, [events, view, bottomSeat, neutral, sound, volume, motion, lite]);
 
   return <div ref={layer} aria-hidden="true" className="pointer-events-none absolute inset-0 z-40 overflow-hidden">
-    {pulse && motion && <ImpactMark key={pulse.id} mark={pulse.mark}
+    {pulse?.second && motion && <ImpactMark paired key={"pair:" + pulse.id} mark={pulse.second} />}
+    {pulse && motion && <ImpactMark paired={!!pulse.second} key={pulse.id} mark={pulse.mark}
       onFinish={() => setPulse(current => current === pulse ? undefined : current)} />}
+    {outcomes && motion && <OutcomeMarks key={"outcomes:"+outcomes.id} marks={outcomes.marks}
+      onClear={() => setOutcomes(current => current === outcomes ? undefined : current)} />}
   </div>;
 }

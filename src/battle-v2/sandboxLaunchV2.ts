@@ -10,6 +10,7 @@ export interface SandboxLaunchPlayerV2 {
 export interface SandboxLaunchStateV2 {
   source: "battle-lobby";
   guided?: boolean;
+  openingOrder?: "choice" | "first" | "second" | "random";
   opponent?: PracticeLevelV2;
   seed: string;
   players: [SandboxLaunchPlayerV2, SandboxLaunchPlayerV2];
@@ -32,6 +33,7 @@ export function isSandboxLaunchStateV2(value: unknown): value is SandboxLaunchSt
   if (!value || typeof value !== "object") return false;
   const state = value as Partial<SandboxLaunchStateV2>;
   return state.source === "battle-lobby"
+    && (state.openingOrder === undefined || ["choice","first","second","random"].includes(state.openingOrder))
     && (state.guided === undefined || typeof state.guided === "boolean")
     && (state.opponent === undefined || PRACTICE_LEVELS_V2.includes(state.opponent))
     && typeof state.seed === "string" && state.seed.length > 0 && state.seed.length <= 160

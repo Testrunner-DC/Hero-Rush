@@ -4,20 +4,18 @@ import "../components/battle-v2/lobby.css";
 import { DisconnectNotice, ResultTimes } from "../components/battle-v2/ThinkingTime";
 import { battleError, battleLabel } from "../i18n/battle";
 import { useLocale } from "../i18n/locale";
-import { LanguagePicker } from "../i18n/LanguagePicker";
-import { ThemeToggle } from "../design/theme";
 import { lazy, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { Card, CardDatabase, Deck } from "@hero-rush/game-core";
 import { PRACTICE_LEVELS_V2 } from "@hero-rush/protocol";
 import RematchControlsV2 from "../components/battle-v2/RematchControlsV2";
 import ResultHeading from "../components/battle-v2/ResultHeading";
-import { MusicToggle, useMusicScene } from "../features/music/Music";
+import { useMusicScene } from "../features/music/Music";
 import { matchMusic } from "../features/music/score";
-import { useBattleFeedback } from "../hooks/useBattleFeedback";
+import { unlockSound } from "../features/battle/presentation/battleSound";
+import { useBattleFeedback, useBattleMotion } from "../hooks/useBattleFeedback";
 import { useOnlineBattleV2 } from "../hooks/useOnlineBattleV2";
-import { practiceLineups } from "../features/decks/practiceLineups";
-import { loadOfficialBattleDecksV2, localBattleDecksV2, lobbyDeckOptions, type BattleDeckOptionV2 } from "../battle-v2/decksV2";
+import { loadBattleStartersV2, localBattleDecksV2, lobbyDeckOptions, type BattleDeckOptionV2 } from "../battle-v2/decksV2";
 import type { SandboxLaunchStateV2 } from "../battle-v2/sandboxLaunchV2";
 import { useAuth } from "../hooks/useAuth";
 
@@ -38,16 +36,19 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
     // A room or queue is the first point where the match is imminent.
     if (online.status === "queuing" || online.privateRoomCode) void loadBoard().catch(() => {});
   }, [online.status, online.privateRoomCode]);
-  const { motion } = useBattleFeedback();
+  const { motion } = useBattleMotion();
+  const { sound, volume } = useBattleFeedback();
+  const prepareAudio = () => { if (sound && volume) unlockSound(); };
   useMusicScene(matchMusic(online.status, online.battle.view?.status === "finished", online.battle.view,
     online.battle.result?.winner, online.battle.seat ?? undefined));
   const navigate = useNavigate();
   const [customPlayerName, setPlayerName] = useState<string | null>(null);
   const playerName = customPlayerName ?? user?.username ?? (authLoading ? "" : "Player 1");
   const [sandboxOpponentName, setSandboxOpponentName] = useState("Player 2");
-  const [officialDecks, setOfficialDecks] = useState<BattleDeckOptionV2[]>([]);
+  const [starters, setStarters] = useState<BattleDeckOptionV2[]>([]);
   const [selectedDeckId, setSelectedDeckId] = useState("");
   const [sandboxOpponentDeckId, setSandboxOpponentDeckId] = useState("");
+  const [openingOrder, setOpeningOrder] = useState<SandboxLaunchStateV2["openingOrder"]>("choice");
   const [opponent, setOpponent] = useState<SandboxLaunchStateV2["opponent"]>();
   const [guided, setGuided] = useState(false);
   const { hash } = useLocation();
@@ -66,20 +67,19 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
 
   useEffect(() => {
     let cancelled = false;
-    void loadOfficialBattleDecksV2(db)
+    void loadBattleStartersV2(db)
       .then((decks) => {
         if (cancelled) return;
-        setOfficialDecks(decks);
+        setStarters(decks);
         setSelectedDeckId((current) => current || decks[0]?.id || "");
         setSandboxOpponentDeckId((current) => current || decks[1]?.id || decks[0]?.id || "");
       })
-      .catch((error) => { if (!cancelled) setDeckError(error instanceof Error ? error.message : "official"); });
+      .catch((error) => { if (!cancelled) setDeckError(error instanceof Error ? error.message : "starters"); });
     return () => { cancelled = true; };
   }, [db]);
 
   const mine = useMemo(() => localBattleDecksV2(db, cardMap, savedDecks), [db, cardMap, savedDecks]);
-  const training = useMemo(() => practiceLineups(db.cards), [db]);
-  const deckOptions = useMemo<BattleDeckOptionV2[]>(() => [...lobbyDeckOptions(officialDecks, mine), ...training], [officialDecks, mine, training]);
+  const deckOptions = useMemo(() => lobbyDeckOptions(starters, mine), [starters, mine]);
   const selectedDeck = deckOptions.find((deck) => deck.id === selectedDeckId) ?? deckOptions[0] ?? null;
   const sandboxOpponentDeck = deckOptions.find((deck) => deck.id === sandboxOpponentDeckId) ?? deckOptions[1] ?? deckOptions[0] ?? null;
   const problems = {
@@ -92,8 +92,7 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
   const deckList = deckOptions.map((deck) => (
     <option key={deck.id} value={deck.id}>
       {deck.source === "mine" ? deck.name : battleLabel(deck.name, t)}
-      {deck.source === "practice" ? t(" · HRA Practice", " · HRA 练习", " · ฝึก HRA")
-        : deck.source === "mine" ? t(" · Mine", " · 我的", " · ของฉัน") : t(" · Starter", " · 官方", " · เด็คเริ่มต้น")}
+      {deck.source === "mine" ? t(" · Mine", " · 我的", " · ของฉัน") : t(" · Starter", " · 预组", " · เด็คเริ่มต้น")}
       {deck.problem && " · " + problems[deck.problem]}
     </option>
   ));
@@ -150,22 +149,23 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
     );
   }
 
-  const joinQueue = () => { if (selectedDeck) online.joinQueue(selectedDeck.mainDeck, selectedDeck.rushDeck, playerName, mode === "ranked" ? "ranked" : "casual"); };
-  const createRoom = () => { if (selectedDeck) online.createPrivateRoom(selectedDeck.mainDeck, selectedDeck.rushDeck, playerName); };
+  const joinQueue = () => { prepareAudio(); if (selectedDeck) online.joinQueue(selectedDeck.mainDeck, selectedDeck.rushDeck, playerName, mode === "ranked" ? "ranked" : "casual"); };
+  const createRoom = () => { prepareAudio(); if (selectedDeck) online.createPrivateRoom(selectedDeck.mainDeck, selectedDeck.rushDeck, playerName); };
   const hasRoomCode = /^[A-F0-9]{6}$/.test(roomCode);
-  const joinRoom = () => { if (selectedDeck && hasRoomCode) online.joinPrivateRoom(roomCode, selectedDeck.mainDeck, selectedDeck.rushDeck, playerName); };
+  const joinRoom = () => { prepareAudio(); if (selectedDeck && hasRoomCode) online.joinPrivateRoom(roomCode, selectedDeck.mainDeck, selectedDeck.rushDeck, playerName); };
   const enterSandbox = () => {
     if (!selectedDeck || !sandboxOpponentDeck || !canEnterSandbox) return;
     const state: SandboxLaunchStateV2 = {
       source: "battle-lobby",
       guided,
-      opponent,
+      opponent, openingOrder,
       seed: `hero-rush-sandbox-${Date.now()}`,
       players: [
         { name: playerName.trim(), deckName: selectedDeck.name, deck: selectedDeck.mainDeck, rushDeck: selectedDeck.rushDeck },
         { name: opponent ? t("Practice bot", "陪练", "บอตฝึกซ้อม") : sandboxOpponentName.trim(), deckName: sandboxOpponentDeck.name, deck: sandboxOpponentDeck.mainDeck, rushDeck: sandboxOpponentDeck.rushDeck },
       ],
     };
+    prepareAudio();
     navigate("/battle/sandbox", { state });
   };
 
@@ -208,19 +208,6 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
   const currentMode = modes.find(item => item.key === mode)!;
   return (
     <main className="hra-lobby h-full overflow-y-auto scrollbar-thin" data-arena-motion={motion ? "on" : "off"}>
-      <header className="hra-lobby-top">
-        <div>
-          <Link to="/" aria-label={t("← Home", "← 返回主页", "← หน้าหลัก")} title={t("Home", "返回主页", "หน้าหลัก")} className="hra-lobby-home">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
-              <path d="M11 4 3 12l8 8M3 12h18" />
-            </svg>
-            <img src="/hra.svg" alt="HeroRushArena" width="104" height="46" />
-          </Link>
-          <ThemeToggle />
-          <MusicToggle />
-          <LanguagePicker />
-        </div>
-      </header>
       <div className="hra-lobby-layout">
         <LobbyCover />
         <nav className="hra-lobby-modes" aria-label={t("Game mode", "对战模式", "โหมดการเล่น")}>
@@ -255,6 +242,15 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
                       level === "easy" ? t("Easy bot", "入门陪练", "บอตง่าย") : t("Both sides", "双手操作", "เล่นสองฝ่าย")}
                   </button>)}
               </div>}
+              {practice && <div role="group" aria-label={t("Player 1 turn order","玩家 1 先后手","ลำดับผู้เล่น 1")} className="hra-lobby-levels">
+                {(["choice","first","second","random"] as const).map(order =>
+                  <button key={order} type="button" className="min-h-11" data-opening-order={order}
+                    aria-pressed={openingOrder === order} onClick={() => setOpeningOrder(order)}>
+                    {order === "choice" ? t("Flip coin","翻币决定","โยนเหรียญ") :
+                      order === "first" ? t("P1 first","P1 先攻","P1 ก่อน") :
+                      order === "second" ? t("P1 second","P1 后攻","P1 หลัง") : t("Random","随机","สุ่ม")}
+                  </button>)}
+              </div>}
               <p className="hra-lobby-hint">{practice && opponent
                 ? t("Play the bottom seat against a bot. Hands stay hidden from each other. Practice is unranked.", "你操作下方，陪练操作上方。双方手牌互不可见，练习不计入战绩。", "คุณเล่นฝั่งล่างกับบอต ทั้งสองฝ่ายไม่เห็นไพ่ในมืออีกฝ่าย เกมฝึกไม่นับผล")
                 : practice
@@ -286,7 +282,6 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
                 {deckProblems.length > 0
                   ? <span role="alert" className="text-red-700">{deckProblems.join(" / ")}</span>
                   : <span>{practice ? t("50 main + 9 Rush per deck", "每副卡组含 50 张主卡和 9 张冲击卡", "เด็คละ 50 การ์ดหลักและ 9 การ์ดรัช") : deckSize}</span>}
-                <Link to="/builder">{t("Deck builder", "组卡器", "จัดเด็ค")}</Link>
                 <Link to="/plaza">{t("Manage decks", "管理卡组", "จัดการเด็ค")}</Link>
               </div>
 

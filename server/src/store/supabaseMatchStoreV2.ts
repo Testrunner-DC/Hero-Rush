@@ -197,6 +197,14 @@ export class SupabaseMatchStoreV2 implements MatchStoreV2 {
     };
   }
 
+  async availableReplayIds(matchIds: readonly string[]): Promise<ReadonlySet<string>> {
+    if (!matchIds.length) return new Set();
+    const { data, error } = await this.client.from("matches").select("id").in("id", matchIds)
+      .eq("status", "finished").not("setup", "is", null).not("final_state", "is", null);
+    if (error) throw error;
+    return new Set((data ?? []).map(row => row.id));
+  }
+
   async loadMatchFacts(page?: MatchFactPageQueryV2): Promise<MatchFactV2[]> {
     let query = this.client.from("match_facts_v2").select("fact");
     if (page) {
@@ -208,7 +216,6 @@ export class SupabaseMatchStoreV2 implements MatchStoreV2 {
         query = query.or(`finished_at.gt.${finishedAt},and(finished_at.eq.${finishedAt},match_id.gt.${matchId})`);
       }
       if (userId !== undefined) query = query.contains("fact", { players: [{ userId }] });
-      if (page.replayVersions) query = query.contains("fact", page.replayVersions);
       if (before) {
         const { finishedAt, matchId } = before;
         query = query.or(`finished_at.lt.${finishedAt},and(finished_at.eq.${finishedAt},match_id.lt.${matchId})`);

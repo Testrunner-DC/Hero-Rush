@@ -133,7 +133,15 @@ describe("BP01 触发目标组合", () => {
     for (let i = 0; i < count; i++) place(game, enemy, "covered", `BACK-${i}`);
     const triggers = collectTriggeredEffectsV2(game, [{ type: "END_TRIGGERS_PROCESSED", actor }]);
     const pending = resolveOptional(prepareEffectResolutionV2(game, triggers).state);
-    expect(pending.decision).toMatchObject({ choices: [role], min: 1, max: 1, prompt: "选择敌方场上 1 张 Lv3 角色撤退" });
+    expect(pending.decision).toMatchObject({ choices: count ? [role, "mode:random-base:3"] : [role], min: 1, max: 1 });
+    if (count) {
+      const partial = answer(pending, ["mode:random-base:3"]);
+      if (!partial.ok) throw new Error(partial.message);
+      expect(partial.state.players[enemy].baseCovered).toHaveLength(0);
+      expect(partial.state.players[enemy].retreat).toHaveLength(count);
+      expect(partial.state.players[enemy].baseCards).toContain(role);
+      expect(answer(pending, ["mode:random-base:" + count])).toMatchObject({ ok: false, code: "CHOICE_NOT_AVAILABLE" });
+    }
     const resolved = answer(pending, [role]);
     if (!resolved.ok) throw new Error(resolved.message);
     expect(resolved.state.players[enemy].retreat).toContain(role);

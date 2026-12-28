@@ -72,6 +72,7 @@ describe("P10 replay HTTP API", () => {
     expect(response.status).toBe(200);
     expect(body.items).toEqual([expect.objectContaining({ matchId: fact.matchId, viewerSeat: 0, winnerSeat: 0 })]);
     expect(body.items[0].viewerDeckKey).toBe("a");
+    expect(body.items[0].replayStatus).toBe("unavailable");
     expect(body.items[0].players[1]).not.toHaveProperty("deckHash");
     expect(JSON.stringify(body)).not.toContain("secret-b");
     expect(JSON.stringify(body)).not.toContain("secret-a");
@@ -102,10 +103,11 @@ describe("P10 replay HTTP API", () => {
     const get = (before = "") => fetch(`http://127.0.0.1:${server!.port}/api/replays?limit=1` +
       (before ? "&before=" + encodeURIComponent(before) : ""), { headers: { Authorization: "Bearer player-0" } });
     let cursor = "";
-    for (const suffix of ["4", "2", "1"]) {
+    for (const suffix of ["7", "6", "5", "4", "2", "1"]) {
       const page = await (await get(cursor)).json() as any;
       expect(page.items).toHaveLength(1);
       expect(page.items[0].matchId).toBe(fact.matchId.slice(0, -1) + suffix);
+      expect(page.items[0].replayStatus).toBe(Number(suffix) >= 5 ? "unsupported" : "unavailable");
       cursor = page.nextBefore;
     }
     expect(cursor).toBeNull();

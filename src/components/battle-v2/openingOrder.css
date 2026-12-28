@@ -1,0 +1,90 @@
+.hra-toss {
+  position:absolute; inset:0; display:grid; z-index:72; place-content:center; justify-items:center;
+  background:radial-gradient(ellipse at center,#19264be3,#070e24b5 52%,#04081780);
+  color:white; isolation:isolate; perspective:850px; text-align:center;
+}
+.hra-toss::before {
+  content:""; position:absolute; inset:0; z-index:-1; opacity:.24;
+  background:repeating-conic-gradient(from 31deg,#b0d8ff 0deg .23deg,transparent .24deg 6deg, #82bbff 6.1deg 6.6deg, transparent 7deg 18deg);
+  mask-image:radial-gradient(ellipse,transparent 18%,black 45%,transparent 74%);
+}
+.hra-coin-stage {
+  position:relative; z-index:1; width:clamp(100px,21dvh,190px); aspect-ratio:1;
+  margin-bottom:-18px; perspective:760px;
+}
+.hra-coin-stage::after {
+  position:absolute; content:""; inset:93% 8% -8%; border-radius:50%; z-index:-1;
+  background:radial-gradient(ellipse,#010414bb, transparent 70%);
+}
+.hra-coin { position:absolute; inset:0; transform-style:preserve-3d; }
+.hra-coin-face {
+  position:absolute; inset:0; display:grid; place-items:center; border-radius:50%; backface-visibility:hidden;
+  background:radial-gradient(circle at center, transparent 61%, #ffed9c 61.6% 63%, transparent 63.5%),
+    radial-gradient(circle at center,#26385f,#10172b 61%,transparent 61.5%),
+    linear-gradient(138deg,#79522c 2%,#fffabe 18%,#d99623 31%,#fffad3 51%,#ffd14a 75%,#75411b);
+  box-shadow:0 4px #9f6314,0 7px #080d24,0 14px 32px #0009;
+  transform:translateZ(3px);
+}
+.hra-coin-face img { width:73%; }
+.hra-coin-reverse { transform:rotateX(180deg) translateZ(3px); }
+.hra-coin-reverse svg { width:62%; fill:#ffdc64; }
+.hra-coin[data-reverse] { --landing:180deg; transform:rotateX(180deg); }
+.hra-toss[data-flip] .hra-coin::before {
+  content:""; position:absolute; inset:0; border-radius:50%;
+  background:linear-gradient(90deg,#9b6410,#fff7b9,#f2b434,#a56417);
+}
+.hra-toss[data-tossing] .hra-toss-band { min-height:185px; display:grid; place-content:center; padding-block:20px; }
+.hra-toss[data-flip] .hra-coin {
+  animation-name:hra-flip; animation-duration:inherit; animation-delay:inherit;
+  animation-timing-function:linear; animation-fill-mode:both;
+}
+.hra-toss[data-flip] .hra-coin-stage::after {
+  animation:hra-coin-shadow ease-out both; animation-duration:inherit; animation-delay:inherit;
+}
+@keyframes hra-coin-shadow {
+  0%,75%,100% {opacity:1;scale:1}
+  39% {opacity:.25;scale:.45}
+  82% {opacity:.6;scale:.75}
+}
+@keyframes hra-flip {
+  /* Opacity on this 3D parent flattens both faces during rotation in Chromium. */
+  0%   { transform:translateY(44%) rotateX(-34deg) scale(.55) }
+  8%   { transform:translateY(15%) rotateX(40deg) scale(.81) }
+  22%  { transform:translateY(-34%) rotateX(260deg) rotateZ(-8deg) scale(1.05) }
+  35%  { transform:translateY(-57%) rotateX(455deg) rotateZ(-6deg) scale(1.13) }
+  42%  { transform:translateY(-60%) rotateX(549deg) rotateZ(-5deg) scale(1.15) }
+  52%  { transform:translateY(-54%) rotateX(684deg) rotateZ(4deg) scale(1.11) }
+  65%  { transform:translateY(-32%) rotateX(calc(895deg + var(--landing,0deg) * .55)) rotateZ(6deg) scale(1.04) }
+  75%  { transform:translateY(2%) rotateX(calc(1060deg + var(--landing,0deg))) scale(.94) }
+  81%  { transform:translateY(-9%) rotateX(calc(1100deg + var(--landing,0deg))) scale(1.025) }
+  88%  { transform:translateY(1%) rotateX(calc(1073deg + var(--landing,0deg))) scale(.98) }
+  92%  { transform:translateY(-2%) rotateX(calc(1084deg + var(--landing,0deg))) }
+  96%,100% { transform:rotateX(calc(1080deg + var(--landing,0deg))) }
+}
+.hra-toss-band {
+  width:min(95vw,580px); padding:32px 25px 20px; color:#fff;
+  background:linear-gradient(105deg,#0c132800,#101934 12%,#192849 50%,#101934 88%,#0c132800);
+  border-block:2px solid; border-image:linear-gradient(90deg,transparent,#ffcf43,transparent) 1;
+}
+.hra-toss h2 { font-size:clamp(20px,3.5dvh,36px); font-weight:1000; line-height:1.3; overflow-wrap:anywhere; }
+.hra-toss-choices { display:flex; justify-content:center; gap:7px; margin:18px auto 10px; }
+.hra-toss-choices button {
+  flex:1; max-width:170px; min-height:50px; background:#f4f6ff; color:#141c33; font-weight:900;
+  font-size:19px; clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);
+}
+.hra-toss-choices button:first-child { background:#ffcf39; }
+.hra-toss-choices button:is(:hover,:focus-visible) { background:#d1133c; color:white; }
+.hra-toss-choices button:disabled { opacity:.6; }
+.hra-toss p { font-size:14px; color:#dae5ff; margin-top:9px; }
+.hra-toss p b, .hra-toss[data-reveal] h2 { color:#ffda5a; font-variant-numeric:tabular-nums; }
+.hra-toss[data-reveal] .hra-coin-stage { display:none; }
+.hra-toss[data-reveal] .hra-toss-band { padding-block:24px; }
+.hra-toss[data-reveal][data-animate] .hra-toss-band { animation:hra-order-impact .28s ease-out; }
+@keyframes hra-order-impact { from { opacity:0; transform:scale(1.22) } }
+@media(max-height:480px) {
+  .hra-toss { grid-template-columns:100px min(64vw,405px); align-items:center; }
+  .hra-toss-band { width:100%; padding:14px; }
+  .hra-toss[data-reveal] { grid-template-columns:min(80vw,460px); }
+  .hra-coin-stage { margin:0; width:82px; }
+  .hra-toss[data-tossing] .hra-toss-band { min-height:0; }
+}

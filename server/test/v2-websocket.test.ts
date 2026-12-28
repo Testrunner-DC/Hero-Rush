@@ -8,6 +8,28 @@ import { InMemoryMatchStoreV2 } from "../src/store/matchStoreV2.js";
 
 type Message = Record<string, any> & { type: string };
 
+async function chooseSecond(players: readonly V2Client[], opening: readonly Message[]) {
+  const chooser = opening[0].state.flow.actor;
+  for (const [seat, message] of opening.entries()) {
+    expect(message.state.flow.kind).toBe("SETUP_ORDER");
+    expect(message.state.availableActions).toEqual(seat === chooser ? ["CHOOSE_ORDER"] : []);
+    for (const player of message.state.players) expect(player).toMatchObject({ hand: [], handCount: 0, deckCount: 50 });
+  }
+  const command = { type:"GAME_COMMAND_V2", protocolVersion:PROTOCOL_VERSION_V2,
+    requestId:"coin", matchId:opening[0].matchId, commandId:"choose", expectedRevision:0,
+    command:{type:"CHOOSE_ORDER",order:"second"} };
+  players[1-chooser].send(command);
+  await players[1-chooser].waitFor("COMMAND_REJECTED_V2");
+  players[chooser].send(command);
+  const updates = await Promise.all(players.map(player => player.waitFor("STATE_UPDATED_V2")));
+  for (const [seat, message] of updates.entries()) {
+    expect(message.state.firstPlayer).toBe(1-chooser);
+    expect(message.state.players[seat].hand).toHaveLength(6);
+    expect(message.state.players[1-seat].hand).toEqual([]);
+  }
+  return updates;
+}
+
 class V2Client {
   readonly ws: WebSocket;
   private readonly buffered: Message[] = [];
@@ -177,7 +199,8 @@ describe("V2 WebSocket M1 端到端", () => {
       });
       if (seat === 0) await player.waitFor("QUEUE_STATUS_V2");
     }
-    const found = [await players[0].waitFor("MATCH_FOUND_V2"), await players[1].waitFor("MATCH_FOUND_V2")] as const;
+    const opening = [await players[0].waitFor("MATCH_FOUND_V2"), await players[1].waitFor("MATCH_FOUND_V2")] as const;
+    const found = await chooseSecond(players, opening);
     const firstSeat = found[0].state.firstPlayer as 0 | 1;
     const secondSeat = (firstSeat === 0 ? 1 : 0) as 0 | 1;
     const acceptedCommand = {
@@ -186,13 +209,13 @@ describe("V2 WebSocket M1 端到端", () => {
       requestId: "before-restart-request",
       matchId: found[0].matchId,
       commandId: "before-restart-command",
-      expectedRevision: 0,
+      expectedRevision: 1,
       command: { type: "SUBMIT_MULLIGAN", cardIds: [] },
     } as const;
     players[firstSeat].send(acceptedCommand);
     await players[0].waitFor("STATE_UPDATED_V2");
     await players[1].waitFor("STATE_UPDATED_V2");
-    expect(storeV2.events.get(found[0].matchId)).toHaveLength(1);
+    expect(storeV2.events.get(found[0].matchId)).toHaveLength(2);
 
     await server.close();
     server = await createGameServer({
@@ -216,20 +239,20 @@ describe("V2 WebSocket M1 端到端", () => {
         protocolVersion: PROTOCOL_VERSION_V2,
         requestId: `restart-resume-${seat}`,
         matchId: found[0].matchId,
-        lastRevision: 1,
+        lastRevision: 2,
       });
     }
     const resumed = [
       await recoveredPlayers[0].waitFor("RESUME_OK_V2"),
       await recoveredPlayers[1].waitFor("RESUME_OK_V2"),
     ] as const;
-    expect(resumed[0].revision).toBe(1);
-    expect(resumed[1].revision).toBe(1);
+    expect(resumed[0].revision).toBe(2);
+    expect(resumed[1].revision).toBe(2);
     expect(resumed[0].stateHash).toBe(resumed[1].stateHash);
 
     recoveredPlayers[firstSeat].send({ ...acceptedCommand, requestId: "duplicate-after-restart" });
-    expect((await recoveredPlayers[firstSeat].waitFor("COMMAND_ACCEPTED_V2")).revision).toBe(1);
-    expect(storeV2.events.get(found[0].matchId)).toHaveLength(1);
+    expect((await recoveredPlayers[firstSeat].waitFor("COMMAND_ACCEPTED_V2")).revision).toBe(2);
+    expect(storeV2.events.get(found[0].matchId)).toHaveLength(2);
 
     recoveredPlayers[secondSeat].send({
       type: "GAME_COMMAND_V2",
@@ -237,12 +260,12 @@ describe("V2 WebSocket M1 端到端", () => {
       requestId: "continue-after-restart",
       matchId: found[0].matchId,
       commandId: "continue-after-restart-command",
-      expectedRevision: 1,
+      expectedRevision: 2,
       command: { type: "SUBMIT_MULLIGAN", cardIds: [] },
     });
     const continued = await recoveredPlayers[secondSeat].waitFor("STATE_UPDATED_V2");
-    expect(continued.revision).toBe(3);
-    expect(storeV2.events.get(found[0].matchId)).toHaveLength(2);
+    expect(continued.revision).toBe(4);
+    expect(storeV2.events.get(found[0].matchId)).toHaveLength(3);
   });
 
   async function finishedRoom(mode: "private" | "casual" = "private") {
@@ -336,6 +359,12 @@ describe("V2 WebSocket M1 端到端", () => {
     const board = await (await standings("two")).json();
     expect(board.me).toMatchObject({ rank: 1, points: 1516, wins: 1, delta: 16 });
     expect(board.leaders[1]).toMatchObject({ name: "Alice", losses: 1, points: 1484 });
+    expect(board.environment).toMatchObject({
+      matches: 1, totalAppearances: 2, classifiedAppearances: 2,
+      rows: [{ appearances: 2, decided: 2, playRate: 1, winRate: null }],
+    });
+    expect(storeV2.facts.get(matchId)?.players.map(player => player.rankedDeck))
+      .toEqual(Array(2).fill({ version: 1, id: "iron-man-armor", colors: [1] }));
     expect(JSON.stringify(board)).not.toMatch(/account-|userId|deck|matchId/);
     clients.forEach(c => c.close());
     await server.close();
@@ -436,7 +465,8 @@ describe("V2 WebSocket M1 端到端", () => {
     await guest.client.waitFor("QUEUE_STATUS_V2");
     guest.client.send({ ...payload, type: "PRIVATE_ROOM_JOIN_V2", roomCode, requestId: "join" });
     const seats = [host, guest] as const;
-    const found = await Promise.all(seats.map(({ client }) => client.waitFor("MATCH_FOUND_V2")));
+    const opening = await Promise.all(seats.map(({ client }) => client.waitFor("MATCH_FOUND_V2")));
+    const found = await chooseSecond(seats.map(seat => seat.client), opening);
     const matchId = found[0].matchId;
     const actor = found[0].state.firstPlayer as 0 | 1;
     const opponent = actor === 0 ? 1 : 0;
@@ -444,7 +474,7 @@ describe("V2 WebSocket M1 端到端", () => {
 
     const accepted = {
       type: "GAME_COMMAND_V2", protocolVersion: PROTOCOL_VERSION_V2, matchId,
-      commandId: "mulligan-once", requestId: "first", expectedRevision: 0,
+      commandId: "mulligan-once", requestId: "first", expectedRevision: 1,
       command: { type: "SUBMIT_MULLIGAN", cardIds: [found[actor].state.players[actor].hand[0].instanceId] },
     };
     seats[actor].client.send(accepted);
@@ -452,13 +482,13 @@ describe("V2 WebSocket M1 端到端", () => {
     seats[actor].client.close();
     const peer = seats[opponent].client;
     expect((await peer.waitFor("OPPONENT_CONNECTION_V2")).connected).toBe(false);
-    peer.send({ ...accepted, commandId: "second-mulligan", requestId: "second", expectedRevision: 1, command: { type: "SUBMIT_MULLIGAN", cardIds: [] } });
+    peer.send({ ...accepted, commandId: "second-mulligan", requestId: "second", expectedRevision: 2, command: { type: "SUBMIT_MULLIGAN", cardIds: [] } });
     const latest = await peer.waitFor("STATE_UPDATED_V2");
 
     const { client } = await connect(seats[actor].ready.resumeToken);
     client.send({ ...payload, type: "QUEUE_JOIN_V2", mode: "casual", requestId: "queue-before-resume" });
     await client.waitFor("QUEUE_STATUS_V2");
-    client.send({ type: "RESUME_MATCH_V2", protocolVersion: PROTOCOL_VERSION_V2, matchId, lastRevision: 0, requestId: "resume" });
+    client.send({ type: "RESUME_MATCH_V2", protocolVersion: PROTOCOL_VERSION_V2, matchId, lastRevision: 1, requestId: "resume" });
     const resumed = await client.waitFor("RESUME_OK_V2");
     expect(resumed).toMatchObject({ seat: actor, stateHash: latest.stateHash, revision: latest.revision });
     expect(resumed.state.players[opponent].hand).toEqual([]);
@@ -469,7 +499,7 @@ describe("V2 WebSocket M1 端到端", () => {
     expect(duplicate.state).toEqual(resumed.state);
     client.send({ ...accepted, requestId: "changed", command: { type: "SUBMIT_MULLIGAN", cardIds: [] } });
     expect((await client.waitFor("COMMAND_REJECTED_V2")).code).toBe("COMMAND_ID_CONFLICT");
-    expect(storeV2.events.get(matchId)).toHaveLength(2);
+    expect(storeV2.events.get(matchId)).toHaveLength(3);
 
     const waiting = (await connect()).client;
     waiting.send({ ...payload, type: "PRIVATE_ROOM_CREATE_V2", requestId: "other-room" });
@@ -515,7 +545,8 @@ describe("V2 WebSocket M1 端到端", () => {
       deckSelection: { deck: precon1.cards, rushDeck: Array(9).fill(rush1.id) },
     });
 
-    const found = [await players[0].waitFor("MATCH_FOUND_V2"), await players[1].waitFor("MATCH_FOUND_V2")] as const;
+    const opening = [await players[0].waitFor("MATCH_FOUND_V2"), await players[1].waitFor("MATCH_FOUND_V2")] as const;
+    const found = await chooseSecond(players, opening);
     expect(found[0].matchId).toBe(found[1].matchId);
     expect(found[0].state.players[1].hand).toEqual([]);
     expect(found[1].state.players[0].hand).toEqual([]);
@@ -530,7 +561,7 @@ describe("V2 WebSocket M1 端到端", () => {
       requestId: "wrong-turn",
       matchId: found[0].matchId,
       commandId: "wrong-turn-command",
-      expectedRevision: 0,
+      expectedRevision: 1,
       command: { type: "SUBMIT_MULLIGAN", cardIds: [] },
     });
     expect((await players[secondSeat].waitFor("COMMAND_REJECTED_V2")).code).toBe("NOT_DECISION_ACTOR");
@@ -542,16 +573,16 @@ describe("V2 WebSocket M1 端到端", () => {
       requestId: "first-mulligan",
       matchId: found[0].matchId,
       commandId: "first-mulligan-command",
-      expectedRevision: 0,
+      expectedRevision: 1,
       command: { type: "SUBMIT_MULLIGAN", cardIds: selected },
     });
     const firstUpdates = [
       await players[0].waitFor("STATE_UPDATED_V2"),
       await players[1].waitFor("STATE_UPDATED_V2"),
     ] as const;
-    expect(firstUpdates[0].revision).toBe(1);
+    expect(firstUpdates[0].revision).toBe(2);
     expect(firstUpdates[secondSeat].state.pendingDecision.actor).toBe(secondSeat);
-    expect(storeV2.events.get(found[0].matchId)).toHaveLength(1);
+    expect(storeV2.events.get(found[0].matchId)).toHaveLength(2);
 
     players[secondSeat].close();
     await players[firstSeat].waitFor("OPPONENT_CONNECTION_V2");
@@ -568,11 +599,11 @@ describe("V2 WebSocket M1 端到端", () => {
       protocolVersion: PROTOCOL_VERSION_V2,
       requestId: "resume-second",
       matchId: found[0].matchId,
-      lastRevision: 1,
+      lastRevision: 2,
     });
     const resumeOk = await resumed.waitFor("RESUME_OK_V2");
     expect(resumeOk.seat).toBe(secondSeat);
-    expect(resumeOk.revision).toBe(1);
+    expect(resumeOk.revision).toBe(2);
     expect(resumeOk.state.pendingDecision.actor).toBe(secondSeat);
     await players[firstSeat].waitFor("OPPONENT_CONNECTION_V2");
 
@@ -582,16 +613,16 @@ describe("V2 WebSocket M1 端到端", () => {
       requestId: "second-mulligan",
       matchId: found[0].matchId,
       commandId: "second-mulligan-command",
-      expectedRevision: 1,
+      expectedRevision: 2,
       command: { type: "SUBMIT_MULLIGAN", cardIds: [] },
     });
     const finalFirst = await players[firstSeat].waitFor("STATE_UPDATED_V2");
     const finalSecond = await resumed.waitFor("STATE_UPDATED_V2");
-    expect(finalFirst.revision).toBe(3);
-    expect(finalSecond.revision).toBe(3);
+    expect(finalFirst.revision).toBe(4);
+    expect(finalSecond.revision).toBe(4);
     expect(finalFirst.state.status).toBe("playing");
     expect(finalFirst.state.flow).toEqual({ kind: "ACTION", actor: firstSeat });
-    expect(storeV2.events.get(found[0].matchId)).toHaveLength(2);
+    expect(storeV2.events.get(found[0].matchId)).toHaveLength(3);
 
     resumed.send({
       type: "SURRENDER_V2",

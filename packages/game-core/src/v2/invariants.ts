@@ -40,7 +40,10 @@ export function validateStateInvariantsV2(state: GameStateV2): string[] {
     if (rush.length !== 9) errors.push(`玩家 ${actor} 冲击卡实体数不是 9：${rush.length}`);
   }
 
-  if (state.status === "setup") {
+  if (state.status === "setup" && state.flow.kind === "SETUP_ORDER") {
+    if (state.decision || state.flow.actor !== state.activePlayer
+      || state.players.some(player => player.hand.length || player.deck.length !== 50)) errors.push("先后手确定前不能发牌或进入调度");
+  } else if (state.status === "setup") {
     if (state.flow.kind !== "SETUP_MULLIGAN") errors.push("准备状态必须处于 SETUP_MULLIGAN");
     if (!state.decision || state.decision.kind !== "MULLIGAN") errors.push("准备状态必须存在调度决策");
     if (state.decision && state.flow.kind === "SETUP_MULLIGAN") {

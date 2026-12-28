@@ -4,7 +4,7 @@ import type { ReplayDocumentV2 } from "../../../transport/http/replayApi";
 
 const zones = new Set(["vanguard", "flankLeft", "flankRight", "rear", "base"]);
 const visibleTypes = new Set([
-  "MULLIGAN_SUBMITTED", "BASE_DEPLOYED", "CHARACTER_SUMMONED", "CHARACTER_PLACED",
+  "ORDER_CHOSEN", "MULLIGAN_SUBMITTED", "BASE_DEPLOYED", "CHARACTER_SUMMONED", "CHARACTER_PLACED",
   "BATTLE_BASE_MOVED", "ACTION_PHASE_ENDED", "BATTLE_PHASE_STARTED", "BATTLE_LAYOUT_SUBMITTED",
   "ATTACK_DECLARED", "CHARACTER_BATTLE_RESOLVED", "BREACH_HIT", "BATTLE_PHASE_ENDED",
   "TURN_ENDED", "CARDS_REVEALED", "EFFECT_PRESENTED", "GAME_WON",
@@ -30,6 +30,7 @@ export function replayTimeline(doc: ReplayDocumentV2, t: Translate) {
       if (typeof type !== "string" || !visibleTypes.has(type)) continue;
       let detail = "";
       if (type === "BASE_DEPLOYED") detail = [t("Draw", "抽卡", "จั่ว"), count(event.drawnCount)].join(" ");
+      if (type === "ORDER_CHOSEN") detail = event.actor === event.firstPlayer ? t("First","先攻","เล่นก่อน") : t("Second","后攻","เล่นทีหลัง");
       if (type === "MULLIGAN_SUBMITTED") detail = count(event.replacedCount);
       if (type === "CHARACTER_SUMMONED" || type === "CHARACTER_PLACED") detail = zone(event.destination);
       if (type === "BATTLE_BASE_MOVED") detail = [zone(event.from), zone(event.destination)].filter(Boolean).join(" → ");

@@ -74,6 +74,19 @@ const reviewed = english.filter(v => Object.hasOwn(preferred, v.card_no)).map(v 
 });
 check(digest(reviewed.sort().join("\n")) === "5bd66b5fa3a11cb7d605750945bc756bd9aaeffd14a72e56ec57e35e92391dfe",
   "English print review", "reviewed face set changed");
+// No accurate SP01-065 heading exists in this CSV. Bind both checked faces
+// to the independently reviewed EB01-014 text instead of trusting the duplicate.
+const echoPrints = {
+  GR: "07dbc7aedc209e8043d9c5af3bc74c83c494850f93e3eeb33d415ab8dfb0a29a",
+  MR: "8cfbcd1507967b713d188a722038c0f8994cf8260f8bc81905f5870047e35cf2",
+};
+check(reprints["SP01-065"] === "EB01-014", "SP01-065", "wrong effect identity");
+for (const [rarity, hash] of Object.entries(echoPrints)) {
+  const path = "images/SP01/SP01-065-" + rarity + ".png";
+  const match = english.filter(c => c.card_no === "SP01-065" && c.rarity === rarity);
+  check(match.length === 1 && match[0].file === path && match[0].sha256 === hash
+    && digest(readFileSync(resolve(dirname(input), path))) === hash, "SP01-065", "review face " + rarity);
+}
 const timing = { TRIG: null, ACTI: "action", "COUNTER·ACTI": "response" };
 function sourceZones(zone, line) {
   if (["FIELD", "BATTLE"].includes(zone) && !/turn starts/i.test(line)
@@ -280,7 +293,7 @@ for (const { no, line, match, conditional } of segments) {
 for (const no of Object.keys(probes)) check(probedCards.has(no), no, "expected numeric target fixture did not run");
 console.log({ ...stats, csvRows: english.length, distinctMatchedPrints: usedPrints.size,
   comparedSegments: segments.length, targetEffects: probed.size, targetProbes: probesRun, failedFirstSteps,
-  reviewedImages: reviewed.length, randomEffects, disagreements, flagged: flagged.length });
+  reviewedImages: reviewed.length + Object.keys(echoPrints).length, randomEffects, disagreements, flagged: flagged.length });
 if (flagged.length) {
   for (const [key, detail] of flagged) console.error(key, detail);
   process.exitCode = 1;

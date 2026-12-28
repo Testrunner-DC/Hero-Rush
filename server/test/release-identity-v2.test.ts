@@ -26,7 +26,7 @@ describe("P7 release identity", () => {
       versions: {
         rulesetVersion: "1.04",
         engineVersion,
-        cardDataVersion: "catalog-en-r8",
+        cardDataVersion: "catalog-en-r10",
         protocolVersion: 2,
         cardCatalogSourceSha256: "d".repeat(64),
         cardAssetVersion: "e".repeat(64),

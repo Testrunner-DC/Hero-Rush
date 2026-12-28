@@ -39,19 +39,18 @@ function resolveRush(db: CardDatabase, deck: Deck, cardMap: Map<string, Card>) {
   return deckEntriesToCardIds(entries, cardMap);
 }
 
-export async function loadOfficialBattleDecksV2(db: CardDatabase): Promise<BattleDeckOptionV2[]> {
-  const knownIds = new Set(db.cards.map((card) => card.id));
-  const precons = await loadStarters();
-  return precons.map((precon, index) => {
-    const mainDeck = precon.cards.filter((id) => knownIds.has(id));
-    const prefix = `SD0${index + 1}`;
+export async function loadBattleStartersV2(db: CardDatabase): Promise<BattleDeckOptionV2[]> {
+  const starters = await loadStarters(db);
+  const colors = new Map(db.cards.map(card => [card.id, card.attribute_color]));
+  return starters.map(({ precon, series, kind, rushCards }) => {
+    const source = kind === "hra" ? "practice" : "official";
     return {
-      id: `official:${prefix}`,
+      id: `${source}:${series}`,
       name: precon.name,
-      source: "official" as const,
-      mainDeck,
-      rushDeck: getRushCardIds(db, prefix),
-      color: db.attributes[String(index + 1)]?.color ?? "#b91c1c",
+      source,
+      mainDeck: precon.cards,
+      rushDeck: rushCards,
+      color: colors.get(precon.cards[0]) ?? "#b91c1c",
     };
   });
 }

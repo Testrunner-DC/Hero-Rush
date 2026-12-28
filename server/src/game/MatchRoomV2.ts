@@ -1,5 +1,5 @@
 import { rankedActionLimitMs, ThinkingClockV2 } from "./ThinkingClockV2.js";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
   type AcceptedJournalEntryV2,
@@ -35,6 +35,7 @@ import {
 } from "../facts/matchFactsV2.js";
 import { observerSnapshotV2, observerUpdateV2, playerSnapshotV2, playerUpdateV2 } from "../access/receiverStateV2.js";
 import type { OperationalContextV2, OperationalLevelV2 } from "../operations/telemetryV2.js";
+import type { RankedDeckClassificationV2 } from "../matchmaking/rankedArchetypesV2.js";
 
 type MatchModeV2 = "casual" | "ranked" | "private";
 type DisconnectGrace = { timer: ReturnType<typeof setTimeout>; deadline: number };
@@ -72,6 +73,7 @@ export class MatchRoomV2 {
   private readonly disconnectGrace: [DisconnectGrace | null, DisconnectGrace | null] = [null, null];
   private recoveryTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly onFinished?: (matchId: string, fact: FinalizeMatchRecordV2["fact"]) => void;
+  private readonly rankedDecks?: readonly [RankedDeckClassificationV2 | null, RankedDeckClassificationV2 | null];
   private readonly onTransactionPhase?: (phase: MatchTransactionPhaseV2, commandId: string) => void;
   private readonly onOperationalEvent?: (level: OperationalLevelV2, event: string, context?: OperationalContextV2) => void;
   private state: GameStateV2;
@@ -93,11 +95,13 @@ export class MatchRoomV2 {
     connections: ConnectionPortV2;
     kernel?: KernelPortV2;
     seed?: string;
+    openingOrder?: "choice" | "random";
     cardDataVersion?: string;
     engineVersion?: string;
     disconnectGraceMs?: number;
     rankedActionMs?: number;
     onFinished?: (matchId: string, fact: FinalizeMatchRecordV2["fact"]) => void;
+    rankedDecks?: readonly [RankedDeckClassificationV2 | null, RankedDeckClassificationV2 | null];
     onTransactionPhase?: (phase: MatchTransactionPhaseV2, commandId: string) => void;
     onOperationalEvent?: (level: OperationalLevelV2, event: string, context?: OperationalContextV2) => void;
     recovery?: RecoveredMatchV2;
@@ -113,12 +117,14 @@ export class MatchRoomV2 {
     this.kernel = options.kernel ?? new GameCoreKernelPortV2();
     this.disconnectGraceMs = options.disconnectGraceMs ?? 90_000;
     this.onFinished = options.onFinished;
+    this.rankedDecks = options.rankedDecks;
     this.onTransactionPhase = options.onTransactionPhase;
     this.onOperationalEvent = options.onOperationalEvent;
     const seed = options.seed ?? randomBytes(16).toString("hex");
     this.input = options.recovery?.input ?? {
       matchId: this.id,
       seed,
+      ...(options.openingOrder && { openingOrder: options.openingOrder }),
       cardDefinitions: options.catalog.cards,
       cardDataVersion: options.cardDataVersion ?? MATCH_RECOVERY_CONTRACT_V2.cardDataVersion,
       engineVersion: options.engineVersion ?? MATCH_RECOVERY_CONTRACT_V2.engineVersion,
@@ -166,6 +172,7 @@ export class MatchRoomV2 {
       setup: {
         matchId: this.input.matchId,
         seed: this.input.seed,
+        ...(this.input.openingOrder && { openingOrder: this.input.openingOrder }),
         cardDataVersion: this.input.cardDataVersion,
         engineVersion: this.input.engineVersion,
         players: structuredClone(this.input.players),
@@ -212,6 +219,18 @@ export class MatchRoomV2 {
     return seat === 0 || seat === 1 ? seat : null;
   }
 
+  private async onClockExpired(running: PlayerIndex) {
+    if (this.state.flow.kind !== "SETUP_ORDER") return this.finish(running === 0 ? 1 : 0, "action_timeout");
+    const connection = this.players[running].connection;
+    if (!connection || this.shuttingDown) return;
+    const id = randomUUID();
+    // One durable command through the same serialized path as a manual choice.
+    await this.processCommand(running, connection, {
+      protocolVersion: PROTOCOL_VERSION_V2, matchId: this.id, expectedRevision: this.state.revision,
+      commandId: id, requestId: id, command: { type: "CHOOSE_ORDER", order: "first" },
+    });
+  }
+
   private syncClock(enabled = true) {
     if (this.actionTimer) clearTimeout(this.actionTimer);
     this.actionTimer = null;
@@ -225,7 +244,7 @@ export class MatchRoomV2 {
       this.processing = this.processing.then(async () => {
         if (this.actionTimer !== timer) return;
         if (this.clock.read().actionRemainingMs !== 0) return this.syncClock();
-        await this.finish(running === 0 ? 1 : 0, "action_timeout");
+        await this.onClockExpired(running);
       });
     }, actionRemainingMs);
     timer.unref();
@@ -273,7 +292,7 @@ export class MatchRoomV2 {
     this.processing = this.processing.then(async () => {
       if (expired && expired === this.actionTimer) {
         const { running } = this.clock.read();
-        if (running !== null) return this.finish(running === 0 ? 1 : 0, "action_timeout");
+        if (running !== null) return this.onClockExpired(running);
       }
       const startedAt = performance.now();
       const revisionBefore = this.state.revision;
@@ -377,7 +396,7 @@ export class MatchRoomV2 {
     // A socket close after the budget is exhausted cannot convert a loss into
     // disconnect grace. A previously queued commit may still change priority.
     const { running, actionRemainingMs } = this.clock.read();
-    if (running !== null && actionRemainingMs === 0) {
+    if (this.state.flow.kind !== "SETUP_ORDER" && running !== null && actionRemainingMs === 0) {
       const revision = this.state.revision;
       this.processing = this.processing.then(() => {
         if (revision === this.state.revision && !this.shuttingDown) {
@@ -813,6 +832,7 @@ export class MatchRoomV2 {
       journal,
       winnerSeat: winner,
       reason,
+      rankedDecks: this.rankedDecks,
     });
   }
 

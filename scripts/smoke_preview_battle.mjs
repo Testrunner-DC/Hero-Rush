@@ -92,9 +92,10 @@ async function checkPrints(browser, available) {
       const panel = card.querySelector(".hr-full-face__panel");
       const useEnglish = english && available;
       return card.lang === (english ? "en" : "zh") &&
-        image.dataset.faceLanguage === (useEnglish ? "en" : "zh") &&
+        image.dataset.faceLanguage === (english ? (available ? "en" : undefined) : "zh") &&
+        image.hasAttribute("data-art-only") === (english && !available) &&
         (useEnglish ? image.currentSrc === markerUrl : image.currentSrc.endsWith("detail-960.webp")) &&
-        !panel?.getClientRects().length;
+        Boolean(panel?.getClientRects().length) === (english && !available);
     }, { face, english, available, markerUrl, locale });
     names.add(await page.locator("aside h3").first().innerText());
     if (locale === "zh" && names.size === 1 && requests > 0) throw new Error();
@@ -126,9 +127,9 @@ async function checkReplayBoard(browser) {
       if (path === "/api/replays") {
         const next = new URL(route.request().url()).searchParams.has("before");
         const players = replay.fact.players.map(p => ({ ...p, firstPlayer: p.seat === 0 }));
-        const summary = { ...replay.fact, players, viewerSeat: 0, winnerSeat: 0, viewerDeckKey: "one", mode: "casual" };
+        const summary = { ...replay.fact, players, viewerSeat: 0, winnerSeat: 0, viewerDeckKey: "one", mode: "casual", replayStatus: "available" };
         return route.fulfill({ json: next
-          ? { items: [{ ...summary, matchId: "demo-2", winnerSeat: 1, viewerDeckKey: "two", mode: "private" }], nextBefore: null }
+          ? { items: [{ ...summary, matchId: "demo-2", winnerSeat: 1, viewerDeckKey: "two", mode: "private", replayStatus: "unavailable" }], nextBefore: null }
           : { items: [summary], nextBefore: "cursor" } });
       }
       if (path === "/api/replays/demo-match") return route.fulfill({ json: replay });
@@ -142,6 +143,7 @@ async function checkReplayBoard(browser) {
     await page.getByText("100%", { exact: true }).waitFor();
     await button(page, "加载更多").click();
     await page.getByText("50%", { exact: true }).waitFor();
+    await page.getByText("录像已不可用", { exact: true }).waitFor();
     await page.getByLabel("我的卡组", { exact: true }).selectOption("two");
     await page.getByText("0%", { exact: true }).waitFor();
     await page.getByLabel("对手昵称").fill("One");
@@ -259,7 +261,14 @@ async function checkPreferences(browser) {
 }
 
 async function keepHands(a, b) {
-  // The first player is random. Each guest submits once, in the order offered.
+  await Promise.all([a,b].map(page=>page.locator(".hra-toss:not([data-tossing])").waitFor()));
+  const faces = await Promise.all([a,b].map(page=>page.locator(".hra-coin").getAttribute("data-reverse")));
+  if (faces[0] !== faces[1]) throw new Error("双方看到的翻币结果不一致");
+  const [chooser,peer] = await a.locator("[data-choose-order]").count() ? [a,b] : [b,a];
+  if (await peer.locator("[data-choose-order]").count()) throw new Error("双方不能同时决定先后手");
+  await chooser.locator('[data-choose-order="second"]').click();
+  await Promise.all([chooser.getByText("你是后攻",{exact:true}).waitFor(),peer.getByText("你是先攻",{exact:true}).waitFor()]);
+  await button(peer, "不调度").waitFor();
   await Promise.all([a, b].map(page => button(page, "不调度").click()));
   await Promise.all([board(a), board(b)]);
   for (const page of [a, b]) {

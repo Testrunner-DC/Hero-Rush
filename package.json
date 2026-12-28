@@ -64,6 +64,7 @@
     "platform:contract": "node scripts/check_platform_governance.mjs",
     "database:contract": "node scripts/check_database_migration_contract.mjs",
     "database:preflight": "node scripts/preflight_database_v2.mjs",
+    "replays:retention": "node scripts/replay_retention_v2.mjs",
     "replay:product:contract": "node scripts/check_replay_product_contract.mjs",
     "receiver:contract": "node scripts/check_receiver_permissions.mjs",
     "release:contract": "node scripts/check_release_governance.mjs",
@@ -88,11 +89,13 @@
     "@hero-rush/game-core": "*",
     "@hero-rush/protocol": "*",
     "@supabase/supabase-js": "^2.49.0",
+    "qrcode": "1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.28.0"
   },
   "devDependencies": {
+    "@types/qrcode": "1.5.6",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",

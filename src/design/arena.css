@@ -181,11 +181,11 @@
 .hra-match .hra-match-log > :first-child button { color: #fff; border-radius: 2px; }
 .hra-match .hra-match-log > :first-child button:hover { background: #383b68; }
 .hra-match .hra-match-log header img {margin-right:auto}
-.hra-match .hra-match-log > h2 {
+.hra-match .hra-log-title {
   background: var(--arena-hatch);
   border-color: var(--arena-edge);
 }
-.hra-match .hra-match-log h2 svg { color: var(--muted); }
+.hra-match .hra-log-title svg { color: var(--muted); }
 .hra-match .hra-feed li { border-color: var(--arena-edge); color: var(--muted); }
 .hra-match .hra-feed li:first-child {
   color: var(--arena-text);
@@ -194,7 +194,6 @@
   background: linear-gradient(100deg,#ffc53324,transparent);
   box-shadow: inset 3px 0 var(--gold);
 }
-.hra-match .hra-match-log > p { box-shadow: inset 0 1px var(--arena-edge); }
 .hra-match .hra-score { --side-ink: #c81439; }
 .hra-match .hra-score[data-side=opponent] { --side-ink: #264cca; }
 .hra-match .hra-score[data-playing] {
@@ -206,25 +205,44 @@
 .hra-match .hra-score .text-xl { font-size: 24px; font-style: italic; line-height: 22px; }
 .hra-match .hra-score .text-slate-500 { color: var(--muted); }
 .hra-match .hra-score [aria-hidden] .bg-slate-200 { background-color: var(--arena-edge); }
-.hra-match [data-active-side] h2 > span:first-child {
-  font-size: 14px;
-  font-weight: 800;
-  color: var(--arena-text);
+.hra-pitch[data-wide-arena] { row-gap: 30px; }
+.hra-phase-strip {
+  --phase-team: #bc163c;
+  position:absolute;
+  inset-inline: 0;
+  top:50%;
+  transform:translateY(-50%);
+  z-index:20;
+  height:30px;
+  display:flex;
+  align-items:stretch;
+  justify-content:center;
+  background:linear-gradient(90deg,#101632,#232c50 50%,#101632);
+  color:white;
+  font-size:14px;
+  line-height:30px;
+  white-space:nowrap;
+  pointer-events:none;
+  box-shadow:0 -2px #396bd9,0 2px #ce1c43;
 }
-.hra-match [data-active-side] h2 > span:last-child { color: rgb(var(--arena-red)); }
-.hra-match [data-active-side=opponent] h2 > span:last-child { color: rgb(var(--arena-blue)); }
-.hra-match [data-active-side] ol::before { background: var(--arena-edge); }
-.hra-match [data-active-side] li[data-phase-role] {
-  color: var(--muted);
-  font-weight: 600;
+.hra-phase-strip[data-active-side=opponent] { --phase-team: #2959b9; }
+.hra-phase-strip h2,.hra-phase-strip strong {
+  padding-inline:24px;
+  font-weight:900;
+  background:var(--phase-team);
+  clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%);
 }
-.hra-match [data-active-side] li[aria-current=step] {
-  background: linear-gradient(108deg,#ffd345 0 78%,#ffe783 78% 81%,#ffd345 81% 84%,#ffe783 84% 86%,#ffd345 86%);
-  color: #13142d;
-  letter-spacing: .02em;
-  font-weight: 900;
-  clip-path: polygon(0 0,100% 0,calc(100% - 12px) 100%,0 100%);
-  border-radius: 0;
+.hra-phase-strip ol { display:flex; justify-content:center; }
+.hra-phase-strip li {
+  padding-inline:clamp(12px,1vw,19px);
+  color:#ced8ed;
+  font-weight:650;
+}
+.hra-phase-strip li[aria-current=step] {
+  background:linear-gradient(108deg,#ffd345 0 78%,#ffe783 78% 81%,#ffd345 81% 84%,#ffe783 84% 86%,#ffd345 86%);
+  color:#10142b;
+  font-weight:950;
+  clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);
 }
 .hra-match .hra-match-bar .text-red-700 { color: #ff90a5; }
 .hra-match .hra-match-bar .text-blue-700 { color: #96d8ff; }
@@ -285,21 +303,21 @@
 .hra-match [data-ui-contract$=battle-notice-lane].bg-slate-900 .text-rose-100 { color: white; }
 
 /* Decision and preparation overlays are rendered in portals. */
-:is(.hra-match-modal,[data-ui-contract$=mulligan-modal],[data-ui-contract$=decision-modal]):not([data-board-interactive]) {
+:is(.hra-match-modal,[data-ui-contract$=decision-modal]):not([data-board-interactive]) {
   background: #070a22aa;
 }
-:is(.hra-match-modal,[data-ui-contract$=mulligan-modal],[data-ui-contract$=decision-modal]) > section {
+:is(.hra-match-modal,[data-ui-contract$=decision-modal]) > section {
   background: var(--surface);
   color: var(--ink);
   border-radius: 3px;
   border-top: 5px solid var(--gold);
   box-shadow: 0 0 0 2px #10132e, 6px 7px #070a2280;
 }
-:is(.hra-match-modal,[data-ui-contract$=mulligan-modal],[data-ui-contract$=decision-modal]) :is(h2,strong.text-lg) {
+:is(.hra-match-modal,[data-ui-contract$=decision-modal]) :is(h2,strong.text-lg) {
   font-weight: 900;
   color: var(--ink);
 }
-:is(.hra-match-modal,[data-ui-contract$=mulligan-modal],[data-ui-contract$=decision-modal]) :is(h2,strong.text-lg)::before {
+:is(.hra-match-modal,[data-ui-contract$=decision-modal]) :is(h2,strong.text-lg)::before {
   content: "";
   display: inline-block;
   width: .6em;
@@ -308,10 +326,7 @@
   transform: skewX(-19deg);
   background: linear-gradient(90deg,#d41438 0 60%,transparent 60% 72%,var(--brand) 72%);
 }
-[data-ui-contract$=mulligan-modal] footer { border-top-color: var(--line); }
-[data-ui-contract$=mulligan-six-card-grid] button[aria-pressed=true] > span:first-child { outline: 3px solid var(--brand); }
-[data-ui-contract$=mulligan-six-card-grid] button[aria-pressed=true] > strong { color: var(--brand); }
-:is(.hra-match-modal,[data-ui-contract$=mulligan-modal],[data-ui-contract$=decision-modal],.hra-match) button.bg-\[\#d73723\]:enabled,
+:is(.hra-match-modal,[data-ui-contract$=decision-modal],.hra-match) button.bg-\[\#d73723\]:enabled,
 .hra-match [data-ui-contract$=card-actions] > button,
 .hra-match [data-ui-contract$=confirm-layout] {
   clip-path: polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px);
@@ -319,11 +334,11 @@
   box-shadow: inset 0 -3px #15132e38;
   font-weight: 800;
 }
-:is(.hra-match-modal,[data-ui-contract$=mulligan-modal],[data-ui-contract$=decision-modal],.hra-match) button.bg-\[\#d73723\]:enabled {
+:is(.hra-match-modal,[data-ui-contract$=decision-modal],.hra-match) button.bg-\[\#d73723\]:enabled {
   background: linear-gradient(108deg,#ffffff15 0 12%,transparent 12% 83%,#ffffff18 83% 87%,transparent 87% 90%,#ffffff18 90%),#c20f37;
   color: white;
 }
-:is(.hra-match-modal,[data-ui-contract$=mulligan-modal],[data-ui-contract$=decision-modal],.hra-match) button.bg-\[\#d73723\]:enabled:hover,
+:is(.hra-match-modal,[data-ui-contract$=decision-modal],.hra-match) button.bg-\[\#d73723\]:enabled:hover,
 .hra-match [data-ui-contract$=card-actions] > button:hover {
   color: #131832;
   background: #ffd13c;
@@ -332,7 +347,7 @@
 .hra-match [data-ui-contract$=card-actions] button.bg-emerald-600:not(:hover) { background: #12664c; }
 .hra-match [data-ui-contract$=card-actions] button.bg-amber-300 { color: #131832; }
 .hra-match [data-emphasis] > .text-stone-950 { color: #131832; }
-:is(.hra-match-modal,[data-ui-contract$=mulligan-modal],[data-ui-contract$=decision-modal],.hra-match) button:focus-visible {
+:is(.hra-match-modal,[data-ui-contract$=decision-modal],.hra-match) button:focus-visible {
   outline-offset: -3px;
 }
 [data-ui-contract$=floating-card-detail] > button:first-child, [data-ui-contract$=floating-card-detail] > button:first-child:hover {

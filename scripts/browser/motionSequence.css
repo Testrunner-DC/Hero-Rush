@@ -1,0 +1,73 @@
+/* Standalone motion regression fixture. */
+.motion-demo {
+  height:100%; overflow:auto; color:var(--ink); background:var(--paper);
+  padding:clamp(10px,3vh,32px) clamp(10px,3vw,36px);
+}
+.motion-demo > div {max-width:1060px;margin:auto}
+.motion-demo header,.motion-demo nav {display:flex;justify-content:space-between;gap:5px;font-weight:800}
+.motion-demo header a {color:var(--ink);padding:5px 0}
+.motion-demo h1 {font-size:clamp(18px,3.7vh,36px);font-weight:950;font-style:italic;margin:1vh 0 2vh}
+.motion-demo section {position:relative;overflow:hidden;border-block:2px solid #525e86}
+.motion-demo section > b {
+  position:absolute;left:0;top:5%;padding:5px 24px 5px 10px;color:#10162e;background:#ffdb44;
+  clip-path:polygon(0 0,100% 0,calc(100% - 14px) 100%,0 100%);font-style:italic;
+}
+.motion-stage {
+  isolation:isolate;position:relative;height:clamp(330px,59dvh,640px);
+  --w:max(34px,min(10vw,10dvh,106px));
+  background:linear-gradient(165deg,#193f807a,transparent 49%,#791b422b),
+    linear-gradient(#192344 0 43%,#8bbaff 43% 43.3%,#ec4964 43.3% 43.6%,#291b36 43.6%,#10132d);
+}
+.motion-stage::before {
+  content:"";position:absolute;inset:0;background:radial-gradient(#ffffff20 1px,transparent 1px) 0 0/5px 5px;
+  mask-image:linear-gradient(-24deg,transparent 24%,black 24%,transparent 47%,black 78%,transparent 78%);
+}
+.motion-stage :is([data-zone],[data-pile]) {
+  position:absolute;left:50%;top:29%;width:var(--w);aspect-ratio:746/1041;transform:translate(-50%,-50%);
+  border-radius:5%;outline:1px solid #e5ebff40;background:#11193050;box-shadow:0 7px 12px #01051459;
+}
+.motion-stage [data-zone=flank] {left:71%}
+.motion-stage [data-zone=rear] {left:29%}
+.motion-stage [data-pile=retreat] {left:90%;top:19%;width:calc(var(--w)*.75)}
+.motion-stage [data-zone=vanguard] {top:59%}
+.motion-stage [data-zone=base] {top:59%;left:16%}
+.motion-stage [data-pile=deck] {left:90%;top:78%;width:calc(var(--w)*.86);box-shadow:2px 3px white,4px 6px #7485ae}
+.motion-stage [data-timeline-count] {position:absolute;top:56%;left:87%;width:6%;height:4px;background:#719ce8}
+.motion-stage [data-hand-edge] {position:absolute;bottom:3%;left:50%;transform:translateX(-50%);display:flex;gap:5px}
+.motion-stage [data-hand-edge] > span {width:var(--w);aspect-ratio:746/1041}
+.motion-stage :is([data-card-id],[data-card-face],img) {display:block;width:100%;height:100%;border-radius:5%}
+.motion-demo nav {margin:2vh 0;flex-wrap:wrap}
+.motion-demo button {flex:1 0 auto;padding:10px 8px;color:white;background:#243358;transform:skewX(-6deg)}
+.motion-demo button:hover,.motion-demo button[aria-current] {background:#365ef3}
+.motion-demo nav button:last-child {color:#121835;background:#ffdb44}
+.motion-demo button:disabled {opacity:.5}
+@media (max-width:520px) {
+  .motion-demo nav {font-size:13px}
+  .motion-demo nav button:last-child {flex-basis:100%}
+  .motion-demo section > b {font-size:13px;top:1%}
+  .motion-stage {--w:11vw;height:clamp(285px,51dvh,480px)}
+  .motion-stage [data-hand-edge] {bottom:6%}
+  .motion-stage [data-pile=deck] {top:72%}
+}
+@media (max-height:530px) {
+  .motion-demo {padding-block:2px}
+  .motion-demo h1 {display:none}
+  .motion-stage {height:65dvh}
+  .motion-demo button {padding:5px}
+}
+
+.motion-heading,.motion-samples {display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.motion-samples {font-weight:800;font-size:14px;margin:.5vh 0 1vh}
+.motion-samples button {min-width:52px;padding:7px 10px;font-variant-numeric:tabular-nums}
+.motion-samples button[aria-pressed=true] {color:#121835;background:#ffdb44;box-shadow:inset 0 -3px #f29114}
+@media(max-width:520px) {
+  .motion-demo h1 {margin:.2em 0}
+  .motion-samples {width:100%;gap:4px;font-size:13px}
+  .motion-samples button {padding:6px 4px;min-width:44px}
+  .motion-stage {height:clamp(240px,47dvh,450px)}
+}
+@media(max-height:530px) and (min-width:640px) {
+  .motion-demo > div {position:relative}
+  .motion-samples {position:absolute;top:0;left:50%;transform:translateX(-50%);margin:0;flex-wrap:nowrap}
+  .motion-samples button {padding:4px 6px}
+}

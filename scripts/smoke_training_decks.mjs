@@ -9,9 +9,9 @@ const origin = "http://127.0.0.1:5177";
 const [playwrightPath = process.env.PLAYWRIGHT_PATH, chrome = process.env.CHROME_PATH] = process.argv.slice(2);
 const { chromium } = createRequire(import.meta.url)(playwrightPath ? resolve(playwrightPath) : "playwright");
 const scenarios = [
-  ["zh-CN", 1440, "自由练习", "开始练习", "不调度", "SD05 灵魂 · HRA 练习", "SD06 力量 · HRA 练习"],
-  ["en-US", 375, "Practice", "Start practice", "Keep hand", "SD06 Power · HRA Practice", "SD05 Soul · HRA Practice"],
-  ["th-TH", 320, "ฝึกเล่น", "เริ่มฝึก", "เก็บมือเดิม", "SD05 วิญญาณ · ฝึก HRA", "SD06 พลัง · ฝึก HRA"],
+  ["zh-CN", 1440, "自由练习", "开始练习", "不调度", "SD05 灵魂 · 预组", "SD06 力量 · 预组"],
+  ["en-US", 375, "Practice", "Start practice", "Keep hand", "SD06 Power · Starter", "SD05 Soul · Starter"],
+  ["th-TH", 320, "ฝึกเล่น", "เริ่มฝึก", "เก็บมือเดิม", "SD05 วิญญาณ · เด็คเริ่มต้น", "SD06 พลัง · เด็คเริ่มต้น"],
 ];
 
 function checkDeck({ deck, rushDeck }, series) {
@@ -80,6 +80,7 @@ async function check(browser, fixture, [locale, width, practice, start, keep, ow
       await menu.selectOption("practice:" + series[seat]);
     }
     assert.ok(await page.locator(".hra-lobby").evaluate(el => el.scrollWidth <= el.clientWidth + 1), locale + " lobby overflow");
+    await page.locator('[data-opening-order="random"]').click();
     await press(button(start));
     await button(keep).waitFor();
     // The bot controls disappear once priority returns to the player.
@@ -93,7 +94,7 @@ async function check(browser, fixture, [locale, width, practice, start, keep, ow
     await press(button(keep));
     await button(keep).waitFor({ state: "hidden" });
     assert.deepEqual(errors, []);
-    console.log(locale, series.join(" vs "), "HRA training labels, deck lists, practice opening and hand privacy passed");
+    console.log(locale, series.join(" vs "), "Starter labels, HRA training lists, practice opening and hand privacy passed");
   } finally {
     await context.close();
   }

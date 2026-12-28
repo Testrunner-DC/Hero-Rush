@@ -170,7 +170,7 @@ describe("English timing and controller cross-check", () => {
     expect(def.validateTargets!(s, a, source, [armor, "zone:vanguard"])).not.toBeNull();
   });
 
-  it.each([1, 3])("BP01-101 counts %i paid cards even when two attachments follow", x => {
+  it.each([1, 2, 3])("BP01-101 counts %i paid cards even when two attachments follow", x => {
     const { s, own, a, put } = board();
     const source = put("BP01-101", own.field.rear);
     const host = put("SD03-006", own.baseCards);

@@ -43,7 +43,7 @@ function authError(message: string, t: Translate) {
 
 // Keep validation, translation and submission identical on /login and in the deck plaza.
 export function AuthForm({ onSuccess, onClose }: { onSuccess: () => void; onClose?: () => void }) {
-  const { signIn, signUp } = useAuth();
+  const { signIn, signUp, enterPreview } = useAuth();
   const { t } = useLocale();
   const id = useId();
   const [register, setRegister] = useState(false);
@@ -78,6 +78,30 @@ export function AuthForm({ onSuccess, onClose }: { onSuccess: () => void; onClos
     } finally {
       setSubmitting(false);
     }
+  }
+
+  if (import.meta.env.DEV && enterPreview) {
+    const enter = async (player: "preview" | "rival") => {
+      setSubmitting(true);
+      try {
+        const result = await enterPreview(player);
+        if (result.error) setError(result.error.message);
+        else onSuccess();
+      } catch (reason) { setError(String(reason)); }
+      finally { setSubmitting(false); }
+    };
+    return <div className="grid gap-3 p-5 text-stone-800">
+      <h2 className="text-lg font-bold">{t("Local preview", "本机体验", "ทดลองบนเครื่องนี้")}</h2>
+      <p className="text-sm">{t("No registration. Preview account data resets when the server restarts.",
+        "无需注册。体验账号的数据会在本机预览服务重启后清空。", "ไม่ต้องสมัคร ข้อมูลบัญชีทดลองจะถูกล้างเมื่อรีสตาร์ตเซิร์ฟเวอร์")}</p>
+      {(["preview", "rival"] as const).map((player, i) => <button key={player} type="button" data-preview-login={player}
+        disabled={submitting} className="rounded bg-slate-900 px-4 py-3 font-bold text-white" onClick={() => void enter(player)}>
+        {i ? t("Play as Rival", "以对手身份体验 · Rival", "เล่นเป็นคู่แข่ง · Rival")
+          : t("Play as Hero", "进入体验账号 · Hero", "เล่นเป็นฮีโร่ · Hero")}
+      </button>)}
+      {error && <p role="alert">{error}</p>}
+      {onClose && <button type="button" onClick={onClose}>{t("Close", "关闭", "ปิด")}</button>}
+    </div>;
   }
 
   return (

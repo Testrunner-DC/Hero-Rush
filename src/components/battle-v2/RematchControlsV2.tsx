@@ -31,7 +31,8 @@ export default function RematchControlsV2({ status, decks, pending, error, onRea
         <option value="">{t("Use last deck", "沿用上局卡组", "ใช้เด็คเดิม")}</option>
         {decks.filter(option => !option.problem).map(option => (
           <option key={option.id} value={option.id}>{option.source === "mine"
-            ? option.name + t(" · Mine", " · 我的", " · ของฉัน") : battleLabel(option.name, t)}</option>
+            ? option.name + t(" · Mine", " · 我的", " · ของฉัน")
+            : battleLabel(option.name, t) + t(" · Starter", " · 预组", " · เด็คเริ่มต้น")}</option>
         ))}
       </select>
       <button type="button" disabled={pending || waiting || (!!id && !deck)}

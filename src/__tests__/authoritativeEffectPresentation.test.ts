@@ -43,17 +43,15 @@ describe("authoritative effect presentation", () => {
     view.availableActions = ["ANSWER_DECISION"];
     view.legalActions = [{ type: "ACTIVATE_EFFECT", sourceCardId: "cost", effectIds: ["respond"] }];
     const targets = boardInteraction(view);
-    expect(targets.click("cost", false)).toBe("select");
-    expect(targets.click("cost", true)).toBe("select");
-    expect(targets.click("other", false)).toBeNull();
-    expect(boardInteraction({ ...view, viewer: 1 }).click("cost", false)).toBeNull();
+    expect(targets.click("cost")).toBe("select");
+    expect(targets.click("other")).toBeNull();
+    expect(boardInteraction({ ...view, viewer: 1 }).click("cost")).toBeNull();
     view.pendingDecision = null;
     view.availableActions = ["ACTIVATE_EFFECT"];
     const response = boardInteraction(view);
-    expect(response.click("cost", false)).toEqual({ type: "ACTIVATE_EFFECT", sourceCardId: "cost", effectId: "respond" });
-    expect(response.click("cost", true)).toBe("select");
+    expect(response.click("cost")).toBe("select");
     view.legalActions = [{ type: "ACTIVATE_EFFECT", sourceCardId: "cost", effectIds: ["a", "b"] }];
-    expect(boardInteraction(view).click("cost", false)).toBe("select");
+    expect(boardInteraction(view).click("cost")).toBe("select");
   });
 
   it("uses the current flank layout and never enables layout or flank controls for a read-only viewer", () => {
@@ -63,13 +61,13 @@ describe("authoritative effect presentation", () => {
     view.flow = { kind: "BATTLE_FLANK_CHOICE", actor: 0, choices: ["flankLeft", "flankRight"] };
     expect(boardInteraction(view).selectable.size).toBe(0);
     view.availableActions = ["CHOOSE_FLANK_ATTACKER"];
-    expect(boardInteraction(view).click("cost", true)).toEqual({ type: "CHOOSE_FLANK_ATTACKER", zone: "flankLeft" });
-    expect(boardInteraction(view).click("other", false)).toEqual({ type: "CHOOSE_FLANK_ATTACKER", zone: "flankRight" });
+    expect(boardInteraction(view).click("cost")).toEqual({ type: "CHOOSE_FLANK_ATTACKER", zone: "flankLeft" });
+    expect(boardInteraction(view).click("other")).toEqual({ type: "CHOOSE_FLANK_ATTACKER", zone: "flankRight" });
     expect(boardInteraction({ ...view, viewer: 1 }).selectable.size).toBe(0);
     view.flow = { kind: "BATTLE_ADJUST", actor: 0 };
     expect(boardInteraction(view).adjustingBattleLayout).toBe(false);
     view.availableActions = ["SUBMIT_BATTLE_LAYOUT"];
-    expect(boardInteraction(view).click("cost", true)).toBe("adjust");
+    expect(boardInteraction(view).click("cost")).toBe("adjust");
   });
 
   it("dispatches only projected character or breach targets and freezes both during decisions", () => {
@@ -80,11 +78,11 @@ describe("authoritative effect presentation", () => {
     view.availableActions = ["DECLARE_ATTACK"];
     view.legalActions = [{ type: "DECLARE_ATTACK", attackerId, targets: [target, breach] }];
     const attack = boardInteraction(view);
-    expect(attack.click("cost", false)).toEqual({ type: "DECLARE_ATTACK", attackerId, target });
+    expect(attack.click("cost")).toEqual({ type: "DECLARE_ATTACK", attackerId, target });
     expect(attack.breach("rear")).toEqual({ type: "DECLARE_ATTACK", attackerId, target: breach });
     expect(attack.breach("vanguard")).toBeNull();
     const paused = boardInteraction({ ...view, availableActions: ["ANSWER_DECISION"], pendingDecision: decision });
-    expect(paused.click("cost", false)).toBe("select");
+    expect(paused.click("cost")).toBe("select");
     expect(paused.breach("rear")).toBeNull();
   });
 
@@ -97,8 +95,7 @@ describe("authoritative effect presentation", () => {
     view.availableActions = ["SUBMIT_MULLIGAN"];
     const board = boardInteraction(view);
     expect(board.selectable.size).toBe(0);
-    expect(board.click(card.instanceId, false)).toBeNull();
-    expect(board.click(card.instanceId, true)).toBeNull();
+    expect(board.click(card.instanceId)).toBeNull();
     const command = { type: "SUBMIT_MULLIGAN" as const, cardIds: [card.instanceId] };
     expect(canSendDecision(view, command, false)).toBe(true);
     expect(canSendDecision({ ...view, viewer: 1 }, command, false)).toBe(false);
@@ -147,11 +144,12 @@ describe("authoritative effect presentation", () => {
       expect(menu).toContain(deploy);
       expect(menu).toContain(call);
       expect(menu).not.toContain("absolute");
-      const modal = render(createElement(MulliganPanelV2, {
-        view, cardByDefinitionId, selectedCardIds: new Set(["hand-0"]), onShowDetail: vi.fn(), onToggle: vi.fn(), onClear: vi.fn(), onSubmit: vi.fn(),
+      const opening = render(createElement(MulliganPanelV2, {
+        motion: true, view, cardByDefinitionId, selectedCardIds: new Set(["hand-0"]), onShowDetail: vi.fn(), onToggle: vi.fn(), onClear: vi.fn(), onSubmit: vi.fn(),
       }));
-      expect(modal.match(/<header.*?<\/header>/s)?.[0]).toContain(detail);
-      expect(modal.match(/aria-pressed=/g)).toHaveLength(6);
+      expect(opening).not.toContain('role="dialog"');
+      expect(opening.match(/<header.*?<\/header>/s)?.[0]).toContain(detail);
+      expect(opening.match(/aria-pressed=/g)).toHaveLength(6);
       expect(actions.onDeploy).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
@@ -481,12 +479,16 @@ describe("authoritative effect presentation", () => {
       }),
     }));
     try {
+      expect(render("cost", "second")).toContain('disabled=""');
+      view.availableActions = ["ANSWER_DECISION", "CANCEL_SUMMON_PAYMENT"];
       expect(render("cost")).toContain(short);
       expect(render("cost")).toContain('disabled=""');
       expect(render("cost", "second")).toContain(exact);
+      expect(render("cost", "second")).toContain('aria-keyshortcuts="Space"');
       expect(render("cost", "second")).not.toContain('disabled=""');
       expect(render("cost", "second", "third")).toContain(over);
       expect(render("cost", "second", "stale")).toContain('disabled=""');
+      view.availableActions = [];
       expect(unavailableHint(view, "other", new Set(), t)).toContain(unavailable);
       expect(unavailableHint(view, "cost", new Set(["cost"]), t)).toBeUndefined();
       view.pendingDecision = null;

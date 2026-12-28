@@ -4,16 +4,28 @@ import type { DeckEntry } from "@hero-rush/game-core/card";
 import { createPlatformCommandId, executePlatformCommandV1 } from '../transport/supabase/platformCommand';
 import { coordinateReadV1 } from '../transport/readCoordinator';
 
+const withAuthor = '*, users!decks_user_id_fkey(nickname, avatar_url)';
+
 /** Fetch all published decks with author info */
 export async function fetchPublishedDecks() {
   return coordinateReadV1('decks:published', async () => {
     const supabase = await loadClient();
     const { data, error } = await supabase
     .from('decks')
-    .select('*, users!decks_user_id_fkey(nickname, avatar_url)')
+    .select(withAuthor)
     .eq('is_published', true)
     .order('created_at', { ascending: false });
     return { data, error };
+  });
+}
+
+export function fetchPublishedDeck(id: string) {
+  return coordinateReadV1(`decks:published:${id}`, async () => {
+    const supabase = await loadClient();
+    const { data, error } = await supabase.from('decks').select(withAuthor)
+      .eq('id', id).eq('is_published', true).maybeSingle();
+    if (error) throw error;
+    return data;
   });
 }
 

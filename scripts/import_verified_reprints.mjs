@@ -86,6 +86,16 @@ for (const [series,start,end] of [["EB01",1,3],["LP01",73,105],["BP02",101,120],
 }
 for (const no of Object.keys(newFaces)) insert(no);
 insert("CB01-007","PB02-021");
+// Both SP01-065 faces match EB01-014, despite the English directory copying SP01-064.
+const echo = next.find(c => c.card_no === "EB01-014");
+const echoes = base.filter(c => c.card_no === "SP01-065");
+assert.deepEqual(echoes.map(c => c.rarity_code).sort(), ["GR", "MR"]);
+for (const card of echoes) {
+  for (const key of ["name", "cost", "attribute", "r", "feature"]) assert.equal(card[key], echo[key], key);
+  assert.equal(Number(card.power), Number(echo.power));
+  Object.assign(card, { effect: echo.effect, abilityKinds: echo.abilityKinds });
+}
+aliases["SP01-065"] = "EB01-014";
 assert.equal(new Set(next.map(x=>x.card_no)).size,next.length);
 assert(!base.some(c=>next.some(v=>v.card_no===c.card_no)));
 db.cards=[...base,...next];

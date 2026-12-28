@@ -83,7 +83,8 @@ describe("Deck details and construction", () => {
     const starter = preconToDeck(JSON.parse(readFileSync(new URL(`../../public/precon_sd0${n}.json`, import.meta.url), "utf8")), db);
     const stats = analyzeDeck(starter, map, db);
     expect(stats.valid).toBe(true);
-    expect(stats.cards).toHaveLength(50);
+    expect(stats.cards).toHaveLength(18);
+    expect(stats.cards.reduce((sum, stack) => sum + stack.count, 0)).toBe(50);
     expect(stats.lvAttrDistribution.reduce((sum, b) => sum + b.total, 0)).toBe(50);
     expect(stats.attrDistribution.reduce((sum, b) => sum + b.count, 0)).toBe(50);
     const invalid = analyzeDeck({ ...starter, rush_deck: [{ card_no: sample.card_no, count: 9 }] }, map, db);

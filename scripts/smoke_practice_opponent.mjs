@@ -64,6 +64,7 @@ async function check(browser, [locale, width, level, practice, start, keep, undo
     assert.equal(await page.locator('[data-practice-level="manual"]').getAttribute("aria-pressed"), "true");
     await press(page.locator('[data-practice-level="' + level + '"]'));
     await page.locator('input[type="checkbox"]').last().check();
+    await page.locator('[data-opening-order="random"]').click();
     await press(button(start));
     await press(toggle);
     await step.waitFor();

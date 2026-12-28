@@ -106,7 +106,6 @@ export interface MatchFactPageQueryV2 {
   userId?: string;
   limit: number;
   before?: { finishedAt: string; matchId: string };
-  replayVersions?: Pick<MatchFactV2, "rulesetVersion" | "engineVersion" | "cardDataVersion">;
 }
 
 export interface MatchPersistencePortV2 {
@@ -117,6 +116,7 @@ export interface MatchPersistencePortV2 {
   quarantineMatch(matchId: string, reason: string): Promise<void>;
   finalizeMatch(record: FinalizeMatchRecordV2): Promise<"stored" | "duplicate">;
   loadReplay(matchId: string): Promise<MatchReplayArchiveV2 | null>;
+  availableReplayIds(matchIds: readonly string[]): Promise<ReadonlySet<string>>;
   loadMatchFacts(page?: MatchFactPageQueryV2): Promise<MatchFactV2[]>;
   loadPendingOutbox(limit: number): Promise<PendingMatchOutboxV2[]>;
   markOutboxProcessed(eventId: string): Promise<void>;

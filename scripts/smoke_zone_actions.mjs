@@ -78,6 +78,7 @@ async function check(browser, [locale, width, practice, start, keep, activate, c
     await press(button(page, practice));
     if (!mobile) await page.getByRole("checkbox", { name: "开启新手操作引导" }).check();
     await page.locator('[data-ui-contract="hero-rush-v2-lobby-sandbox-setup"]').waitFor();
+    await page.locator('[data-opening-order="random"]').click();
     await press(button(page, start));
     await page.waitForURL(origin + "/battle/sandbox");
     await page.locator('[data-ui-contract="hero-rush-v2-fullscreen-sandbox"]').waitFor();
@@ -93,7 +94,11 @@ async function check(browser, [locale, width, practice, start, keep, activate, c
     async function open(zone) {
       await press(piles.and(page.locator('[aria-label$="' + zone + '"]')));
       const action = button(page.getByRole("dialog"), activate);
+      const before = selected.length;
       await press(action);
+      await page.locator(".hra-cast").waitFor();
+      assert.equal(selected.length, before);
+      await press(page.locator("[data-confirm-effect]"));
       await button(page, cancel).waitFor();
       assert.equal(last.pendingDecision?.kind, "EFFECT_TARGETS");
       assert.equal(await guide.count(), 0);

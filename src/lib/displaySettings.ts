@@ -1,4 +1,5 @@
 export interface AppSettings {
+  autoPassEmpty: boolean;
   showCardImages: boolean;
   defaultSort: "card_no" | "cost" | "power" | "name";
   cardsPerRow: 4 | 5 | 6 | 7;
@@ -8,6 +9,7 @@ export interface AppSettings {
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  autoPassEmpty: false,
   showCardImages: true,
   defaultSort: "card_no",
   cardsPerRow: 6,
@@ -25,7 +27,7 @@ export function loadSettings(): AppSettings {
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<AppSettings>;
       const result = { ...DEFAULT_SETTINGS };
-      for (const key of ["showCardImages", "autoSaveDeck", "confirmClearDeck", "compactDeckBuilder"] as const) {
+      for (const key of ["autoPassEmpty", "showCardImages", "autoSaveDeck", "confirmClearDeck", "compactDeckBuilder"] as const) {
         if (typeof parsed?.[key] === "boolean") result[key] = parsed[key];
       }
       const sort = parsed?.defaultSort;

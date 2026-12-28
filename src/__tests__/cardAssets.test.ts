@@ -77,7 +77,7 @@ describe("card asset resolver", () => {
     expect(fetch).toHaveBeenCalledTimes(4);
   });
 
-  it("uses the English primary face for every locale if the print lacks Chinese art", async () => {
+  it("isolates illustration-only sources when the print lacks Chinese art", async () => {
     const entry = manifest.cards["SP01-001-MR"];
     const id = "LP01-042-SR";
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({
@@ -85,7 +85,9 @@ describe("card asset resolver", () => {
     }) })));
     for (const locale of ["zh", "en", "th"] as const) {
       const list = await resolveCardAssets(id, "", "detail", faceLanguageFor(locale));
-      expect(list[0]).toMatchObject({ faceLanguage: "en", url: "/card-assets/" + entry.variants.detailWebp });
+      expect(list[0].url).toBe("/card-assets/" + entry.variants.detailWebp);
+      expect(list[0].artOnly).toBe(locale === "zh" || undefined);
+      expect(list[0].faceLanguage).toBe(locale === "zh" ? undefined : "en");
       expect(list.filter(x => x.faceLanguage === "zh" && x.url.includes("objects/"))).toEqual([]);
       expect(new Set(list.map(x => x.url)).size).toBe(list.length);
     }
@@ -100,12 +102,12 @@ describe("card asset resolver", () => {
     const [zh, en, th] = await Promise.all((["zh", "en", "th"] as const).map(locale =>
       resolveCardAssets(entry.cardId, undefined, "detail", faceLanguageFor(locale))));
     expect(zh[0].faceLanguage).toBe("zh");
-    expect(zh[zh.length - 2]).toEqual(en[0]);
+    expect(zh[zh.length - 2]).toMatchObject({ url: en[0].url, artOnly: true });
     expect(th).toEqual(en);
     expect(en[0]).toMatchObject({ faceLanguage: "en", url: "/card-assets/objects/en/face.webp" });
-    expect(en.slice(1, -1)).toEqual(zh.slice(0, -2));
+    expect(en.slice(1, -1)).toEqual(zh.slice(0, -2).map(({ url, kind }) => ({ url, kind, artOnly: true })));
     for (const item of zh.slice(0, -2)) markCardAssetFailed(item);
-    expect(cachedCardAssets(entry.cardId, undefined, "detail", "zh")?.[0]).toEqual(en[0]);
+    expect(cachedCardAssets(entry.cardId, undefined, "detail", "zh")?.[0]).toMatchObject({ url: en[0].url, artOnly: true });
     expect(fetchManifest).toHaveBeenCalledOnce();
   });
 
@@ -120,7 +122,7 @@ describe("card asset resolver", () => {
     const list = await resolveCardAssets(print.cardId, undefined, intent, "en");
     expect(list.slice(0, 4).map(x => x.faceLanguage)).toEqual(["en", "en", "en", "en"]);
     expect(list[0].url).toBe("https://cdn.test/english/" + (intent === "detail" ? "detail" : "board") + ".webp");
-    expect(list[4].faceLanguage).toBe("zh");
+    expect(list[4].artOnly).toBe(true);
     expect((await resolveCardAssets(id, undefined, intent, "en")).some(x => x.faceLanguage === "en")).toBe(false);
   });
 
@@ -136,9 +138,9 @@ describe("card asset resolver", () => {
     const candidates = await resolveCardAssets(id, undefined, "detail", "en");
     expect(candidates[0]).toEqual({ kind: "same-origin", url: "/card-assets/" + path, faceLanguage: "en" });
     const zh = await resolveCardAssets(id, undefined, "detail", "zh");
-    expect(candidates.slice(1, -1)).toEqual(zh.slice(0, -2));
-    expect(zh[zh.length - 2]).toEqual(candidates[0]);
-    expect((await resolveCardAssets(base.cardId, undefined, "detail", "en"))[0].faceLanguage).toBe("zh");
+    expect(candidates.slice(1, -1)).toEqual(zh.slice(0, -2).map(({ url, kind }) => ({ url, kind, artOnly: true })));
+    expect(zh[zh.length - 2]).toMatchObject({ url: candidates[0].url, artOnly: true });
+    expect((await resolveCardAssets(base.cardId, undefined, "detail", "en"))[0].artOnly).toBe(true);
   });
 
   it("preserves legacy and placeholder candidates if the manifest is unavailable", () => {
@@ -160,7 +162,7 @@ describe("card asset resolver", () => {
     expect(en.filter(item => item.url.includes("local-en/"))).toEqual([
       { kind: "same-origin", faceLanguage: "en", url: "/card-assets/" + path },
     ]);
-    expect(zh.filter(item => item.url.includes("local-en/"))).toEqual([en[0]]);
+    expect(zh.filter(item => item.url.includes("local-en/"))).toEqual([{ kind: "same-origin", url: en[0].url, artOnly: true }]);
     expect(zh[0].url).toBe("https://cdn.test/" + entry.variants.thumbWebp);
   });
 
@@ -187,7 +189,7 @@ describe("card asset resolver", () => {
     const viewers = Array.from({ length: 24 }, () => vi.fn());
     const stop = viewers.map(publish => resolveCardAssetsForDisplay("SP01-001-MR", "/legacy.png", "board", "en", publish));
     await vi.advanceTimersByTimeAsync(0);
-    expect(viewers[0]).toHaveBeenCalledWith(fallbackCardAssets("/legacy.png"));
+    expect(viewers[0]).toHaveBeenCalledWith(fallbackCardAssets("/legacy.png", "en"));
     expect(vi.getTimerCount()).toBe(1);
     stop[0]();
     await vi.advanceTimersByTimeAsync(15_000);
@@ -244,7 +246,7 @@ describe("card asset resolver", () => {
     expect((await resolve("thumb", "th"))[0].url).toBe("/card-assets/en-board.webp");
     expect((await resolve("board", "en")).some(image => image.url === initial[0].url)).toBe(false);
     markCardAssetFailed(initial[1]);
-    expect((await resolve("thumb", "en"))[0].faceLanguage).toBe("zh");
+    expect((await resolve("thumb", "en"))[0].artOnly).toBe(true);
     markCardAssetLoaded(initial[0]);
     expect((await resolve("thumb", "en"))[0]).toBe(initial[0]);
     vi.advanceTimersByTime(15_000);
@@ -279,7 +281,9 @@ describe("card asset resolver", () => {
     const entry = manifest.cards["SP01-001-MR"];
     const cards = { [entry.cardId]: { ...entry, localized: { en: { thumbWebp: "local-en/SP01-001-SR.png" } } } };
     vi.stubGlobal("fetch", async () => ({ ok: true, json: async () => ({ ...manifest, cards }) }));
-    expect(await resolveCardAssets(entry.cardId, undefined, "thumb", "en")).toEqual(await resolveCardAssets(entry.cardId, undefined, "thumb", "zh"));
+    const list = await resolveCardAssets(entry.cardId, undefined, "thumb", "en");
+    expect(list.every(item => item.artOnly || item.kind === "placeholder")).toBe(true);
+    expect(list.some(item => item.url.includes("local-en/"))).toBe(false);
   });
 
   it("shares recent lists by exact face and size while bounding retained URL metadata", async () => {
@@ -306,9 +310,9 @@ describe("card asset resolver", () => {
       B: { cardId: "B", legacyUrl: "/B.png", variants: { thumbWebp: "B.webp" }, localized: { en: { thumbWebp: 7 } } },
     };
     vi.stubGlobal("fetch", async () => ({ ok: true, json: async () => ({ ...manifest, cards }) }));
-    expect(await resolveCardAssets("A", "/A.png", "thumb", "en")).toEqual(fallbackCardAssets("/A.png"));
+    expect(await resolveCardAssets("A", "/A.png", "thumb", "en")).toEqual(fallbackCardAssets("/A.png", "en"));
     expect(await resolveCardAssets("B", undefined, "thumb", "en")).toEqual([
-      { kind: "same-origin", faceLanguage: "zh", url: "/card-assets/B.webp" }, ...fallbackCardAssets("/B.png"),
+      { kind: "same-origin", artOnly: true, url: "/card-assets/B.webp" }, ...fallbackCardAssets("/B.png", "en"),
     ]);
   });
 

@@ -1,6 +1,7 @@
 import type { CardDatabase, Deck } from "@hero-rush/game-core/card";
 import type { DeckPrintEntry } from "./deckPrints";
-import { isDeckEntries, preconToDeck, type PreconDeckData } from "../../utils/deckCode";
+import { isDeckEntries, preconToDeck } from "../../utils/deckCode";
+import type { loadStarters } from "./starters";
 
 const LOCAL_DECKS_KEY = "marvel-tcg-decks";
 const STARTER_DECKS_MARKER_KEY = "hero-rush-starter-decks-v1";
@@ -47,7 +48,7 @@ export function saveDeckToLocal(deck: Deck): Deck[] {
   if (!hasDeckShape(deck)) throw new Error("Invalid deck");
   const idx = decks.findIndex((d) => d.name === deck.name);
   if (idx >= 0) {
-    decks[idx] = deck;
+    decks[idx] = { ...deck, created_at: decks[idx].created_at || deck.created_at };
   } else {
     decks.push(deck);
   }
@@ -70,17 +71,17 @@ export function deleteLocalDeck(name: string): Deck[] {
 }
 
 /**
- * Give a new local player the four official starter decks exactly once.
+ * Give a new local player the starter decks exactly once.
  * Existing players keep their own deck list untouched, and deleted starters
  * stay deleted because the marker is retained after first initialization.
  */
-export function ensureStarterDecks(precons: PreconDeckData[], db: CardDatabase): Deck[] {
+export function ensureStarterDecks(starters: Awaited<ReturnType<typeof loadStarters>>, db: CardDatabase): Deck[] {
   let decks: Deck[] = [];
   try {
     decks = readLocalDecks();
     if (localStorage.getItem(STARTER_DECKS_MARKER_KEY) === "1") return decks;
     if (decks.length === 0) {
-      decks = precons.map((precon) => preconToDeck(precon, db));
+      decks = starters.map(({ precon, rushCards }) => preconToDeck(precon, db, rushCards));
       localStorage.setItem(LOCAL_DECKS_KEY, JSON.stringify(decks));
     }
     localStorage.setItem(STARTER_DECKS_MARKER_KEY, "1");

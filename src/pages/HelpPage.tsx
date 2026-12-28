@@ -1,3 +1,5 @@
+import CoverArt from "../components/CoverArt";
+import "../design/guide.css";
 import "../design/workspace.css";
 import { Link } from "react-router-dom";
 import { useLocale } from "../i18n/locale";
@@ -49,7 +51,11 @@ export default function HelpPage() {
   return (
     <div className="h-full overflow-y-auto bg-slate-50 text-slate-900 scrollbar-thin">
       <div className="mx-auto max-w-4xl space-y-6 px-4 py-7 sm:px-8 sm:py-10">
-        <header className="space-y-3">
+        <header className="hra-guide-head space-y-3">
+          <div className="hra-guide-art" aria-hidden="true">
+            <div><CoverArt cardId="BP01-072-MR" alt="" /></div>
+            <div><CoverArt cardId="BP01-039-MR" alt="" /></div>
+          </div>
           <h1 className="text-3xl font-black tracking-tight">{t("Your first match", "开始第一局", "เริ่มเกมแรก")}</h1>
           <p className="max-w-2xl text-sm leading-6 text-slate-600">
             {t(
@@ -92,14 +98,13 @@ export default function HelpPage() {
           <p className="mt-2 text-sm leading-6 text-slate-600">
             {t(
               "In the deck builder, choose Import to paste an HRA share link or MHR Deck compact code. MHR imports require supported character cards. Check the deck, then save it before returning to the lobby.",
-              "在组卡器点「导入」，粘贴本站分享链接或 MHR Deck 紧凑码。MHR 导入仅支持本地卡池中的角色卡。检查卡组并保存，再回到大厅选用。",
+              "在「卡组 → 我的卡组」粘贴本站分享码或 MHR Deck 紧凑码。MHR 导入仅支持本地卡池中的角色卡。检查卡组并保存，再回到大厅选用。",
               "ในหน้าจัดเด็ค กดนำเข้าแล้ววางลิงก์แชร์ของเว็บนี้หรือรหัสแบบย่อของ MHR Deck รหัส MHR ใช้ได้กับตัวละครในคลังนี้เท่านั้น ตรวจสอบและบันทึกเด็คก่อนกลับไปเลือกในล็อบบี้",
             )}
           </p>
           <nav className="mt-4 flex flex-wrap gap-x-6 gap-y-3" aria-label={t("Deck tools", "组卡工具", "เครื่องมือจัดเด็ค")}>
             <Link to="/search" className={linkClass}>{t("Find cards", "查找卡牌", "ค้นหาการ์ด")} →</Link>
             <Link to="/plaza" className={linkClass}>{t("Browse decks", "浏览卡组", "ดูเด็ค")} →</Link>
-            <Link to="/builder" className={linkClass}>{t("Deck builder", "组卡器", "จัดเด็ค")} →</Link>
           </nav>
         </section>
 

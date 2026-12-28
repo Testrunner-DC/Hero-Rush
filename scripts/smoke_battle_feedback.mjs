@@ -26,11 +26,17 @@ try {
     await page.addInitScript(() => {
       window.played = [];
       window.cues = [];
+      window.deals = [];
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (frames, options) {
+        if (this.matches(".hra-opening-face")) window.deals.push(options.delay);
+        return animate.call(this, frames, options);
+      };
       const start = AudioBufferSourceNode.prototype.start;
       AudioBufferSourceNode.prototype.start = function (...args) {
         start.apply(this, args);
         if (this.loop) return; // Music uses independent looping voices.
-        window.played.push({ duration: this.buffer.duration, context: this.context.state, offset: args[1] });
+        window.played.push({ at: args[0], duration: this.buffer.duration, context: this.context.state, offset: args[1] });
       };
       document.addEventListener("animationstart", event => {
         if (event.target.dataset.arenaCue) window.cues.push(event.target.dataset.arenaCue);
@@ -38,33 +44,57 @@ try {
     });
     const button = name => page.getByRole("button", { name, exact: true });
     await page.goto(origin + "/settings");
-    const preview = page.locator("[data-sound-preview]");
-    await preview.waitFor();
-    assert.equal(downloads, 0);
-    const section = preview.locator("../..");
+    const volume = page.locator("[data-battle-volume] input");
+    await volume.waitFor();
+    const section = page.locator("section").filter({ has: volume });
     const switches = section.getByRole("switch");
     assert.equal(await switches.count(), 2);
+    assert.equal(await section.locator('a, button:not([role=switch])').count(), 0);
+    assert.equal(await volume.inputValue(), "55");
     if (muted) {
       await switches.first().tap();
       await switches.last().tap();
-      assert.ok(await preview.isDisabled());
+      assert.ok(await volume.isDisabled());
     } else {
-      await preview.tap();
-      await page.waitForFunction(() => window.played.length === 2);
-      assert.equal(downloads, 1);
-      assert.ok(await page.evaluate(() => window.played.every(p => p.context === "running" && Math.abs(p.duration - 9.14) < .001)));
+      await volume.fill("68");
+      assert.equal(await volume.inputValue(), "68");
     }
-    downloads = 0;
+    assert.equal(downloads, 0);
+    assert.deepEqual(await page.evaluate(() => window.played), []);
     await page.goto(origin + "/battle");
     await button(practice).tap();
+    await page.locator('[data-opening-order="random"]').tap();
     await button(start).tap();
     for (let i = 0; i < 2; i++) {
       const first = await page.locator('[data-ui-contract="hero-rush-v2-mulligan-six-card-grid"] button').first().elementHandle();
-      await button(keep).tap();
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const delays = await page.evaluate(() => window.deals.splice(0));
+      if (reduced || muted) assert.deepEqual(delays, []);
+      else {
+        assert.equal(delays.length, 6);
+        assert.ok(delays.every((delay, i) => !i || delay > delays[i-1]));
+      }
+      if (!muted) {
+        await page.waitForFunction(n => window.played.length >= n, i === 1 ? 9 : 7);
+        const opening = await page.evaluate(() => window.played.splice(0));
+        assert.ok(opening.every(p => p.context === "running" && Math.abs(p.duration - 9.14) < .001));
+        if (i === 1) assert.deepEqual(opening.splice(0,2).map(p => p.offset), [0,4.57]);
+        assert.deepEqual(opening.map(p => p.offset),[0,0,0,0,0,0,4.57]);
+        assert.ok(opening.slice(1,6).every((p,i) => Math.abs(p.at - opening[i].at - .105) < .015));
+      } else assert.deepEqual(await page.evaluate(() => window.played),[]);
+      if (i === 0 && !muted) {
+        await first.tap();
+        await page.locator(".hra-open-submit").tap();
+      } else await button(keep).tap();
       await first.waitForElementState("hidden");
     }
     const counter = page.locator('[data-counter="deploy"][aria-label$="1/1"]');
     await counter.waitFor();
+    if (!muted) {
+      await page.waitForFunction(() => window.played.some(p => p.offset === 4.57));
+      const draw = await page.evaluate(() => window.played.map(p => p.offset));
+      assert.deepEqual(draw.filter(t=>[0,4.05,4.57].includes(t)),[0,4.05,0,4.57]);
+    }
     await page.locator('[data-hand-edge] [data-card-id][aria-disabled="false"]').first().tap();
     const action = page.locator('[data-ui-contract="hero-rush-v2-card-actions"]').getByRole("button", { name: deploy, exact: true });
     await action.waitFor();
@@ -72,12 +102,12 @@ try {
     await action.tap();
     await page.locator('[data-counter="deploy"][aria-label$="0/1"]').waitFor();
     if (!reduced && !muted) await page.waitForFunction(() => window.cues.includes("deploy"));
-    if (!muted) await page.waitForFunction(() => window.played.length === 2);
+    if (!muted) await page.waitForFunction(() => window.played.length === 5);
     await button(undo).tap();
     await counter.waitFor();
     assert.equal(downloads, muted ? 0 : 1);
     const downloadsDuringPlay = downloads;
-    assert.deepEqual(await page.evaluate(() => window.played.map(p => p.offset)), muted ? [] : [0, 7.04]);
+    assert.deepEqual(await page.evaluate(() => window.played.map(p => p.offset)), muted ? [] : [0, 4.05, 4.57, 0, 7.04]);
     assert.deepEqual(await page.evaluate(() => window.cues), muted || reduced ? [] : ["deploy"]);
     if (log) {
       await button(log).tap();
@@ -101,7 +131,7 @@ try {
       console.log("Hit anchor and cleanup passed at 70% board scale");
     }
     assert.deepEqual(errors, []);
-    console.log(locale, { muted, reduced, downloadsDuringPlay }, "preview, placement, undo passed");
+    console.log(locale, { muted, reduced, downloadsDuringPlay }, "settings, dealing, draw, placement and undo passed");
     await context.close();
   }
 } finally {

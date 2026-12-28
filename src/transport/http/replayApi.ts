@@ -18,8 +18,12 @@ export interface ReplaySummaryV2 {
 }
 
 export interface ReplayListPageV2 {
-  items: ReplaySummaryV2[];
+  items: ReplayHistoryItemV2[];
   nextBefore: string | null;
+}
+
+export interface ReplayHistoryItemV2 extends ReplaySummaryV2 {
+  replayStatus: "available" | "unavailable" | "unsupported";
 }
 
 export interface ReplayDocumentV2 {

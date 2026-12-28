@@ -25,7 +25,7 @@ const reprints: Record<string, number[]> = {
 };
 
 // 201.7: same full name limits copies even when the printed effects differ.
-const sharedNames: Record<string, string> = { "EB01-014": "SP01-065", "LP01-056": "SD04-002" };
+const sharedNames: Record<string, string> = { "LP01-056": "SD04-002" };
 
 export function decodeMhrCompact(input: string): Deck | null {
   const result = inspectMhrCompact(input);

@@ -21,15 +21,14 @@ export function Formation({ field, mirrored }: { field: PlayerViewV2["field"]; m
   };
   const loop = ["vanguard", "flankLeft", "rear", "flankRight"] as const;
   return <svg className="hra-formation" aria-hidden="true" viewBox="0 0 6 4" preserveAspectRatio="none">
-    <path d="M0 2 3 .22 6 2 3 3.78Z" fill="currentColor" opacity=".095" />
-    <path d="M0 2 3 .22 6 2 3 3.78Z" fill="none" stroke="currentColor" opacity=".4" vectorEffect="non-scaling-stroke" />
-    <path d="M.1 2 3 .36 5.9 2 3 3.64Z" fill="none" stroke="currentColor" opacity=".24" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
+    <path d="M0 2 3 .22 6 2 3 3.78Z" fill="currentColor" opacity=".055" />
+    <path d="M0 2 3 .22 6 2 3 3.78Z" fill="none" stroke="currentColor" opacity=".21" vectorEffect="non-scaling-stroke" />
     {loop.map((from, i) => {
       const to = loop[(i + 1) % loop.length];
       const occupied = !!field[from].length && !!field[to].length;
       return <line key={from} x1={points[from][0]} y1={points[from][1]} x2={points[to][0]} y2={points[to][1]}
-        data-linked={occupied || undefined} stroke="currentColor" strokeWidth={occupied ? 4 : 1}
-        opacity={occupied ? .86 : .35} vectorEffect="non-scaling-stroke" />;
+        data-linked={occupied || undefined} stroke="currentColor" strokeWidth={occupied ? 2 : 1}
+        opacity={occupied ? .56 : .21} vectorEffect="non-scaling-stroke" />;
     })}
   </svg>;
 }

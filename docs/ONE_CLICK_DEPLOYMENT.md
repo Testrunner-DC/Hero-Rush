@@ -78,7 +78,7 @@ sudo bash server/setup-deploy-workflow.sh /root/hero-deploy.pub
 首次发布包含 P3—P6 架构能力的版本前，必须先完成：
 
 1. 通过受控 Supabase 迁移流程应用 `supabase/migrations/003_match_recovery_v2.sql`；
-2. 按顺序应用 `supabase/migrations/004_match_facts_replay_outbox_v2.sql`、`supabase/migrations/005_platform_write_governance_v1.sql` 和只读预检函数 `supabase/migrations/006_production_readiness_v2.sql`；
+2. 按顺序应用 `supabase/migrations/004_match_facts_replay_outbox_v2.sql` 至 `supabase/migrations/007_match_replay_retention_v2.sql`。007 提供录像保护和维护入口，应用迁移时不会清理录像；
 3. 配置目标环境变量后运行 `npm run database:preflight`，确认恢复命令结果、终局事实/outbox、平台命令回执/审计表及对应 RPC 均存在；
 4. 在 `/etc/hero-rush-v2/server.env` 配置至少 32 字节的稳定 `BATTLE_RESUME_TOKEN_SECRET`；
 5. 运行 `npm run verify:release`；正式服务器会在构建后再绑定当前卡图版本生成并验证发布清单。

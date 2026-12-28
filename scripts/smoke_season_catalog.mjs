@@ -31,12 +31,9 @@ try {
     const initial = locale === "zh-CN" ? "zh" : "en";
     const loaded = lang => detail.locator('img[data-face-language="' + lang + '"]').first().waitFor();
     await loaded(initial);
-    for (const lang of [initial === "zh" ? "en" : "zh", initial]) {
-      await switcher.locator('button[lang="' + lang + '"]').click();
-      await loaded(lang);
-      assert.equal(await switcher.locator('[aria-pressed="true"]').getAttribute("lang"), lang);
-      await fits();
-    }
+    assert.equal(await switcher.count(), 0);
+    assert.equal(await detail.locator('img[data-face-language]:not([data-face-language="' + initial + '"])').count(), 0);
+    await fits();
     await page.goto(origin + "/search?q=SD05-019");
     const results = page.locator("[data-reference-results]");
     await page.locator("article.hra-print").filter({ hasText: "SD05-019" }).getByText("SD05-019 · " + catalog, { exact: true }).waitFor();
@@ -46,9 +43,25 @@ try {
     await page.locator("article.hra-print").filter({ hasText: "BP02-001" }).waitFor();
     await page.goto(origin + "/search?q=BP02-035");
     const hawk = page.locator("article.hra-print").filter({ hasText: "BP02-035" });
-    await hawk.locator('img[data-face-language="en"]').first().waitFor();
+    await hawk.locator('img[data-face-language="' + initial + '"]').first().waitFor();
+    assert.equal(await hawk.locator("img[data-art-only]").count(), 0);
+    await page.goto(origin + "/search?q=LP01-078");
+    const fallback = page.locator("article.hra-print").filter({ hasText: "LP01-078" });
+    await fallback.locator(initial === "zh" ? 'img[data-art-only]' : 'img[data-face-language="en"]').first().waitFor();
+    if (initial === "zh") assert.equal(await fallback.locator('img[data-face-language="en"]').count(), 0);
     assert.equal(await results.count(), 0);
     await fits();
+    await page.goto(origin + "/search?q=LP01");
+    const tiles = page.locator("article [data-variant-index] > .hr-full-face");
+    await tiles.first().waitFor();
+    const sizes = await tiles.evaluateAll(nodes => nodes.map(node => {
+      const img = node.querySelector("img");
+      const frame = node.parentElement.getBoundingClientRect();
+      const box = img.getBoundingClientRect();
+      return Math.max(Math.abs(frame.width - box.width), Math.abs(frame.height - box.height),
+        Math.abs(frame.left - box.left), Math.abs(frame.top - box.top), Math.abs(box.width * 1041 / 746 - box.height));
+    }));
+    assert.ok(sizes.length > 1 && sizes.every(delta => delta < 1), "Card does not fill frame " + sizes);
     await page.goto(origin + "/search?q=CB01");
     await page.locator("article.hra-print").filter({ hasText: "CB01-007" }).waitFor();
     assert.equal(await results.locator("li").count(), 0);

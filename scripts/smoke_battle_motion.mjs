@@ -29,12 +29,13 @@ try {
     }, [theme, scale]);
     for (const [kind, zone, destination, events] of [
       ["attack", "rear", null, [{ type: "ATTACK_DECLARED", actor: 0, attackerId: "a" }]],
-      ["intercept", "vanguard", null, [{ type: "KEYWORD_ACTIVATED", keyword: "intercept", actor: 1, sourceCardId: "b" }]],
+      ["intercept", "vanguard", '[data-zone="rear"]', [{ type: "KEYWORD_ACTIVATED", keyword: "intercept", actor: 1, sourceCardId: "b" }]],
       ["hit", "vanguard", null, [{ type: "CHARACTER_BATTLE_RESOLVED", targetId: "b" }]],
       ["retreat", "rear", null, [{ type: "CARDS_RETREATED", reason: "effect", cardIds: ["a"] }]],
       ["summon", "rear", null, [{ type: "CHARACTER_SUMMONED", actor: 0, cardId: "a", destination: "rear" }]],
       ["move", "rear", '[data-zone="flankLeft"]', [{ type: "BATTLE_BASE_MOVED", actor: 0, cardId: "a", from: "flankLeft", destination: "rear" }]],
-      ["effect", "rear", '[data-zone="vanguard"]', [{ type: "EFFECT_PRESENTED", actor: 0, sourceCardId: "a" }, { type: "CARD_VALUE_CHANGED", sourceCardId: "a", targetCardId: "b" }]],
+      ...["action", "response", "trigger"].map(activation =>
+        ["effect", "vanguard", '[data-zone="rear"]', [{ type: "EFFECT_PRESENTED", actor: 1, sourceCardId: "b", activation }, { type: "CARD_VALUE_CHANGED", sourceCardId: "b", targetCardId: "a" }]]),
       ["breach", "vanguard", "[data-timeline-count]", [{ type: "BREACH_HIT", attacker: 0, defender: 1 }]],
     ]) {
       const result = await page.evaluate(async ({events, zone, destination, kind}) => {
@@ -44,6 +45,7 @@ try {
         }
         const pulse = document.querySelector("[data-arena-cue]");
         if (!pulse) return {missing:kind};
+        if (kind === "effect" && pulse.dataset.activation !== events[0].activation) return {wrongVariant:kind};
         const r = pulse.getBoundingClientRect();
         const center = selector => {
           const rect = document.querySelector(selector).getBoundingClientRect();
@@ -66,14 +68,32 @@ try {
       await page.locator("[data-arena-cue]").waitFor({ state: "detached" });
     }
     console.log(theme, scale, "motion anchors, endpoints, pointer access and cleanup passed");
+    await page.evaluate(() => window.fire({type:"CARD_MOVE_FORBIDDEN",cardId:"b"}));
+    const lock = page.locator(".hra-outcome[data-result-kind=moveLock]");
+    await lock.waitFor();
+    assert.equal(await lock.evaluate(el => {
+      const tile=document.querySelector('[data-card-instance="b"]').getBoundingClientRect();
+      const mark=el.getBoundingClientRect();
+      return getComputedStyle(el).pointerEvents==="none" &&
+        Math.abs(tile.left+tile.width/2-mark.left-mark.width/2)<1;
+    }),true);
+    await lock.waitFor({state:"detached"});
+    await page.evaluate(() => {
+      const beat = {type:"EFFECT_PRESENTED",actor:0,sourceCardId:"a",definitionId:"test",effectId:"sample",activation:"trigger"};
+      window.fire(beat,{ ...beat,actor:1,sourceCardId:"b",activation:"response" });
+    });
+    await page.waitForFunction(() => document.querySelectorAll('.hra-outcome[data-result-kind="origin"]').length === 2);
+    await page.locator(".hra-outcome").first().waitFor({state:"detached"});
   }
   const fireAttack = () => page.evaluate(() => window.fire({ type: "ATTACK_DECLARED", actor: 0, attackerId: "a" }));
   await fireAttack();
   await page.locator("[data-arena-cue]").waitFor();
   await page.emulateMedia({ reducedMotion:"reduce" });
   await page.locator("[data-arena-cue]").waitFor({ state:"detached" });
+  await page.evaluate(() => window.fire({type:"CARD_MOVE_FORBIDDEN",cardId:"b"}));
   await fireAttack();
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  assert.equal(await page.locator(".hra-outcome").count(),0);
   assert.equal(await page.locator("[data-arena-cue]").count(), 0);
   await page.emulateMedia({ reducedMotion:"no-preference" });
   // Emulate a motion preference saved in another tab.

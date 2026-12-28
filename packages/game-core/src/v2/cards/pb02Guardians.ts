@@ -29,8 +29,12 @@ export const guardians: EffectDefinitionV2[] = [
   {
     ...description("PB02-001", "root-release", "扎根复苏·解除", field, "discard", "hand"),
     trigger: "CARD_ATTACHED", usage: "turn_once", optional: true,
-    eventFilter: (_s, _a, id, c) => eventOf(c, "CARD_ATTACHED")?.hostCardId === id,
-    condition: (s, _a, id) => ready(s, id, "root-release") && (s.attachments[id]?.length ?? 0) >= 2,
+    eventFilter: (_s, _a, id, c) => {
+      // English print checks "would have ... attached" before the incoming card.
+      const event = eventOf(c, "CARD_ATTACHED");
+      return event?.hostCardId === id && (event.previousAttachmentCount ?? 0) >= 2;
+    },
+    condition: (s, _a, id) => ready(s, id, "root-release"),
     targeting: (s, a) => one(s.players[a].hand, "舍弃1张手牌，可解除1张结附卡到战区"),
     buildOperations: (_s, _a, id, cardIds) => ifSuccessful({ kind: "DISCARD", cardIds: [...cardIds], sourceCardId: id }, mark(id, "root-release")),
   },

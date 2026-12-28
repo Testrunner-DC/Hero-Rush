@@ -107,8 +107,9 @@ describe("attachment admission, ownership and resolution", () => {
     const legal = putPrinted(own.retreat, "SD01-016");
     const result = applyAtomicOperationsV2(state, [{ kind: "RETREAT", cardIds: [host] }]);
     const pending = accept(prepareTriggerResolutionV2(result.state, collectTriggeredEffectsV2(result.state, result.events)).state);
-    expect(pending.decision?.choices).not.toContain(duplicate);
-    const resolved = answer(pending, legal, "zone:vanguard");
+    const placed = answer(pending, "zone:vanguard");
+    expect(placed.decision?.choices).not.toContain(duplicate);
+    const resolved = answer(placed, legal);
     expect(resolved.players[actor].field.vanguard).toEqual([source]);
     expect(resolved.attachments[source]).toEqual([legal]);
     expect(resolved.players[actor].retreat).toEqual([duplicate, host]);
@@ -189,8 +190,9 @@ describe("attachment admission, ownership and resolution", () => {
     const legal = putPrinted(own.retreat, "SD01-016");
     const hand = ["a", "b", "c"].map(no => put(own.hand, no));
     const pending = accept(trigger(state, { type: "BATTLE_BASE_MOVED", actor, cardId, from: "vanguard", destination: "base" }));
-    expect(pending.decision?.choices).not.toContain(duplicate);
-    const resolved = answer(pending, legal, ...hand);
+    const paid = answer(pending, ...hand);
+    expect(paid.decision?.choices).not.toContain(duplicate);
+    const resolved = answer(paid, legal);
     expect(resolved.players[actor].retreat).toEqual(expect.arrayContaining([duplicate, ...hand]));
     expect(resolved.attachments[cardId]).toEqual([legal]);
   });

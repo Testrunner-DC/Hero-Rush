@@ -95,11 +95,13 @@ export default function CardSearchPage({ db, cardMap }: Props) {
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <main className="min-w-0 flex-1 overflow-y-auto p-3 scrollbar-thin">
           {pagination.items.length ? <><div className={"grid grid-cols-3 gap-2 " + grid} role="list" aria-label={t("Card search results", "卡牌搜索结果", "ผลการค้นหาการ์ด")}>
-            {pagination.items.map((group) => { const card = displayedVariant(group, selectedCard); return <article key={group.cardNo} data-selected={detailCard?.card_no === group.cardNo} className="hra-print" role="listitem" tabIndex={0}
+            {pagination.items.map((group) => { const card = displayedVariant(group, selectedCard); return <div key={group.cardNo} className="hra-card-slot" role="listitem">
+              <article data-selected={detailCard?.card_no === group.cardNo} className="hra-print" tabIndex={0}
               onKeyDown={event => { if (event.currentTarget === event.target && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); event.currentTarget.click(); } }}
               onClick={() => { setSelectedCard(card); if (window.matchMedia("(max-width: 650px)").matches) setMobileDetail(card); }}>
               {settings.showCardImages && <div className="relative overflow-hidden bg-stone-100 aspect-[746/1041]"><CardVariantImage variants={group.variants} selectedId={card.id} onVariantChange={setSelectedCard} /></div>}<div className="p-2"><b className="block truncate text-xs text-[var(--msa-text-primary)]">{cardText(card).name}</b><span className="mt-0.5 block truncate text-[9px] text-[var(--msa-text-muted)]">{card.card_no} · {card.card_type === 1 ? t("Character", "角色卡", "การ์ดตัวละคร") : t("Rush Point", "冲击卡", "การ์ดรัชพอยต์")}</span></div>
-            </article>; })}
+              </article>
+            </div>; })}
           </div><PaginationControls page={pagination.page} pageCount={pagination.pageCount} total={pagination.total} pageSize={CARD_PAGE_SIZE} onPageChange={setPage} /></> : <div className="py-24 text-center text-sm text-[var(--msa-text-muted)]">{t("No cards match your filters.", "没有符合条件的卡牌。", "ไม่พบการ์ดที่ตรงกับตัวกรอง")}</div>}
         </main>
         <aside className="hra-archive-side flex w-[320px] flex-shrink-0 flex-col overflow-hidden border-l border-[var(--msa-border)] bg-[var(--msa-surface)] max-[900px]:w-[260px] max-[650px]:hidden 2xl:w-[360px]"><div className="border-b border-[var(--msa-border)] px-3 py-2"><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--msa-text-muted)]">{t("Card Detail", "选中卡牌", "การ์ดที่เลือก")}</p><h2 className="text-sm font-bold text-[var(--msa-text-primary)]">{t("Card details", "卡牌详情", "รายละเอียดการ์ด")}</h2></div><CardDetailSidebar card={detailCard} db={db} showAddButton={false} /></aside>

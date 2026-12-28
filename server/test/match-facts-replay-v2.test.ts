@@ -165,12 +165,14 @@ describe("P4 match facts, outbox and replay", () => {
     await expect(replay.load(room.id, { kind: "referee" })).rejects.toMatchObject({ code: "REPLAY_INTEGRITY_FAILED" });
   });
 
-  it("版本不符的对局不列出，也不会复算或返回未核验事件", async () => {
+  it("版本不符的对局保留战绩摘要，但不会复算或返回未核验事件", async () => {
     const { room, kernel, replay } = await recordedMatch("unsupported");
     const create = vi.spyOn(kernel, "create");
     const execute = vi.spyOn(kernel, "execute");
     const hash = vi.spyOn(kernel, "hash");
-    expect(await replay.list({ kind: "referee" })).toEqual({ items: [], nextBefore: null });
+    expect(await replay.list({ kind: "referee" })).toEqual({
+      items: [expect.objectContaining({ matchId: room.id, replayStatus: "unsupported" })], nextBefore: null,
+    });
     for (const viewer of [{ kind: "player", userId: "fact-user-0" }, { kind: "public" }, { kind: "admin" }, { kind: "referee" }] as const) {
       await expect(replay.load(room.id, viewer)).rejects.toMatchObject({ code: "REPLAY_INTEGRITY_FAILED" });
     }
@@ -194,10 +196,13 @@ describe("P4 match facts, outbox and replay", () => {
   });
 
   it("outbox 失败可重试，统计投影可仅由事实重建且不依赖录像", async () => {
-    const { room, store, players } = fixture();
+    const { room, store, players, catalog } = fixture();
     await room.sendInitial();
     room.surrender(1, players[1].connection!);
     await room.whenIdle();
+    const replay = new ReplayServiceV2(store, catalog);
+    const viewer = { kind: "player", userId: "fact-user-0" } as const;
+    expect((await replay.list(viewer)).items[0]).toMatchObject({ matchId: room.id, replayStatus: "available" });
 
     expect(await processMatchOutboxV2(store, async () => { throw new Error("temporary"); }))
       .toEqual({ processed: 0, failed: 1 });
@@ -213,6 +218,7 @@ describe("P4 match facts, outbox and replay", () => {
     store.commandResults.delete(room.id);
     store.checkpoints.delete(room.id);
     expect(await store.loadReplay(room.id)).toBeNull();
+    expect((await replay.list(viewer)).items[0]).toMatchObject({ matchId: room.id, replayStatus: "unavailable", winnerSeat: 0 });
     const projection = rebuildStatisticsProjectionV2(await store.loadMatchFacts());
     expect(projection.get("fact-user-0")).toMatchObject({ games: 1, wins: 1, losses: 0 });
     expect(projection.get("fact-user-1")).toMatchObject({ games: 1, wins: 0, losses: 1 });

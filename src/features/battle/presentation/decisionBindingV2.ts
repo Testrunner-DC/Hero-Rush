@@ -38,6 +38,9 @@ export function canSendDecision(
   if (command.type === "CANCEL_EFFECT_TARGETS") return d.kind === "EFFECT_TARGETS";
   if (command.type === "CANCEL_SUMMON_PAYMENT") return d.kind === "SUMMON_PAYMENT";
   if (d.kind === "MULLIGAN") return false;
+  const skipped = command.skippedTriggerIds;
+  if (skipped && (d.kind !== "ORDER_TRIGGERS" || !skipped.length || new Set(skipped).size !== skipped.length
+    || skipped.some(id => !d.continuation.currentEffects.some(e => e.id === id && e.optional)))) return false;
   return validChoices(d, command.cardIds);
 }
 

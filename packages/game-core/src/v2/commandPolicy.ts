@@ -14,6 +14,7 @@ export type GameCommandTypeV2 = GameCommandV2["type"];
 export function allowedCommandTypesV2(state: GameStateV2, actor: PlayerIndex): GameCommandTypeV2[] {
   if (state.status === "finished") return [];
   if (state.status === "setup") {
+    if (state.flow.kind === "SETUP_ORDER") return state.flow.actor === actor ? ["CHOOSE_ORDER"] : [];
     return state.flow.kind === "SETUP_MULLIGAN"
       && state.decision?.kind === "MULLIGAN"
       && state.decision.actor === actor

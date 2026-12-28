@@ -1,16 +1,15 @@
 import { useLocale } from "../../i18n/locale";
 import { battleLabel } from "../../i18n/battle";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import type { BattleBaseLocationV2, Card, CardDatabase, FieldZoneV2, PlayerIndex, PlayerViewV2, VisibleCardV2 } from "@hero-rush/game-core";
 import { FieldInk, Formation, PositionMark } from "./Formation";
 import { useBattleCompactCards } from "../../hooks/useBattleCompactCards";
 import { type ZoneEffectAction } from "../../features/battle/presentation/decisionPresentationV2";
-import { CardWithAttachments, type SharedCardProps, type CardEmphasisV2, MAIN_CARD_BACK_URL } from "./BattleCardV2";
+import { CardWithAttachments, type SharedCardProps, type CardEmphasisV2, MAIN_CARD_BACK_URL, RUSH_CARD_BACK_URL } from "./BattleCardV2";
 import { BaseZone } from "./BaseZoneV2";
 import { ZoneContentsModal, TimelineZone, InspectableZone, DeckPile, WideTimeline } from "./BoardPilesV2";
 import { HandArea } from "./HandAreaV2";
 
-const RUSH_CARD_BACK_URL = "/assets/battle/card-back-rush.png";
 interface PlayerBoardV2Props {
   player: PlayerViewV2;
   db: CardDatabase;
@@ -23,6 +22,7 @@ interface PlayerBoardV2Props {
   selectedCardIds?: ReadonlySet<string>;
   selectableCardIds?: ReadonlySet<string>;
   cardEmphasis?: ReadonlyMap<string, CardEmphasisV2>;
+  fieldPower?: SharedCardProps["fieldPower"];
   onCardClick?: (instanceId: string) => void;
   onCardFocus?: (card: VisibleCardV2) => void;
   targetableDestinations?: ReadonlySet<BattleBaseLocationV2>;
@@ -30,7 +30,6 @@ interface PlayerBoardV2Props {
   onZoneClick?: (destination: BattleBaseLocationV2) => void;
   onBreachClick?: (zone: FieldZoneV2) => void;
   zoneActions?: ReadonlyMap<string, ZoneEffectAction>;
-  voidLeftControl?: ReactNode;
   narrow?: boolean;
 }
 
@@ -65,8 +64,8 @@ function Zone({ zone, label, cards, attachments, attachedById, mirrored = false,
         {!targetable && <PositionMark zone={zone} />}
         <span className={targetable ? "absolute top-2" : ""}>{battleLabel(label, t)}</span>
       </div>}
-       {cards.length ? <><div className="flex max-h-full max-w-full flex-wrap items-center justify-center gap-1">{cards.map((card) => <CardWithAttachments key={card.instanceId} card={card} attachmentIds={attachments[card.instanceId] ?? []} attachedById={attachedById} {...common} />)}</div>{breachTargetable && <button type="button" onClick={() => onBreachClick?.(zone)} className={`absolute right-1 z-40 rounded bg-sky-600 px-1.5 py-0.5 text-[10px] font-black text-white shadow ${mirrored ? "bottom-1" : "top-1"}`} aria-label={`${battleLabel(label, t)} · ${t("AIR STRIKE target", "空袭破绽目标", "เป้าโจมตีทางอากาศ")}`}>{t("AIR STRIKE", "空袭破绽", "โจมตีทางอากาศ")}</button>}</> : emptyTargetable ? (
-        <button type="button" onClick={() => breachTargetable ? onBreachClick?.(zone) : onZoneClick?.(zone)}
+       {cards.length ? <><div className="flex max-h-full max-w-full flex-wrap items-center justify-center gap-1">{cards.map((card) => <CardWithAttachments key={card.instanceId} card={card} attachmentIds={attachments[card.instanceId] ?? []} attachedById={attachedById} {...common} />)}</div>{breachTargetable && <button type="button" data-breach-hit onClick={() => onBreachClick?.(zone)} className={`absolute right-1 z-40 rounded bg-sky-600 px-1.5 py-0.5 text-[10px] font-black text-white shadow ${mirrored ? "bottom-1" : "top-1"}`} aria-label={`${battleLabel(label, t)} · ${t("AIR STRIKE target", "空袭破绽目标", "เป้าโจมตีทางอากาศ")}`}>{t("AIR STRIKE", "空袭破绽", "โจมตีทางอากาศ")}</button>}</> : emptyTargetable ? (
+        <button type="button" data-breach-hit={breachTargetable || undefined} onClick={() => breachTargetable ? onBreachClick?.(zone) : onZoneClick?.(zone)}
           aria-pressed={offeredDestination ? selectedDestination : undefined}
           className="absolute inset-0 z-20 text-[13px] font-bold text-red-700"
           aria-label={`${battleLabel(label, t)} · ${breachTargetable ? t("Breach", "破绽目标", "ช่องว่าง") : t("Destination", "合法落点", "จุดวาง")}`}>
@@ -77,10 +76,10 @@ function Zone({ zone, label, cards, attachments, attachedById, mirrored = false,
   );
 }
 
-export default function PlayerBoardV2({ player, playerSeat, viewerOwnsBoard, perspective, activeTurn, cardByDefinitionId, attachments = {}, selectedCardIds = new Set(), selectableCardIds = new Set(), cardEmphasis = new Map(), onCardClick, onCardFocus, targetableDestinations = new Set(), targetableBreachZones = new Set(), onZoneClick, onBreachClick, zoneActions, voidLeftControl, narrow = false }: PlayerBoardV2Props) {
+export default function PlayerBoardV2({ player, playerSeat, viewerOwnsBoard, perspective, activeTurn, cardByDefinitionId, attachments = {}, selectedCardIds = new Set(), selectableCardIds = new Set(), cardEmphasis = new Map(), onCardClick, onCardFocus, fieldPower, targetableDestinations = new Set(), targetableBreachZones = new Set(), onZoneClick, onBreachClick, zoneActions, narrow = false }: PlayerBoardV2Props) {
   const { t } = useLocale();
   const compactBattleCards = useBattleCompactCards();
-  const common = { narrow, compactBattleCards, cardByDefinitionId, selectedCardIds, selectableCardIds, cardEmphasis, onCardClick, onCardFocus, exhaustedCardIds: new Set(player.exhaustedCardIds) };
+  const common = { narrow, compactBattleCards, cardByDefinitionId, selectedCardIds, selectableCardIds, cardEmphasis, onCardClick, onCardFocus, fieldPower, exhaustedCardIds: new Set(player.exhaustedCardIds) };
   const [inspectedZone, setInspectedZone] = useState<"retreat" | "void" | "timeline" | null>(null);
   const attachedById = new Map(player.attached.map((card) => [card.instanceId, card]));
   const mirrored = perspective === "opponent";
@@ -100,11 +99,11 @@ export default function PlayerBoardV2({ player, playerSeat, viewerOwnsBoard, per
   const pile = (zone: "retreat" | "void") => (
     <InspectableZone label={zone === "retreat" ? "撤退区" : "虚空区"} cards={player[zone]} mirrored={mirrored}
       cardByDefinitionId={cardByDefinitionId} onOpen={() => setInspectedZone(zone)}
-      leftControl={zone === "void" ? voidLeftControl : undefined} zoneActions={zoneActions} />
+      zoneActions={zoneActions} />
   );
   const mainDeck = <DeckPile label="主卡组" count={player.deckCount} backUrl={MAIN_CARD_BACK_URL} mirrored={mirrored} />;
   const rushDeck = <DeckPile label="冲击卡组" count={player.rushDeckCount} backUrl={RUSH_CARD_BACK_URL} mirrored={mirrored} />;
-  const decks = <div className="hra-decks">{rushDeck}{mainDeck}</div>;
+  const decks = <div className="hra-decks">{mainDeck}{rushDeck}</div>;
   return (
     <>
     <article aria-label={`${player.name} · ${perspective === "self" ? t("Your field", "我方战场", "สนามของคุณ") : t("Opponent field", "对手战场", "สนามคู่แข่ง")}`} data-perspective={perspective} data-seat={playerSeat} data-active-turn={activeTurn || undefined} data-board-layout={mirrored ? "mirrored-top" : "bottom"} className={`relative h-full min-h-0 overflow-visible transition-[filter] duration-200 ${activeTurn ? "brightness-100" : "brightness-[.96]"}`}>

@@ -10,7 +10,7 @@ try {
   const ctx = await browser.newContext({ locale: "en-US", serviceWorkers: "block" });
   ctx.setDefaultTimeout(8000);
   const page = await ctx.newPage();
-  const user = { id: "test-user", email: "fixture@example.org", user_metadata: { nickname: "Fixture" } };
+  const user = { id: "test-user", email: "fixture@users.hero-rush.local", user_metadata: { nickname: "Fixture" } };
   let imports = 0, logins = 0, logouts = 0;
   const errors = [], hellos = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -26,7 +26,7 @@ try {
       if (url.pathname === "/src/transport/supabase/config.ts") {
         return route.fulfill({ contentType: "text/javascript", body: `
           export const configuredUrl = "${api}", configuredAnonKey = "fixture-key";
-          export const isSupabaseConfigured = true, sessionKey = "sb-fixture-auth-token";
+          export const isSupabaseConfigured = true, previewSession = false, sessionKey = "sb-fixture-auth-token";
         ` });
       }
       if (url.pathname === "/src/transport/supabase/client.ts") imports++;
@@ -54,12 +54,13 @@ try {
     await page.locator(".hra-lobby").waitFor();
     for (let i = 0; i < 100 && hellos.length === count; i++) await new Promise(resolve => setTimeout(resolve, 50));
     assert.deepEqual(hellos.slice(count), [token]);
-    await page.locator(".hra-lobby-home").click();
+    await page.locator('.hra-mast nav a[href="/battle"][aria-current="page"]').waitFor();
+    await page.locator('.hra-mast > a[href="/"]').click();
   }
   await page.goto(origin);
   await enterLobby(undefined);
   await page.locator("[data-login]").click();
-  await page.locator("form input[type=text]").fill(user.email);
+  await page.locator("form input[type=text]").fill("Fixture");
   await page.locator("form input[type=password]").fill("fixture-only");
   assert.equal(imports, 0);
   await page.locator("form button[type=submit]").click();

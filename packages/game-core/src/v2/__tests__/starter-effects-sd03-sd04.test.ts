@@ -60,6 +60,27 @@ beforeEach(() => {
 afterEach(() => clearEffectRegistryForTestsV2());
 
 describe("SD03/SD04 规则 1.04 卡效", () => {
+  it("杀身成仁从手牌确认后保留展示来源，实际裁剪并撤退敌方攻击者", () => {
+    const s = state();
+    const actor = s.activePlayer;
+    const defender = actor === 0 ? 1 : 0;
+    const attackerId = place(s,actor,"vanguard","ATTACKER",{level:3});
+    const source = place(s,defender,"hand","SD03-015");
+    const triggers = collectTriggeredEffectsV2(s,[{type:"ATTACK_DECLARED",actor,attackerId,target:{kind:"breach",zone:"vanguard"}}]);
+    const pending = prepareTriggerResolutionV2(s,triggers).state;
+    if (pending.decision?.kind !== "OPTIONAL_EFFECT") throw new Error("缺少杀身成仁选择");
+    const answer = executeAuthoritativeCommandV2(pending,{
+      actor:defender,commandId:"sacrifice",expectedRevision:pending.revision,
+      command:{type:"ANSWER_DECISION",decisionId:pending.decision.id,cardIds:["resolve"]},
+    });
+    if (!answer.ok) throw new Error(answer.message);
+    expect(answer.events.filter(e=>e.type==="EFFECT_PRESENTED")).toMatchObject([
+      {actor:defender,sourceCardId:source,effectId:"noble-sacrifice",activation:"trigger",confirmed:true},
+    ]);
+    expect(answer.state.players[defender].void).toContain(source);
+    expect(answer.state.players[actor].retreat).toContain(attackerId);
+  });
+
   it("36 张角色逐卡建立完整记录，28 个非纯持续效果进入注册表", () => {
     const records = CARD_IMPLEMENTATIONS_V2.filter((item) => /^SD0[34]-/.test(item.cardNo));
     expect(records).toHaveLength(36);

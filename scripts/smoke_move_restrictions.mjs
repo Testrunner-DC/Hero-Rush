@@ -94,7 +94,7 @@ try {
       await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
       await page.getByRole("button", { name: "ดูการ์ด", exact: true }).click();
     } else await tile.hover();
-    const status = page.locator('[data-ui-contract="hero-rush-v2-floating-card-detail"] [role="status"]');
+    const status = page.locator('[data-ui-contract$="' + (mobile ? "floating-card-detail" : "card-inspector") + '"] [role="status"]');
     await status.waitFor({ state: "visible" });
     assert.equal(await status.innerText(), await tile.getAttribute("aria-description"));
     const legal = fixture(false);
@@ -129,7 +129,7 @@ try {
     await page.getByRole("button", { name: /^(下移|Down|ลง)$/ }).first().click();
     const originalSize = page.viewportSize();
     const confirmOrder = page.getByRole("button", { name: /^(确认顺序|Confirm order|ยืนยันลำดับ)$/ });
-    const labels = () => page.getByRole("dialog").locator("li b").allTextContents();
+    const labels = () => page.getByRole("dialog").locator("li > button:first-child > b").allTextContents();
     const chosen = await labels();
     const switchSize = async compact => {
       await page.setViewportSize(compact ? { width: 390, height: 844 } : { width: 1440, height: 900 });

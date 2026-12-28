@@ -57,8 +57,8 @@ export default {
     "[ช่วยเหลือในเงามืด] สไปเดอร์เกิร์ล", "TRIG [กองถอยทัพ] เมื่อการ์ดแนบนี้ตามตัวละครออกจากสนามเข้ากองถอยทัพ วางตัวละครใยแมงมุม Lv3 หรือต่ำกว่า 1 ใบจากกองถอยทัพหรือวอยด์ของคุณลงฐานคุณ ACTI [มือ] ทิ้งการ์ดนี้จากมือเพื่อคืนการ์ดคว่ำ 1 ใบจากฐานของคุณขึ้นมือ",
   ],
   "SP01-015": [
-    "[Pull of Fate] Annie Parker", "UNIQUE. TRIG [BATTLE ZONE] When the host attacks, you may PRUNE the top card of each deck. TRIG [BATTLE ZONE] When this enters the FIELD through a Web card’s effect, you may PRUNE the top 3 cards of each deck.",
-    "[แรงดึงแห่งโชคชะตา] แอนนี พาร์กเกอร์", "UNIQUE. TRIG [สนามรบ] เมื่อตัวละครที่การ์ดนี้แนบอยู่โจมตี คุณอาจ PRUNE การ์ดใบบนสุดของแต่ละเด็ค TRIG [สนามรบ] เมื่อการ์ดนี้ลงสนามด้วยเอฟเฟกต์การ์ดใยแมงมุม คุณอาจ PRUNE การ์ด 3 ใบบนสุดของแต่ละเด็ค",
+    "[Pull of Fate] Annie Parker", "UNIQUE. TRIG [BATTLE ZONE] When the host attacks, you may PRUNE the top card of each deck. TRIG [BATTLE ZONE] When this enters the FIELD through a Web character’s effect, you may PRUNE the top 3 cards of each deck.",
+    "[แรงดึงแห่งโชคชะตา] แอนนี พาร์กเกอร์", "UNIQUE. TRIG [สนามรบ] เมื่อตัวละครที่การ์ดนี้แนบอยู่โจมตี คุณอาจ PRUNE การ์ดใบบนสุดของแต่ละเด็ค TRIG [สนามรบ] เมื่อการ์ดนี้ลงสนามด้วยเอฟเฟกต์ของตัวละครใยแมงมุม คุณอาจ PRUNE การ์ด 3 ใบบนสุดของแต่ละเด็ค",
   ],
   "SP01-016": [
     "[Spider Ally] Luke Cage", "TRIG [BATTLE ZONE, once per turn] When your BASE card count increases, this gets R+1 and 1 opposing character on the FIELD gets −500 Power this turn.",

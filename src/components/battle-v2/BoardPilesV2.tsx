@@ -3,7 +3,7 @@ import LocalizedCardFace from "../LocalizedCardFace";
 import { useLocale } from "../../i18n/locale";
 import { battleLabel } from "../../i18n/battle";
 import { useCardText } from "../../i18n/cardText";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useBattleOverlay } from "./BattleOverlayV2";
 import { createPortal } from "react-dom";
 import type { Card, VisibleCardV2 } from "@hero-rush/game-core";
@@ -40,7 +40,7 @@ export function TimelineZone({ cards, ...common }: SharedCardProps & { cards: Vi
   );
 }
 
-export function InspectableZone({ label, cards, mirrored, cardByDefinitionId, onOpen, leftControl, zoneActions }: { label: string; cards: VisibleCardV2[]; mirrored: boolean; cardByDefinitionId: ReadonlyMap<string, Card>; onOpen: () => void; leftControl?: ReactNode; zoneActions?: ReadonlyMap<string, ZoneEffectAction> }) {
+export function InspectableZone({ label, cards, mirrored, cardByDefinitionId, onOpen, zoneActions }: { label: string; cards: VisibleCardV2[]; mirrored: boolean; cardByDefinitionId: ReadonlyMap<string, Card>; onOpen: () => void; zoneActions?: ReadonlyMap<string, ZoneEffectAction> }) {
   const { t } = useLocale();
   const actionable = zoneActions?.size ? cards.find(card => zoneActions.has(card.instanceId)) : undefined;
   const hint = actionable ? battleLabel(zoneActions?.get(actionable.instanceId)?.effectLabel ?? "起动效果", t) : undefined;
@@ -48,7 +48,7 @@ export function InspectableZone({ label, cards, mirrored, cardByDefinitionId, on
   const definition = lastCard ? cardByDefinitionId.get(lastCard.definitionId) : undefined;
   return (
     <div className="relative h-full min-h-0 w-full">
-    <button type="button" onClick={onOpen}
+    <button type="button" data-pile={label === "撤退区" ? "retreat" : "void"} onClick={onOpen}
       className={`relative flex h-full min-h-0 min-w-0 w-full items-center justify-center gap-1 rounded-lg text-left transition hover:bg-white/65 ${mirrored ? "flex-col-reverse" : "flex-col"} ${hint ? "ring-2 ring-emerald-600" : ""}`}
       aria-label={`${t("View", "查看", "ดู")} ${battleLabel(label, t)}`} aria-description={hint}>
       <div className="flex w-full items-center justify-between gap-0.5 px-0.5 text-[11px] font-semibold text-slate-600">
@@ -58,7 +58,6 @@ export function InspectableZone({ label, cards, mirrored, cardByDefinitionId, on
         : <span aria-hidden="true" className="aspect-[746/1041] w-full max-w-[74px] rounded-md bg-slate-900/[.045]" />}
       {hint && <span className="absolute rounded bg-emerald-700 px-1 py-0.5 text-[11px] font-bold text-white">{hint}</span>}
     </button>
-    {leftControl && <div className="absolute right-[calc(100%+8px)] top-0 z-[75]" data-ui-contract="hero-rush-v2-void-left-control">{leftControl}</div>}
     </div>
   );
 }
@@ -106,7 +105,7 @@ export function ZoneContentsModal({ label, cards, common, onClose, zoneActions }
 export function DeckPile({ label, count, backUrl, mirrored = false }: { label: string; count: number; backUrl: string; mirrored?: boolean }) {
   const { t } = useLocale();
   return (
-    <section className={`relative flex h-full min-h-0 items-center justify-center gap-1 ${mirrored ? "flex-col-reverse" : "flex-col"}`}>
+    <section data-pile={label === "主卡组" ? "deck" : "rush"} className={`relative flex h-full min-h-0 items-center justify-center gap-1 ${mirrored ? "flex-col-reverse" : "flex-col"}`}>
       <div className="flex w-full items-center justify-between gap-0.5 px-0.5 text-[11px] font-semibold text-slate-600">
         <span>{battleLabel(label, t)}</span><b className="text-[13px] tabular-nums text-slate-800">{count}</b>
       </div>

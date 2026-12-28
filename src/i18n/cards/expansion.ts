@@ -257,8 +257,8 @@ export default {
     "[ชะตาสะท้อน] สไปเดอร์แมน", "UNIQUE.\nTRIG [สนาม] เมื่อคุณแนบการ์ดนี้กับตัวละครในสนาม ให้นำตัวละครใยแมงมุม 1 ใบจากกองถอยทัพหรือวอยด์ของคุณกลับขึ้นมือ\nACTI [มือ] หากคุณมีจุดอ่อน ตัดตัวละครใยแมงมุม 5 ใบจากกองถอยทัพของคุณไปยังวอยด์ หากทำเช่นนั้น วางการ์ดนี้จากมือในสนามรบของคุณและให้ตัวละครในสนามฝ่ายตรงข้าม 1 ใบถอยทัพ",
   ],
   "LP01-056": [
-    "[Clustered Arrow] Hawkeye", "TRIG [FIELD] When this card enters the FIELD, discard the top 2 cards of your deck. If you do, 1 enemy character in the BATTLE ZONE gets −X000 Power. X is the combined Lv of the cards discarded this way.",
-    "[ลูกธนูกระจาย] ฮอว์คอาย", "TRIG [สนาม] เมื่อการ์ดนี้เข้าสนาม ทิ้งการ์ดบนสุดของเด็คคุณ 2 ใบ หากทำเช่นนั้น ตัวละครในสนามรบฝ่ายตรงข้าม 1 ใบได้รับพลัง −X000 โดย X คือผลรวม Lv ของการ์ดที่ทิ้งด้วยเอฟเฟกต์นี้",
+    "[Clustered Arrow] Hawkeye", "TRIG [FIELD] When this card enters the FIELD, discard the top 2 cards of your deck. If you do, 1 enemy character in the BATTLE ZONE gets −X000 Power this turn. X is the combined Lv of the cards discarded this way.",
+    "[ลูกธนูกระจาย] ฮอว์คอาย", "TRIG [สนาม] เมื่อการ์ดนี้เข้าสนาม ทิ้งการ์ดบนสุดของเด็คคุณ 2 ใบ หากทำเช่นนั้น ตัวละครในสนามรบฝ่ายตรงข้าม 1 ใบได้รับพลัง −X000 ในเทิร์นนี้ โดย X คือผลรวม Lv ของการ์ดที่ทิ้งด้วยเอฟเฟกต์นี้",
   ],
   "PB02-001": [
     "[Rooted Revival] Groot", "UNIQUE.\nCOUNTER·ACTI [FIELD, once per turn] Attach 1 GOTG character from your RETREAT to this card.\nTRIG [FIELD, once per turn] When another card is about to be attached to this card, if it already has at least 2 attachments, you may discard 1 card from your HAND. If you do, you may detach 1 of this card's attachments into your BATTLE ZONE.",

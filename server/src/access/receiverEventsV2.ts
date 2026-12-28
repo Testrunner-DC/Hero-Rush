@@ -1,6 +1,7 @@
 import type { GameEventV2, GameStateV2, PlayerIndex } from "@hero-rush/game-core";
 
 const PUBLIC_REPLAY_EVENT_TYPES = new Set<GameEventV2["type"]>([
+  "ORDER_CHOSEN",
   "MULLIGAN_SUBMITTED",
   "BASE_DEPLOYED",
   "CHARACTER_SUMMONED",

@@ -36,6 +36,18 @@ export function fetchEnglishMetadata(options = {}) {
   return fetchCatalog("en", metadata, options);
 }
 
+// Manual bilingual checks project each page in memory. Never reuse or write
+// the separate print metadata checkpoints for this projection.
+export function fetchEffectSignals(language, project, { request, wait, progress } = {}) {
+  if (language !== "en" && language !== "zh-CN") throw Error("Unexpected catalog language");
+  return fetchCatalog(language, card => {
+    if (card.language !== language || !card.card_no || !card.rarity || !card.card_type) {
+      throw Error("Unexpected effect print identity");
+    }
+    return project(card);
+  }, { request, wait, progress });
+}
+
 function simplifiedMetadata(card) {
   if (card.language !== "zh-CN" || !/^[A-Z]+\d+-\d+$/.test(card.card_no) || !/^[A-Z0-9]+$/.test(card.rarity)
     || !card.card_type || !/^[a-zA-Z_\u4e00-\u9fff -]{1,30}$/.test(card.card_type)) {

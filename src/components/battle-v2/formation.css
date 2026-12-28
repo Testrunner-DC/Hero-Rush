@@ -12,7 +12,7 @@
   display: grid;
   height: 100%;
   grid-template-columns: 160px minmax(0, 1fr) 160px;
-  padding: 8px 12px;
+  padding: 6px 12px;
   gap: 8px;
 }
 .hra-squad {
@@ -28,8 +28,8 @@
 .hra-squad [data-hand-edge] :is([data-card-instance], div > img) { width: 66px; }
 .hra-squad [data-hand-edge] [data-short], .hra-squad [data-hand-edge][data-compact] > div > div > img { width: 82px; }
 .hra-squad [data-ui-contract="hero-rush-v2-mirrored-field"] {
-  --unit-width: 108px;
-  --unit-height: 151px;
+  --unit-width: 106px;
+  --unit-height: 148px;
   position: relative;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0;
@@ -37,8 +37,8 @@
   justify-self: center;
 }
 .hra-squad [data-compact="true"][data-ui-contract="hero-rush-v2-mirrored-field"] {
-  --unit-width: 146px;
-  --unit-height: 149px;
+  --unit-width: 145px;
+  --unit-height: 148px;
 }
 .hra-formation {
   position: absolute;

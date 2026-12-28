@@ -43,7 +43,7 @@ describe("localized card text over one shared catalog", () => {
     expect(catalog).toEqual(JSON.parse(raw));
   });
 
-  it.each([["SP01-065", "EB01-014"], ["SD04-002", "LP01-056"]])(
+  it.each([["SD04-002", "LP01-056"]])(
     "shows the same printed name but distinct effects on %s and %s", (first, second) => {
       for (const locale of locales) {
         const a = cardTextFor(locale, byNumber.get(first)!);
@@ -80,14 +80,16 @@ describe("localized card text over one shared catalog", () => {
     }
   });
 
-  it("keeps the two Web swap cards distinct while presenting the same effect in each language", () => {
+  it("uses the printed Echo of Fate instructions for both numbers, distinct from Scarlet Spider", () => {
     const first = byNumber.get("SP01-064")!;
     const second = byNumber.get("SP01-065")!;
     for (const locale of locales) {
       const a = cardTextFor(locale, first);
       const b = cardTextFor(locale, second);
       expect(a.name).not.toBe(b.name);
-      expect(a.effect).toBe(b.effect);
+      expect(a.effect).not.toBe(b.effect);
+      expect(b).toEqual(cardTextFor(locale, byNumber.get("EB01-014")!));
+      expect(b.englishEffect).toContain("prune 5 Web");
     }
   });
 

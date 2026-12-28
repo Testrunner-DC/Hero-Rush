@@ -35,19 +35,13 @@ export function boardInteraction(view: BattleViewV2) {
   }
 
   const selectable = selectableCards();
-  function click(instanceId: string, compact: boolean): ClickIntent {
+  function click(instanceId: string): ClickIntent {
     if (!selectable.has(instanceId)) return null;
     if (pendingDecision) return "select";
     if (adjustingBattleLayout) return "adjust";
     if (flow.kind === "BATTLE_FLANK_CHOICE") {
       const zone = flow.choices.find(candidate => player.field[candidate].some(card => card.instanceId === instanceId));
       return zone ? { type: "CHOOSE_FLANK_ATTACKER", zone } : null;
-    }
-    if (!compact && responsePriority === viewer && player.hand.some(card => card.instanceId === instanceId)) {
-      const effect = actions.find(action => action.type === "ACTIVATE_EFFECT" && action.sourceCardId === instanceId);
-      if (effect?.type === "ACTIVATE_EFFECT" && effect.effectIds.length === 1) {
-        return { type: "ACTIVATE_EFFECT", sourceCardId: instanceId, effectId: effect.effectIds[0] };
-      }
     }
     const target = attackAction?.targets.find(t => t.kind === "character" && t.cardId === instanceId);
     return target && attackAction ? { type: "DECLARE_ATTACK", attackerId: attackAction.attackerId, target } : "select";
@@ -59,4 +53,10 @@ export function boardInteraction(view: BattleViewV2) {
   }
 
   return { selectable, legalSourceIds, attackAction, attackTargetCardIds, responsePriority, adjustingBattleLayout, click, breach };
+}
+
+export function canAutoPass(view: BattleViewV2) {
+  const { flow, viewer, availableActions, legalActions, pendingDecision, status } = view;
+  return status === "playing" && !pendingDecision && (flow.kind === "BATTLE_RESPONSE" || flow.kind === "TURN_RESPONSE")
+    && flow.priority === viewer && availableActions.includes("PASS_PRIORITY") && !legalActions.length;
 }

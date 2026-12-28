@@ -1,9 +1,11 @@
 import "../design/workspace.css";
-import { useLocation, useNavigate } from "react-router-dom";
+import "./replays.css";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { replayLocation, replayPath } from "../features/battle/presentation/replayLink";
 import { useMusicScene } from "../features/music/Music";
 import { useLocale } from "../i18n/locale";
 import MatchHistoryFilters from "../components/battle-v2/MatchHistoryFilters";
+import SeasonStats from "../components/battle-v2/SeasonStats";
 import { allHistory, matchHistory } from "../features/battle/presentation/matchHistory";
 import ReplayTimeline from "../components/battle-v2/ReplayTimeline";
 import { battleError } from "../i18n/battle";
@@ -13,14 +15,38 @@ import {
   loadMyReplays,
   loadReplay,
   type ReplayDocumentV2,
+  type ReplayHistoryItemV2,
   type ReplaySummaryV2,
 } from "../transport/http/replayApi";
 
 export default function ReplayPage() {
   const { user, session } = useAuth();
   const { t } = useLocale();
+  const { search, hash } = useLocation();
+  const section = new URLSearchParams(search).get("view");
+  const view = hash || (section !== "rankings" && section !== "environment") ? "matches" : section;
+  useMusicScene(view !== "matches" ? "atelier" : undefined);
   if (!user || !session) return <div className="grid h-full place-items-center text-stone-500">{t("Sign in to see your matches.", "请先登录后查看对局记录", "ลงชื่อเข้าใช้เพื่อดูประวัติการแข่งขัน")}</div>;
-  return <AccountHistory key={user.id} token={session.access_token} />;
+  const views = [
+    { view: "matches", to: "/replays", label: t("My matches", "我的对局", "เกมของฉัน") },
+    { view: "rankings", to: "/replays?view=rankings", label: t("Season rankings", "赛季排行", "อันดับฤดูกาล") },
+    { view: "environment", to: "/replays?view=environment", label: t("Ranked meta", "排位环境", "เมตาจัดอันดับ") },
+  ];
+  return <div className="hra-history h-full overflow-y-auto bg-[#fcfaf7] p-3 sm:p-5">
+    <div className="mx-auto max-w-6xl">
+      <header className="hra-history-head">
+        <h1>{t("Match stats", "对战战绩", "สถิติการแข่งขัน")}</h1>
+        <nav aria-label={t("Match stats views", "战绩视图", "มุมมองสถิติ")}>
+          {views.map(item => <Link key={item.view} to={item.to} aria-current={view === item.view ? "page" : undefined}>
+            {item.label}
+          </Link>)}
+        </nav>
+      </header>
+      {view === "matches"
+        ? <AccountHistory key={user.id} token={session.access_token} />
+        : <SeasonStats key={user.id} token={session.access_token} view={view} />}
+    </div>
+  </div>;
 }
 
 function AccountHistory({ token }: { token: string }) {
@@ -33,7 +59,7 @@ function AccountHistory({ token }: { token: string }) {
     recovery_timeout: t("Resume timed out", "恢复超时", "หมดเวลากลับเข้าเกม"),
   };
   const [filter, setFilter] = useState(allHistory);
-  const [items, setItems] = useState<ReplaySummaryV2[]>([]);
+  const [items, setItems] = useState<ReplayHistoryItemV2[]>([]);
   const history = useMemo(() => matchHistory(items, filter), [items, filter]);
   const [nextBefore, setNextBefore] = useState<string | null>(null);
   const [selected, setSelected] = useState<ReplayDocumentV2 | null>(null);
@@ -120,10 +146,9 @@ function AccountHistory({ token }: { token: string }) {
     }
   }
 
-  return <div className="h-full overflow-y-auto bg-[#fcfaf7] p-4 md:p-6">
-    <div className="mx-auto grid max-w-6xl grid-cols-1 gap-4 md:grid-cols-[22rem_minmax(0,1fr)]">
+  return <div className="grid grid-cols-1 gap-4 md:grid-cols-[22rem_minmax(0,1fr)]">
       <section className="min-w-0 rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
-        <h1 className="text-lg font-bold text-stone-800">{t("Match history", "我的对局", "ประวัติการแข่งขัน")}</h1>
+        <h2 className="text-lg font-bold text-stone-800">{t("Match history", "我的对局", "ประวัติการแข่งขัน")}</h2>
         <p className="mt-1 text-xs text-stone-500">{t("Review public actions one turn at a time.", "按回合回顾双方的公开操作。", "ดูการเล่นที่เปิดเผยของทั้งสองฝ่ายทีละเทิร์น")}</p>
         {items.length > 0 && <MatchHistoryFilters history={history} filter={filter} change={setFilter} more={!!nextBefore} />}
         {loading && <p className="py-8 text-center text-sm text-stone-400">{t("Loading…", "加载中…", "กำลังโหลด…")}</p>}
@@ -137,13 +162,22 @@ function AccountHistory({ token }: { token: string }) {
             const self = item.players.find(player => player.seat === ownSeat);
             const deck = item.viewerDeckKey && history.decks.get(item.viewerDeckKey);
             const result = ownSeat == null || item.winnerSeat === null ? t("Finished", "已结束", "จบเกม") : item.winnerSeat === ownSeat ? t("Victory", "胜利", "ชนะ") : t("Defeat", "失败", "แพ้");
-            return <button key={item.matchId} disabled={paging} aria-pressed={selected?.fact.matchId === item.matchId} onClick={() => void selectReplay(item.matchId)} className="w-full rounded-lg border border-stone-200 p-3 text-left transition aria-pressed:border-red-600 hover:border-msa-500 hover:bg-stone-50">
+            const className = "w-full rounded-lg border border-stone-200 p-3 text-left";
+            const available = item.replayStatus === "available";
+            const content = <>
               <div className="flex items-center justify-between gap-2"><span className="min-w-0 break-all text-sm font-semibold text-stone-800">{item.players.map((player) => player.displayName).join(" vs ")}</span><span className="text-xs font-medium text-msa-700">{result}</span></div>
               <div className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-stone-400"><span>{new Date(item.finishedAt).toLocaleString(locale)}</span><span>{item.turnCount} {t("turns", "回合", "เทิร์น")}</span><span>{REASON_LABELS[item.finishReason]}</span>
                 {self && <span>{self.firstPlayer ? t("First", "先手", "เล่นก่อน") : t("Second", "后手", "เล่นทีหลัง")}</span>}
                 {deck && <span>{t("Deck", "卡组", "เด็ค")} {deck}</span>}
+                {!available && <span>{item.replayStatus === "unsupported"
+                  ? t("Older replay version", "旧版录像不可播放", "เล่นรีเพลย์เวอร์ชันเก่าไม่ได้")
+                  : t("Replay unavailable", "录像已不可用", "รีเพลย์ไม่พร้อมใช้งาน")}</span>}
               </div>
-            </button>;
+            </>;
+            return available
+              ? <button key={item.matchId} disabled={paging} aria-pressed={selected?.fact.matchId === item.matchId}
+                  onClick={() => selectReplay(item.matchId)} className={className + " transition aria-pressed:border-red-600 hover:border-msa-500 hover:bg-stone-50"}>{content}</button>
+              : <article key={item.matchId} className={className}>{content}</article>;
           })}
         </div>
         {nextBefore && <button disabled={paging || !!pendingId} onClick={() => void loadMore()} className="mt-3 w-full rounded-lg border border-stone-200 py-2 text-xs text-stone-500 hover:bg-stone-50">{t("Load more", "加载更多", "โหลดเพิ่ม")}</button>}
@@ -166,6 +200,5 @@ function AccountHistory({ token }: { token: string }) {
           <button type="button" className="ml-3 underline" onClick={() => setRetry(n => n + 1)}>{t("Retry", "重试", "ลองอีกครั้ง")}</button>
         </p>}
       </section>
-    </div>
   </div>;
 }

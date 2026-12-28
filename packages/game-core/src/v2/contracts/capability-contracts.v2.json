@@ -1,6 +1,6 @@
 {
   "contractVersion": 1,
-  "changeId": "P42-multi-rc16",
+  "changeId": "P44-printed-effects",
   "rulesetVersion": "1.04",
   "embeddedDimensionCounts": {
     "condition": 0,
@@ -21783,7 +21783,7 @@
       "cost": "discard-two",
       "target": "enemy-battle",
       "resolution": "lasting-arrow",
-      "duration": "permanent",
+      "duration": "turn",
       "visibility": "public-event",
       "dimensionSources": {
         "condition": "derived",
@@ -21823,7 +21823,7 @@
           "cost": "discard-two",
           "target": "enemy-battle",
           "resolution": "lasting-arrow",
-          "duration": "permanent",
+          "duration": "turn",
           "visibility": "public-event",
           "sources": {
             "condition": "derived",
@@ -21835,7 +21835,7 @@
           }
         }
       },
-      "structureHash": "c9e9ce5a47e0699b"
+      "structureHash": "ebd4eb710233c179"
     },
     {
       "identity": "PB01-001:destroyer-victory-range",
@@ -36022,6 +36022,80 @@
       "structureHash": "2a5cbb2a9fc65016"
     },
     {
+      "identity": "SP01-024:mecha-pilot-penny-attach",
+      "cardNo": "SP01-024",
+      "effectId": "mecha-pilot-penny-attach",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.12",
+        "301.25",
+        "301.32",
+        "301.41",
+        "304.1",
+        "305.6"
+      ],
+      "tests": [
+        "promo-effects-sp01.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "none",
+      "target": "one-own-machine-in-retreat",
+      "resolution": "attach-machine-to-self",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SP01-024:mecha-pilot-penny-attach",
+        "cardNo": "SP01-024",
+        "effectId": "mecha-pilot-penny-attach",
+        "label": "结附撤退区机械",
+        "activation": null,
+        "trigger": "CARD_PLACED_FIELD_BY_EFFECT",
+        "sourceZones": [
+          "field",
+          "base"
+        ],
+        "optional": false,
+        "usage": null,
+        "ruleRefs": [
+          "301.25",
+          "301.38",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": false,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "none",
+          "target": "one-own-machine-in-retreat",
+          "resolution": "attach-machine-to-self",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "9e9d6ba17808857c"
+    },
+    {
       "identity": "SP01-024:mecha-pilot-penny-return",
       "cardNo": "SP01-024",
       "effectId": "mecha-pilot-penny-return",
@@ -36039,7 +36113,7 @@
       ],
       "condition": "explicit-runtime-guard",
       "cost": "resolution-first:place-self-from-retreat",
-      "target": "open-battle-zone-and-another-own-machine-in-retreat",
+      "target": "open-battle-zone",
       "resolution": "attach-machine-to-self-after-placement",
       "duration": "instant",
       "visibility": "public-event",
@@ -36080,7 +36154,7 @@
         "semanticContract": {
           "condition": "explicit-runtime-guard",
           "cost": "resolution-first:place-self-from-retreat",
-          "target": "open-battle-zone-and-another-own-machine-in-retreat",
+          "target": "open-battle-zone",
           "resolution": "attach-machine-to-self-after-placement",
           "duration": "instant",
           "visibility": "public-event",
@@ -36094,7 +36168,7 @@
           }
         }
       },
-      "structureHash": "a6af188bb9beedde"
+      "structureHash": "f97f131cf273ec7a"
     },
     {
       "identity": "SP01-025:gunfire-negotiation-attack-banish",
@@ -39645,6 +39719,80 @@
       "structureHash": "27b7f89fe48eb859"
     },
     {
+      "identity": "SP01-055:spider-nemesis-vulture-attach",
+      "cardNo": "SP01-055",
+      "effectId": "spider-nemesis-vulture-attach",
+      "owner": "effect-registry",
+      "ruleRefs": [
+        "301.13",
+        "301.23",
+        "301.25",
+        "301.32",
+        "304.1",
+        "305.6"
+      ],
+      "tests": [
+        "promo-effects-sp01.test.ts"
+      ],
+      "condition": "explicit-runtime-guard",
+      "cost": "none",
+      "target": "one-own-machine-in-retreat",
+      "resolution": "attach-machine-to-self",
+      "duration": "instant",
+      "visibility": "public-event",
+      "dimensionSources": {
+        "condition": "derived",
+        "cost": "declared",
+        "target": "declared",
+        "resolution": "declared",
+        "duration": "declared",
+        "visibility": "derived"
+      },
+      "runtime": {
+        "identity": "SP01-055:spider-nemesis-vulture-attach",
+        "cardNo": "SP01-055",
+        "effectId": "spider-nemesis-vulture-attach",
+        "label": "结附撤退区机械",
+        "activation": null,
+        "trigger": "CARDS_DISCARDED",
+        "sourceZones": [
+          "field",
+          "base"
+        ],
+        "optional": false,
+        "usage": null,
+        "ruleRefs": [
+          "301.25",
+          "301.38",
+          "304.1"
+        ],
+        "targetingActor": "controller",
+        "requiresTargeting": true,
+        "hasCondition": false,
+        "hasEventFilter": true,
+        "hasActivationGuard": false,
+        "resolution": "atomic-operations",
+        "visibility": "public-event",
+        "semanticContract": {
+          "condition": "explicit-runtime-guard",
+          "cost": "none",
+          "target": "one-own-machine-in-retreat",
+          "resolution": "attach-machine-to-self",
+          "duration": "instant",
+          "visibility": "public-event",
+          "sources": {
+            "condition": "derived",
+            "cost": "declared",
+            "target": "declared",
+            "resolution": "declared",
+            "duration": "declared",
+            "visibility": "derived"
+          }
+        }
+      },
+      "structureHash": "b94f46ec4316c22e"
+    },
+    {
       "identity": "SP01-055:spider-nemesis-vulture-move",
       "cardNo": "SP01-055",
       "effectId": "spider-nemesis-vulture-move",
@@ -39662,8 +39810,8 @@
       ],
       "condition": "explicit-runtime-guard",
       "cost": "discard-three-hand",
-      "target": "one-own-machine-in-retreat",
-      "resolution": "attach-machine-to-self",
+      "target": "three-own-hand",
+      "resolution": "discard-then-select-machine",
       "duration": "instant",
       "visibility": "public-event",
       "dimensionSources": {
@@ -39705,8 +39853,8 @@
         "semanticContract": {
           "condition": "explicit-runtime-guard",
           "cost": "discard-three-hand",
-          "target": "one-own-machine-in-retreat",
-          "resolution": "attach-machine-to-self",
+          "target": "three-own-hand",
+          "resolution": "discard-then-select-machine",
           "duration": "instant",
           "visibility": "public-event",
           "sources": {
@@ -39719,7 +39867,7 @@
           }
         }
       },
-      "structureHash": "168e5032e9423e95"
+      "structureHash": "25a71d2db6ad476a"
     },
     {
       "identity": "SP01-056:spider-nemesis-rhino-move",
@@ -40834,165 +40982,6 @@
         }
       },
       "structureHash": "efa1eb59d9cbcc97"
-    },
-    {
-      "identity": "SP01-065:destiny-resonance-action-swap",
-      "cardNo": "SP01-065",
-      "effectId": "destiny-resonance-action-swap",
-      "owner": "effect-registry",
-      "ruleRefs": [
-        "301.18",
-        "301.23",
-        "301.25",
-        "301.32",
-        "304.1",
-        "304.2",
-        "305.2",
-        "305.5"
-      ],
-      "tests": [
-        "m6-keywords.test.ts",
-        "promo-effects-sp01.test.ts"
-      ],
-      "condition": "attached-to-web-character",
-      "cost": "none",
-      "target": "self-and-host",
-      "resolution": "swap-then-grant-self-air-strike",
-      "duration": "turn",
-      "visibility": "public-event",
-      "dimensionSources": {
-        "condition": "declared",
-        "cost": "declared",
-        "target": "declared",
-        "resolution": "declared",
-        "duration": "declared",
-        "visibility": "declared"
-      },
-      "runtime": {
-        "identity": "SP01-065:destiny-resonance-action-swap",
-        "cardNo": "SP01-065",
-        "effectId": "destiny-resonance-action-swap",
-        "label": "命运共鸣·主动替换",
-        "activation": "action",
-        "trigger": null,
-        "sourceZones": [
-          "attachment"
-        ],
-        "optional": false,
-        "usage": "turn_once",
-        "ruleRefs": [
-          "301.18",
-          "301.23",
-          "301.25",
-          "301.32",
-          "304.2",
-          "305.5"
-        ],
-        "targetingActor": "controller",
-        "requiresTargeting": false,
-        "hasCondition": false,
-        "hasEventFilter": false,
-        "hasActivationGuard": true,
-        "resolution": "atomic-operations",
-        "visibility": "public-event",
-        "semanticContract": {
-          "condition": "attached-to-web-character",
-          "cost": "none",
-          "target": "self-and-host",
-          "resolution": "swap-then-grant-self-air-strike",
-          "duration": "turn",
-          "visibility": "public-event",
-          "sources": {
-            "condition": "declared",
-            "cost": "declared",
-            "target": "declared",
-            "resolution": "declared",
-            "duration": "declared",
-            "visibility": "declared"
-          }
-        }
-      },
-      "structureHash": "851074346a495c75"
-    },
-    {
-      "identity": "SP01-065:destiny-resonance-turn-swap",
-      "cardNo": "SP01-065",
-      "effectId": "destiny-resonance-turn-swap",
-      "owner": "effect-registry",
-      "ruleRefs": [
-        "301.18",
-        "301.23",
-        "301.25",
-        "301.32",
-        "304.1",
-        "304.2",
-        "305.2",
-        "305.5"
-      ],
-      "tests": [
-        "m6-keywords.test.ts",
-        "promo-effects-sp01.test.ts"
-      ],
-      "condition": "opponent-turn-start-with-web-attachment",
-      "cost": "none",
-      "target": "one-web-attachment",
-      "resolution": "swap-then-grant-new-host-block",
-      "duration": "turn",
-      "visibility": "public-event",
-      "dimensionSources": {
-        "condition": "declared",
-        "cost": "declared",
-        "target": "declared",
-        "resolution": "declared",
-        "duration": "declared",
-        "visibility": "declared"
-      },
-      "runtime": {
-        "identity": "SP01-065:destiny-resonance-turn-swap",
-        "cardNo": "SP01-065",
-        "effectId": "destiny-resonance-turn-swap",
-        "label": "命运共鸣·敌方回合替换",
-        "activation": null,
-        "trigger": "TURN_STARTED",
-        "sourceZones": [
-          "field",
-          "base"
-        ],
-        "optional": false,
-        "usage": "turn_once",
-        "ruleRefs": [
-          "301.18",
-          "301.23",
-          "301.25",
-          "301.32",
-          "304.1",
-          "305.2"
-        ],
-        "targetingActor": "controller",
-        "requiresTargeting": true,
-        "hasCondition": true,
-        "hasEventFilter": true,
-        "hasActivationGuard": false,
-        "resolution": "atomic-operations",
-        "visibility": "public-event",
-        "semanticContract": {
-          "condition": "opponent-turn-start-with-web-attachment",
-          "cost": "none",
-          "target": "one-web-attachment",
-          "resolution": "swap-then-grant-new-host-block",
-          "duration": "turn",
-          "visibility": "public-event",
-          "sources": {
-            "condition": "declared",
-            "cost": "declared",
-            "target": "declared",
-            "resolution": "declared",
-            "duration": "declared",
-            "visibility": "declared"
-          }
-        }
-      },
-      "structureHash": "509739f8fb4e0f0a"
     },
     {
       "identity": "SP01-066:keyword-unique",

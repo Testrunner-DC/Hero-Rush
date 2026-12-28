@@ -35,10 +35,10 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Archive, library and editor rendering", () => {
-  it.each([2, 3, 4, 5, 6, 8, 10])("offers only fitting columns through %i and marks one active choice", columns => {
-    const html = render(h(ColumnSelector, { columns, maxColumns: columns, onChange: noop }));
-    const buttons = [...html.matchAll(/<button aria-pressed="(true|false)"[^>]*>(\d+)<\/button>/g)];
-    expect(buttons.map(b => Number(b[2]))).toEqual([2,3,4,5,6,8,10].filter(n => n <= columns));
+  it.each([4, 6, 8, 10] as const)("offers four card densities when %i is selected", columns => {
+    const html = render(h(ColumnSelector, { columns, onChange: noop }));
+    const buttons = [...html.matchAll(/<button\b[^>]*\baria-pressed="(true|false)"[^>]*>(\d+)<\/button>/g)];
+    expect(buttons.map(b => Number(b[2]))).toEqual([4, 6, 8, 10]);
     expect(buttons.filter(b => b[1] === "true").map(b => Number(b[2]))).toEqual([columns]);
   });
 
@@ -61,7 +61,7 @@ describe("Archive, library and editor rendering", () => {
     const html = render(h(DeckPlazaPage, { db, cardMap, onLoadDeck: noop }));
     for (const text of [">Decks</h1>", "My decks (0)", "Search decks, authors or cards", "Pilot", "<img", "1–30 / 31"])
       expect(html.includes(text), text).toBe(true);
-    expect(/aria-pressed="true"[^>]*>Community decks</.test(html)).toBe(true);
+    expect(/aria-pressed="true"[^>]*>Public decks</.test(html)).toBe(true);
     expect(html.includes(">Public 30<")).toBe(false);
   });
 
@@ -73,7 +73,10 @@ describe("Archive, library and editor rendering", () => {
       savedDecks: [], onAdd: noop, onSelectPrint: noop, onRemove: noop, onClear: noop, onSave: noop,
       onSaveAs: noop, onLoad: noop, onDelete: noop, onShare: noop,
     }));
-    expect(/>Filter<.*>Card Pool<.*>Deck List</s.test(html)).toBe(true);
+    expect(html.match(/<nav[^>]+aria-label="Card categories"[^>]*>(.*?)<\/nav>/)?.[1]).toMatch(
+      /^<button[^>]*aria-pressed="true"[^>]*>Characters<\/button><button[^>]*aria-pressed="false"[^>]*>Rush Points<\/button>$/);
+    expect(html).toContain('aria-label="Search card pool"');
+    expect(html).not.toContain("Use ×9");
     expect(html.includes("aspect-[746/1041]")).toBe(true);
     expect(html.includes("746/759")).toBe(false);
     expect(/aria-label="Add [^"]+"[^>]*disabled/.test(html)).toBe(true);

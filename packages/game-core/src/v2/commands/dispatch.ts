@@ -2,7 +2,7 @@ import type { CommandEnvelopeV2, CommandResultV2, GameStateV2 } from "../model";
 import { allowedCommandTypesV2 } from "../commandPolicy";
 
 import { rejectV2 } from "./commandResult";
-import { executeMulliganCommandV2 } from "./mulligan";
+import { chooseOrderV2, executeMulliganCommandV2 } from "./mulligan";
 import { cancelSummonPaymentV2 } from "./summon";
 import { executeActionCommandV2 } from "./actions";
 import { executeBattleCommandV2 } from "./combat";
@@ -27,6 +27,7 @@ export function executeCommandV2(state: GameStateV2, envelope: CommandEnvelopeV2
     }
     return rejectV2(state, "INVALID_FLOW", "当前流程不接受该命令");
   }
+  if (envelope.command.type === "CHOOSE_ORDER") return chooseOrderV2(state, envelope.actor, envelope.command.order);
   if (envelope.command.type === "SUBMIT_MULLIGAN") return executeMulliganCommandV2(state, envelope);
   if (envelope.command.type === "CANCEL_SUMMON_PAYMENT") return cancelSummonPaymentV2(state, envelope);
   if (envelope.command.type === "CANCEL_EFFECT_TARGETS") return cancelEffectTargetsV2(state, envelope);

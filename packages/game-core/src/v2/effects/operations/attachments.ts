@@ -16,6 +16,7 @@ export const attachmentsOperations = {
       // A former host becoming an attachment is no longer a character (301.25.l).
       const controller = cardControllerV2(state, operation.hostCardId)!;
       const count = baseCardCount(state, controller);
+      const previousAttachmentCount = state.attachments[operation.hostCardId]?.length ?? 0;
       // 301.25.a: entering from outside the field is placement, rebinding is movement.
       const moving = state.players.some(player => player.baseCards.includes(operation.cardId)
         || player.baseCovered.includes(operation.cardId) || Object.values(player.field).some(ids => ids.includes(operation.cardId)))
@@ -32,7 +33,7 @@ export const attachmentsOperations = {
       );
       attachments[operation.hostCardId] = [...(attachments[operation.hostCardId] ?? []), operation.cardId];
       state = { ...state, players, attachments };
-      events.push({ type: "CARD_ATTACHED", ...(moving ? {} : { enteredFor: controller }), ...(baseCardCount(state, controller) > count ? { baseIncreaseActor: controller } : {}), cardId: operation.cardId, hostCardId: operation.hostCardId, ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) });
+      events.push({ type: "CARD_ATTACHED", previousAttachmentCount, ...(moving ? {} : { enteredFor: controller }), ...(baseCardCount(state, controller) > count ? { baseIncreaseActor: controller } : {}), cardId: operation.cardId, hostCardId: operation.hostCardId, ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) });
     } else operationSucceeded = false;
     return { state, operationSucceeded };
   },

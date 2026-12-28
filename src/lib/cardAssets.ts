@@ -33,6 +33,7 @@ interface CardAssetManifest {
 
 export interface CardAssetCandidate {
   faceLanguage?: FaceLanguage;
+  artOnly?: true;
   kind: "cdn" | "same-origin" | "legacy" | "placeholder";
   url: string;
 }
@@ -190,9 +191,14 @@ function availableSources(sources: readonly CardAssetCandidate[]): readonly Card
     ? sources.filter(({ url }) => !failedUntil.has(url)) : sources;
 }
 
-export function fallbackCardAssets(legacyUrl?: string): readonly CardAssetCandidate[] {
+// An unavailable translation may borrow only the illustration of this exact print.
+function illustration({ url, kind }: CardAssetCandidate): CardAssetCandidate {
+  return { url, kind, artOnly: true };
+}
+
+export function fallbackCardAssets(legacyUrl?: string, language: FaceLanguage = "zh"): readonly CardAssetCandidate[] {
   return availableSources(unique([
-    ...(legacyUrl ? [{ kind: "legacy" as const, url: legacyUrl }] : []),
+    ...(legacyUrl ? [{ kind: "legacy" as const, url: legacyUrl, artOnly: language === "en" || undefined }] : []),
     { kind: "placeholder", url: CARD_IMAGE_PLACEHOLDER },
   ]));
 }
@@ -207,7 +213,7 @@ export function cachedCardAssets(
   const manifest = manifestValue;
   if (!manifest) return undefined;
   const entry = manifest.cards[cardId];
-  if (!entry || (entry.cardId !== undefined && entry.cardId !== cardId)) return fallbackCardAssets(legacyUrl);
+  if (!entry || (entry.cardId !== undefined && entry.cardId !== cardId)) return fallbackCardAssets(legacyUrl, faceLanguage);
   const legacy = legacyUrl || entry.legacyUrl;
   const key = JSON.stringify([cardId, intent, faceLanguage, legacy]);
   const cached = sourceLists.get(key);
@@ -243,7 +249,8 @@ export function cachedCardAssets(
   ];
   // Candidate lists contain URLs only. Loading stays lazy and print-specific.
   const sources = unique([
-    ...(faceLanguage === "en" ? [...english, ...chinese] : [...chinese, ...english]),
+    ...(faceLanguage === "en" ? english : chinese),
+    ...(faceLanguage === "en" ? chinese : english).map(illustration),
     { kind: "placeholder", url: CARD_IMAGE_PLACEHOLDER },
   ]);
   if (sourceLists.size >= MAX_SOURCE_LISTS) sourceLists.delete(sourceLists.keys().next().value!);
@@ -258,7 +265,7 @@ export async function resolveCardAssets(
   faceLanguage: FaceLanguage = "zh",
 ): Promise<readonly CardAssetCandidate[]> {
   if (!manifestValue) await loadCardAssetManifest();
-  return cachedCardAssets(cardId, legacyUrl, intent, faceLanguage) ?? fallbackCardAssets(legacyUrl);
+  return cachedCardAssets(cardId, legacyUrl, intent, faceLanguage) ?? fallbackCardAssets(legacyUrl, faceLanguage);
 }
 
 /** Only cold mounts subscribe. A single retry upgrades all still-visible fallbacks. */
@@ -276,7 +283,7 @@ export function resolveCardAssetsForDisplay(
   }
   waitingForManifest.add(ready);
   void loadCardAssetManifest().then(manifest => {
-    if (!manifest && waitingForManifest.has(ready)) publish(fallbackCardAssets(legacyUrl));
+    if (!manifest && waitingForManifest.has(ready)) publish(fallbackCardAssets(legacyUrl, faceLanguage));
   });
   return () => {
     waitingForManifest.delete(ready);

@@ -21,7 +21,7 @@ for (const id of starter.cards) {
   counts.set(no, (counts.get(no) ?? 0) + 1);
 }
 const title = "Art test | ภาพ";
-const token = Buffer.from(title + "|" + [...counts].map(([no, n]) => no + ":" + n).join(",")).toString("base64");
+const token = Buffer.from(title.replaceAll("|", "%7C") + "|" + [...counts].map(([no, n]) => no + ":" + n).join(",")).toString("base64");
 const browser = await chromium.launch({ headless: true, executablePath });
 try {
   const context = await browser.newContext({ locale: "en-US", viewport: { width: 1600, height: 1000 }, serviceWorkers: "block" });
@@ -39,8 +39,9 @@ try {
   page.on("pageerror", error => errors.push(error.message));
   page.on("dialog", async dialog => { await dialog.accept(); });
   const name = page.locator(".hra-cards-title input");
-  const filter = page.locator('.hra-builder-filters input[type="text"]').first();
+  const filter = page.getByRole("searchbox");
   const button = label => page.locator(".hra-builder-actions").getByRole("button", { name: label, exact: true });
+  const category = label => page.getByRole("navigation", { name: "Card categories" }).getByRole("button", { name: label, exact: true });
   const pool = page.locator(".hra-pool article.hra-print");
   const card = async no => {
     await filter.fill(no);
@@ -111,6 +112,7 @@ try {
   assert.equal(await preview.getAttribute("data-variant-index"), "1");
   await page.locator(".hra-deck-list article").filter({ hasText: "SD03-001" }).getByText(/Preview only/).waitFor();
 
+  await category("Rush Points").click();
   const rushTile = await card(rush.card_no);
   await face(rushTile, "en", rush);
   await rushTile.getByRole("button", { name: "Use ×9" }).click();
@@ -132,8 +134,10 @@ try {
   await page.waitForFunction(value => window.testCopy === value, code);
 
   const restored = async () => {
+    await category("Characters").click();
     await card("SD03-001");
     assert.equal(await preview.getAttribute("data-variant-index"), "1");
+    await category("Rush Points").click();
     await card(rush.card_no);
     await rushTile.getByRole("button", { name: "Selected ×9" }).waitFor();
     assert.ok(await button("Save").isEnabled());

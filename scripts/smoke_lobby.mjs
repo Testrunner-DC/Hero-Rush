@@ -35,6 +35,8 @@ async function checkLobby(browser, [locale, width, height, friend]) {
     await page.goto(origin + "/battle");
     const main = page.locator(".hra-lobby");
     const modes = main.locator("nav button");
+    await page.locator('.hra-mast a[aria-current=page][href="/battle"]').waitFor();
+    assert.equal(await page.locator('img[alt="HeroRushArena"]').count(), 1);
     const room = main.locator(".hra-lobby-code");
     const create = main.locator(".hra-lobby-access > button:enabled");
     const join = main.locator(".hra-lobby-join button");
@@ -61,7 +63,7 @@ async function checkLobby(browser, [locale, width, height, friend]) {
     await room.fill("cafe55");
     assert.equal(await join.isEnabled(), true);
     const before = await panelColor();
-    await main.locator("[data-theme-toggle]").click();
+    await page.locator(".hra-mast [data-theme-toggle]").click();
     assert.equal(await room.inputValue(), "CAFE55");
     assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
     assert.notEqual(await panelColor(), before);

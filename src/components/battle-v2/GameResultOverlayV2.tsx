@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useBattleOverlay } from "./BattleOverlayV2";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { useBattleFeedback } from "../../hooks/useBattleFeedback";
+import { useBattleMotion } from "../../hooks/useBattleFeedback";
 import { allowBoardMotion } from "../../features/battle/presentation/battleMotion";
 import ResultHeading from "./ResultHeading";
 import { type BattleViewV2, type GameEventV2 } from "@hero-rush/game-core";
@@ -19,7 +19,7 @@ function lastWinEvent(events: readonly unknown[]): Extract<GameEventV2, { type: 
 export default function GameResultOverlayV2({ view, events, omniscient, onReturnToLobby, resultActions }: { view: BattleViewV2; events: readonly unknown[]; omniscient: boolean; onReturnToLobby?: () => void; resultActions?: React.ReactNode }) {
   const { t } = useLocale();
   const navigate = useNavigate();
-  const motion = allowBoardMotion(useBattleFeedback().motion);
+  const motion = allowBoardMotion(useBattleMotion().motion);
   const [minimized, setMinimized] = useState(false);
   const visible = view.status === "finished" && view.winner !== null;
   const dialog = useBattleOverlay<HTMLDivElement>("result", visible && !minimized, () => setMinimized(true));

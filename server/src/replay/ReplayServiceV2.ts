@@ -34,7 +34,11 @@ export interface PublicReplaySummaryV2 {
 }
 
 export interface ReplayListPageV2 {
-  items: Array<PublicReplaySummaryV2 & { viewerSeat: PlayerIndex | null; viewerDeckKey?: string }>;
+  items: Array<PublicReplaySummaryV2 & {
+    viewerSeat: PlayerIndex | null;
+    viewerDeckKey?: string;
+    replayStatus: "available" | "unavailable" | "unsupported";
+  }>;
   nextBefore: string | null;
 }
 
@@ -73,19 +77,22 @@ export class ReplayServiceV2 {
   async list(viewer: ReplayViewerV2, limit = 20, before?: string): Promise<ReplayListPageV2> {
     if (viewer.kind === "public") throw new ReplayAccessErrorV2("REPLAY_FORBIDDEN", "请登录后查看对局记录");
     const boundedLimit = Number.isFinite(limit) ? Math.max(1, Math.min(50, Math.trunc(limit))) : 20;
-    const { rulesetVersion, engineVersion, cardDataVersion } = MATCH_RECOVERY_CONTRACT_V2;
     const facts = (await this.persistence.loadMatchFacts({
       userId: viewer.kind === "player" ? viewer.userId : undefined,
-      replayVersions: { rulesetVersion, engineVersion, cardDataVersion },
       limit: boundedLimit + 1,
       before: before === undefined ? undefined : parseCursor(before),
     })).filter((fact) => viewer.kind !== "player" || fact.players.some((player) => player.userId === viewer.userId));
     const selected = facts.slice(0, boundedLimit);
+    const compatible = new Set(selected.filter(supportsReplay).map(fact => fact.matchId));
+    const available = await this.persistence.availableReplayIds([...compatible]);
     const last = selected.at(-1);
     return {
       items: selected.map((fact) => {
         const self = viewer.kind === "player" ? fact.players.find(p => p.userId === viewer.userId) : undefined;
-        return { ...publicSummary(fact), viewerSeat: self?.seat ?? null, viewerDeckKey: self?.deckHash };
+        return {
+          ...publicSummary(fact), viewerSeat: self?.seat ?? null, viewerDeckKey: self?.deckHash,
+          replayStatus: available.has(fact.matchId) ? "available" : compatible.has(fact.matchId) ? "unavailable" : "unsupported",
+        };
       }),
       nextBefore: facts.length > boundedLimit && last ? last.finishedAt + "~" + last.matchId : null,
     };
@@ -167,6 +174,11 @@ export class ReplayServiceV2 {
       throw new ReplayAccessErrorV2("REPLAY_INTEGRITY_FAILED", "录像记录不完整或与权威结算不一致");
     }
   }
+}
+
+function supportsReplay(fact: MatchFactV2) {
+  const { rulesetVersion, engineVersion, cardDataVersion } = MATCH_RECOVERY_CONTRACT_V2;
+  return fact.rulesetVersion === rulesetVersion && fact.engineVersion === engineVersion && fact.cardDataVersion === cardDataVersion;
 }
 
 function publicSummary(fact: MatchFactV2): PublicReplaySummaryV2 {

@@ -34,7 +34,10 @@ export function executeDecisionCommandV2(
   if (envelope.command.decisionId !== decision.id) {
     return rejectV2(state, "STALE_DECISION", "选择已过期，请按最新状态重新选择");
   }
-  const submitted = envelope.command.cardIds;
+  const { cardIds: submitted, skippedTriggerIds } = envelope.command;
+  if (skippedTriggerIds && decision.kind !== "ORDER_TRIGGERS") {
+    return rejectV2(state, "CHOICE_NOT_AVAILABLE", "只能在同时触发排序中跳过可选效果");
+  }
   if (submitted.length < decision.min || submitted.length > decision.max) {
     return rejectV2(state, "INVALID_CHOICE_COUNT", "选择数量不符合当前决策要求");
   }
@@ -170,7 +173,15 @@ export function executeDecisionCommandV2(
   }
   if (decision.kind === "ORDER_TRIGGERS") {
     const byId = new Map(decision.continuation.currentEffects.map((effect) => [effect.id, effect]));
-    const ordered = selected.map((id) => byId.get(id)!);
+    const skipped = new Set(skippedTriggerIds);
+    if (skippedTriggerIds && (skipped.size !== skippedTriggerIds.length
+      || skippedTriggerIds.some(id => !byId.get(id)?.optional || !available.has(id)))) {
+      return rejectV2(state, "CHOICE_NOT_AVAILABLE", "只能跳过本次排序中的可选效果，每项限一次");
+    }
+    const ordered = selected.map(id => {
+      const effect = byId.get(id)!;
+      return skipped.has(id) ? { ...effect, declinedAtOrder: true as const } : effect;
+    });
     const orderEvent: GameEventV2 = { type: "TRIGGERS_ORDERED", actor: envelope.actor, effectInstanceIds: [...selected] };
     const prepared = prepareTriggerResolutionV2(
       { ...state, revision: state.revision + 1, decision: null },

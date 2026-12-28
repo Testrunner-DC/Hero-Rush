@@ -1,4 +1,5 @@
 import type { Card } from "@hero-rush/game-core/card";
+import LocalizedCardFace from "./LocalizedCardFace";
 import CardImage from "./CardImage";
 import "./CompactCard.css";
 
@@ -22,7 +23,7 @@ export default function CompactCard({
 }: CompactCardProps) {
   const image = { cardId: card.id, legacyUrl: card.image_url, intent, draggable: false };
   if (card.card_type !== 1) {
-    return <CardImage {...image} alt={alt} className={`hr-rush-art ${className}`} />;
+    return <LocalizedCardFace card={card} intent={intent} className={`hr-rush-art ${className}`} />;
   }
 
   const printedPower = Number(card.power ?? (card.dp_value ?? 0) * 500);

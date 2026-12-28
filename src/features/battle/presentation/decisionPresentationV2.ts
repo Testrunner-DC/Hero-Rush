@@ -1,3 +1,4 @@
+import { effectExcerpt } from "./effectExcerpt";
 import type { BattleBaseLocationV2, BattleViewV2, Card, VisibleCardV2 } from "@hero-rush/game-core";
 import type { GameCommandV2Message } from "@hero-rush/protocol";
 import { battleLabel } from "../../../i18n/battle";
@@ -88,13 +89,13 @@ export function locateEffectChoiceCards(view: BattleViewV2, choices: readonly st
   return choices.flatMap((id) => located.get(id) ?? []);
 }
 
-export function effectPresentation(view: BattleViewV2, cardByDefinitionId: ReadonlyMap<string, Card>, sourceCardId: string, cardText: ReturnType<typeof useCardText>, t: Translate) {
+export function effectPresentation(view: BattleViewV2, cardByDefinitionId: ReadonlyMap<string, Card>, sourceCardId: string, cardText: ReturnType<typeof useCardText>, t: Translate, effectId?: string) {
   const source = visibleCards(view).find((card) => card.instanceId === sourceCardId);
   const definition = source ? cardByDefinitionId.get(source.definitionId) : undefined;
   const copy = definition && cardText(definition);
   return {
     name: copy?.name ?? t("Unknown card", "未知来源卡牌", "ไม่ทราบการ์ด"),
-    text: copy?.effect || t("Effect text unavailable", "该卡效果文本尚未收录", "ยังไม่มีข้อความเอฟเฟกต์"),
+    text: (effectId ? effectExcerpt(copy?.effect ?? "", effectId, t) : copy?.effect) || t("Effect text unavailable", "该卡效果文本尚未收录", "ยังไม่มีข้อความเอฟเฟกต์"),
   };
 }
 

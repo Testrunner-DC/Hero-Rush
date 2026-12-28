@@ -126,6 +126,7 @@ export const AtomicOperationV2Schema = z.discriminatedUnion("kind", [
 ]).and(z.object({ requiresPreviousSuccess: z.boolean().optional() }));
 
 export const GameCommandV2Schema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("CHOOSE_ORDER"), order: z.enum(["first", "second"]) }),
   z.object({
     type: z.literal("SUBMIT_MULLIGAN"),
     cardIds: z.array(IdSchemaV2).max(6),
@@ -146,6 +147,7 @@ export const GameCommandV2Schema = z.discriminatedUnion("type", [
     type: z.literal("ANSWER_DECISION"),
     decisionId: IdSchemaV2,
     cardIds: z.array(IdSchemaV2).max(100),
+    skippedTriggerIds: z.array(IdSchemaV2).min(1).max(100).optional(),
   }),
   z.object({ type: z.literal("CANCEL_SUMMON_PAYMENT"), decisionId: IdSchemaV2 }),
   z.object({ type: z.literal("CANCEL_EFFECT_TARGETS"), decisionId: IdSchemaV2 }),
@@ -191,6 +193,8 @@ const SandboxHistorySchema = z.object({
   checkpointTurns: z.array(z.number().int().nonnegative().nullable()).length(3).optional(),
 });
 
+export const ORDER_FLIP_MS = 1800;
+export const ORDER_CHOICE_MS = 10000;
 const ThinkingClockSchema = z.object({
   elapsedMs: z.tuple([z.number().int().nonnegative(), z.number().int().nonnegative()]),
   running: PlayerIndexSchemaV2.nullable(),
@@ -444,6 +448,7 @@ export const ClientMessageV2Schema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("SANDBOX_CREATE_V2"),
     opponent: PracticeLevelSchema.optional(),
+    openingOrder: z.enum(["choice","first","second","random"]).optional(),
     protocolVersion: z.literal(PROTOCOL_VERSION_V2),
     requestId: IdSchemaV2,
     seed: z.string().min(1).max(160),

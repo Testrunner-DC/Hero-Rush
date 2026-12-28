@@ -1,0 +1,81 @@
+.hra-history { color: var(--ink); }
+.hra-history-head {
+  margin-bottom: 1rem;
+  padding: 1rem 1rem 0;
+  background: var(--surface);
+  border-top: 4px solid #485588;
+  border-bottom: 1px solid var(--line);
+}
+.hra-history-head nav { display: flex; gap: clamp(.35rem, 2vw, 1.4rem); flex-wrap: wrap; margin-top: .6rem; }
+.hra-history-head a {
+  display: grid;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: .35rem .45rem;
+  border-bottom: 3px solid transparent;
+  color: var(--muted);
+  font-size: .875rem;
+  font-weight: 700;
+}
+.hra-history-head a:hover,
+.hra-history-head a[aria-current] { color: var(--ink); border-bottom-color: var(--gold); }
+.hra-season-score {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border-top: 3px solid var(--gold);
+}
+.hra-season-score > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: .3rem;
+  padding: clamp(.65rem, 2vw, 1.2rem);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.hra-season-score span, .hra-season-score small { color: var(--muted); font-size: .75rem; }
+.hra-season-score strong { font-size: clamp(.95rem, 2.1vw, 1.65rem); line-height: 1.15; font-variant-numeric: tabular-nums; }
+.hra-season-card { background: var(--surface); border-top: 4px solid #485588; }
+.hra-season-card header {
+  padding: .85rem 1rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .35rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.hra-season-card h2 { font-size: 1.1rem; font-weight: 800; }
+.hra-season-card header p, .hra-season-card header > span, .hra-season-note { color: var(--muted); font-size: .75rem; }
+.hra-season-table { width: 100%; table-layout: auto; text-align: left; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.hra-season-table th, .hra-season-table td {
+  padding: .65rem clamp(.35rem, 1.8vw, 1rem);
+  border-bottom: 1px solid var(--line);
+}
+.hra-season-table :is(th, td):is(:last-child, :nth-last-child(2)) { text-align: right; }
+.hra-season-table td { white-space: nowrap; }
+.hra-season-table thead th { color: var(--muted); background: var(--paper); font-weight: 700; }
+.hra-season-table tbody th { overflow-wrap: anywhere; }
+.hra-season-table tbody tr[data-current] { background: var(--raised); }
+.hra-season-table small { margin-inline-start: .45em; font-size: .65rem; color: var(--muted); }
+.hra-season-colors { display: flex; flex-wrap: wrap; gap: .25rem .65rem; margin-top: .2rem; color: var(--muted); font-size: .72rem; }
+.hra-season-colors > span { display: inline-flex; align-items: center; gap: .3rem; }
+.hra-season-colors > span > span { display: inline-flex; gap: .12rem; }
+.hra-season-colors i { width: .68rem; height: .68rem; background: var(--line); border-radius: 50%; flex: none; }
+.hra-season-decided { display: block; color: var(--muted); font-size: .65rem; }
+.hra-season-rate { display: inline-flex; align-items: center; gap: .55rem; }
+.hra-season-rate i {
+  width: clamp(1.65rem, 9vw, 6.5rem);
+  height: .35rem;
+  background: linear-gradient(90deg, #697abc var(--play-rate), var(--line) var(--play-rate));
+}
+.hra-season-status, .hra-season-empty, .hra-season-note { padding: .9rem 1rem; }
+.hra-season-status, .hra-season-empty { color: var(--muted); font-size: .875rem; }
+.hra-season-status { background: var(--surface); }
+.hra-season-status button, .hra-season-empty a { display: inline-block; margin-top: .4rem; color: var(--ink); text-decoration: underline; }
+@media (max-width: 500px) {
+  .hra-season-table { font-size: .75rem; }
+  .hra-season-rate i { display: none; }
+}

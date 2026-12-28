@@ -189,7 +189,7 @@ function events({ game, source, host, actor, enemy }: ReturnType<typeof fixture>
         add({ type, sourceCardId: opponent, targetCardId: host, valueType: "power", delta: -500 });
         for (const delta of [-1000, 1000]) add({ type, sourceCardId: source, targetCardId: id, valueType: "power", delta });
         break;
-      case "CARD_ATTACHED": add({ type, cardId: id, hostCardId: id === source ? host : source, sourceCardId: source }); break;
+      case "CARD_ATTACHED": add({ type, previousAttachmentCount: 2, cardId: id, hostCardId: id === source ? host : source, sourceCardId: source }); break;
       case "CARD_PLACED_FIELD_BY_EFFECT":
         for (const fromZone of ["retreat", "hand"] as const) add({ type, cardId: id, actor: seat, destination: "rear", fromZone, sourceCardId: source });
         break;
@@ -202,6 +202,7 @@ function events({ game, source, host, actor, enemy }: ReturnType<typeof fixture>
       case "BREACH_HIT": add({ type, attacker: seat, attackerCardId: id, defender: other(seat), rushCardId: game.players[seat].timeline[0] }); break;
       case "TURN_CARDS_DRAWN": add({ type, actor: seat, count: 2 }); add({ type, actor: seat, count: 1, sourceCardId: source, contextValue: 1 }); break;
       case "CARDS_DISCARDED":
+        add({ type, sourceCardId: source, cardIds: side.retreat.slice(0, 3) });
         if (side.retreat.includes(source)) add({ type, sourceCardId: source, cardIds: [source] });
         add({ type, cardIds: [...new Set([id, ...side.retreat.slice(0, 1)])] });
         add({ type, sourceCardId: source, cardIds: [side.retreat[0]] });
@@ -577,7 +578,9 @@ describe("V2 impact card cross-check", () => {
 describe("V2 registry adversarial", () => {
   it("covers the entire registered set", () => {
     const identities = new Set(definitions.map(def => def.cardNo + ":" + def.effectId));
-    expect(Object.keys(conditionalChains)).toHaveLength(254);
+    // The two former SP01-065 swaps belonged only to SP01-064.
+    expect(Object.keys(conditionalChains)).toHaveLength(252);
+    expect(conditionalChains["EB01-014:web-reinforce"]).toBe("BANISH > web-reinforce-place");
     expect(Object.keys(conditionalChains).filter(id => !identities.has(id))).toEqual([]);
     expect(definitions.length).toBeGreaterThanOrEqual(482);
     expect(definitions.filter(d => d.targeting).length).toBeGreaterThanOrEqual(201);

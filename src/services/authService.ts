@@ -1,5 +1,10 @@
+import { previewSession } from "../transport/supabase/config";
 import { loadClient, sessionClient } from '../transport/supabase/access';
 import { resolveAuthIdentifier } from '../utils/authIdentifier';
+
+export const enterPreview = import.meta.env.DEV && previewSession
+  ? (player: "preview" | "rival") => signIn(player, "preview-only")
+  : undefined;
 
 export async function signUp(identifier: string, password: string, nickname: string) {
   let identity, client;

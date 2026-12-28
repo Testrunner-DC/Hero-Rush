@@ -71,7 +71,7 @@ describe("English printed ability headings", () => {
     expect(instance("TB01-001").printedKeywords).toEqual(["counter", "unique"]);
     expect(instance("SD04-004").printedKeywords).toEqual(["intercept"]);
     expect(instance("BP01-002").printedKeywords).toEqual([]);
-    expect(instance("SP01-065")).toMatchObject({ effectText: "ACTI,TRIG", printedKeywords: [] });
+    expect(instance("SP01-065")).toMatchObject({ effectText: "UNIQUE,TRIG,ACTI", printedKeywords: ["unique"] });
     for (const no of ["SD01-012", "SP01-017"]) {
       expect(instance(no)).toMatchObject({ effectText: "", hasEffectText: false, printedKeywords: [] });
     }

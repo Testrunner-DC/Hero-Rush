@@ -149,14 +149,15 @@ export class InMemoryMatchStoreV2 implements MatchPersistencePortV2 {
     });
   }
 
+  async availableReplayIds(matchIds: readonly string[]): Promise<ReadonlySet<string>> {
+    return new Set(matchIds.filter(id => this.matches.has(id) && this.finished.has(id) && this.facts.has(id)));
+  }
+
   async loadMatchFacts(page?: MatchFactPageQueryV2): Promise<MatchFactV2[]> {
     if (!page) return structuredClone([...this.facts.values()]);
     const { before, userId, limit } = page;
-    const versions = page.replayVersions;
     const after = page.rankedSeason?.after;
     const rows = [...this.facts.values()]
-      .filter(f => !versions || (f.engineVersion === versions.engineVersion && f.rulesetVersion === versions.rulesetVersion
-        && f.cardDataVersion === versions.cardDataVersion))
       .filter(f => !page.rankedSeason || (f.mode === "ranked" && f.finishedAt >= page.rankedSeason.start && f.finishedAt < page.rankedSeason.end))
       .filter(f => !after || f.finishedAt > after.finishedAt
         || (f.finishedAt === after.finishedAt && f.matchId > after.matchId))

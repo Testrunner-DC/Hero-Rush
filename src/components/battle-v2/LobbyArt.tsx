@@ -1,4 +1,4 @@
-import { HeroLineup } from "../../design/HeroLineup";
+import { DuelArt } from "../../design/DuelArt";
 import { useLocale } from "../../i18n/locale";
 
 const emblems = {
@@ -18,7 +18,7 @@ export function ModeMark({ mode }: { mode: keyof typeof emblems }) {
 export function LobbyCover() {
   const { t } = useLocale();
   return <div className="hra-lobby-cover">
-    <HeroLineup />
+    <DuelArt />
     <h1>{t("Battle lobby", "对战大厅", "ห้องต่อสู้")}</h1>
   </div>;
 }

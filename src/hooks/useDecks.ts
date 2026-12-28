@@ -5,6 +5,20 @@ import type { DeckRow } from "../types/database";
 
 type Library = { owner: string | null; decks: DeckRow[]; loading: boolean; error?: string };
 
+export function usePublishedDeck(id: string | null) {
+  const [state, setState] = useState<{ id: string; row?: Awaited<ReturnType<typeof deckService.fetchPublishedDeck>>; failed?: true }>();
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    deckService.fetchPublishedDeck(id).then(row => { if (active) setState({ id, row }); }, () => {
+      if (active) setState({ id, failed: true });
+    });
+    return () => { active = false; };
+  }, [id, attempt]);
+  return { state: state?.id === id ? state : undefined, retry: () => { setState(undefined); setAttempt(current => current + 1); } };
+}
+
 // Public lists and private profile lists have different owners and lifetimes.
 // Neither is required to edit a local deck or submit a publication.
 export function useDecks(scope: "published" | "mine") {

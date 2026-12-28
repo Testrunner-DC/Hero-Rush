@@ -16,7 +16,7 @@ const deck = [...new Map(catalog.cards.filter(c => c.card_type === 1).map(c => [
 const rushDeck = Array(9).fill(catalog.cards.find(c => c.card_type === 2)!.id);
 const link = (seat: number, generation = 1) => ({ connectionId: seat + "-" + generation, generation });
 
-async function fixture(mode: "private" | "ranked" | "casual" = "ranked", rankedActionMs = 1000) {
+async function fixture(mode: "private" | "ranked" | "casual" = "ranked", rankedActionMs = 1000, openingOrder?: "choice") {
   const persistence = new InMemoryMatchStoreV2();
   const messages: ServerMessageV2[] = [];
   const onFinished = vi.fn();
@@ -24,7 +24,7 @@ async function fixture(mode: "private" | "ranked" | "casual" = "ranked", rankedA
     userId: "user-" + seat, name: "P" + seat, connection: link(seat), deck, rushDeck,
   });
   const options: ConstructorParameters<typeof MatchRoomV2>[0] = {
-    id: "clock", mode, catalog, persistence, seed: "timer-seed", onFinished,
+    id: "clock", openingOrder, mode, catalog, persistence, seed: "timer-seed", onFinished,
     players: [player(0), player(1)], rankedActionMs, disconnectGraceMs: 5000,
     connections: { isOpen: () => true, close: vi.fn(), send: (_, message) => {
       messages.push(ServerMessageV2Schema.parse(message));
@@ -50,6 +50,19 @@ async function advance(room: MatchRoomV2, ms: number) {
 describe("排名赛决策超时", () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
+
+  it.each(["casual", "ranked", "private"] as const)("开局超时默认先攻，只提交一次，不消耗后续限时 %s", async mode => {
+    const { room, actor, persistence, onFinished } = await fixture(mode, 1000, "choice");
+    await advance(room, 11_799);
+    expect(room.snapshot.flow.kind).toBe("SETUP_ORDER");
+    await advance(room, 1);
+    expect(room.snapshot.flow).toMatchObject({ kind:"SETUP_MULLIGAN",actor });
+    expect(room.snapshot.players[actor].hand).toHaveLength(6);
+    expect(persistence.events.get(room.id)).toHaveLength(1);
+    await advance(room, 999);
+    expect(onFinished).not.toHaveBeenCalled();
+    await room.prepareForShutdown();
+  });
 
   it("reads bounded server configuration and supports explicit disable", () => {
     expect(rankedActionLimitMs("0")).toBe(0);

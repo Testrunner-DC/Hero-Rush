@@ -66,6 +66,8 @@ export function resolveEffectQueueV2(
         definitionId: sourceCard.definitionId,
         effectId: effect.effectId,
         effectLabel: definition?.label ?? effect.effectId,
+        // Optional triggers reach presentation only after their owner accepted.
+        ...(definition?.optional || definition?.continuation ? { confirmed: true as const } : {}),
         activation: effect.trigger === "manual"
           ? definition?.activation === "response" ? "response" : "action"
           : "trigger",
@@ -339,10 +341,19 @@ function resolveOneTrigger(
   queuedEffect: QueuedEffectV2,
   pending: readonly QueuedEffectV2[],
 ): Resolution {
+  // Keep the choice on this instance through other players' ordering and pauses.
+  // Resolve it in sequence so any deferred triggers retain their timing.
+  if (queuedEffect.declinedAtOrder && queuedEffect.optional) {
+    return { state, events: [{ type: "OPTIONAL_EFFECT_CHOSEN", actor: queuedEffect.controller,
+      effectInstanceId: queuedEffect.id, resolved: false }] };
+  }
   let effect = queuedEffect;
   const definition = getEffectForCardInstanceV2(state, queuedEffect.sourceCardId, queuedEffect.effectId);
   const { sourceCardId, controller, triggerEvent } = queuedEffect;
-  if (definition?.sourceZones?.length === 1 && definition.sourceZones[0] === "hand"
+  // A reveal trigger was earned in HAND at the reveal timing. Its source can
+  // be placed by the revealing effect before this queued trigger resolves.
+  const revealedInHand = triggerEvent?.type === "CARDS_REVEALED" && triggerEvent.fromHandCardIds?.includes(sourceCardId);
+  if (!revealedInHand && definition?.sourceZones?.length === 1 && definition.sourceZones[0] === "hand"
     && !state.players[controller].hand.includes(sourceCardId)) return { state, events: [] };
   if (effect.optional && !effect.targeting && definition?.condition
     && !definition.condition(state, controller, sourceCardId, { triggerEvent })) return { state, events: [] };

@@ -115,7 +115,7 @@
   letter-spacing: -.03em;
 }
 .hra-explore h2::after { content: ""; flex: 1; height: 2px; background: var(--line); }
-.hra-shortcuts { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: clamp(10px,1.3vw,22px); }
+.hra-shortcuts { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: clamp(10px,1.3vw,22px); }
 .hra-shortcuts a {
   display: grid;
   align-content: start;

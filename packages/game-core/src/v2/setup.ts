@@ -18,7 +18,10 @@ export interface CreateGamePlayerInputV2 {
   rushDeck: string[];
 }
 
+export type OpeningOrderV2 = "choice" | "first" | "second" | "random";
+
 export interface CreateGameInputV2 {
+  openingOrder?: OpeningOrderV2;
   matchId: string;
   seed: string;
   cardDefinitions: readonly Card[];
@@ -97,12 +100,13 @@ function createPlayerStateV2(
   name: string,
   deck: CardInstanceIdV2[],
   rushDeck: CardInstanceIdV2[],
+  deal: boolean,
 ): PlayerStateV2 {
   return {
     name,
-    deck: deck.slice(6),
+    deck: deal ? deck.slice(6) : deck,
     rushDeck,
-    hand: deck.slice(0, 6),
+    hand: deal ? deck.slice(0, 6) : [],
     baseCards: [],
     baseCovered: [],
     field: { vanguard: [], flankLeft: [], flankRight: [], rear: [] },
@@ -163,11 +167,13 @@ function createGameWithRandomSeedV2(input: CreateGameInputV2, randomSeed: string
   randomState = shuffledRush1.state;
   const firstRoll = nextRandom(randomState);
   randomState = firstRoll.state;
-  const firstPlayer: PlayerIndex = firstRoll.value < 0.5 ? 0 : 1;
+  const choose = input.openingOrder === "choice";
+  const firstPlayer: PlayerIndex = input.openingOrder === "first" ? 0 : input.openingOrder === "second" ? 1
+    : firstRoll.value < 0.5 ? 0 : 1;
 
   const players: [PlayerStateV2, PlayerStateV2] = [
-    createPlayerStateV2(input.players[0].name, shuffledMain0.items, shuffledRush0.items),
-    createPlayerStateV2(input.players[1].name, shuffledMain1.items, shuffledRush1.items),
+    createPlayerStateV2(input.players[0].name, shuffledMain0.items, shuffledRush0.items, !choose),
+    createPlayerStateV2(input.players[1].name, shuffledMain1.items, shuffledRush1.items, !choose),
   ];
 
   const state: GameStateV2 = {
@@ -182,8 +188,8 @@ function createGameWithRandomSeedV2(input: CreateGameInputV2, randomSeed: string
     firstPlayer,
     activePlayer: firstPlayer,
     turnNumber: 1,
-    flow: { kind: "SETUP_MULLIGAN", actor: firstPlayer, completed: [false, false] },
-    decision: createMulliganDecisionV2(firstPlayer, 0, players[firstPlayer].hand),
+    flow: choose ? { kind: "SETUP_ORDER", actor: firstPlayer } : { kind: "SETUP_MULLIGAN", actor: firstPlayer, completed: [false, false] },
+    decision: choose ? null : createMulliganDecisionV2(firstPlayer, 0, players[firstPlayer].hand),
     battle: null,
     turnResponse: null,
     effects: { queue: [], resolving: false, resolvedEffectIds: [] },

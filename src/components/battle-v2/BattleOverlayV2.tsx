@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-// Match the visual stack. A desktop hover preview should never swallow Escape
-// intended for a dialog. Compact details are an explicit, higher layer.
-const priority = { preview: 0, log: 1, decision: 2, zone: 3, detail: 4, result: 5 };
+const priority = { log: 1, decision: 2, zone: 3, detail: 4, result: 5 };
 type Layer = keyof typeof priority;
 type Entry = { layer: Layer; handle: (event: KeyboardEvent) => void };
 const layers: Entry[] = [];

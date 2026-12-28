@@ -16,7 +16,7 @@ const selectors = {
   settings: ".hra-theme-picker",
   help: "main header h1",
   chat: "main input[type=text]",
-  login: "main form input[type=password]",
+  login: "main form input[type=password], main [data-preview-login=preview]",
   admin: "main form input[type=password]",
 };
 const toggle = "[data-theme-toggle]";
@@ -69,12 +69,20 @@ async function inspect(page, screen, locale, width, mode) {
   if (screen === "home" && locale === "zh") {
     assert.equal(await page.locator(".hra-cover-copy p").textContent(), "世界危在旦夕，我们需要英雄。");
   }
-  if (screen === "home" || screen === "battle") {
-    await page.waitForFunction(lang => {
-      const faces = Array.from(document.querySelectorAll(".hra-lineup img"));
-      return faces.length === 3 && faces.every(img => img.complete && img.naturalWidth > 0 &&
+  if (screen === "home" || screen === "battle" || screen === "help") {
+    await page.waitForFunction(({lang, screen}) => {
+      const faces = Array.from(document.querySelectorAll(".hra-lineup img, .hra-duel img, .hra-guide-art img"));
+      return faces.length === (screen === "home" ? 3 : 2) && faces.every(img => img.complete && img.naturalWidth > 0 &&
         img.dataset.cardAssetSource !== "placeholder" && img.dataset.faceLanguage === lang);
-    }, locale === "zh" ? "zh" : "en");
+    }, {lang: locale === "zh" ? "zh" : "en", screen});
+  }
+  if (screen === "battle") {
+    assert.ok(await page.locator(".hra-lobby-cover h1").evaluate(title => {
+      const style = getComputedStyle(title);
+      const marker = getComputedStyle(title, "::before");
+      return style.fontStyle === "italic" && parseFloat(marker.width) > 0 &&
+        title.getBoundingClientRect().right < title.parentElement.getBoundingClientRect().left + title.parentElement.clientWidth * .4;
+    }), "Lobby heading must retain the shared title marker and leave the illustration clear");
   }
   const result = await page.locator(".hra-shell").evaluate(async shell => {
     await document.fonts.ready;
@@ -84,7 +92,7 @@ async function inspect(page, screen, locale, width, mode) {
     // Nav and topic rails scroll by design. Inspect the page, clipped panels,
     // and the controls themselves so hidden overflow doesn't hide regressions.
     const targets = [document.documentElement, shell, frame, panel, ...shell.querySelectorAll(
-      ".hra-mast, .hra-tools, .hra-lobby-top, .hra-lobby-layout, .hra-shortcuts, .hra-theme-picker, main section, main form, main button, main a"
+      ".hra-mast, .hra-tools, .hra-lobby-layout, .hra-shortcuts, .hra-theme-picker, main section, main form, main button, main a"
     )];
     for (const el of targets) {
       if (!el.clientWidth) continue;

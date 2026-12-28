@@ -1,5 +1,4 @@
 // Display translations only. These summaries do not drive gameplay.
-// SP01-065 uses the same two abilities as SP01-064 in the English catalog.
 const swapEffects = {
   en: "ACTI [FIELD, once per turn] Swap this with the Web character it is attached to. If you do, this gains AIR STRIKE this turn.\nTRIG [FIELD, once per turn] At the start of the enemy turn, swap this with 1 of its Web attachments. If you do, the character this is now attached to gains BLOCK this turn.",
   th: "ACTI [สนาม เทิร์นละครั้ง] สลับใบนี้กับตัวละครใยแมงมุมที่ใบนี้แนบอยู่ หากทำเช่นนั้น ใบนี้ได้รับโจมตีทางอากาศในเทิร์นนี้\nTRIG [สนาม เทิร์นละครั้ง] เมื่อเริ่มเทิร์นฝ่ายตรงข้าม สลับใบนี้กับการ์ดแนบใยแมงมุมของตน 1 ใบ หากทำเช่นนั้น ตัวละครที่ใบนี้แนบอยู่หลังสลับได้รับสกัดในเทิร์นนี้",
@@ -101,10 +100,6 @@ export default {
   "SP01-064": [
     "[Dual Destiny] Scarlet Spider", swapEffects.en,
     "[สองชะตา] สการ์เล็ตสไปเดอร์", swapEffects.th,
-  ],
-  "SP01-065": [
-    "[Echo of Fate] Spider-Man", swapEffects.en,
-    "[ชะตาสะท้อน] สไปเดอร์แมน", swapEffects.th,
   ],
   "SP01-066": [
     "[Multiverse Repair] Doctor Strange", "UNIQUE.\nACTI [BATTLE ZONE, once per turn] Discard 1 card from hand. If you do, put 1 Multiverse character from your Void into your BATTLE ZONE. If it is Lv4 or higher, discard 1 more from hand.",

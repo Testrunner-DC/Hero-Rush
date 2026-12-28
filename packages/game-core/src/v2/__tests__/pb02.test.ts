@@ -45,17 +45,22 @@ describe("PB02, EB01 and LP01 interactions", () => {
     const { state, own, actor, put, putPrinted } = fixture();
     const id = putPrinted(own.baseCards, "PB02-001");
     const links = state.attachments[id] = [] as string[];
-    const first = put(links), second = put(links), cost = put(own.hand);
-    const event = { type: "CARD_ATTACHED", cardId: second, hostCardId: id } as const;
-    const paid = answer(accept(trigger(state, event)), cost);
+    const first = put(links), second = put(own.hand), third = put(own.hand), cost = put(own.hand);
+    const attach = (s: GameStateV2, cardId: string) => applyAtomicOperationsV2(s, [{ kind: "ATTACH", cardId, hostCardId: id }]);
+    const two = attach(state, second);
+    expect(collectTriggeredEffectsV2(two.state, two.events)).toHaveLength(0);
+    const three = attach(two.state, third);
+    const event = three.events.find(e => e.type === "CARD_ATTACHED")!;
+    expect(event.previousAttachmentCount).toBe(2);
+    const paid = answer(accept(trigger(three.state, event)), cost);
     expect(paid.players[actor].retreat).toContain(cost);
     expect(paid.decision?.kind).toBe("OPTIONAL_EFFECT");
     const declined = play(paid, { type: "ANSWER_DECISION", decisionId: paid.decision!.id, cardIds: ["skip"] });
-    expect(declined.attachments[id]).toEqual([first, second]);
+    expect(declined.attachments[id]).toEqual([first, second, third]);
     expect(trigger(declined, event).decision).toBeNull();
     const detached = answer(accept(paid), first, "zone:rear");
     expect(detached.players[actor].field.rear).toEqual([first]);
-    expect(detached.attachments[id]).toEqual([second]);
+    expect(detached.attachments[id]).toEqual([second, third]);
   });
 
   it("002 requires a matching character in the void and 005 only grants to a GOTG in front", () => {
@@ -164,9 +169,9 @@ describe("PB02, EB01 and LP01 interactions", () => {
     expect(inspectActivationV2(next, actor, id, "soul-resonance").ok).toBe(level === 1);
   });
 
-  it("EB01-014 prunes five, selects a location, then retreats an enemy on the field", () => {
+  it.each(["EB01-014", "SP01-065"])("%s prunes five, selects a location, then retreats an enemy on the field", no => {
     const { state, actor, own, foe, put, putPrinted } = fixture();
-    const id = putPrinted(own.hand, "EB01-014");
+    const id = putPrinted(own.hand, no);
     const cost = Array.from({ length: 5 }, () => put(own.retreat));
     const target = put(foe.baseCards, "neutral", foe);
     const paid = answer(activate(state, id, "web-reinforce"), ...cost);
@@ -175,16 +180,16 @@ describe("PB02, EB01 and LP01 interactions", () => {
     expect(answer(placed, target).players[actor === 0 ? 1 : 0].retreat).toContain(target);
   });
 
-  it("LP01-056 uses both discarded levels and keeps the reduction across turn expiry", () => {
+  it("LP01-056 uses both discarded levels and expires the reduction at turn end (Chinese print)", () => {
     const { state, actor, own, foe, put, putPrinted } = fixture();
     const id = putPrinted(own.baseCards, "LP01-056");
     const target = put(foe.field.vanguard, "neutral", foe);
     for (const [i, c] of own.deck.slice(0, 2).entries()) Object.assign(state.cards[c], { level: i + 1, cardNo: "neutral" });
     const after = answer(trigger(state, { type: "CHARACTER_PLACED", actor, cardId: id, placementKind: "effect", destination: "base" }), target);
     expect(effectiveValueV2(after, target, "power")).toBe(2000);
-    expect(after.modifiers.find(m => m.targetCardId === target)?.duration).toBe("permanent");
+    expect(after.modifiers.find(m => m.targetCardId === target)?.duration).toBe("turn");
     const expired = expireTurnEffectsV2(after).state;
-    expect(effectiveValueV2(expired, target, "power")).toBe(2000);
+    expect(effectiveValueV2(expired, target, "power")).toBe(5000);
     const left = applyAtomicOperationsV2(expired, [{ kind: "RETREAT", cardIds: [target] }]).state;
     expect(effectiveValueV2(left, target, "power")).toBe(5000);
   });

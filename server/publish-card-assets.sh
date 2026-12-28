@@ -68,7 +68,7 @@ function verifyFace(identity, variants, metadata) {
   if (Object.keys(variants || {}).length !== 3 || Object.keys(bytes || {}).length !== 3) fail(`卡图版本不完整：${identity}`)
   if (Object.hasOwn(metadata, 'encoding') || Object.hasOwn(metadata, 'sourceHash')) {
     const { encoding, sourceHash } = metadata
-    if (encoding !== 'webp-v2-70-74-77' || typeof sourceHash !== 'string' || !/^[0-9a-f]{64}$/.test(sourceHash)
+    if (!['webp-v2-70-74-77', 'webp-portrait-1-70-74-77'].includes(encoding) || typeof sourceHash !== 'string' || !/^[0-9a-f]{64}$/.test(sourceHash)
         || crypto.createHash('sha256').update(encoding + ':' + sourceHash).digest('hex') !== contentHash) {
       fail(`卡图编码或原图指纹无效：${identity}`)
     }

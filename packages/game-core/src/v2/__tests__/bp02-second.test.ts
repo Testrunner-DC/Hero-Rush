@@ -30,10 +30,21 @@ describe("BP02 Asgard and the battle line", () => {
     expect(after.baseCovered).toEqual([id]);
   });
 
-  it("052 pays a covered Lv1 at capacity, then may choose that same card", () => {
+  it.each(["BP02-051", "BP02-052"])("052 cannot use the hidden level of %s to start", no => {
+    const { state, own, actor, putPrinted } = fixture();
+    const sourceCardId = putPrinted(own.baseCards, "BP02-052");
+    const set = putPrinted(own.baseCovered, no);
+    const command = { type: "ACTIVATE_EFFECT", sourceCardId, effectId: "awaken-einherjar" } as const;
+    expect(inspectActivationV2(state, actor, sourceCardId, command.effectId).ok).toBe(false);
+    expect(executeAuthoritativeCommandV2(state, { actor, command, expectedRevision: state.revision, commandId: "hidden" }).ok).toBe(false);
+    expect(own.baseCovered).toEqual([set]);
+  });
+
+  it("052 needs an existing Lv1 at capacity, then may choose a newly uncovered Lv1", () => {
     const { state, own, actor, put, putPrinted } = fixture();
     const id = putPrinted(own.baseCards, "BP02-052");
     const paid = putPrinted(own.baseCovered, "BP02-051");
+    putPrinted(own.retreat, "BP02-051");
     for (let i = 0; i < 4; i++) put(own.baseCovered);
     const result = answer(answer(activate(state, id, "awaken-einherjar"), paid), paid);
     expect(result.players[actor].baseCards).toEqual([id, paid]);

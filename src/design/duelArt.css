@@ -1,0 +1,27 @@
+.hra-duel {
+  position:absolute; inset:0 0 0 34%; display:flex; background:#ffdf37;
+  clip-path:polygon(12% 0,100% 0,100% 100%,0 100%);
+}
+.hra-duel > div {
+  position:absolute; inset:0 42% 0 0; overflow:hidden; container-type:size;
+  clip-path:polygon(0 0,100% 0,79% 100%,0 100%);
+  background:linear-gradient(110deg,#84162f,#161f44);
+}
+.hra-duel > div + div {
+  inset:0 0 0 47%; clip-path:polygon(22% 0,100% 0,100% 100%,0 100%);
+  background:linear-gradient(110deg,#01265d,#5081b4);
+}
+.hra-duel .hra-cover-slice {
+  position:absolute; top:48%; left:50%; width:max(160cqw,212cqh); height:auto; max-width:none;
+  transform:translate(-42%,-19%); filter:saturate(.83) contrast(1.12);
+}
+.hra-duel > div + div .hra-cover-slice {width:max(154cqw,212cqh);transform:translate(-47%,-19.8%)}
+.hra-duel::after {
+  content:""; position:absolute; inset:0;
+  background:linear-gradient(165deg,#00053042,transparent 55%,#050c2cb0),radial-gradient(#0d0e2838 .7px,transparent 1px) 0 0/4px 4px;
+}
+.hra-duel b {
+  position:absolute; left:52%; top:50%; z-index:1; transform:translate(-50%,-50%) skew(-15deg) rotate(-9deg);
+  font:1000 clamp(32px,6vw,82px)/1 Arial,sans-serif; letter-spacing:-.1em; color:#ffdf37;
+  text-shadow:3px 4px 0 #10142a,-2px -2px #121629;
+}

@@ -108,13 +108,14 @@ async function checkMobile(browser, [locale, practice, start, details, minimize,
     const guides = page.getByRole("checkbox", { name: guideLabel });
     if (await guides.isChecked()) throw new Error();
     await guides.check();
+    await page.locator('[data-opening-order="random"]').tap();
     await button(page, start).tap();
     const guide = page.locator(ui("practice-guide"));
     const hint = name => page.locator(ui("practice-guide") + '[data-step="' + name + '"]').waitFor();
 
     step("起手调度与卡牌详情");
-    const modal = page.locator(ui("mulligan-modal"));
-    const choices = modal.locator(ui("mulligan-six-card-grid") + " button");
+    const openingHand = page.locator(ui("opening-hand"));
+    const choices = openingHand.locator(ui("mulligan-six-card-grid") + " button");
     await choices.nth(5).waitFor();
     if (await choices.count() !== 6) throw new Error();
     await hint("keep");
@@ -124,20 +125,20 @@ async function checkMobile(browser, [locale, practice, start, details, minimize,
     if (opening.length !== 6) throw new Error("Opening names: " + opening.length);
     await choices.first().tap();
     await hint("replace");
-    await button(modal.locator("header"), details).tap();
+    await button(openingHand.locator("header"), details).tap();
     const sidebar = page.locator(ui("floating-card-detail"));
     await sidebar.locator("[data-full-card] img").first().waitFor();
     if (locale === "zh-CN") await page.keyboard.press("Escape");
     else await sidebar.locator("button").first().tap();
     await sidebar.waitFor({ state: "detached" });
-    await modal.locator('button[aria-pressed="true"]').waitFor();
-    await button(modal, minimize).tap();
+    await openingHand.locator('button[aria-pressed="true"]').waitFor();
+    await button(openingHand, minimize).tap();
     await button(page, restore).tap();
-    await modal.locator('button[aria-pressed="true"]').tap();
+    await openingHand.locator('button[aria-pressed="true"]').tap();
     for (let i = 0; i < 2; i++) {
       step("不调度 " + (i + 1));
       const previous = await choices.first().elementHandle();
-      await button(modal, keep).tap();
+      await button(openingHand, keep).tap();
       // Both players can receive the same printed cards. Wait for the old
       // instance to unmount before tapping the next player's identical label.
       await previous.waitForElementState("hidden");
@@ -280,12 +281,12 @@ async function checkMobile(browser, [locale, practice, start, details, minimize,
     };
     await verifyOpening();
     step("随机重开并输入原种子");
-    await button(modal, minimize).tap();
+    await button(openingHand, minimize).tap();
     await button(page, gm).tap();
     if (!await button(page, load).isDisabled()) throw new Error();
     await button(page, fresh).tap();
     await hint("keep");
-    await button(modal, minimize).tap();
+    await button(openingHand, minimize).tap();
     await button(page, gm).tap();
     if (await showSeed() === initialSeed) throw new Error();
     await seedBox.fill("   ");
@@ -295,7 +296,7 @@ async function checkMobile(browser, [locale, practice, start, details, minimize,
     await verifyOpening();
     if (rejected || saved !== 2) throw new Error("Unexpected command or rejection");
     step("返回大厅");
-    await button(modal, minimize).tap();
+    await button(openingHand, minimize).tap();
     await page.getByRole("link", { name: lobby, exact: true }).tap();
     await button(page, practice).waitFor();
     console.log(locale + " 手机验证通过，操作引导、调度、完整卡详情、手牌横滑、旋转部署、撤销重做、防连点、断线恢复、存点保护、同局重试、随机重开、自定义种子和返回大厅均正常。");

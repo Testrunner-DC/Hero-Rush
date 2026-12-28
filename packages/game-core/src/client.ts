@@ -3,3 +3,4 @@ export { default as reprintNumbers } from "./v2/cards/reprints.json";
 export { deckEntriesToCardIds, getRushCardIds } from "./v2/deckUtils";
 export { ATOMIC_OPERATION_CATALOG_V2 } from "./v2/effects/operationCatalog";
 export { RULESET_VERSION_V2, ENGINE_VERSION_V2 } from "./v2/version";
+export { battleDistanceV2, battleNumbersV2 } from "./v2/battleNumbers";

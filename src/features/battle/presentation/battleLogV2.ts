@@ -42,6 +42,7 @@ function translatedEventText(
     case "KEYWORD_GRANTED": detail = card(event.targetCardId); break;
     case "BREACH_HIT": detail = `${view.players[event.attacker].name} +${event.rushCount ?? 1}`; break;
     case "BASE_DEPLOYED": detail = `${t("Draw", "抽卡", "จั่ว")} × ${event.drawnCount}`; break;
+    case "ORDER_CHOSEN": detail = event.actor === event.firstPlayer ? t("First","先攻","เล่นก่อน") : t("Second","后攻","เล่นทีหลัง"); break;
     case "MULLIGAN_SUBMITTED": detail = String(event.replacedCount); break;
     case "CHARACTER_BATTLE_RESOLVED": detail = event.tied ? t("Tie", "平局", "เสมอ") : card(event.winnerCardId ?? event.attackerId); break;
     case "OPTIONAL_EFFECT_CHOSEN": detail = event.resolved ? t("Activate", "发动", "ใช้งาน") : t("Skip", "跳过", "ข้าม"); break;
@@ -69,6 +70,7 @@ function battleEventText(input: unknown, view: BattleViewV2, definitions: Readon
   const event = input as GameEventV2;
   const actorName = (actor: PlayerIndex) => view.players[actor].name;
   switch (event.type) {
+    case "ORDER_CHOSEN": return actorName(event.actor) + "获得选择权，选择" + (event.actor === event.firstPlayer ? "先攻" : "后攻");
     case "MULLIGAN_SUBMITTED": return `${actorName(event.actor)}完成起始手牌调度，换回 ${event.replacedCount} 张卡牌`;
     case "TURN_CARDS_DRAWN": return `${actorName(event.actor)}抽取 ${event.count} 张卡牌`;
     case "CARDS_DISCARDED": return `${cardList(event.cardIds)}被舍弃`;

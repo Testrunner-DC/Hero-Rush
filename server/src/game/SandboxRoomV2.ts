@@ -14,6 +14,7 @@ import {
   type CardDatabase,
   type GameEventV2,
   type GameStateV2,
+  type OpeningOrderV2,
 } from "@hero-rush/game-core";
 import { playerEventsV2 } from "../access/receiverEventsV2.js";
 import { choosePracticeCommand, type PracticeLevel } from "./practiceOpponentV2.js";
@@ -74,6 +75,7 @@ export class SandboxRoomV2 {
     catalog: CardDatabase;
     opponent?: PracticeLevel;
     seed: string;
+    openingOrder?: OpeningOrderV2;
     players: [SandboxPlayerInput, SandboxPlayerInput];
   }) {
     this.ownerUserId = options.ownerUserId;
@@ -83,6 +85,7 @@ export class SandboxRoomV2 {
     this.state = createSandboxGameV2({
       matchId: this.id,
       seed: options.seed,
+      openingOrder: options.openingOrder,
       cardDefinitions: options.catalog.cards,
       cardDataVersion: MATCH_RECOVERY_CONTRACT_V2.cardDataVersion,
       engineVersion: MATCH_RECOVERY_CONTRACT_V2.engineVersion,
@@ -263,6 +266,7 @@ export class SandboxRoomV2 {
       candidate = result.state;
       events = result.events;
     } else if (payload.kind === "ATOMIC") {
+      if (candidate.flow.kind === "SETUP_ORDER") return this.reject(message, "INVALID_FLOW", "请先决定先后手");
       const operations = payload.operations as AtomicOperationV2[];
       const issues = validateAtomicOperationsV2(candidate, operations);
       if (issues.length > 0) {

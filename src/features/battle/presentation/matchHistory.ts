@@ -10,9 +10,9 @@ export interface HistoryFilter {
 
 export const allHistory: HistoryFilter = { opponent: "", order: "", mode: "", deck: "", days: 0 };
 
-export function matchHistory(items: readonly ReplaySummaryV2[], filter: HistoryFilter, now = Date.now()) {
+export function matchHistory<T extends ReplaySummaryV2>(items: readonly T[], filter: HistoryFilter, now = Date.now()) {
   const decks = new Map<string, number>();
-  const rows: ReplaySummaryV2[] = [];
+  const rows: T[] = [];
   const recent: boolean[] = [];
   const seen = new Set<string>();
   const opponent = filter.opponent.toLowerCase().trim();

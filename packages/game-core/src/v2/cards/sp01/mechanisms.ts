@@ -42,7 +42,27 @@ export const ownWebCardPlaced: TriggerFilter = (state, actor, source, context) =
     : ownWebPlaced(state, actor, source, context);
 };
 
-export function machineTargets(state: GameStateV2, actor: PlayerIndex, source: string) {
+// Both printed triggers finish their optional first step before selecting the
+// mandatory Machine. An empty legal pool ends only this continuation (304.1.d).
+export function machineContinuation(cardNo: string, effectId: string, trigger: "CARDS_DISCARDED" | "CARD_PLACED_FIELD_BY_EFFECT"): EffectDefinitionV2 {
+  return {
+    cardNo, effectId, trigger, continuation: true, sourceZones: ["field", "base"],
+    label: "结附撤退区机械", ruleRefs: ["301.25", "301.38", "304.1"],
+    contract: { cost: "none", target: "one-own-machine-in-retreat", resolution: "attach-machine-to-self", duration: "instant" },
+    eventFilter: (_state, _actor, source, context) => {
+      const event = context?.triggerEvent;
+      if (event?.type !== trigger || event.sourceCardId !== source) return false;
+      return event.type === "CARDS_DISCARDED" ? event.cardIds.length === 3
+        : event.cardId === source && event.fromZone === "retreat";
+    },
+    targeting: (state, actor, source) => ({
+      choices: machineTargets(state, actor, source), min: 1, max: 1, prompt: "选择撤退区 1 张【机械】角色结附于此卡",
+    }),
+    buildOperations: (_state, _actor, source, [cardId]) => [{ kind: "ATTACH", cardId, hostCardId: source, sourceCardId: source }],
+  };
+}
+
+function machineTargets(state: GameStateV2, actor: PlayerIndex, source: string) {
   return state.players[actor].retreat.filter(id =>
     hasFeature(state, id, "机械") && !attachmentIssueV2(state, id, source));
 }

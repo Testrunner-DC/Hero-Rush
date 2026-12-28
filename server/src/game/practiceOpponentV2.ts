@@ -330,6 +330,7 @@ export function choosePracticeCommand(view: Input, level: PracticeLevel): GameCo
   const standard = level !== "easy";
   const advanced = level === "advanced";
   if (!commands.length) return null;
+  if (commands.includes("CHOOSE_ORDER")) return { type: "CHOOSE_ORDER", order: "first" };
   if (view.pendingDecision) return decide(view, level);
   const own = view.players[viewer];
   if (commands.includes("PASS_PRIORITY")) {

@@ -1,3 +1,4 @@
+import type { SandboxLaunchStateV2 } from "../battle-v2/sandboxLaunchV2";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   AtomicOperationV2,
@@ -36,6 +37,7 @@ interface SandboxInput {
   seed: string;
   players: [SandboxDeckInputV2, SandboxDeckInputV2];
   opponent?: PracticeLevel;
+  openingOrder?: SandboxLaunchStateV2["openingOrder"];
 }
 
 type SandboxStatusV2 = "connecting" | "connected" | "creating" | "ready" | "reconnecting" | "error";
@@ -76,6 +78,7 @@ export function useSandboxBattleV2() {
       requestId: id(),
       seed: input.seed,
       opponent: input.opponent,
+      openingOrder: input.openingOrder,
       players: input.players.map((player) => ({
         name: player.name,
         deckSelection: { deck: player.deck, rushDeck: player.rushDeck },
@@ -257,8 +260,8 @@ export function useSandboxBattleV2() {
     };
   }, [sendCreate]);
 
-  const createSandbox = useCallback((seed: string, players: [SandboxDeckInputV2, SandboxDeckInputV2], opponent?: PracticeLevel) => {
-    const input = { seed, players, opponent };
+  const createSandbox = useCallback((seed: string, players: [SandboxDeckInputV2, SandboxDeckInputV2], opponent?: PracticeLevel, openingOrder?: SandboxLaunchStateV2["openingOrder"]) => {
+    const input = { seed, players, opponent, openingOrder };
     pendingCreateRef.current = input;
     resumeRequestRef.current = null;
     if (readyRef.current) sendCreate(input);

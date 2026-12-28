@@ -15,11 +15,7 @@ export default function WelcomePage() {
       hint: t("Search by name, number or effect.", "按名称、卡号或卡效搜索。", "ค้นหาด้วยชื่อ หมายเลข หรือเอฟเฟกต์"),
       icon: "M4 3h12v5M4 3v17h5M7 7h5m7 7a4.5 4.5 0 1 1-9 0 4.5 4.5 0 1 1 9 0Zm-1.4 3.3 4.1 4.1",
     }, {
-      to: "/builder", title: t("Deck builder", "组牌工作台", "จัดเด็ค"),
-      hint: t("Build a deck or paste a share code.", "从零组牌，或粘贴分享码导入。", "สร้างเด็คใหม่หรือนำเข้าด้วยรหัส"),
-      icon: "m3 8 9-5 9 5-9 5-9-5Zm0 4 9 5 9-5M3 16l9 5 9-5",
-    }, {
-      to: "/plaza", title: t("Deck library", "卡组广场", "คลังเด็ค"),
+      to: "/plaza", title: t("Decks", "卡组", "เด็ค"),
       hint: t("Explore shared decks and revisit yours.", "浏览分享卡组，管理本地收藏。", "ดูเด็คที่แชร์และจัดการเด็คที่บันทึกไว้"),
       icon: "M3 4h4v16H3zM9 4h4v16H9zM15 6l4-1 3 14-4 1z",
     }, {
@@ -37,7 +33,7 @@ export default function WelcomePage() {
         <p>{t("The world is in peril. We need heroes.", "世界危在旦夕，我们需要英雄。", "โลกกำลังตกอยู่ในอันตราย เราต้องการฮีโร่")}</p>
         <div className="hra-launch">
           <Link to="/battle">{t("Play now", "进入对战", "เริ่มเล่น")}<Arrow /></Link>
-          <Link to="/builder">{t("Build a deck", "创建卡组", "สร้างเด็ค")}</Link>
+          <Link to="/plaza">{t("Browse decks", "浏览卡组", "ดูเด็ค")}</Link>
         </div>
       </div>
     </section>

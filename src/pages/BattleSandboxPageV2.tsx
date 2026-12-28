@@ -1,3 +1,4 @@
+import { ORDER_FLIP_MS } from "@hero-rush/protocol";
 import "../design/workspace.css";
 import { useLocale } from "../i18n/locale";
 import { useCardText } from "../i18n/cardText";
@@ -40,6 +41,7 @@ export default function BattleSandboxPageV2({ db }: { db: CardDatabase }) {
         { name: launch.players[1].name, deck: launch.players[1].deck, rushDeck: launch.players[1].rushDeck },
       ],
       launch.opponent,
+      launch.openingOrder,
     );
   }, [launch, sandbox.status, sandbox.view]);
 
@@ -65,7 +67,7 @@ export default function BattleSandboxPageV2({ db }: { db: CardDatabase }) {
     if (!acting || !view || busy || paused || blocked || gmOpen) return;
     const schedule = () => {
       window.clearTimeout(timer);
-      if (!document.hidden) timer = window.setTimeout(() => stepOpponent(view.matchId, view.revision), 650);
+      if (!document.hidden) timer = window.setTimeout(() => stepOpponent(view.matchId, view.revision), view.flow.kind === "SETUP_ORDER" ? ORDER_FLIP_MS + 850 : view.flow.kind === "SETUP_MULLIGAN" && view.revision === 1 ? 1750 : 650);
     };
     let timer: number | undefined;
     schedule();
@@ -121,7 +123,7 @@ export default function BattleSandboxPageV2({ db }: { db: CardDatabase }) {
       "重开练习会清除所有存点，确定继续吗？",
       "เริ่มฝึกใหม่และล้างจุดบันทึกทั้งหมดไหม?",
     ))) return;
-    sandbox.createSandbox(seed, launch.players, launch.opponent);
+    sandbox.createSandbox(seed, launch.players, launch.opponent, launch.openingOrder);
     setPaused(false);
     setSlot(0);
     setSeedDraft(null);
@@ -167,6 +169,7 @@ export default function BattleSandboxPageV2({ db }: { db: CardDatabase }) {
         key={sandbox.positionKey}
         view={view}
         db={db}
+        practiceSeat={opponent && !gmOpen && !paused && !blocked ? 0 : undefined}
         omniscient={!opponent}
         submitting={busy || acting}
         resultActions={restartActions}

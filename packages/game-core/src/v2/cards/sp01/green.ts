@@ -126,8 +126,8 @@ function multiverseReversalTargets(state: GameStateV2, actor: PlayerIndex, sourc
   return { retreat, fromVoid, choices };
 }
 
-// The two English printings share the same Web swaps, but usage is per card and ability.
-function destinySwaps(cardNo: "SP01-064" | "SP01-065", prefix: string, name: string): EffectDefinitionV2[] {
+function destinySwaps(): EffectDefinitionV2[] {
+  const cardNo = "SP01-064", prefix = "dual-destiny", name = "二重命运";
   const actionId = `${prefix}-action-swap`;
   const turnId = `${prefix}-turn-swap`;
   const webHost = (state: GameStateV2, source: string) =>
@@ -313,8 +313,7 @@ export const greenEffects: EffectDefinitionV2[] = [
     condition: (state, actor) => state.players[opponentOf(actor)].hand.length > 0 && state.players[opponentOf(actor)].baseCards.length + state.players[opponentOf(actor)].baseCovered.length < 6,
     buildOperations: (_state, actor, source) => [{ kind: "COVER_RANDOM_HAND", actor: opponentOf(actor), sourceCardId: source }],
   },
-  ...destinySwaps("SP01-064", "dual-destiny", "二重命运"),
-  ...destinySwaps("SP01-065", "destiny-resonance", "命运共鸣"),
+  ...destinySwaps(),
   {
     cardNo: "SP01-066",
     effectId: "multiverse-repair-strange",

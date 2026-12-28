@@ -10,7 +10,7 @@ const card = {
 const deck: Deck = { name: "", created_at: "", main_deck: [{ card_no: card.card_no, count: 3 }], rush_deck: [] };
 const cards = new Map([[card.card_no, card]]);
 
-function setup(englishPrint = false, basePath = "/card-assets") {
+function setup(englishPrint = false, basePath = "/card-assets", logo = false) {
   const prints: Record<string, { variants: { thumbWebp: string }; localized?: { en: { thumbWebp: string; boardWebp?: string } } }> = {
     [card.id]: {
       variants: { thumbWebp: "zh.webp" },
@@ -20,7 +20,8 @@ function setup(englishPrint = false, basePath = "/card-assets") {
   const failed = new Set<string>();
   const ctx = {
     scale: vi.fn(), fillRect: vi.fn(), fillText: vi.fn(), drawImage: vi.fn(),
-    beginPath: vi.fn(), arc: vi.fn(), fill: vi.fn(),
+    beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), closePath: vi.fn(), fill: vi.fn(),
+    createLinearGradient: () => ({ addColorStop: vi.fn() }),
     measureText: (text: string) => ({ width: text.length * 3 }),
   };
   const canvas = { height: 0, getContext: () => ctx, toBlob: (cb: BlobCallback) => cb(new Blob()) };
@@ -28,9 +29,12 @@ function setup(englishPrint = false, basePath = "/card-assets") {
   vi.stubGlobal("document", { createElement: () => canvas });
   vi.stubGlobal("location", new URL("https://local.test/"));
   vi.stubGlobal("Image", class {
+    width = 240;
+    height = 335;
     onload!: () => void;
     onerror!: () => void;
     set src(value: string) {
+      if (value === "/hra.svg" && !logo) { this.onerror(); return; }
       images.push(value);
       if (failed.has(value)) this.onerror();
       else this.onload();
@@ -52,21 +56,22 @@ describe("deck image export", () => {
     vi.unstubAllGlobals();
   });
 
-  it.each(["en", "th"] as const)("preserves the original fallback print in %s", async (locale) => {
+  it.each(["en", "th"] as const)("draws just the illustration with a localized text panel in %s", async (locale) => {
     const { images, labels } = setup();
     await createDeckImageBlob(deck, cards, locale);
     expect(images).toEqual(["https://local.test/card-assets/zh.webp"]);
     expect(labels()).toContain(locale === "th" ? "เด็คหลัก 3 ใบ" : "Main deck · 3 cards");
-    expect(labels()).not.toMatch(/Iron Man|TRIG|Lv6|SAMPLE/);
+    expect(labels()).toContain("Iron Man");
+    expect(labels()).not.toContain("钢铁侠");
   });
 
-  it("uses an English print if the Chinese image fails", async () => {
+  it("crops English rules out if the Chinese image fails", async () => {
     const { images, ctx, failed } = setup(true);
     failed.add("https://local.test/card-assets/zh.webp");
     await createDeckImageBlob(deck, cards, "zh");
     expect(images).toEqual(["https://local.test/card-assets/zh.webp", "https://local.test/card-assets/en.webp"]);
     expect(ctx.drawImage).toHaveBeenCalledOnce();
-    expect(ctx.fillRect).toHaveBeenCalledOnce();
+    expect(ctx.drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 240, 335 * .55, 38, 304, 132, 102);
   });
 
   it.each(["zh", "th", "en"] as const)("keeps the matching portrait intact in %s", async (locale) => {
@@ -75,8 +80,7 @@ describe("deck image export", () => {
     expect(images).toEqual([`https://local.test/card-assets/${locale === "zh" ? "zh" : "en"}.webp`]);
     expect(labels()).not.toContain("TRIG");
     expect(labels()).not.toContain("SAMPLE");
-    expect(ctx.fillRect).toHaveBeenCalledTimes(1); // Canvas background only.
-    expect(ctx.drawImage).toHaveBeenCalledWith(expect.anything(), 60, 135, 132, 184);
+    expect(ctx.drawImage).toHaveBeenCalledWith(expect.anything(), 38, 304, 132, 184);
   });
 
   it.each(["th", "en"] as const)("tries the next local English size before Chinese in %s", async locale => {
@@ -86,7 +90,6 @@ describe("deck image export", () => {
     await createDeckImageBlob(deck, cards, locale);
     expect(images).toEqual(["https://local.test/card-assets/en.webp", "https://local.test/card-assets/en-large.webp"]);
     expect(labels()).not.toContain("SAMPLE");
-    expect(ctx.fillRect).toHaveBeenCalledTimes(1);
   });
 
   it.each(["PNG", "jpg", "JpEg", "WEBP"])("shares one local English .%s original across English and Thai without a summary panel", async extension => {
@@ -97,7 +100,6 @@ describe("deck image export", () => {
     for (const locale of ["en", "th"] as const) await createDeckImageBlob(deck, new Map([[print.card_no, print]]), locale);
     expect(images).toEqual(Array(2).fill("https://local.test/card-assets/" + path));
     expect(ctx.drawImage).toHaveBeenCalledTimes(2);
-    expect(ctx.fillRect).toHaveBeenCalledTimes(2);
     expect(labels()).toContain("Main deck · 3 cards");
     expect(labels()).toContain("เด็คหลัก 3 ใบ");
     expect(labels()).not.toContain("SAMPLE");
@@ -113,8 +115,8 @@ describe("deck image export", () => {
     await createDeckImageBlob({ ...deck, main_deck }, new Map(cards).set(second.card_no, second), locale);
     expect([...images].sort()).toEqual(["en.webp", "en2.webp", "zh2.webp"].map(name => "https://local.test/card-assets/" + name));
     expect(ctx.drawImage).toHaveBeenCalledTimes(2);
-    expect(ctx.fillRect).toHaveBeenCalledTimes(1);
-    expect(labels()).not.toMatch(/Iron Man|Black Widow|SAMPLE/);
+    expect(labels()).not.toContain("[Antimatter]");
+    expect(labels()).toContain("SAMPLE");
   });
 
   it("continues to the local fallback if the canvas rejects a loaded print", async () => {
@@ -122,7 +124,7 @@ describe("deck image export", () => {
     ctx.drawImage.mockImplementationOnce(() => { throw new Error("image decoding failed"); });
     await createDeckImageBlob(deck, cards, "th");
     expect(images).toEqual(["https://local.test/card-assets/en.webp", "https://local.test/card-assets/zh.webp"]);
-    expect(labels()).not.toMatch(/Iron Man|SAMPLE/);
+    expect(labels()).toContain("Iron Man");
   });
 
   it("keeps the card number and English summary when all local images fail", async () => {
@@ -146,11 +148,28 @@ describe("deck image export", () => {
 
   it("includes the full final row beyond 40 entries", async () => {
     const { ctx, canvas } = setup();
-    const entries = Array.from({ length: 50 }, () => ({ card_no: card.card_no, count: 1 }));
-    await createDeckImageBlob({ ...deck, main_deck: entries }, cards, "zh");
+    const unique = Array.from({ length: 50 }, (_, index) => ({ ...card, card_no: String(index) }));
+    const entries = unique.map(({ card_no }) => ({ card_no, count: 1 }));
+    await createDeckImageBlob({ ...deck, main_deck: entries }, new Map(unique.map(value => [value.card_no, value])), "zh");
     expect(ctx.drawImage).toHaveBeenCalledTimes(50);
     for (const [, , y, , height] of ctx.drawImage.mock.calls) {
       expect((y + height) * 2).toBeLessThanOrEqual(canvas.height);
     }
+  });
+
+  it("draws one copy stack, a separate Rush section and a QR with a white quiet zone", async () => {
+    const { ctx, labels, images } = setup(false, "/card-assets", true);
+    await createDeckImageBlob({ ...deck,
+      main_deck: [{ card_no: card.card_no, count: 2 }, { card_no: card.card_no, count: 1 }],
+      rush_deck: [{ card_no: "SD01-019", count: 9 }],
+    }, cards, "zh", "https://local.test/plaza/starter/SD01");
+    expect(images).toContain("/hra.svg");
+    expect(ctx.drawImage).toHaveBeenCalledTimes(2);
+    expect(ctx.drawImage).toHaveBeenCalledWith(expect.anything(), 36, 12, 156, 69);
+    expect(labels()).toContain("扫码查看卡组详情");
+    expect(labels()).toContain("×3");
+    expect(labels()).toContain("冲击卡 9 张");
+    expect(labels()).toContain("×9");
+    expect(ctx.fillRect).toHaveBeenCalledWith(736, 22, 164, 164);
   });
 });

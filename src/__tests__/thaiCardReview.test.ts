@@ -80,7 +80,7 @@ describe("Thai card summaries", () => {
     expect(thai("BP02-048")).toContain("ข้ามขั้นตอนตอบโต้ในการต่อสู้");
     expect(thai("PB02-004")).toContain("6500 พอดี");
     expect(thai("LP01-056")).toContain("−X000");
-    expect(thai("LP01-056")).not.toContain("เทิร์นนี้");
+    expect(thai("LP01-056")).toContain("เทิร์นนี้");
     expect(thai("SD04-002")).toContain("เทิร์นนี้");
   });
 

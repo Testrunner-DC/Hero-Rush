@@ -556,7 +556,7 @@ export const redEffects: EffectDefinitionV2[] = [
     ruleRefs: ["301.15", "301.23", "301.32", "304.1", "305.6"],
     eventFilter: (state, _actor, source, context) => {
       const event = eventOf(context, "CARD_PLACED_FIELD_BY_EFFECT");
-      return Boolean(event?.cardId === source && event.sourceCardId && hasFeature(state, event.sourceCardId, "蛛网"));
+      return Boolean(event?.cardId === source && event.sourceCardId && !event.sourceWasAttachment && hasFeature(state, event.sourceCardId, "蛛网"));
     },
     buildOperations: banishBothDeckTops(3),
   },

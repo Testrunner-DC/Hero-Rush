@@ -88,7 +88,7 @@ export function createAdminRequestHandler(options: AdminApiOptions) {
       if (!identity) return json(response, 401, { error: "AUTH_REQUIRED" });
       try {
         const standings = await options.coordinatorV2.rankings.standings();
-        return json(response, 200, standings.board(identity.userId));
+        return json(response, 200, { ...standings.board(identity.userId), attributes: options.catalog.attributes });
       } catch {
         return json(response, 503, { error: "RANKED_UNAVAILABLE" });
       }

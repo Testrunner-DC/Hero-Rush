@@ -1,4 +1,4 @@
-import { cardControllerV2 } from "../control";
+import { cardControllerV2, isAttachmentV2 } from "../control";
 import type { CardInstanceIdV2, GameStateV2 } from "../model";
 import { cardHasEffectIdentityV2 } from "./copying";
 
@@ -35,5 +35,5 @@ export function isCardProtectedFromCharacterEffectV2(
   ));
   if (attachmentGuard) return true;
   return state.players.some(player => player.baseCards.includes(targetCardId))
-    && cardHasEffectIdentityV2(state, targetCardId, "BP01-062") && !isCardEffectSuppressedV2(state, targetCardId) && sourceLevel() <= 4;
+    && cardHasEffectIdentityV2(state, targetCardId, "BP01-062") && !isCardEffectSuppressedV2(state, targetCardId) && !isAttachmentV2(state, sourceCardId) && sourceLevel() <= 4;
 }

@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { readFile } from "node:fs/promises";
 import { RankedSeasonV2, seasonBounds, Standings } from "../src/matchmaking/RankedSeasonV2.js";
 import type { MatchFactV2 } from "../src/facts/matchFactsV2.js";
 import { InMemoryMatchStoreV2 } from "../src/store/matchStoreV2.js";
+import { classifyRankedDeckV2, rankedArchetypesV2, rankedPrintsV2 } from "../src/matchmaking/rankedArchetypesV2.js";
+import { loadCardCatalog } from "../src/catalog.js";
 
 const bounds = seasonBounds(new Date());
 const fact = (id: number, overrides: Partial<MatchFactV2> = {}) => ({
@@ -36,7 +39,7 @@ describe("monthly ranked standings", () => {
       const result = fact(i, { winnerSeat: i % 2 ? 1 : 0 });
       store.facts.set(result.matchId, result);
     }
-    const service = new RankedSeasonV2(store);
+    const service = new RankedSeasonV2(store, new Map());
     const [first, second] = await Promise.all([service.standings(), service.standings()]);
     expect(first).toBe(second);
     expect(first.board("a").me).toMatchObject({ wins: 102, losses: 103 });
@@ -44,5 +47,100 @@ describe("monthly ranked standings", () => {
     store.facts.set(late.matchId, late);
     service.finished(late);
     expect((await service.standings()).board("a").me.wins).toBe(103);
+  });
+
+  it("counts both seats once, hides small samples, and keeps unclassified slots in the denominator", () => {
+    const colors = new Map([["red-print", { number: "red", color: 1 }], ["blue-print", { number: "blue", color: 3 }]]);
+    const scores = new Standings(bounds.season, colors);
+    const players = fact(1).players.map((player, seat) => ({
+      ...player,
+      deckSnapshot: {
+        mainDeck: seat ? [...Array(25).fill("blue-print"), ...Array(25).fill("red-print")] : Array(50).fill("red-print"),
+        rushDeck: ["not-a-main-deck-color"],
+      },
+    })) as MatchFactV2["players"];
+    for (let i = 1; i <= 10; i++) scores.record(fact(i, { players, winnerSeat: i <= 6 ? 0 : 1 }));
+    scores.record(fact(10, { players }));
+    scores.record(fact(11, { players, mode: "private" }));
+    scores.record(fact(12, { players, finishReason: "recovery_timeout" }));
+    scores.record(fact(13, { players, winnerSeat: null }));
+    const olderPrint = { ...players[0], deckSnapshot: { ...players[0].deckSnapshot, mainDeck: Array(50).fill("old-print") } };
+    scores.record(fact(14, { players: [olderPrint, players[1]], winnerSeat: null }));
+    expect(scores.board("a").environment).toEqual({
+      matches: 12, totalAppearances: 24, classifiedAppearances: 23, minimumDecided: 10,
+      rows: [
+        { id: "unclassified", name: { zh: "未识别体系", en: "Unclassified", th: "ไม่ทราบสายเด็ค" },
+          colorVariants: [{ colors: [1, 3], appearances: 12 }, { colors: [1], appearances: 11 }],
+          appearances: 23, decided: 20, playRate: 23 / 24, winRate: 0.5 },
+      ],
+    });
+    const small = new Standings(bounds.season, colors);
+    small.record(fact(1, { players }));
+    expect(small.board("a").environment.rows.every(row => row.winRate === null)).toBe(true);
+  });
+
+  it("classifies real prints by card packages, distinguishing same-color builds and ignoring reprint differences", async () => {
+    const catalog = await loadCardCatalog();
+    const prints = rankedPrintsV2(catalog);
+    const signatureCards = new Set(rankedArchetypesV2.flatMap(({ cores, support }) => [...cores, ...support]));
+    const canonical = new Set([...prints.values()].map(print => print.number));
+    for (const number of signatureCards) expect(canonical, number).toContain(number);
+    const deck = (color: number, numbers: readonly string[]) => {
+      const options = [...prints];
+      const signatures = numbers.map(number => catalog.cards.find(card => card.card_no === number && card.attribute === color)!.id);
+      const filler = new Map<string, string>();
+      for (const [id, print] of options) {
+        if (print.color === color && !signatureCards.has(print.number)) filler.set(print.number, id);
+      }
+      return [...signatures, ...filler.values()].flatMap(id => [id, id, id]).slice(0, 50);
+    };
+    const armor = ["SD01-001", "SD01-002", "SD01-009", "SD01-003", "SD01-004", "SD01-007"];
+    const thor = ["BP02-001", "BP01-003", "BP02-002", "SD01-003", "SD01-007", "SD01-014"];
+    const ultron = ["SD02-001", "SD02-002", "SD02-010", "SD02-005", "SD02-008", "SD02-009"];
+    const web = ["SP01-021", "SP01-022", "SP01-033", "SP01-025", "SP01-026", "SP01-029"];
+    for (const [color, numbers, id] of [[1, armor, "iron-man-armor"], [1, thor, "thor-power-drain"],
+      [2, ultron, "ultron-machine"], [2, web, "web-attachments"]] as const) {
+      expect(classifyRankedDeckV2(deck(color, numbers), prints)).toMatchObject({ id, colors: [color] });
+    }
+    for (const [set, id] of [["sd01", "iron-man-armor"], ["sd02", "ultron-machine"],
+      ["sd03", "avengers-response"], ["sd04", "quantum-maneuvers"]] as const) {
+      const path = new URL(`../../public/precon_${set}.json`, import.meta.url);
+      const { cards } = JSON.parse(await readFile(path, "utf8")) as { cards: string[] };
+      expect(classifyRankedDeckV2(cards, prints)?.id, set).toBe(id);
+    }
+    const red = deck(1, armor);
+    const armorReprint = catalog.cards.find(card => card.card_no === "LP01-001")!.id;
+    const original = red[0];
+    expect(classifyRankedDeckV2(red.map(id => id === original ? armorReprint : id), prints))
+      .toEqual(classifyRankedDeckV2(red, prints));
+    expect(classifyRankedDeckV2(deck(1, ["BP02-001"]), prints)?.id).toBe("unclassified");
+    expect(classifyRankedDeckV2(deck(1, [...new Set([...armor, ...thor])]), prints)?.id).toBe("hybrid");
+    expect(classifyRankedDeckV2(red.slice(1), prints)).toBeNull();
+    const standings = new Standings(bounds.season, prints);
+    const seat = (index: 0 | 1, mainDeck: string[]) => ({
+      ...fact(1).players[index], deckSnapshot: { mainDeck, rushDeck: [] },
+    });
+    standings.record(fact(1, { players: [seat(0, red), seat(1, deck(1, thor))] }));
+    expect(standings.board("a").environment.rows).toMatchObject([
+      { id: "iron-man-armor", colorVariants: [{ colors: [1], appearances: 1 }], playRate: 0.5, winRate: null },
+      { id: "thor-power-drain", colorVariants: [{ colors: [1], appearances: 1 }], playRate: 0.5, winRate: null },
+    ]);
+  });
+
+  it("rebuilds the same season from compact deck classifications without the original lists", async () => {
+    const prints = rankedPrintsV2(await loadCardCatalog());
+    const { cards } = JSON.parse(await readFile(new URL("../../public/precon_sd01.json", import.meta.url), "utf8"));
+    const before = fact(1);
+    for (const player of before.players) player.deckSnapshot = { mainDeck: cards, rushDeck: [] };
+    const compact = structuredClone(before);
+    for (const player of compact.players) {
+      player.rankedDeck = classifyRankedDeckV2(player.deckSnapshot.mainDeck, prints);
+      player.deckSnapshot = { mainDeck: [], rushDeck: [] };
+    }
+    const original = new Standings(bounds.season, prints);
+    original.record(before);
+    const restored = new Standings(bounds.season);
+    restored.record(compact);
+    expect(restored.board("a")).toEqual(original.board("a"));
   });
 });

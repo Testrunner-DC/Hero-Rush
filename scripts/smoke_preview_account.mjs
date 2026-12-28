@@ -1,0 +1,49 @@
+// Two isolated accounts on the already running local preview. Never connects to Supabase.
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+const origin = "http://127.0.0.1:5177";
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || "playwright");
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true });
+try {
+  const players = [];
+  for (const [name, nickname] of [["preview", "Hero"], ["rival", "Rival"]]) {
+    const page = await browser.newPage({ locale: "zh-CN", serviceWorkers: "block" });
+    page.setDefaultTimeout(10000);
+    await page.route("**/*", r => new URL(r.request().url()).origin === origin ? r.continue() : r.abort());
+    await page.routeWebSocket(url => url.origin !== "ws://127.0.0.1:5177", ws => ws.close());
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    page.on("response", r => {
+      if (r.status() >= 400 && /\/(api|__preview)\//.test(r.url())) errors.push([r.status(), new URL(r.url()).pathname]);
+    });
+    await page.goto(origin + "/profile");
+    await page.locator('[data-preview-login="' + name + '"]').click();
+    const menu = page.getByRole("button", { name: "账号菜单" });
+    await menu.waitFor();
+    await page.goto(origin + "/profile");
+    await menu.waitFor();
+    assert.ok((await menu.innerText()).includes(nickname));
+    const response = page.waitForResponse(r => new URL(r.url()).pathname === "/api/replays");
+    await page.goto(origin + "/replays");
+    assert.ok((await response).ok());
+    await menu.waitFor();
+    await page.goto(origin + "/battle");
+    await page.getByRole("button", { name: "排位", exact: true }).click();
+    await page.getByText("赛季排行榜", { exact: false }).first().waitFor();
+    assert.ok(await page.getByRole("button", { name: "开始排位", exact: true }).isEnabled());
+    await page.goto(origin + "/plaza");
+    await menu.waitFor();
+    players.push({ page, menu, errors });
+    console.log(nickname, "profile, replays, ranked passed");
+  }
+  const [first, second] = players;
+  await first.menu.click();
+  await first.page.getByText("退出登录", { exact: true }).click();
+  await first.menu.waitFor({ state: "hidden" });
+  await first.page.goto(origin + "/profile");
+  await first.page.locator("[data-preview-login]").first().waitFor();
+  await second.page.reload();
+  await second.menu.waitFor();
+  for (const p of players) assert.deepEqual(p.errors, []);
+  console.log("Guest guard, reload and independent sign-out passed");
+} finally { await browser.close(); }

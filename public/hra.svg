@@ -1,5 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 528 232" role="img" aria-label="HeroRushArena">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-32 -30 1520 668" role="img" aria-label="HeroRushArena">
   <title>HeroRushArena</title>
+  <style>
+    @media (max-width: 100px) {
+      #signature {display:none}
+      #wings {transform:translateY(30px)}
+    }
+  </style>
   <defs>
     <linearGradient id="ice" x2=".15" y2="1">
       <stop stop-color="#fff"/><stop offset=".53" stop-color="#fff"/><stop offset=".54" stop-color="#d6e1ff"/><stop offset="1" stop-color="#fff"/>
@@ -7,23 +13,32 @@
     <linearGradient id="sun" x2=".12" y2="1">
       <stop stop-color="#fff779"/><stop offset=".54" stop-color="#ffdf27"/><stop offset=".55" stop-color="#ffb918"/><stop offset="1" stop-color="#ffe957"/>
     </linearGradient>
-    <path id="h" d="M15 193 86 51 59 54 94 27 166 23 131 81 186 75 205 23 254 20 196 153 145 159 172 106 116 113 84 177Z"/>
-    <path id="r" fill-rule="evenodd" d="M263 20 376 14 401 38 369 93 329 99 367 166 301 156 275 104 254 152 205 153ZM296 52 285 78 334 70 345 49Z"/>
-    <path id="a" fill-rule="evenodd" d="M338 109 414 14 493 9 469 31 494 189 439 171 435 144 367 137 358 150ZM394 105 433 109 428 58Z"/>
+    <path id="h" d="M30 0 310 112 173 82 344 156 264 275 419 242 465 154 594 164 559 183 423 424 463 429 295 476 373 328 193 380 150 445 270 444 0 540 183 185 114 172Z"/>
+    <path id="r" d="M586 177 594 174 947 166 932 178 960 212 885 320 780 343 849 437 895 454 725 440 666 322 849 257 861 235 608 232 600 186ZM578 247 694 248 593 439 447 454 490 435 603 263Z"/>
+    <path id="a" fill-rule="evenodd" d="M980 167 1307 64 1210 76 1425 0 1339 172 1270 185 1455 540 1183 444 1303 445 1259 380 1033 315 964 473 860 425 881 423 1001 180ZM1092 179 1062 247 1189 275 1126 180Z"/>
+    <g id="initials"><use xlink:href="#h"/><use xlink:href="#r"/><use xlink:href="#a"/></g>
+    <path id="H" d="M0 0H16V22H40V0H56V60H40V36H16V60H0Z"/>
+    <path id="E" d="M0 0H52V13H16V23H47V36H16V47H52V60H0Z"/>
+    <path id="R" d="M0 0H47L56 9V30L46 39 60 60H41L28 40H16V60H0ZM16 13V27H39L41 25V15L39 13Z"/>
+    <path id="O" d="M10 0H48L58 10V50L48 60H10L0 50V10ZM18 14 16 16V44L18 46H40L42 44V16L40 14Z"/>
+    <path id="U" d="M0 0H16V44L18 46H40L42 44V0H58V50L48 60H10L0 50Z"/>
+    <path id="S" d="M10 0H54V14H18L16 16V21L46 25 55 33V50L45 60H0V46H37L39 44V38L9 34 0 26V10Z"/>
+    <path id="A" d="M0 60 20 0H43L64 60H47L44 49H20L17 60ZM24 36H40L32 12Z"/>
+    <path id="N" d="M0 0H17L42 35V0H58V60H42L16 25V60H0Z"/>
   </defs>
-  <path fill="#080d22" d="M7 206 71 68 34 64 91 20 377 5 403 27 412 6 518 1 477 38 509 206 441 184 424 224 66 224 80 189Z"/>
-  <path fill="#ff2942" d="M0 100 100 82 46 101 3 107ZM26 126l34-17-14 15ZM453 66l75-23-64 39Zm20 22 47-16-46 28Z"/>
-  <g stroke="#080d22" stroke-width="14" stroke-linejoin="miter" paint-order="stroke" fill="#6275ac" transform="translate(-4 8)">
-    <use xlink:href="#h"/><use xlink:href="#r"/><use xlink:href="#a" fill="#c14c18"/>
+  <g id="wings" stroke-linejoin="round">
+    <use xlink:href="#initials" transform="translate(0 9)" stroke="#080d22" stroke-width="40" fill="#080d22"/>
+    <use xlink:href="#initials" stroke="#080d22" stroke-width="30" fill="#080d22"/>
+    <use xlink:href="#h" fill="url(#ice)"/>
+    <use xlink:href="#r" fill="url(#ice)"/>
+    <use xlink:href="#a" fill="url(#ice)"/>
   </g>
-  <g stroke="#080d22" stroke-width="7" stroke-linejoin="round" paint-order="stroke">
-    <use xlink:href="#h" fill="url(#ice)"/><use xlink:href="#r" fill="url(#ice)"/><use xlink:href="#a" fill="url(#sun)"/>
+  <g id="signature">
+    <path fill="#080d22" d="M228 493 397 468 1057 468 1228 493 1156 590 298 590Z"/>
+    <g fill="url(#sun)" fill-rule="evenodd" transform="translate(315 502) skewX(-12) scale(.954 1)">
+      <use xlink:href="#H"/><use xlink:href="#E" x="65"/><use xlink:href="#R" x="126"/><use xlink:href="#O" x="193"/>
+      <use xlink:href="#R" x="275"/><use xlink:href="#U" x="342"/><use xlink:href="#S" x="409"/><use xlink:href="#H" x="473"/>
+      <use xlink:href="#A" x="551"/><use xlink:href="#R" x="622"/><use xlink:href="#E" x="689"/><use xlink:href="#N" x="750"/><use xlink:href="#A" x="815"/>
+    </g>
   </g>
-  <path fill="#080d22" d="M35 105 152 86 145 97 236 83 121 117 137 101Z"/>
-  <path fill="#ffda27" d="M63 104 164 83 151 95 214 87 109 115 134 98Z"/>
-  <path fill="#fff" d="m299 29 69-7 12 13-17-8Zm109 5 13-14 44-3-40 8Z"/>
-  <path fill="#fff" d="m190 70-1 15 20 1-22 6-8 16 1-15-20-1 23-6Z"/>
-  <path fill="#080d22" d="M83 175 212 160 328 164 452 178 431 221 64 221Z"/>
-  <path fill="#ffdc38" d="m25 206 68-22-11 22Zm405-22 62 22h-70Z"/>
-  <text x="282" y="209" text-anchor="middle" textLength="319" lengthAdjust="spacingAndGlyphs" transform="skewX(-7)" font-family="Arial Black,Arial,sans-serif" font-size="40" letter-spacing="1" fill="white" stroke="white" stroke-width=".85" font-weight="900">HeroRushArena</text>
 </svg>

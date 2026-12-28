@@ -1,0 +1,17 @@
+/* Missing translation: reuse only the illustration, never the printed rules. */
+img[data-art-only] {
+  clip-path: inset(0 0 45%);
+}
+
+.hr-compact-card > img.hr-compact-card__footer[data-art-only] {
+  visibility: hidden;
+}
+
+.hr-compact-card[data-rarity] > img.hr-compact-card__art[data-art-only] {
+  clip-path: inset(0 0 45%);
+}
+
+.hr-full-face > img[data-card-asset-source],
+.hr-compact-card > img[data-card-asset-source] {
+  object-fit: fill;
+}

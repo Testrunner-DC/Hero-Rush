@@ -1,10 +1,23 @@
 import { shuffleDeterministic } from "../random";
 import { assertStateInvariantsV2, otherPlayerV2 } from "../invariants";
-import type { CommandEnvelopeV2, CommandResultV2, GameStateV2, PlayerStateV2 } from "../model";
+import type { CommandEnvelopeV2, CommandResultV2, GameStateV2, PlayerIndex, PlayerStateV2 } from "../model";
 import { createMulliganDecisionV2 } from "../setup";
 import { hashStateV2 } from "../stateHash";
 
-import { rejectV2, replacePlayerV2 } from "./commandResult";
+import { rejectV2, replacePlayerV2, successV2 } from "./commandResult";
+
+export function chooseOrderV2(state: GameStateV2, actor: PlayerIndex, order: "first" | "second"): CommandResultV2 {
+  if (order !== "first" && order !== "second") return rejectV2(state, "INVALID_FLOW", "请选择先攻或后攻");
+  const firstPlayer = order === "first" ? actor : otherPlayerV2(actor);
+  const deal = (player: PlayerStateV2) => ({ ...player, hand: player.deck.slice(0,6), deck: player.deck.slice(6) });
+  const players: GameStateV2["players"] = [deal(state.players[0]), deal(state.players[1])];
+  const revision = state.revision + 1;
+  return successV2({
+    ...state, revision, firstPlayer, activePlayer: firstPlayer, players,
+    flow: { kind: "SETUP_MULLIGAN", actor: firstPlayer, completed: [false,false] },
+    decision: createMulliganDecisionV2(firstPlayer, revision, players[firstPlayer].hand),
+  }, [{type:"ORDER_CHOSEN", actor, firstPlayer}]);
+}
 
 export function executeMulliganCommandV2(
   state: GameStateV2,

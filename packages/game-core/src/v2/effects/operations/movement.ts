@@ -1,7 +1,7 @@
 import { baseCardCount } from "../baseCards";
 import { retreatClosureCardIdsV2 } from "../attachmentClosure";
 import { conflictsWithUniqueV2 } from "../keywords";
-import { cardControllerV2 } from "../../control";
+import { cardControllerV2, isAttachmentV2 } from "../../control";
 import { battleBaseMoveIssue, movedBattleBasePlayer } from "../../battleBaseRules";
 import { canMoveByEffect, fieldZoneOf } from "../selectors";
 import type { GameStateV2 } from "../../model";
@@ -38,7 +38,7 @@ export const movementOperations = {
     } else operationSucceeded = false;
     return { state, operationSucceeded };
   },
-  PLACE_FIELD({ state, events }, operation) {
+  PLACE_FIELD({ input, state, events }, operation) {
     let operationSucceeded = true;
     const owner = state.cards[operation.cardId]?.owner;
     const controller = operation.controller ?? owner;
@@ -58,7 +58,9 @@ export const movementOperations = {
         return seat === controller ? { ...without, field: { ...without.field, [operation.destination]: [operation.cardId] } } : without;
       }) as GameStateV2["players"];
       state = { ...state, players, usage: { ...state.usage, enteredThisTurn: [...state.usage.enteredThisTurn, operation.cardId] } };
-      events.push({ type: "CARD_PLACED_FIELD_BY_EFFECT", actor: controller, cardId: operation.cardId, destination: operation.destination, fromZone, ...(operation.contextValue !== undefined ? { contextValue: operation.contextValue } : {}), ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) });
+      events.push({ type: "CARD_PLACED_FIELD_BY_EFFECT",
+        ...(operation.sourceCardId && isAttachmentV2(input, operation.sourceCardId) ? { sourceWasAttachment: true as const } : {}),
+        actor: controller, cardId: operation.cardId, destination: operation.destination, fromZone, ...(operation.contextValue !== undefined ? { contextValue: operation.contextValue } : {}), ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) });
       events.push({ type: "CHARACTER_PLACED", actor: controller, cardId: operation.cardId, destination: operation.destination, placementKind: "effect" });
     } else operationSucceeded = false;
     return { state, operationSucceeded };

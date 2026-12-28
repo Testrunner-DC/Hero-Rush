@@ -16,7 +16,7 @@ import type { AtomicOperationV2, GameStateV2, PlayerIndex } from "../../model";
 import { effectiveValueV2 } from "../../effects/effectiveValues";
 import { type EffectDefinitionV2 } from "../../effects/registry";
 
-import { machineTargets, allFaceUpCards, modifier, type TriggerFilter, sourceSummoned, stateRetreatBySource, retreatThenDrawOne } from "./mechanisms";
+import { machineContinuation, allFaceUpCards, modifier, type TriggerFilter, sourceSummoned, stateRetreatBySource, retreatThenDrawOne } from "./mechanisms";
 
 const sourceMoved: TriggerFilter = (_state, _actor, source, context) =>
   eventOf(context, "BATTLE_BASE_MOVED")?.cardId === source;
@@ -321,8 +321,8 @@ export const blueEffects: EffectDefinitionV2[] = [
     cardNo: "SP01-055",
     effectId: "spider-nemesis-vulture-move",
     contract: {
-      cost: "discard-three-hand", target: "one-own-machine-in-retreat",
-      resolution: "attach-machine-to-self", duration: "instant",
+      cost: "discard-three-hand", target: "three-own-hand",
+      resolution: "discard-then-select-machine", duration: "instant",
     },
     label: "蜘蛛宿敌·秃鹫回收机械",
     trigger: "BATTLE_BASE_MOVED",
@@ -331,15 +331,14 @@ export const blueEffects: EffectDefinitionV2[] = [
     usage: "turn_once",
     ruleRefs: ["301.13", "301.23", "301.25", "301.32", "304.1", "305.6"],
     eventFilter: sourceMoved,
-    condition: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-nemesis-vulture-move")) && state.players[actor].hand.length >= 3 && machineTargets(state, actor, source).length > 0,
-    targeting: (state, actor, source) => ({ choices: [...state.players[actor].hand, ...machineTargets(state, actor, source)], min: 4, max: 4, prompt: "选择 3 张手牌舍弃，并选择撤退区 1 张【机械】角色结附于此卡", choiceKind: "mixed" as const }),
-    validateTargets: (state, actor, _source, selected) => selected.filter((id) => state.players[actor].hand.includes(id)).length === 3 && selected.filter((id) => state.players[actor].retreat.includes(id) && hasFeature(state, id, "机械")).length === 1 ? null : "必须选择 3 张手牌和 1 张撤退区【机械】角色",
-    buildOperations: (state, actor, source, selected) => {
-      const hand = selected.filter((id) => state.players[actor].hand.includes(id));
-      const machine = selected.find((id) => state.players[actor].retreat.includes(id))!;
-      return [{ kind: "DISCARD", cardIds: hand }, { kind: "ATTACH", cardId: machine, hostCardId: source, sourceCardId: source, requiresPreviousSuccess: true }, { kind: "MARK_EFFECT_USED", key: useKey(source, "spider-nemesis-vulture-move"), requiresPreviousSuccess: true }];
-    },
+    condition: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-nemesis-vulture-move")) && state.players[actor].hand.length >= 3,
+    targeting: (state, actor) => ({ choices: [...state.players[actor].hand], min: 3, max: 3, prompt: "选择 3 张手牌舍弃" }),
+    buildOperations: (_state, _actor, source, selected) => [
+      { kind: "DISCARD", cardIds: [...selected], sourceCardId: source },
+      { kind: "MARK_EFFECT_USED", key: useKey(source, "spider-nemesis-vulture-move"), requiresPreviousSuccess: true },
+    ],
   },
+  machineContinuation("SP01-055", "spider-nemesis-vulture-attach", "CARDS_DISCARDED"),
   {
     cardNo: "SP01-056",
     effectId: "spider-nemesis-rhino-move",

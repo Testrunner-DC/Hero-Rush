@@ -42,7 +42,7 @@ function storyTargets(state: GameStateV2, actor: PlayerIndex) {
   const enemy = opponentOf(actor);
   const roles = x > 0 ? faceUpRoles(state, enemy).filter(id => effectiveValueV2(state, id, "level") === x) : [];
   const covered = state.players[enemy].baseCovered;
-  return { x, roles, random: x > 0 && covered.length >= x ? `mode:random-base:${x}` : null };
+  return { x, roles, random: x > 0 && covered.length > 0 ? `mode:random-base:${x}` : null };
 }
 
 function matchingBattleRoles(state: GameStateV2, actor: PlayerIndex) {
@@ -60,12 +60,14 @@ export const greenEffects: EffectDefinitionV2[] = [
     cardNo: "BP01-091", effectId: "hacker-arrow-hawkeye", label: "黑客箭·基地盖卡撤退", trigger: "CARDS_PLACED_IN_BASE", sourceZones: ["field", "base"], optional: true, usage: "turn_once", ruleRefs: ["301.13", "301.32", "304.1"],
     contract: { cost: "resolution-first:discard-one-from-hand", duration: "instant" },
     eventFilter: (_state, actor, _source, context) => eventOf(context, "CARDS_PLACED_IN_BASE")?.actor === opponentOf(actor),
-    condition: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "hacker-arrow-hawkeye")) && faceUpRoles(state, actor).every((id) => state.cards[id]?.attribute === 4) && state.players[actor].hand.length > 0 && state.players[opponentOf(actor)].baseCovered.length >= 2,
+    condition: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "hacker-arrow-hawkeye")) && faceUpRoles(state, actor).every((id) => state.cards[id]?.attribute === 4) && state.players[actor].hand.length > 0,
     targeting: (state, actor) => ({ choices: [...state.players[actor].hand], min: 1, max: 1, prompt: "舍弃 1 张手牌，随机撤退敌方基地 2 张盖卡" }),
-    buildOperations: (_state, actor, source, [cost]) => ifSuccessful(
+    buildOperations: (state, actor, source, [cost]) => ifSuccessful(
       { kind: "DISCARD", cardIds: [cost] },
-      { kind: "RETREAT_RANDOM_BASE_COVERED", actor: opponentOf(actor), count: 2, sourceCardId: source },
-      { kind: "MARK_EFFECT_USED", key: useKey(source, "hacker-arrow-hawkeye") }),
+      { kind: "MARK_EFFECT_USED", key: useKey(source, "hacker-arrow-hawkeye") },
+      ...(state.players[opponentOf(actor)].baseCovered.length ? [{
+        kind: "RETREAT_RANDOM_BASE_COVERED" as const, actor: opponentOf(actor), count: 2, sourceCardId: source,
+      }] : [])),
   },
   banishRetreatedSelf("BP01-092", "quantum-superposition-banish", "量子叠加·自身裁剪"),
   {

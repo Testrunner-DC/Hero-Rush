@@ -5,7 +5,8 @@ import { strict as assert } from "node:assert";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
-const origin = "http://127.0.0.1:5177";
+const origin = `http://127.0.0.1:${process.env.HRA_ARCHIVE_SMOKE_PORT || "5177"}`;
+const wsOrigin = origin.replace(/^http:/, "ws:");
 const [playwrightPath = process.env.PLAYWRIGHT_PATH, chrome = process.env.CHROME_PATH] = process.argv.slice(2);
 const { chromium } = createRequire(import.meta.url)(playwrightPath ? resolve(playwrightPath) : "playwright");
 const browser = await chromium.launch({ executablePath: chrome, headless: true });
@@ -14,7 +15,7 @@ try {
     locale: "zh-CN", viewport: { width: 1440, height: 900 }, serviceWorkers: "block", acceptDownloads: false,
   });
   await page.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-  await page.routeWebSocket(url => url.origin !== "ws://127.0.0.1:5177", ws => ws.close());
+  await page.routeWebSocket(url => url.origin !== wsOrigin, ws => ws.close());
   await page.goto(origin + "/search?q=BP01-050", { waitUntil: "domcontentloaded" });
   const face = '[data-full-card="BP01-050-R"] img';
   await page.locator("article " + face).first().click();
@@ -32,7 +33,8 @@ try {
         const variants = faces[target];
         for (const intent of ["thumb", "board", "detail"]) {
           const actual = cachedCardAssets(entry.cardId, undefined, intent, faceLanguageFor(locale))[0];
-          if (actual.faceLanguage !== target || actual.url !== manifest.basePath + "/" + variants[intent + "Webp"]) {
+          const foreign = target !== faceLanguageFor(locale);
+          if (Boolean(actual.artOnly) !== foreign || actual.faceLanguage !== (foreign ? undefined : target) || actual.url !== manifest.basePath + "/" + variants[intent + "Webp"]) {
             throw Error([entry.cardId, locale, intent, actual.url].join(" "));
           }
         }
@@ -42,7 +44,7 @@ try {
   });
   assert.equal(summary.cards, 755);
   assert.equal(summary.english, 736);
-  assert.equal(summary.chinese, 456);
+  assert.equal(summary.chinese, 754);
   const urls = {};
   for (const locale of ["zh", "en", "th", "zh"]) {
     await page.locator("header select").first().selectOption(locale);
@@ -56,7 +58,7 @@ try {
   }
   assert.notEqual(urls.zh, urls.en);
   assert.equal(urls.en, urls.th);
-  // English-only prints keep a real detail image when the rules summary changes locale.
+  // Reviewed prints keep a same-language face when the rules summary changes locale.
   const detail = page.locator(".hra-archive-side");
   const fragments = {
     "BP02-048-GR": ["跳过此卡战斗流程的应对步骤", "skip the Counter Step", "ข้ามขั้นตอนตอบโต้"],
@@ -73,13 +75,34 @@ try {
     for (const [locale, fragment] of Object.entries({ zh, en, th })) {
       await page.locator("header select").first().selectOption(locale);
       await detail.getByText(fragment, { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 5000 });
-      await page.waitForFunction(selector => {
+      await page.waitForFunction(({ selector, language }) => {
         const img = document.querySelector(selector);
-        return img?.naturalWidth > 0 && img.currentSrc.endsWith("detail-960.webp") && img.dataset.faceLanguage === "en";
-      }, "aside " + selector + " img", { timeout: 5000 });
+        return img?.naturalWidth > 0 && img.currentSrc.endsWith("detail-960.webp") &&
+          !img.hasAttribute("data-art-only") && img.dataset.faceLanguage === language;
+      }, { selector: "aside " + selector + " img", language: locale === "zh" ? "zh" : "en" }, { timeout: 5000 });
     }
   }
-  console.log("Local English archive and trilingual print selection passed", summary);
+  for (const [print, pending] of [["CB01-007-CR-v1", false], ["LP01-078-MR", true]]) {
+    await page.goto(origin + "/search?q=" + print.slice(0, 8));
+    await page.locator("main article").first().click();
+    const expectedPaths = await page.evaluate(async print => {
+      const { loadCardAssetManifest } = await import("/src/lib/cardAssets.ts");
+      const entry = (await loadCardAssetManifest()).cards[print];
+      return { primary: entry.variants.detailWebp, english: entry.localized?.en?.detailWebp ?? entry.variants.detailWebp };
+    }, print);
+    assert.equal(expectedPaths.primary === expectedPaths.english, pending);
+    for (const locale of ["zh", "en", "th"]) {
+      await page.locator("header select").first().selectOption(locale);
+      const artOnly = pending && locale === "zh";
+      const language = artOnly ? null : locale === "zh" ? "zh" : "en";
+      const path = locale === "zh" ? expectedPaths.primary : expectedPaths.english;
+      await page.waitForFunction(({ path, language, artOnly }) => [...document.querySelectorAll("aside img")].some(img =>
+        img.naturalWidth > 0 && img.currentSrc.endsWith(path) &&
+        img.getAttribute("data-face-language") === language && img.hasAttribute("data-art-only") === artOnly
+      ), { path, language, artOnly }, { timeout: 5000 });
+    }
+  }
+  console.log("Local card archives and trilingual print selection passed", summary);
 } finally {
   await browser.close();
 }

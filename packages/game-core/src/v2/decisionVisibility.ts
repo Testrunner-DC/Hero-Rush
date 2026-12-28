@@ -8,7 +8,7 @@ type DirectTargets = Extract<Extract<PendingDecisionV2, { kind: "EFFECT_TARGETS"
 // Players never need another effect's queued operations, trigger payload, or future choices.
 export type PlayerDecisionV2 =
   | Exclude<PendingDecisionV2, { kind: "ORDER_TRIGGERS" | "OPTIONAL_EFFECT" | "EFFECT_TARGETS" }>
-  | WithContinuation<"ORDER_TRIGGERS", { kind: "RESUME_TRIGGER_ORDER"; currentEffects: EffectPreview[] }>
+  | WithContinuation<"ORDER_TRIGGERS", { kind: "RESUME_TRIGGER_ORDER"; currentEffects: (EffectPreview & { optional?: true })[] }>
   | WithContinuation<"OPTIONAL_EFFECT", { kind: "RESUME_OPTIONAL_EFFECT"; effect: EffectPreview }>
   | WithContinuation<"EFFECT_TARGETS", DirectTargets | { kind: "RESUME_TRIGGER_EFFECT_TARGETS"; effect: EffectPreview }>;
 
@@ -24,7 +24,8 @@ export function playerDecision(state: GameStateV2, decision: PendingDecisionV2):
   switch (decision.kind) {
     case "ORDER_TRIGGERS":
       return { ...decision, choices: [...decision.choices], continuation: {
-        kind: "RESUME_TRIGGER_ORDER", currentEffects: decision.continuation.currentEffects.map(preview),
+        kind: "RESUME_TRIGGER_ORDER", currentEffects: decision.continuation.currentEffects.map(effect =>
+          effect.optional ? { ...preview(effect), optional: true as const } : preview(effect)),
       } };
     case "OPTIONAL_EFFECT":
       return { ...decision, choices: ["resolve", "skip"], continuation: {

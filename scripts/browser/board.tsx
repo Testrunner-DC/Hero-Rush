@@ -5,6 +5,7 @@ import { BrowserRouter } from "react-router-dom";
 import { LocaleProvider } from "../../src/i18n/locale";
 import Battle from "../../src/components/battle-v2/BattleScreenV2";
 import "../../src/index.css";
+import "../../src/design/workspace.css";
 
 const db = await (await fetch("/cards.json")).json();
 const root = ReactDOM.createRoot(document.getElementById("root")!);

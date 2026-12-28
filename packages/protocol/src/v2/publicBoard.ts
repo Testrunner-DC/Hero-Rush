@@ -4,6 +4,8 @@
 type Face = { definitionId: string; effectivePower: number };
 type Field = "vanguard" | "flankLeft" | "flankRight" | "rear";
 interface BoardSource {
+  flow?: {kind:string};
+  firstPlayer?: 0 | 1;
   turnNumber: number;
   activePlayer: 0 | 1;
   players: readonly {
@@ -20,6 +22,8 @@ interface BoardSource {
 export function publicBoardV2(source: BoardSource) {
   const cards = (items: readonly Face[]) => items.map(card => [card.definitionId, card.effectivePower] as const);
   return {
+    ...(source.flow?.kind === "SETUP_ORDER" && { chooser: source.activePlayer }),
+    ...(source.flow?.kind === "SETUP_MULLIGAN" && { first: source.firstPlayer }),
     turn: source.turnNumber, active: source.activePlayer,
     sides: source.players.map(p => ({
       deck: p.deckCount, hand: p.handCount, covered: p.baseCoveredCount,

@@ -12,7 +12,7 @@ import CardDetailModal from "../components/CardDetailModal";
 import CardImage from "../components/CardImage";
 import CardVariantImage from "../components/CardVariantImage";
 import LocalizedCardFace from "../components/LocalizedCardFace";
-import ColumnSelector from "../components/ColumnSelector";
+import ColumnSelector, { type BuilderColumns } from "../components/ColumnSelector";
 import FilterSidebar from "../components/FilterSidebar";
 import { compareCards, DEFAULT_FILTERS, filterCardGroups, type FilterState } from "../features/cards/cardFilters";
 import ImportDeckModal from "../components/ImportDeckModal";
@@ -20,7 +20,7 @@ import PaginationControls from "../components/PaginationControls";
 import PublishDeckModal from "../components/PublishDeckModal";
 import { useAuth } from "../hooks/useAuth";
 import { copyDeckText, encodeDeck } from "../utils/deckCode";
-import { exportDeckImage } from "../features/decks/exportDeckImage";
+import DeckImageDialog from "../components/DeckImageDialog";
 import { countDeckCardsWithExactName } from "../utils/deckBuilding";
 import { deckEligibleVariant, groupCardVariants, ORDINARY_CARD_VARIANT_ACCESS } from "../utils/cardVariants";
 import { previewPrint } from "../features/decks/deckPrints";
@@ -49,7 +49,7 @@ interface Props {
   onShare: () => void;
 }
 
-type PickerTab = "all" | "main" | "impact";
+type PickerTab = 1 | 2;
 type DeckSort = "deck_order" | "energy" | "power" | "name";
 
 export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, mainDeck, rushDeck, resetRush, stats, savedDecks, onAdd, onSelectPrint, onRemove, onClear, onSave, onSaveAs, onLoad, onDelete, onShare }: Props) {
@@ -58,25 +58,24 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
   const sortLabels: Record<DeckSort, string> = { deck_order: t("Deck order", "构筑顺序", "ลำดับในเด็ค"), energy: t("Level", "等级", "เลเวล"), power: t("Power", "战力", "พลัง"), name: t("Name", "名称", "ชื่อ") };
   const navigate = useNavigate();
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
-  const [pickerTab, setPickerTab] = useState<PickerTab>("all");
+  const [pickerTab, setPickerTab] = useState<PickerTab>(1);
   const [settings] = useState(loadSettings);
   const compact = settings.compactDeckBuilder;
-  const [preferredColumns, setColumns] = useState(compact ? 8 : 6);
+  const [preferredColumns, setColumns] = useState<BuilderColumns | null>(null);
   const pool = useRef<HTMLElement>(null);
-  const [maxColumns, setMaxColumns] = useState(6);
-  const columns = Math.min(preferredColumns, maxColumns);
+  const poolScroll = useRef<HTMLDivElement>(null);
+  const [narrowPool, setNarrowPool] = useState(false);
+  const columns = preferredColumns ?? (narrowPool ? 4 : compact ? 8 : 6);
   const [expandedPrint, setExpandedPrint] = useState<Card | null>(null);
   useEffect(() => {
     const node = pool.current;
     if (!node || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(([{ contentRect }]) => {
-      if (!contentRect.width) return;
-      const fits = Math.max(2, Math.floor((contentRect.width - 8) / (compact ? 89 : 106)));
-      setMaxColumns(fits >= 10 ? 10 : fits >= 8 ? 8 : Math.min(6, fits));
+      if (contentRect.width) setNarrowPool(contentRect.width < 620);
     });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [compact]);
+  }, []);
   const [page, setPage] = useState(1);
   const [selectedCard, setSelectedCard] = useState<Card | null>(null);
   const [hoveredCard, setHoveredCard] = useState<Card | null>(null);
@@ -89,7 +88,7 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
     setShowImport(false);
   };
   const [showPublish, setShowPublish] = useState(false);
-  const [generatingImage, setGeneratingImage] = useState(false);
+  const [imageDeck, setImageDeck] = useState<Deck | null>(null);
   const { isAuthenticated } = useAuth();
   const actionClass = "rounded border border-[var(--msa-border-strong)] bg-[var(--msa-surface)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--msa-text-secondary)] transition hover:border-red-300 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-35";
 
@@ -108,9 +107,8 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
     setPreviews(current => new Map(current).set(card.card_no, card.id));
     if (card.card_type === 1 && preferences.has(card.card_no)) onSelectPrint(card);
   };
-  const filteredGroups = useMemo(() => filterCardGroups(db.cards, {
-    ...filters, filterType: pickerTab === "main" ? 1 : pickerTab === "impact" ? 2 : "all",
-  }, locale, cardText), [db.cards, pickerTab, filters, locale, cardText]);
+  const filteredGroups = useMemo(() => filterCardGroups(db.cards, { ...filters, filterType: pickerTab }, locale, cardText),
+    [db.cards, pickerTab, filters, locale, cardText]);
   const pagination = useMemo(() => paginateItems(filteredGroups, page, CARD_PAGE_SIZE), [filteredGroups, page]);
 
   const deckEntries = useMemo(() => [...mainDeck].sort((left, right) => {
@@ -142,6 +140,7 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
   const [panel, setPanel] = useState<"filter" | "pool" | "deck">("pool");
 
   useEffect(() => { setPage(1); }, [pickerTab, filters, locale]);
+  useEffect(() => { poolScroll.current?.scrollTo(0, 0); }, [pickerTab, filters, locale, pagination.page]);
   const add = (requested: Card) => {
     const group = allGroupsByNo.get(requested.card_no);
     const card = group ? deckEligibleVariant(group, ORDINARY_CARD_VARIANT_ACCESS, requested) : requested;
@@ -171,11 +170,7 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
       alert(t("Deck code copied.", "卡组码已复制", "คัดลอกรหัสเด็คแล้ว"));
     }
   };
-  const handleDeckImageDownload = async () => {
-    setGeneratingImage(true);
-    try { await exportDeckImage({ name: deckName, main_deck: mainDeck, rush_deck: rushDeck, created_at: new Date().toISOString() }, db, cardMap, locale); }
-    finally { setGeneratingImage(false); }
-  };
+  const showDeckImage = () => setImageDeck({ name: deckName, main_deck: mainDeck, rush_deck: rushDeck, created_at: "" });
 
   return (
     <div className="hra-cards hra-builder flex h-full flex-col overflow-hidden bg-[var(--msa-bg)]">
@@ -184,7 +179,7 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
         <div className="mr-2"><p className="text-[9px] uppercase tracking-[0.16em] text-[var(--msa-text-muted)]">{t("Deck Editor", "编辑卡组", "แก้ไขเด็ค")}</p><h1 className="text-sm font-bold text-[var(--msa-text-primary)]">{t("Deck builder", "组卡器", "จัดเด็ค")}</h1></div>
         <label className="flex items-center gap-2 text-[10px] text-[var(--msa-text-muted)]"><span>{t("Deck name", "卡组名称", "ชื่อเด็ค")}</span><input value={deckName} maxLength={30} onChange={(event) => setDeckName(event.target.value)} className="w-44 rounded border border-[var(--msa-border-strong)] bg-[var(--msa-bg-alt)] px-2.5 py-1.5 text-sm text-[var(--msa-text-primary)]" /></label>
         <div className={`flex items-baseline gap-1 ${stats.allValid ? "text-emerald-600" : "text-amber-600"}`}><b className="text-2xl">{stats.mainCount}</b><span className="text-[10px]">/ 50</span></div>
-        <div className="hra-builder-actions ml-auto flex flex-wrap gap-1"><button onClick={newDeck} className={actionClass}>{t("New", "新建", "สร้างใหม่")}</button><button onClick={onSave} disabled={!stats.allValid} className={actionClass}>{t("Save", "保存", "บันทึก")}</button><button onClick={saveAs} disabled={!stats.allValid} className={actionClass}>{t("Save as", "另存为", "บันทึกเป็น")}</button><button onClick={() => setShowImport(true)} className={actionClass}>{t("Import", "导入", "นำเข้า")}</button><button onClick={copyCode} disabled={!stats.rushValid} className={actionClass}>{t("Copy code", "导出码", "คัดลอกรหัส")}</button><button onClick={onShare} disabled={!stats.rushValid} className={actionClass}>{t("Share", "分享", "แชร์")}</button><button onClick={handleDeckImageDownload} disabled={!stats.allValid || generatingImage} className={actionClass}>{generatingImage ? t("Exporting…", "生成中…", "กำลังสร้าง…") : t("Export image", "生成卡组图", "สร้างภาพเด็ค")}</button>{isAuthenticated && <button onClick={() => setShowPublish(true)} disabled={!stats.allValid} className={actionClass}>{t("Publish", "发布", "เผยแพร่")}</button>}<button onClick={clearDeck} className={`${actionClass} text-red-600`}>{t("Clear", "清空", "ล้าง")}</button></div>
+        <div className="hra-builder-actions ml-auto flex flex-wrap gap-1"><button onClick={newDeck} className={actionClass}>{t("New", "新建", "สร้างใหม่")}</button><button onClick={onSave} disabled={!stats.allValid} className={actionClass}>{t("Save", "保存", "บันทึก")}</button><button onClick={saveAs} disabled={!stats.allValid} className={actionClass}>{t("Save as", "另存为", "บันทึกเป็น")}</button><button onClick={() => setShowImport(true)} className={actionClass}>{t("Import", "导入", "นำเข้า")}</button><button onClick={copyCode} disabled={!stats.rushValid} className={actionClass}>{t("Copy code", "导出码", "คัดลอกรหัส")}</button><button onClick={onShare} disabled={!stats.rushValid} className={actionClass}>{t("Share", "分享", "แชร์")}</button><button onClick={showDeckImage} aria-haspopup="dialog" disabled={!stats.allValid} className={actionClass}>{t("Export image", "生成卡组图", "สร้างภาพเด็ค")}</button>{isAuthenticated && <button onClick={() => setShowPublish(true)} disabled={!stats.allValid} className={actionClass}>{t("Publish", "发布", "เผยแพร่")}</button>}<button onClick={clearDeck} className={`${actionClass} text-red-600`}>{t("Clear", "清空", "ล้าง")}</button></div>
       </header>
 
       <nav className="grid grid-cols-3 gap-1 px-2 pt-1 min-[780px]:hidden">
@@ -198,17 +193,31 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
       <main className="grid min-h-0 flex-1 grid-cols-[238px_minmax(420px,1fr)_350px] gap-2 overflow-hidden p-2 max-[1100px]:grid-cols-[210px_minmax(380px,1fr)_310px] min-[780px]:max-[900px]:grid-cols-[180px_minmax(300px,1fr)_260px] max-[779px]:!grid-cols-1">
         <aside className={`hra-builder-filters ${panel === "filter" ? "" : "max-[779px]:hidden"} min-h-0 overflow-y-auto rounded-xl border border-[var(--msa-border)] bg-[var(--msa-surface)] p-3 scrollbar-thin`}>
           <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[var(--msa-text-muted)]">{t("Filter", "查找卡牌", "ค้นหาการ์ด")}</p><h2 className="mb-3 text-sm font-bold text-[var(--msa-text-primary)]">{t("Filters", "筛选", "ตัวกรอง")}</h2>
-          <FilterSidebar db={db} state={filters} onChange={(patch) => setFilters((current) => ({ ...current, ...patch }))} onReset={() => setFilters(DEFAULT_FILTERS)} resultCount={filteredGroups.length} multiSelect />
+          <FilterSidebar db={db} state={filters} onChange={(patch) => setFilters((current) => ({ ...current, ...patch }))} onReset={() => setFilters(DEFAULT_FILTERS)} resultCount={filteredGroups.length} hideSearch multiSelect />
           <div className="my-4 border-t border-[var(--msa-border)]" />
           <div className="mb-2 flex items-center justify-between"><div><p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[var(--msa-text-muted)]">{t("Saved Decks", "已保存", "บันทึกแล้ว")}</p><h2 className="text-sm font-bold text-[var(--msa-text-primary)]">{t("My decks", "我的卡组", "เด็คของฉัน")}</h2></div><span className="text-[10px] text-[var(--msa-text-muted)]">{savedDecks.length}</span></div>
           <div className="space-y-1.5">{savedDecks.length ? savedDecks.map((deck) => <article key={`${deck.name}-${deck.created_at}`} className={`flex items-center rounded-lg border ${deck.name === deckName ? "border-red-300 bg-red-50" : "border-[var(--msa-border)] bg-[var(--msa-bg-alt)]"}`}><button onClick={() => handleImport(deck, "local")} className="min-w-0 flex-1 px-2 py-2 text-left"><b className="block truncate text-xs text-[var(--msa-text-primary)]">{deckLabel(deck.name, locale)}</b><span className="text-[9px] text-[var(--msa-text-muted)]">{deck.main_deck.reduce((sum, entry) => sum + entry.count, 0)} {t("cards", "张", "ใบ")}</span></button><button onClick={() => confirm(t(`Delete “${deck.name}”?`, `确定删除「${deck.name}」吗？`, `ลบ “${deck.name}” หรือไม่`)) && onDelete(deck.name)} className="px-2 py-2 text-stone-400 hover:text-red-600">×</button></article>) : <p className="py-3 text-center text-[10px] text-[var(--msa-text-muted)]">{t("No saved decks", "暂无本地卡组", "ยังไม่มีเด็คที่บันทึกไว้")}</p>}</div>
         </aside>
 
         <section ref={pool} className={`hra-pool ${panel === "pool" ? "" : "max-[779px]:hidden"} flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--msa-border)] bg-[var(--msa-surface)]`}>
-          <header className="flex flex-wrap items-center justify-between border-b border-[var(--msa-border)] px-3 py-2"><div><p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[var(--msa-text-muted)]">{t("Card Pool", "可用卡牌", "การ์ดที่ใช้ได้")}</p><h2 className="text-sm font-bold text-[var(--msa-text-primary)]">{t("Cards", "卡池", "การ์ด")}</h2></div><div className="flex flex-wrap items-center gap-2"><span className="text-[10px] text-[var(--msa-text-muted)]">{filteredGroups.length} {t("results", "张结果", "รายการ")}</span><ColumnSelector maxColumns={maxColumns} columns={columns} onChange={setColumns} /></div></header>
-          <nav className="grid grid-cols-3 gap-1 border-b border-[var(--msa-border)] bg-[var(--msa-bg-alt)] p-1.5" aria-label={t("Card categories", "组卡器卡池分类", "ประเภทการ์ด")}>{([{ key: "all", label: t("All cards", "全部卡牌", "การ์ดทั้งหมด") }, { key: "main", label: t("Character", "角色卡", "การ์ดตัวละคร") }, { key: "impact", label: t("Rush Points", "冲击卡", "รัชพอยต์") }] as { key: PickerTab; label: string }[]).map((tab) => <button key={tab.key} aria-pressed={pickerTab === tab.key} onClick={() => setPickerTab(tab.key)} className={`rounded px-3 py-1.5 text-xs font-medium transition ${pickerTab === tab.key ? "bg-red-600 text-white" : "bg-[var(--msa-surface)] text-[var(--msa-text-muted)] hover:text-[var(--msa-text-primary)]"}`}>{tab.label}</button>)}</nav>
-          <div className="min-h-0 flex-1 overflow-y-auto p-2 scrollbar-thin">
-            <div className={compact ? "grid gap-1" : "grid gap-2"} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>{pagination.items.map((group) => {
+          <header className="hra-pool-toolbar px-2">
+            <nav className="hra-pool-tabs grid grid-cols-2" aria-label={t("Card categories", "组卡器卡池分类", "ประเภทการ์ด")}>
+              <button type="button" aria-pressed={pickerTab === 1} onClick={() => setPickerTab(1)}>{t("Characters", "角色卡", "การ์ดตัวละคร")}</button>
+              <button type="button" aria-pressed={pickerTab === 2} onClick={() => setPickerTab(2)}>{t("Rush Points", "冲击卡", "รัชพอยต์")}</button>
+            </nav>
+            <ColumnSelector columns={columns} onChange={setColumns} />
+          </header>
+          <div className="hra-pool-search flex items-center gap-2 px-2 py-1.5">
+            <input type="search" aria-label={t("Search card pool", "搜索卡池", "ค้นหาการ์ด")} value={filters.search}
+              placeholder={t("Name, number, effect…", "卡名、编号或效果", "ชื่อ หมายเลข เอฟเฟกต์…")}
+              onChange={(event) => setFilters(current => ({ ...current, search: event.target.value }))} />
+            <span aria-live="polite">{t(`${filteredGroups.length} results`, `${filteredGroups.length} 张`, `${filteredGroups.length} รายการ`)}</span>
+          </div>
+          <div ref={poolScroll} className="min-h-0 flex-1 overflow-auto p-2 scrollbar-thin">
+            {filteredGroups.length === 0 && <p className="p-6 text-center text-xs text-[var(--msa-text-muted)]">
+              {t("No cards match the current filters.", "当前筛选没有匹配的卡牌。", "ไม่พบการ์ดที่ตรงกับตัวกรอง")}
+            </p>}
+            <div className={compact ? "hra-pool-grid grid gap-1" : "hra-pool-grid grid gap-2"} style={{ gridTemplateColumns: `repeat(${columns}, minmax(68px, 1fr))` }}>{pagination.items.map((group) => {
               const stored = deckCard(group.cardNo);
               const preferred = previews.get(group.cardNo) ?? stored?.id;
               const card = group.variants.find(print => print.id === preferred) ?? group.lowest;
@@ -217,7 +226,8 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
               const count = isRush ? (selectedRush ? 9 : 0) : countFor(card);
               const nameCount = nameCountFor(card);
               const addDisabled = card.card_type !== 1 || nameCount >= 3 || stats.mainCount >= 50;
-              return <article key={group.cardNo} data-selected={selectedCard?.card_no === card.card_no} data-in-deck={!!count} onMouseEnter={() => setHoveredCard(card)} onMouseLeave={() => setHoveredCard(null)} onClick={() => setSelectedCard(card)} className="hra-print">{settings.showCardImages && <div role="button" tabIndex={0}
+              return <div className="hra-card-slot" key={group.cardNo} onMouseEnter={() => setHoveredCard(card)} onMouseLeave={() => setHoveredCard(null)}>
+                <article data-selected={selectedCard?.card_no === card.card_no} data-in-deck={!!count} onClick={() => setSelectedCard(card)} className="hra-print">{settings.showCardImages && <div role="button" tabIndex={0}
                 onKeyDown={event => { if (event.key === "Enter" && event.currentTarget === event.target) setExpandedPrint(card); }}
                 onDoubleClick={(event) => { event.stopPropagation(); if (!isRush && !(event.target as Element).closest("button")) add(card); }} className="relative block w-full overflow-hidden bg-stone-100 aspect-[746/1041]"><CardVariantImage variants={group.variants} selectedId={card.id} lowestId={cardMap.get(group.cardNo)?.id} lockedToLowest={!ORDINARY_CARD_VARIANT_ACCESS.canUsePremiumVariants} onVariantChange={selectVariant} />{count > 0 && <b className="pointer-events-none absolute left-1/2 top-1 -translate-x-1/2 rounded bg-red-600 px-1.5 py-0.5 text-[10px] text-white">×{count}</b>}</div>}<button type="button" className="hra-expand-print" aria-label={t("View card", "查看卡牌", "ดูการ์ด") + " " + cardText(card).name}
                 onClick={event => { event.stopPropagation(); setExpandedPrint(card); }}><b className="block truncate text-[10px] text-[var(--msa-text-primary)]">{cardText(card).name}</b><span className="block truncate text-[8px] text-[var(--msa-text-muted)]">{card.card_no}</span></button>
@@ -225,7 +235,8 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
                 onClick={event => { event.stopPropagation(); setSelectedCard(card); onSelectPrint(card); }}
                 className="w-full border-t border-[var(--msa-border)] px-1 py-2 text-[10px] font-bold aria-pressed:bg-red-600 aria-pressed:text-white">
                 {selectedRush ? t("Selected ×9", "已选 ×9", "เลือกแล้ว ×9") : t("Use ×9", "设为冲击卡 ×9", "ใช้ ×9")}
-              </button> : <div className="hra-quantity grid grid-cols-[1fr_28px_1fr] border-t border-[var(--msa-border)]"><button aria-label={`${t("Remove", "减少", "ลด")} ${cardText(card).name}`} disabled={!count} onClick={(event) => { event.stopPropagation(); onRemove(card.card_no); }} className="py-1 text-sm text-[var(--msa-text-secondary)] disabled:opacity-30">−</button><strong className="grid place-items-center border-x border-[var(--msa-border)] text-[10px]">{count}</strong><button aria-label={`${t("Add", "增加", "เพิ่ม")} ${cardText(card).name}`} title={nameCount >= 3 ? limitHint : undefined} disabled={addDisabled} onClick={(event) => { event.stopPropagation(); add(card); }} className="py-1 text-sm text-[var(--msa-text-secondary)] disabled:opacity-30">＋</button></div>}</article>; })}</div>
+              </button> : <div className="hra-quantity grid grid-cols-[1fr_28px_1fr] border-t border-[var(--msa-border)]"><button aria-label={`${t("Remove", "减少", "ลด")} ${cardText(card).name}`} disabled={!count} onClick={(event) => { event.stopPropagation(); onRemove(card.card_no); }} className="py-1 text-sm text-[var(--msa-text-secondary)] disabled:opacity-30">−</button><strong className="grid place-items-center border-x border-[var(--msa-border)] text-[10px]">{count}</strong><button aria-label={`${t("Add", "增加", "เพิ่ม")} ${cardText(card).name}`} title={nameCount >= 3 ? limitHint : undefined} disabled={addDisabled} onClick={(event) => { event.stopPropagation(); add(card); }} className="py-1 text-sm text-[var(--msa-text-secondary)] disabled:opacity-30">＋</button></div>}</article>
+              </div>; })}</div>
             <PaginationControls page={pagination.page} pageCount={pagination.pageCount} total={pagination.total} pageSize={CARD_PAGE_SIZE} onPageChange={setPage} />
           </div>
         </section>
@@ -261,6 +272,7 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
       </main>
 
       {expandedPrint && <CardDetailModal card={expandedPrint} db={db} onClose={() => setExpandedPrint(null)} />}
+      {imageDeck && <DeckImageDialog deck={imageDeck} db={db} cardMap={cardMap} onClose={() => setImageDeck(null)} />}
       {(showImport || initialCode) && <ImportDeckModal initialCode={initialCode} onImport={handleImport} onClose={closeImport} />}
       {showPublish && <PublishDeckModal deckName={deckName} cards={mainDeck} onClose={() => setShowPublish(false)} />}
     </div>

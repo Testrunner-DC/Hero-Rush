@@ -61,6 +61,7 @@ async function check(browser, [locale, practice, start, keep, undo, deploy]) {
 
     await page.goto(origin + "/battle");
     await button(practice).click();
+    await page.locator('[data-opening-order="random"]').click();
     await button(start).click();
     for (let i = 0; i < 2; i++) {
       const first = await page.locator('[data-ui-contract="hero-rush-v2-mulligan-six-card-grid"] button').first().elementHandle();
@@ -88,6 +89,15 @@ async function check(browser, [locale, practice, start, keep, undo, deploy]) {
           a.effect?.target?.closest("[data-wide-arena]") && a.effect.getTiming().iterations !== Infinity
         ).map(a => a.finished));
       });
+      const strip = page.locator(".hra-phase-strip");
+      assert.ok(await strip.evaluate(el => {
+        const box = el.getBoundingClientRect();
+        return el.scrollWidth <= el.clientWidth && [...document.querySelectorAll('.hra-squad [data-zone=vanguard] button[data-card-id]')]
+          .every(button => {
+            const r = button.getBoundingClientRect();
+            return r.bottom <= box.top + 1 || r.top >= box.bottom - 1;
+          });
+      }), "midfield phase strip must fit without overlapping vanguards");
       const log = page.locator(".hra-match-log header");
       assert.ok(await log.evaluate(header => {
         const logo = header.querySelector('img[src="/hra.svg"]');
@@ -122,7 +132,7 @@ async function check(browser, [locale, practice, start, keep, undo, deploy]) {
     await page.locator("[data-slot]").first().waitFor();
     assert.equal(await page.locator("[data-linked]").count(), 0);
     await page.locator('[data-hand-edge] [data-card-id][aria-disabled="false"]').first().click();
-    await page.locator('[data-ui-contract="hero-rush-v2-match-controls"]').getByRole("button", { name: deploy, exact: true }).click();
+    await page.locator('[data-ui-contract="hero-rush-v2-card-actions"]').getByRole("button", { name: deploy, exact: true }).click();
     await page.locator('[data-counter="deploy"][aria-label$="0/1"]').waitFor();
     assert.deepEqual(errors, []);
     console.log(locale, "wide formation, 5 viewports, full/compact, undo and deploy passed");

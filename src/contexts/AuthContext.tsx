@@ -5,6 +5,7 @@ import { watchAuthSession } from '../services/authSession';
 
 export interface AuthContextValue extends AuthState {
   restoreFailed?: boolean;
+  enterPreview?: typeof authService.enterPreview;
   signUp: (identifier: string, password: string, nickname: string) => Promise<{ error: Error | null }>;
   signIn: (identifier: string, password: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
@@ -59,6 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value: AuthContextValue = {
     ...state,
     restoreFailed,
+    enterPreview: authService.enterPreview,
     signUp,
     signIn,
     signOut: signOutHandler,

@@ -59,6 +59,8 @@ const starters: Glossary = {
   "SD02 心灵 预组": ["SD02 Mind Starter", "เด็คเริ่มต้น SD02 มายด์"],
   "SD03 空间 预组": ["SD03 Space Starter", "เด็คเริ่มต้น SD03 สเปซ"],
   "SD04 时间 预组": ["SD04 Time Starter", "เด็คเริ่มต้น SD04 ไทม์"],
+  "SD05 灵魂": ["SD05 Soul", "SD05 วิญญาณ"],
+  "SD06 力量": ["SD06 Power", "SD06 พลัง"],
 };
 
 function lookup(glossary: Glossary, label: string, locale: Locale): string {

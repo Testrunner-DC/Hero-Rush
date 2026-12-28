@@ -13,8 +13,7 @@ import { useMusic } from "../features/music/Music";
 import { musicDefaults } from "../features/music/score";
 import { LanguagePicker } from "../i18n/LanguagePicker";
 import { setBattleCompactCards, useBattleCompactCards } from "../hooks/useBattleCompactCards";
-import { changeFeedback, feedbackDefaults, useBattleFeedback } from "../hooks/useBattleFeedback";
-import { playSound, stopSound, unlockSound } from "../features/battle/presentation/battleSound";
+import { changeFeedback, feedbackDefaults, useBattleMotion, useBattleFeedback } from "../hooks/useBattleFeedback";
 import { useState, useCallback, useEffect } from "react";
 
 import { DEFAULT_SETTINGS, STORAGE_KEY, loadSettings, saveSettings, type AppSettings } from "../lib/displaySettings";
@@ -23,6 +22,7 @@ export default function SettingsPage() {
   const { t } = useLocale();
   const battleCompact = useBattleCompactCards();
   const feedback = useBattleFeedback();
+  const animation = useBattleMotion();
   const { settings: music, update: updateMusic } = useMusic();
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [loaded, setLoaded] = useState(false);
@@ -122,26 +122,31 @@ export default function SettingsPage() {
           </div>
         </SettingsSection>
 
+        <SettingsSection title={t("Response windows", "应对时机", "จังหวะโต้กลับ")} icon="M12 2L4 5v7q1 6 8 10 7-4 8-10V5Z">
+          <ToggleRow label={t("Auto-pass against bots when no counter is available", "对战陪练时，无可用应对自动通过", "ผ่านอัตโนมัติเมื่อโต้กลับไม่ได้ขณะเล่นกับบอต")}
+            desc={t("Online matches always wait for you to protect hidden information.", "关闭后每次应对都等待操作。联机始终手动，避免响应速度暴露手牌信息。", "การเล่นออนไลน์จะรอคุณเสมอเพื่อป้องกันข้อมูลในมือรั่วไหล")}
+            checked={settings.autoPassEmpty} onChange={value => update("autoPassEmpty", value)} />
+        </SettingsSection>
+
         <SettingsSection title={t("Battle feedback", "对战音效与动效", "เสียงและภาพในการต่อสู้")} icon="M3 9h4l5-4v14l-5-4H3z M16 9a5 5 0 0 1 0 6M19 5a10 10 0 0 1 0 14">
           <ToggleRow label={t("Sound effects", "对战音效", "เสียงเอฟเฟกต์")}
-            desc={t("Card play, powers and combat.", "出牌、发动卡效和交战时播放。", "เล่นเมื่อวางการ์ด ใช้พลัง และต่อสู้")}
+            desc={t("Deals, draws, card play, powers and combat.", "发牌、抽牌、出牌、发动卡效和交战时播放。", "เล่นเมื่อแจก จั่ว วางการ์ด ใช้พลัง และต่อสู้")}
             checked={feedback.sound} onChange={sound => changeFeedback({ sound })} />
-          <div className="flex flex-wrap items-center gap-3 text-sm text-stone-700">
-            <label className="flex min-w-40 flex-1 items-center gap-2">
-              {t("Volume", "音量", "ระดับเสียง")}
-              <input type="range" min="0" max="100" step="1" disabled={!feedback.sound} value={feedback.volume}
-                className="min-w-16 flex-1 accent-red-600" onChange={e => changeFeedback({ volume: e.currentTarget.valueAsNumber })} />
-              <span className="w-10 text-right tabular-nums">{feedback.volume}%</span>
-            </label>
-            <button type="button" data-sound-preview disabled={!feedback.sound || !feedback.volume}
-              className="min-h-10 rounded-md bg-red-50 px-3 font-semibold text-red-700 disabled:opacity-40"
-              onClick={() => { stopSound(); unlockSound(); void playSound("summon", feedback.volume, true); }}>
-              {t("Preview", "试听", "ลองฟัง")}
-            </button>
-          </div>
+          <label data-battle-volume className="flex items-center gap-2 text-sm text-stone-700">
+            {t("Volume", "音量", "ระดับเสียง")}
+            <input type="range" min="0" max="100" step="1" disabled={!feedback.sound} value={feedback.volume}
+              className="min-w-16 flex-1 accent-red-600" onChange={e => changeFeedback({ volume: e.currentTarget.valueAsNumber })} />
+            <span className="w-10 text-right tabular-nums">{feedback.volume}%</span>
+          </label>
           <ToggleRow label={t("Battle animations", "对战动效", "ภาพเคลื่อนไหวในการต่อสู้")}
-            desc={t("Respects your device’s reduced motion setting.", "系统开启减少动态效果时，自动停用动画。", "ปิดอัตโนมัติเมื่ออุปกรณ์เปิดโหมดลดการเคลื่อนไหว")}
-            checked={feedback.motion} onChange={motion => changeFeedback({ motion })} />
+            desc={animation.blocked
+              ? t("Paused by system settings. Turn on to play in this game only.", "系统已开启减少动态效果。打开此开关可仅在游戏中播放。", "ระบบลดการเคลื่อนไหวอยู่ เปิดสวิตช์เพื่อเล่นเฉพาะในเกมนี้")
+              : animation.motion
+                ? t("Playing in battle", "实战动效已开启", "เปิดแอนิเมชันในการต่อสู้แล้ว")
+                : t("Off in battle", "实战动效已关闭", "ปิดแอนิเมชันในการต่อสู้แล้ว")}
+            checked={animation.motion} onChange={motion => changeFeedback({
+              motion, motionOverride: motion ? true : undefined,
+            })} />
         </SettingsSection>
 
         {/* ── Card Display ────────────────────────────────────── */}

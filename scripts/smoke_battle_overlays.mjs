@@ -1,35 +1,12 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { createGameV2, projectBattleViewV2 } from "../packages/game-core/dist/index.js";
+import { fixture } from "./browser/boardPosition.mjs";
 import { battlePage, openBrowser } from "./battle_browser.mjs";
-
-function fixture() {
-  const data = name => JSON.parse(readFileSync(new URL("../public/" + name + ".json", import.meta.url), "utf8"));
-  const deck = { mainDeck: data("precon_sd03").cards, rushDeck: Array(9).fill("SD03-019-U") };
-  const game = structuredClone(createGameV2({ matchId: "overlay", seed: "overlay", cardDefinitions: data("cards").cards,
-    players: [{ ...deck, name: "A" }, { ...deck, name: "B" }] }));
-  const actor = game.activePlayer;
-  const opening = projectBattleViewV2(game, actor, "test");
-  const side = game.players[actor];
-  const enemy = game.players[1 - actor];
-  side.field.vanguard.push(side.deck.pop());
-  side.field.rear.push(side.deck.pop());
-  side.retreat.push(side.deck.pop());
-  enemy.field.vanguard.push(enemy.deck.pop());
-  const id = side.hand[0];
-  Object.assign(game, { status: "playing", decision: null, flow: { kind: "ACTION", actor } });
-  const view = structuredClone(projectBattleViewV2(game, actor, "test"));
-  const summon = { type: "SUMMON_CHARACTER", cardId: id, destinations: ["base", "flankRight"] };
-  const deploy = { type: "DEPLOY_BASE", cardId: id };
-  view.legalActions = [summon, deploy];
-  return { actor, opening, view, id, summon, deploy, front: side.field.vanguard[0],
-    rear: side.field.rear[0], enemy: enemy.field.vanguard[0] };
-}
 
 const browser = await openBrowser();
 try {
   const { page, errors } = await battlePage(browser, "en");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   const { actor, opening, view, id, summon, deploy, front, rear, enemy } = fixture();
   const show = (v, busy = false, events = []) => page.evaluate(async ([v, busy, events]) => {
     window.show(v, "board", busy, events);
@@ -52,7 +29,7 @@ try {
   assert.deepEqual(await commands(), [{ type: "SUBMIT_MULLIGAN", cardIds: [id] }]);
   await show(view);
   assert.equal(await ui("battlefield").locator("article [data-zone]:not([data-zone=base])").count(), 8);
-  assert.equal(await ui("vertical-phase-rail").locator('[aria-current="step"]').count(), 1);
+  assert.equal(await ui("phase-strip").locator('[aria-current="step"]').count(), 1);
   assert.equal(await ui("action-info-lane").locator("[data-counter]").count(), 2);
   assert.equal(await self.getAttribute("data-seat"), String(actor));
   for (const perspective of ["self", "opponent"]) {
@@ -62,18 +39,28 @@ try {
     assert.equal(await y("flankLeft"), await y("flankRight"));
   }
 
+  const inspector = ui("card-inspector");
+  await inspector.locator("[data-full-card]").waitFor();
+  assert.equal(await ui("match-controls").locator(".hra-feed").count(), 1);
+  await card(rear).hover();
+  await page.mouse.move(20, 20);
+  await inspector.locator('[data-full-card="' + view.players[actor].field.rear[0].definitionId + '"]').waitFor();
   await card(id).hover();
-  await ui("floating-card-detail").locator('[data-full-card="' + view.players[actor].hand[0].definitionId + '"]').waitFor();
-  assert.equal(await ui("floating-card-detail").locator(".hra-print-detail").count(), 0);
+  await ui("card-inspector").locator('[data-full-card="' + view.players[actor].hand[0].definitionId + '"]').waitFor();
+  assert.equal(await ui("card-inspector").locator(".hra-print-detail").count(), 0);
   await card(id).click();
   const base = ui("base-destination-hit-layer");
   await base.click();
-  const dialog = page.getByRole("dialog", { name: "Choose base action" });
+  const dialog = page.getByRole("region", { name: "Choose base action" });
   await dialog.waitFor();
+  assert.equal(await page.getByRole("dialog").count(), 0);
+  await button("Cancel").focus();
   await page.keyboard.press("Shift+Tab");
+  assert.ok(await button("Deploy face down").evaluate(el => el === document.activeElement));
+  await page.keyboard.press("Tab");
   assert.ok(await button("Cancel").evaluate(el => el === document.activeElement));
   await page.keyboard.press("Tab");
-  assert.ok(await button("Minimize").evaluate(el => el === document.activeElement));
+  assert.ok(await dialog.evaluate(el => !el.contains(document.activeElement)));
   await esc();
   await ui("restore-decision").click();
   await button("Cancel").click();
@@ -103,6 +90,30 @@ try {
   assert.deepEqual(await commands(), [{ type: "SUMMON_CHARACTER", cardId: id }]);
   await show(view);
 
+  const payment = { ...view, legalActions: [], availableActions: ["ANSWER_DECISION", "CANCEL_SUMMON_PAYMENT"],
+    decisionCards: [{...view.players[actor].field.vanguard[0], paymentValue: 4}],
+    pendingDecision: { id: "cost", kind: "SUMMON_PAYMENT", requiredLevel: 4, actor, min: 1, max: 1,
+      choices: [front], continuation: { kind: "AFTER_SUMMON_PAYMENT", cardId: id } } };
+  await show(payment);
+  const dock = ui("decision-dock");
+  await dock.waitFor();
+  assert.equal(await page.getByRole("dialog").count(), 0);
+  assert.ok(await button("Confirm retreat").isDisabled());
+  await card(front).click();
+  await esc();
+  await ui("restore-decision").click();
+  const desktop = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await ui("mobile-controls").locator('[data-ui-contract$="decision-dock"]').waitFor();
+  await button("Confirm retreat").click();
+  assert.deepEqual(await commands(), [{type:"ANSWER_DECISION", decisionId:"cost", cardIds:[front]}]);
+  await show({...payment, pendingDecision:{...payment.pendingDecision, kind:"DISCARD_TO_LIMIT", choices:[id], id:"limit"}});
+  await card(id).click();
+  await button("Discard").click();
+  assert.deepEqual(await commands(), [{type:"ANSWER_DECISION", decisionId:"limit", cardIds:[id]}]);
+  await page.setViewportSize(desktop);
+  await show(view);
+  await inspector.waitFor();
   const retreat = self.locator('button[aria-label^="View "]:not([aria-label*="/9"])').first();
   await retreat.click();
   await page.getByRole("dialog").waitFor();
@@ -118,10 +129,35 @@ try {
   assert.deepEqual(await commands(), [{ type: "END_ACTION_PHASE" }]);
   const response = { ...view, legalActions: [], availableActions: ["PASS_PRIORITY"],
     flow: { kind: "TURN_RESPONSE", actor: 1 - actor, priority: actor } };
+  const strikeTarget = {kind:"character",cardId:enemy};
+  await show({...view, revision:101,flow:{kind:"BATTLE_ATTACK",actor,zone:"vanguard",attackerId:front},
+    availableActions:["DECLARE_ATTACK"],legalActions:[{type:"DECLARE_ATTACK",attackerId:front,targets:[strikeTarget]}]});
+  await card(enemy).click();
+  assert.deepEqual(await commands(),[{type:"DECLARE_ATTACK",attackerId:front,target:strikeTarget}]);
+  const priority = {...response,revision:102,flow:{kind:"BATTLE_RESPONSE",actor,priority:actor}};
+  await show({...priority, flow:{...priority.flow,priority:1-actor}});
+  assert.ok(await card(enemy).evaluate(el=>el === document.activeElement));
+  await show({...priority,revision:103});
+  assert.ok(await card(enemy).evaluate(el=>el === document.activeElement));
+  await page.keyboard.press("Space");
+  assert.deepEqual(await commands(),[{type:"PASS_PRIORITY"}]);
   await show(response, true);
-  await button("Pass").click();
+  await page.keyboard.press("Space");
+  assert.ok(await button("Pass").isDisabled());
+  await button("Pass").evaluate(el=>el.click());
   assert.deepEqual(await commands(), []);
   await show(response);
+  await page.locator("kbd.hra-space-hint").waitFor();
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.down("Space");
+  await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
+  assert.deepEqual(await commands(),[{type:"PASS_PRIORITY"}]);
+  await page.keyboard.press("Shift+Space");
+  await page.evaluate(() => document.body.appendChild(document.createElement("input")).focus());
+  await page.keyboard.press("Space");
+  await page.evaluate(() => document.activeElement.remove());
+  assert.deepEqual(await commands(),[]);
   await button("Pass").click();
   assert.deepEqual(await commands(), [{ type: "PASS_PRIORITY" }]);
   await show({ ...response, flow: { kind: "BATTLE_ATTACK", actor, zone: "vanguard", attackerId: front },
@@ -133,6 +169,9 @@ try {
   const adjust = { ...view, revision: 2, flow: { kind: "BATTLE_ADJUST", actor }, legalActions: [],
     availableActions: ["SUBMIT_BATTLE_LAYOUT"] };
   await show(adjust);
+  await page.keyboard.press("Space");
+  assert.deepEqual(await commands(), [{type:"SUBMIT_BATTLE_LAYOUT",
+    layout:{vanguard:front,rear,flankLeft:null,flankRight:null}}]);
   await card(front).click();
   await card(rear).click();
   await self.locator('[data-zone="rear"] button[data-card-id="' + front + '"]').waitFor();
@@ -141,17 +180,64 @@ try {
   assert.deepEqual(await commands(), []);
   await show(adjust, true);
   assert.ok(await ui("confirm-layout").isDisabled());
+  await page.keyboard.press("Space");
+  assert.deepEqual(await commands(), []);
   await show(adjust);
-  await ui("confirm-layout").click();
+  await page.keyboard.press("Space");
   assert.deepEqual(await commands(), [{ type: "SUBMIT_BATTLE_LAYOUT",
     layout: { vanguard: rear, rear: null, flankLeft: null, flankRight: front } }]);
   console.log("Occupied and empty field swaps produced one exact command");
-  const combat = { attacker: { seat: actor, cardId: front, power: 3500, range: 2 },
-    target: { kind: "character", seat: 1 - actor, cardId: enemy, power: 2000 },
+  assert.equal(await page.locator(".hra-match").getAttribute("data-arena-motion"), "on");
+  {
+    // A buffed hand card must land with its public strength, not its printed value.
+    for (const [power,tier] of [[1000,"light"],[6500,"massive"]]) {
+      const arrival = structuredClone(adjust);
+      arrival.revision++;
+      const owner = arrival.players[actor];
+      const unit = owner.hand.shift();
+      unit.effectivePower = power;
+      owner.handCount--;
+      owner.field.flankRight.push(unit);
+      await show(arrival, false, [{type:"CHARACTER_SUMMONED",actor,cardId:unit.instanceId,destination:"flankRight"}]);
+      const impact = await page.evaluate(() => {
+        const pulse = document.querySelector('[data-arena-cue="summon"]');
+        const flight = document.querySelector(".hra-flight");
+        if (!pulse || !flight) return null;
+        const css = getComputedStyle(pulse);
+        return { flight:flight.dataset.impact, cue:pulse.dataset.impact,
+          touch:parseFloat(getComputedStyle(flight).getPropertyValue("--flight-ms"))*.72,
+          mark:parseFloat(css.getPropertyValue("--beat"))*.32+parseFloat(css.getPropertyValue("--cue-lag")) };
+      });
+      assert.equal(impact?.flight, tier);
+      assert.equal(impact.cue, tier);
+      assert(Math.abs(impact.touch-impact.mark) < 1, JSON.stringify(impact));
+      await show(adjust);
+    }
+    console.log("Light and massive summons matched public power and landing timing");
+  }
+  const moved = structuredClone(adjust);
+  moved.revision++;
+  moved.players[actor].baseCards.push(moved.players[actor].field.rear.pop());
+  await show(moved, false, [{type:"BATTLE_BASE_MOVED", actor, cardId:rear, from:"rear", destination:"base"}]);
+  if (await page.locator(".hra-match").getAttribute("data-arena-motion") === "on") {
+    const flight = page.locator(".hra-flight");
+    await flight.first().waitFor({state:"attached"});
+    assert.equal(await flight.first().evaluate(el => getComputedStyle(el).pointerEvents), "none");
+    await flight.first().waitFor({state:"detached"});
+  }
+  await show(adjust);
+  const combat = { attacker: { seat: actor, cardId: front, zone: "vanguard", power: 3500, range: 2 },
+    target: { kind: "character", seat: 1 - actor, cardId: enemy, zone: "vanguard", power: 2000 },
     priorityPlayer: 1 - actor, distance: 1, consecutivePasses: 0 };
   const fighting = { ...adjust, revision: 3, combat, availableActions: [],
     flow: { kind: "BATTLE_RESPONSE", actor, priority: 1 - actor } };
-  await show(fighting);
+  await show(fighting, false, [{type: "ATTACK_DECLARED", actor, attackerId: front, target: {kind:"character",cardId:enemy}}]);
+  const motion = await page.locator(".hra-match").getAttribute("data-arena-motion") === "on";
+  if (motion) {
+    const streak = page.locator('[data-arena-cue=attack] .hra-trail');
+    assert.ok(await streak.evaluate(el => el.clientWidth > 20));
+    assert.equal(await streak.evaluate(el => el.parentElement.dataset.impact), "medium");
+  }
   const arc = ui("accurate-attack-line").locator("path[marker-end]");
   await arc.waitFor();
   assert.match(await arc.getAttribute("d"), / Q /);
@@ -167,8 +253,18 @@ try {
   await banner.waitFor();
   assert.equal(await banner.evaluate(el => getComputedStyle(el).pointerEvents), "none");
 
+  const cleared = structuredClone(adjust);
+  cleared.revision = 4;
+  for (const side of cleared.players) side.retreat.push(side.field.vanguard.pop());
+  await show(cleared, false, [{ type:"CHARACTER_BATTLE_RESOLVED", attackerId:front, targetId:enemy,
+    tied:true, defeatedCardIds:[front,enemy] }]);
+  if (motion) {
+    const marks = page.locator('[data-arena-cue="hit"]');
+    assert.deepEqual((await marks.evaluateAll(nodes => nodes.map(n => n.dataset.side))).sort(), ["opponent","self"]);
+    await marks.first().waitFor({state:"detached"});
+  }
   const result = structuredClone(view);
-  Object.assign(result, { status: "finished", winner: actor, legalActions: [], availableActions: [], revision: 4 });
+  Object.assign(result, { status: "finished", winner: actor, legalActions: [], availableActions: [], revision: 5 });
   result.players[actor].timeline = Array.from({ length: 9 }, (_, i) => ({
     ...result.players[actor].hand[0], instanceId: "rush-" + i, definitionId: "SD03-019-U",
   }));

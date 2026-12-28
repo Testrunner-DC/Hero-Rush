@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 const STAGE_WIDTH = 1440;
 export const STAGE_HEIGHT = 900;
+const WIDE_STAGE_HEIGHT = STAGE_HEIGHT + 64;
 const MOBILE_STAGE_WIDTH = 510;
 export const DETAIL_INSET_CSS_VAR = "--hero-rush-v2-detail-inset";
 
@@ -9,7 +10,7 @@ export function useBattleViewport(matchId: string, ownAction: boolean) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
   const [wideWidth, setWideWidth] = useState(STAGE_WIDTH);
-  const [compactViewport, setCompactViewport] = useState(false);
+  const [compactViewport, setCompactViewport] = useState<boolean>();
 
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
@@ -19,7 +20,7 @@ export function useBattleViewport(matchId: string, ownAction: boolean) {
       const compact = width < 1024 || height < 610;
       const nextScale = compact
         ? Math.max(0.62, Math.min(1.14, width / MOBILE_STAGE_WIDTH, (height - 96) / STAGE_HEIGHT))
-        : Math.min(width / STAGE_WIDTH, height / STAGE_HEIGHT);
+        : Math.min(width / STAGE_WIDTH, height / WIDE_STAGE_HEIGHT);
       const fittedWidth = compact ? STAGE_WIDTH : Math.min(1800, width / nextScale);
       const stageLeft = compact ? 8 : Math.max(0, (width - fittedWidth * nextScale) / 2);
       const detailRight = stageLeft + 252 * nextScale;
@@ -59,5 +60,5 @@ export function useBattleViewport(matchId: string, ownAction: boolean) {
   }, [compactViewport, scale, matchId, anchorHand]);
 
   const stageWidth = compactViewport ? MOBILE_STAGE_WIDTH : wideWidth;
-  return { viewportRef, compactViewport, scale, stageWidth };
+  return { stageHeight: compactViewport ? STAGE_HEIGHT : WIDE_STAGE_HEIGHT, viewportRef, compactViewport: compactViewport ?? false, measured: compactViewport !== undefined, scale, stageWidth };
 }

@@ -5,7 +5,7 @@ import { readEnglishMetadata } from "./english_catalog_cache.mjs";
 
 // Compare fields, headings and reviewed fingerprints. Never fetch art or retain rule paragraphs.
 const { cards } = JSON.parse(await readFile(new URL("../public/cards.json", import.meta.url), "utf8"));
-const expectedDigest = "f0cac8ba6ed764ad702c729fcb9937f9b41df24a839df9a04df0893d40f97246";
+const expectedDigest = "abd6ad25aea538460b42c82ba17f84f3f06eedf36088f3a71cf277e933e6ec80";
 const rules = new Map();
 for (const card of cards.filter(item => item.card_type === 1)) {
   const row = [card.cost, card.attribute, Number(card.power), card.r, card.abilityKinds];
@@ -92,8 +92,15 @@ if (process.argv.includes("--online") || process.argv.includes("--offline")) {
       "BP02-095": ["AUTO,AUTO", "BLOCK", "8a693c0312c33453ca2044ad"],
       "BP02-067": ["AUTO", "UNIQUE,DOUBLE ATTACK", "eea6a27971add02aa0f7e901"],
     }[id];
-    const same = (row, fingerprint) => JSON.stringify(legacy && fingerprint === legacy[2] && row[4] === legacy[0]
-      ? [...row.slice(0, 4), legacy[1] + "," + row[4]] : row) === JSON.stringify(local);
+    const same = (row, fingerprint) => {
+      // Both SP01-065 faces match EB01-014. The directory repeats SP01-064.
+      if (id === "SP01-065" && fingerprint === "3c35d42820a99b76c1884aca" && row[4] === "ACTI,TRIG") {
+        return JSON.stringify([...row.slice(0, 4), "UNIQUE,TRIG,ACTI"]) === JSON.stringify(local)
+          && JSON.stringify(local) === JSON.stringify(rules.get("EB01-014"));
+      }
+      return JSON.stringify(legacy && fingerprint === legacy[2] && row[4] === legacy[0]
+        ? [...row.slice(0, 4), legacy[1] + "," + row[4]] : row) === JSON.stringify(local);
+    };
     // SP01-009 MR currently lacks the SR's TRIG line. Check the precise exception, not a blanket skip.
     if (!variants.some(v => same(v.row, v.fingerprint))) conflicts.push(id);
     for (const { rarity, row, fingerprint } of variants) {

@@ -1,0 +1,43 @@
+.hra-playback {
+  position:fixed; inset:0; z-index:72; display:flex; align-items:center; justify-content:center;
+  pointer-events:none; overflow:hidden;
+}
+.hra-playback .hra-cast { width:clamp(210px,min(17vw,31dvh),280px); }
+.hra-playback[data-compact] { align-items:flex-start; padding-top:clamp(48px,9dvh,86px); }
+.hra-playback[data-compact] .hra-cast {
+  width:min(94vw,385px); grid-template-columns:auto minmax(0,1fr); grid-template-rows:auto; align-items:center;
+}
+.hra-playback[data-compact] .hra-cast-face { grid-row:auto; width:min(18vw,16dvh,74px); }
+.hra-playback[data-compact] .hra-cast-copy { align-self:center; }
+.hra-match .hra-fx-history {
+  position:relative; overflow:hidden; isolation:isolate; display:block; color:white;
+  pointer-events:none; padding:10px 12px; font-size:13px; animation:none;
+}
+.hra-fx-lead, .hra-fx-result, .hra-stat-history div { display:flex; align-items:center; gap:6px; }
+.hra-fx-lead strong,.hra-fx-result span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; flex:1; }
+.hra-fx-lead .hra-effect-tag { font-weight:900; font-size:11px; }
+.hra-fx-history b { color:var(--accent); flex:none; }
+.hra-fx-history p {
+  margin-top:6px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:6;
+  overflow:hidden; color:#e5ecff; line-height:1.45; font-size:14px;
+}
+.hra-fx-history[data-compact] p { -webkit-line-clamp:3; font-size:12px; }
+.hra-fx-result { padding-top:5px; color:#d1d8ed; }
+.hra-match > .hra-fx-history[data-waiting] {
+  position:absolute; top:3rem; z-index:52; padding:6px 12px;
+}
+.hra-match > .hra-fx-history[data-compact] { left:0; width:100%; }
+.hra-match > .hra-fx-history:not([data-compact]) { right:0; top:29%; width:min(16vw,290px); }
+.hra-stat-history {
+  padding: 8px 12px;
+  max-height: min(25vh, 175px);
+  overflow-y: auto;
+  flex: none;
+  color: var(--ink);
+  border-top: 2px solid var(--arena-edge);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.hra-stat-history div { justify-content: space-between; line-height: 1.65; }
+.hra-stat-history h3 { font-weight: 700; color: var(--muted); margin: 4px 0; }
+.hra-stat-history p { color: rgb(var(--arena-blue)); font-weight: 700; }

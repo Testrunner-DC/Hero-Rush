@@ -15,15 +15,14 @@ const changedPrints = new Set([
   "SP01-009", "SP01-011", "SP01-012", "SP01-014", "SP01-016", "SP01-017", "SP01-023",
   "SP01-024", "SP01-025", "SP01-026", "SP01-032", "SP01-041", "SP01-043", "SP01-045",
   "SP01-052", "SP01-053", "SP01-056", "SP01-057", "SP01-058", "SP01-059", "SP01-062",
-  "SP01-065", "SP01-066", "SP01-067", "SP01-068", "SP01-071", "SP01-073", "SP01-074",
+  "SP01-066", "SP01-067", "SP01-068", "SP01-071", "SP01-073", "SP01-074",
   "TB01-001（金）", "TB01-001（银）",
 ]);
 
 export function LocalizedEffect({ card }: { card: Card }) {
   const { t } = useLocale();
   const cardText = useCardText();
-  const { language, effect, englishEffect } = cardText(card);
-  const showEnglish = englishEffect && effect !== englishEffect;
+  const { language, effect } = cardText(card);
   return (
     <div className="whitespace-pre-wrap leading-relaxed">
       {language === "zh" && changedPrints.has(card.card_no) && (
@@ -38,12 +37,6 @@ export function LocalizedEffect({ card }: { card: Card }) {
         {effect && <span className="mr-1.5 rounded bg-stone-200 px-1 py-0.5 font-mono text-[10px] font-bold text-stone-700">{language.toUpperCase()}</span>}
         {effect || t("No effect text", "无效果文字", "ไม่มีข้อความเอฟเฟกต์")}
       </p>
-      {showEnglish && (
-        <details key={card.id} className="mt-2 border-t border-stone-200 pt-1.5">
-          <summary className="cursor-pointer text-xs font-medium text-red-700">{t("English summary (unofficial)", "英文摘要（非官方）", "สรุปภาษาอังกฤษ (ไม่เป็นทางการ)")}</summary>
-          <p lang="en" className="mt-1">{englishEffect}</p>
-        </details>
-      )}
       <a href="https://www.marvelherorush.com/en/cards" target="_blank" rel="noopener noreferrer"
         className="mt-2 inline-block text-[11px] font-medium text-red-700 underline underline-offset-2">
         {t("Official English card list", "官方英文卡表", "รายชื่อการ์ดภาษาอังกฤษทางการ")} · {card.card_no} ↗
@@ -113,11 +106,8 @@ function PrintSidebar({ card, db, onAddToDeck, showAddButton = true, compact = f
           {localized.effect && (
             <div className="mt-2 border-t border-slate-200 pt-3">
               <p lang={localized.language} className="whitespace-pre-wrap leading-[1.75] text-slate-800">{localized.effect}</p>
-              {locale === "zh" && changedPrints.has(currentCard.card_no) && localized.englishEffect &&
-                <details className="mt-2 text-xs leading-5 text-slate-600">
-                  <summary className="cursor-pointer text-amber-800">旧版卡面有差异 · 查看英文摘要</summary>
-                  <p lang="en" className="mt-1">{localized.englishEffect}</p>
-                </details>}
+              {locale === "zh" && changedPrints.has(currentCard.card_no) &&
+                <p className="mt-2 text-xs text-amber-800">旧版卡面有差异，请以当前结算说明为准。</p>}
             </div>
           )}
         </div>

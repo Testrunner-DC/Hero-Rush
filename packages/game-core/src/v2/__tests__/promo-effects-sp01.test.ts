@@ -510,9 +510,10 @@ describe("SP01 结附/放置事件批次", () => {
     expect(effectRegistrySnapshotV2().filter((item) => /^SP01-00[1-9]$/.test(item.cardNo))).toHaveLength(13);
   });
 
-  it("本文件已覆盖 SP01-001～080，104 个起动/触发效果进入注册表", () => {
+  it("SP01-065 共用 EB01-014，其他 79 个卡号登记 104 个效果及续段", () => {
     const records = CARD_IMPLEMENTATIONS_V2.filter((item) => /^SP01-/.test(item.cardNo));
-    expect(records).toHaveLength(80);
+    expect(records).toHaveLength(79);
+    expect(records.some(r => r.cardNo === "SP01-065")).toBe(false);
     expect(PROMO_EFFECT_DEFINITIONS_SP01_V2).toHaveLength(104);
     expect(effectRegistrySnapshotV2().filter((item) => /^SP01-/.test(item.cardNo))).toHaveLength(104);
   });
@@ -524,7 +525,7 @@ describe("SP01 结附/放置事件批次", () => {
         cost: "declared", target: "declared", resolution: "declared", duration: "declared",
       });
       expect(["instant", "turn"], effect.identity).toContain(effect.semanticContract.duration);
-      if (effect.cardNo === "SP01-064" || effect.cardNo === "SP01-065") {
+      if (effect.cardNo === "SP01-064") {
         expect(effect.semanticContract.sources, effect.identity).toMatchObject({ condition: "declared", visibility: "declared" });
       }
     }
@@ -1244,8 +1245,11 @@ describe("SP01 结附/放置事件批次", () => {
     const candidate = collectTriggeredEffectsV2(retreated.state, retreated.events).find((item) => item.effectId === "mecha-pilot-penny-return");
     expect(candidate).toBeDefined();
     const effect = PROMO_EFFECT_DEFINITIONS_SP01_V2.find((item) => item.effectId === "mecha-pilot-penny-return")!;
-    expect(effect.validateTargets?.(retreated.state, actor, source, ["zone:rear", machine])).toBeNull();
-    const resolved = applyAtomicOperationsV2(retreated.state, effect.buildOperations(retreated.state, actor, source, ["zone:rear", machine])).state;
+    const placed = applyAtomicOperationsV2(retreated.state, effect.buildOperations(retreated.state, actor, source, ["zone:rear"]));
+    const next = collectTriggeredEffectsV2(placed.state, placed.events).find(item => item.effectId === "mecha-pilot-penny-attach")!;
+    expect(next.targeting?.choices).toEqual(expect.arrayContaining([host, machine]));
+    const attach = PROMO_EFFECT_DEFINITIONS_SP01_V2.find(item => item.effectId === next.effectId)!;
+    const resolved = applyAtomicOperationsV2(placed.state, attach.buildOperations(placed.state, actor, source, [machine])).state;
     expect(resolved.players[actor].field.rear).toEqual([source]);
     expect(resolved.attachments[source]).toContain(machine);
   });
@@ -1913,7 +1917,11 @@ describe("SP01 结附/放置事件批次", () => {
     const candidate = collectTriggeredEffectsV2(game, [event]).find((item) => item.effectId === "spider-nemesis-vulture-move")!;
     expect(candidate.optional).toBe(true);
     const effect = PROMO_EFFECT_DEFINITIONS_SP01_V2.find((item) => item.effectId === "spider-nemesis-vulture-move")!;
-    const resolved = applyAtomicOperationsV2(game, effect.buildOperations(game, actor, source, [...hand, machine])).state;
+    const paid = applyAtomicOperationsV2(game, effect.buildOperations(game, actor, source, hand));
+    const next = collectTriggeredEffectsV2(paid.state, paid.events).find(item => item.effectId === "spider-nemesis-vulture-attach")!;
+    expect(next.targeting?.choices).toContain(machine);
+    const attach = PROMO_EFFECT_DEFINITIONS_SP01_V2.find(item => item.effectId === next.effectId)!;
+    const resolved = applyAtomicOperationsV2(paid.state, attach.buildOperations(paid.state, actor, source, [machine])).state;
     expect(resolved.players[actor].retreat).toEqual(expect.arrayContaining(hand));
     expect(resolved.attachments[source]).toContain(machine);
   });
@@ -2086,8 +2094,6 @@ describe("SP01 结附/放置事件批次", () => {
   it.each([
     ["SP01-064", "dual-destiny", "vanguard"],
     ["SP01-064", "dual-destiny", "base"],
-    ["SP01-065", "destiny-resonance", "vanguard"],
-    ["SP01-065", "destiny-resonance", "base"],
   ] as const)("%s（%s）在 %s 与蛛网宿主互换获得空袭，敌方回合开始换回后由新宿主获得拦截", (cardNo, prefix, zone) => {
     const actionId = `${prefix}-action-swap`;
     const turnId = `${prefix}-turn-swap`;
@@ -2152,12 +2158,12 @@ describe("SP01 结附/放置事件批次", () => {
     expect(collectTriggeredEffectsV2(restored, turn.events)).toHaveLength(0);
   });
 
-  it("SP01-065 不能从手牌、非蛛网宿主起动，替换失败也不获得空袭", () => {
+  it("SP01-064 不能从手牌、非蛛网宿主起动，替换失败也不获得空袭", () => {
     const game = state();
     const actor = game.activePlayer;
-    const source = place(game, actor, "hand", "SP01-065");
+    const source = place(game, actor, "hand", "SP01-064");
     const host = place(game, actor, "vanguard", "OTHER");
-    const action = PROMO_EFFECT_DEFINITIONS_SP01_V2.find((item) => item.effectId === "destiny-resonance-action-swap")!;
+    const action = PROMO_EFFECT_DEFINITIONS_SP01_V2.find((item) => item.effectId === "dual-destiny-action-swap")!;
     expect(action.canActivate?.(game, actor, source)).toBe(false);
     const attached = applyAtomicOperationsV2(game, [{ kind: "ATTACH", cardId: source, hostCardId: host }]).state;
     expect(action.canActivate?.(attached, actor, source)).toBe(false);

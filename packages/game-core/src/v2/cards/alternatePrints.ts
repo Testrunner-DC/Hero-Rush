@@ -6,7 +6,7 @@ import { conflictsWithUniqueV2 } from "../effects/keywords";
 import { field, entry, enemyBattle } from "./bp02/shared";
 import { description, level } from "./bp02/firstShared";
 
-// These English prints have different instructions from their same-name originals.
+// SP01-065 also uses the printed EB01-014 effects (see reprints.json).
 export const alternatePrints: EffectDefinitionV2[] = [
   {
     ...description("EB01-014", "web-resonance", "命运共鸣·回手", ["attachment"], "none", "web-in-retreat-or-void"),
@@ -44,7 +44,7 @@ export const alternatePrints: EffectDefinitionV2[] = [
     buildOperations: (_s, _a, id, ids) => [{ kind: "RETREAT", cardIds: [...ids], sourceCardId: id }],
   },
   {
-    ...description("LP01-056", "lasting-arrow", "集束箭", field, "discard-two", "enemy-battle", "permanent"),
+    ...description("LP01-056", "lasting-arrow", "集束箭", field, "discard-two", "enemy-battle", "turn"),
     trigger: "CHARACTER_PLACED", eventFilter: entry, allowNoTargets: true,
     condition: (s, a) => !!s.players[a].deck.length,
     targeting: followUp((s, a) => s.players[a].deck.length > 2 ? enemyBattle(s, a) : [], "选择敌方战区1张角色降低战力"),
@@ -54,7 +54,7 @@ export const alternatePrints: EffectDefinitionV2[] = [
       const total = s.players[a].deck.slice(0, 2).reduce((n, c) => n + level(s, c), 0);
       return ifSuccessful(discard, { kind: "ADD_MODIFIER", modifier: {
         id: "arrow:" + id + ":" + s.effects.resolvedEffectIds.length, sourceCardId: id, targetCardId: target,
-        type: "power", mode: "delta", value: -1000 * total, duration: "permanent",
+        type: "power", mode: "delta", value: -1000 * total, duration: "turn",
       } });
     },
   },

@@ -22,6 +22,7 @@ import type { OperationalContextV2, OperationalLevelV2 } from "../operations/tel
 import { ReceiverAccessPolicyV2 } from "../access/receiverPolicyV2.js";
 
 import { RankedSeasonV2 } from "./RankedSeasonV2.js";
+import { classifyRankedDeckV2, rankedPrintsV2, type RankedPrintMap } from "./rankedArchetypesV2.js";
 
 interface WaitingEntryV2 extends MatchCriteriaV2 {
   session: ClientSession;
@@ -44,6 +45,7 @@ export class MatchCoordinatorV2 {
   private readonly onOperationalEvent?: (level: OperationalLevelV2, event: string, context?: OperationalContextV2) => void;
   private readonly receiverPolicy: ReceiverAccessPolicyV2;
   readonly rankings: RankedSeasonV2;
+  private readonly rankedPrints: RankedPrintMap;
   private readonly pendingRanked = new Map<ClientSession, WaitingEntryV2>();
   private rankedTimer?: ReturnType<typeof setInterval>;
   private readonly queue: WaitingEntryV2[] = [];
@@ -71,7 +73,8 @@ export class MatchCoordinatorV2 {
   }) {
     this.catalog = options.catalog;
     this.store = options.store;
-    this.rankings = new RankedSeasonV2(options.store);
+    this.rankedPrints = rankedPrintsV2(options.catalog);
+    this.rankings = new RankedSeasonV2(options.store, this.rankedPrints);
     this.connections = options.connections;
     this.disconnectGraceMs = options.disconnectGraceMs ?? 90_000;
     this.onOperationalEvent = options.onOperationalEvent;
@@ -232,6 +235,7 @@ export class MatchCoordinatorV2 {
           disconnectGraceMs: this.disconnectGraceMs,
           recoveryGraceMs: Math.max(0, record.recoveryDeadline - Date.now()),
           recovery,
+          rankedDecks: this.classifyDecks(record.creation.mode, players),
           onFinished: (id, fact) => { this.rankings.finished(fact); this.handleMatchFinished(id); },
           onOperationalEvent: (level, event, context) => this.onOperationalEvent?.(level, event, context),
         });
@@ -432,6 +436,8 @@ export class MatchCoordinatorV2 {
       mode,
       catalog: this.catalog,
       players,
+      openingOrder: "choice",
+      rankedDecks: this.classifyDecks(mode, players),
       persistence: this.store,
       connections: this.connections,
       disconnectGraceMs: this.disconnectGraceMs,
@@ -449,6 +455,13 @@ export class MatchCoordinatorV2 {
     void room.sendInitial(previousMatchId).then(started => {
       if (!started) this.releaseMatch(room.id);
     });
+  }
+
+  private classifyDecks(mode: "casual" | "ranked" | "private", players: [MatchParticipant, MatchParticipant]) {
+    if (mode === "ranked") return [
+      classifyRankedDeckV2(players[0].deck, this.rankedPrints),
+      classifyRankedDeckV2(players[1].deck, this.rankedPrints),
+    ] as const;
   }
 
   private createSandbox(
@@ -473,6 +486,7 @@ export class MatchCoordinatorV2 {
     const previousId = this.sandboxByOwner.get(session.userId);
     const room = new SandboxRoomV2({
       opponent: message.opponent,
+      openingOrder: message.openingOrder,
       ownerUserId: session.userId,
       ws: session.ws,
       catalog: this.catalog,

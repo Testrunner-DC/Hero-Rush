@@ -13,14 +13,19 @@ export function sortCardVariantsLowestFirst(cards: readonly Card[]): Card[] {
 
 const printIndexes = new WeakMap<readonly Card[], Map<string, Card>>();
 
-export function detailVariants(db: CardDatabase, card: Card): Card[] {
-  const ids = db.card_groups[card.card_no];
-  if (!ids?.length) return [card];
+export function cardPrintIndex(db: CardDatabase): ReadonlyMap<string, Card> {
   let index = printIndexes.get(db.cards);
   if (!index) {
     index = new Map(db.cards.map(print => [print.id, print]));
     printIndexes.set(db.cards, index);
   }
+  return index;
+}
+
+export function detailVariants(db: CardDatabase, card: Card): Card[] {
+  const ids = db.card_groups[card.card_no];
+  if (!ids?.length) return [card];
+  const index = cardPrintIndex(db);
   const variants = new Map([[card.id, card]]);
   for (const id of ids) {
     const variant = index.get(id);

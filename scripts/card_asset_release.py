@@ -8,6 +8,7 @@ Git history.  Derived objects are addressed by the SHA-256 of their source and
 shared by every release that references the same image. Optional English
 prints are read in place from original/en/<exact card.id>.<png|jpg|jpeg|webp>
 or the local archive registered by import_english_faces.py.
+Reviewed Chinese faces are read in place from a registered downloads manifest.
 """
 
 from __future__ import annotations
@@ -47,13 +48,14 @@ VARIANTS = {
 }
 MAX_TOTAL_BYTES = 300 * 1024 * 1024
 COMPACT_PROFILE = "webp-v2-70-74-77"
+FRAMED_PROFILE = "webp-portrait-1-70-74-77"
 COMPACT_QUALITY = {"thumbWebp": 70, "boardWebp": 74, "detailWebp": 77}
 
 
 def object_key(source_hash: str, profile: str | None) -> str:
     if profile is None:
         return source_hash
-    if profile != COMPACT_PROFILE or not re.fullmatch(r"[0-9a-f]{64}", source_hash):
+    if profile not in (COMPACT_PROFILE, FRAMED_PROFILE) or not re.fullmatch(r"[0-9a-f]{64}", source_hash):
         raise RuntimeError("invalid object profile or source hash")
     return sha256_bytes(f"{profile}:{source_hash}".encode("ascii"))
 SUPPORTED_SOURCE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
@@ -207,6 +209,79 @@ def pinned_english_face(asset_root: Path, card: dict[str, Any]) -> Path:
     return path
 
 
+def chinese_archive_records(
+    folder: Path, raw: bytes, cards: list[dict[str, Any]]
+) -> dict[str, dict[str, Any]]:
+    manifest = json.loads(raw)
+    rows, pending, counts = manifest["images"], manifest["pending"], manifest["counts"]
+    if (manifest["schema"] != 1 or manifest["source"]["language"] != "zh-CN" or not rows
+            or len(rows) != counts["images_ready_for_precheck"]
+            or len(pending) != counts["pending_prints"]
+            or len(rows) + len(pending) != counts["prints_archived"]):
+        raise RuntimeError("Expected a complete reviewed Chinese archive manifest")
+    pinned = {card["id"]: card for card in cards if card.get("archiveFace")}
+    pending_ids = {row["print_id"] for row in pending}
+    if (len(pending_ids) != len(pending) or not pending_ids <= pinned.keys()
+            or any(row["status"] != "pending-verification" for row in pending)):
+        raise RuntimeError("Invalid pending Chinese archive entries")
+    sources = {}
+    for row in rows:
+        card_id = row["print_id"]
+        card = pinned.get(card_id)
+        series = card_id[:4]
+        if (not card or card_id in sources or card_id in pending_ids
+                or row["status"] != "ready" or row["card_no"] != card["card_no"]
+                or row["rarity"] != card["rarity_code"] or row["zh_rarity"] != card["rarity_code"]
+                or row["series"] != series or row["file"] != f"images/{series}/{card_id}.png"
+                or not re.fullmatch(r"[0-9a-f]{64}", row["sha256"])
+                or any(type(row[key]) is not int or row[key] <= 0 for key in ("width", "height", "bytes"))):
+            raise RuntimeError(f"Invalid or duplicate Chinese archive print: {card_id}")
+        sources[card_id] = {**row, "path": archive_image(folder, row["file"])}
+    if sum(row["bytes"] for row in sources.values()) != counts["bytes_ready"]:
+        raise RuntimeError("Chinese archive byte count does not match its ready entries")
+    return sources
+
+
+def verify_chinese_source(record: dict[str, Any], data: bytes, digest: str) -> None:
+    if len(data) != record["bytes"] or digest != record["sha256"]:
+        raise RuntimeError(f"Chinese archive checksum mismatch: {record['print_id']}")
+    with Image.open(BytesIO(data)) as image:
+        if image.format != "PNG" or image.size != (record["width"], record["height"]):
+            raise RuntimeError(f"Chinese archive image format or dimensions mismatch: {record['print_id']}")
+
+
+def register_chinese_archive(asset_root: Path, folder: Path, apply: bool) -> dict[str, int]:
+    expected = child(child(asset_root.parent, "downloads"), folder.name)
+    if Path(os.path.abspath(folder)) != expected or not expected.is_dir():
+        raise RuntimeError("Choose a local Chinese archive directly under the sibling downloads directory")
+    raw = child(expected, "manifest.json").read_bytes()
+    _, cards = read_database()
+    sources = chinese_archive_records(expected, raw, cards)
+    for record in sources.values():
+        data = record["path"].read_bytes()
+        verify_chinese_source(record, data, sha256_bytes(data))
+        inspect_source(data, record["print_id"])
+    index = {"schema": 1, "folder": folder.name, "manifestHash": sha256_bytes(raw)}
+    path = child(child(asset_root, "original"), "chinese-archive.json")
+    if path.exists() and json.loads(path.read_bytes()) != index:
+        raise RuntimeError("Review the existing Chinese archive registration before replacing it")
+    if apply and not path.exists():
+        atomic_json(path, index)
+    return {"ready": len(sources), "registered": len(sources) if apply else 0}
+
+
+def chinese_sources(asset_root: Path, cards: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    index_path = child(child(asset_root, "original"), "chinese-archive.json")
+    if not index_path.exists():
+        return {}
+    index = json.loads(index_path.read_bytes())
+    folder = child(child(asset_root.parent, "downloads"), index["folder"])
+    raw = child(folder, "manifest.json").read_bytes()
+    if index["schema"] != 1 or sha256_bytes(raw) != index["manifestHash"]:
+        raise RuntimeError("Chinese archive changed, review its registration before building")
+    return chinese_archive_records(folder, raw, cards)
+
+
 def archive_sources(asset_root: Path) -> dict[str, int]:
     _, cards = read_database()
     archive_dir = child(asset_root, "original")
@@ -252,11 +327,26 @@ def archive_sources(asset_root: Path) -> dict[str, int]:
     return result
 
 
-def encode_variant(source: bytes, width: int, quality: int) -> bytes:
+def portrait_box(image: Image.Image) -> tuple[int, int, int, int]:
+    # Retain rounded corners. Ignore isolated nearly transparent edge pixels.
+    if "A" not in image.getbands() and "transparency" not in image.info:
+        return (0, 0, *image.size)
+    alpha = image.convert("RGBA").getchannel("A") if "A" not in image.getbands() else image.getchannel("A")
+    box = alpha.point(lambda v: 255 if v >= 128 else 0).getbbox()
+    if not box:
+        raise RuntimeError("empty card face")
+    return box
+
+
+def encode_variant(source: bytes, width: int, quality: int, framed: bool = False) -> bytes:
     with Image.open(BytesIO(source)) as image:
         rgba = image.convert("RGBA")
+        if framed:
+            rgba = rgba.crop(portrait_box(rgba))
+            if rgba.width > rgba.height:
+                rgba = rgba.transpose(Image.Transpose.ROTATE_90)
         target_width = min(width, rgba.width)
-        target_height = max(1, round(rgba.height * target_width / rgba.width))
+        target_height = max(1, round(target_width * (1041 / 746 if framed else rgba.height / rgba.width)))
         if (target_width, target_height) != rgba.size:
             rgba = rgba.convert("RGBa").resize(
                 (target_width, target_height), Image.Resampling.LANCZOS
@@ -312,7 +402,7 @@ def ensure_object(store_root: Path, source: bytes, source_hash: str, profile: st
         sizes = {}
         for name, config in VARIANTS.items():
             quality = COMPACT_QUALITY[name] if profile else int(config["quality"])
-            encoded = encode_variant(source, int(config["width"]), quality)
+            encoded = encode_variant(source, int(config["width"]), quality, profile == FRAMED_PROFILE)
             if len(encoded) > int(config["max_bytes"]):
                 raise RuntimeError(
                     f"{source_hash}:{name} is {len(encoded)} bytes, "
@@ -359,7 +449,7 @@ def version_and_hashes(entries: dict[str, Any]) -> tuple[str, set[str]]:
         if not isinstance(content_hash, str) or not re.fullmatch("[0-9a-f]{64}", content_hash):
             raise RuntimeError(f"{key}: invalid content hash")
         if "encoding" in metadata or "sourceHash" in metadata:
-            if metadata.get("encoding") != COMPACT_PROFILE or object_key(
+            if metadata.get("encoding") not in (COMPACT_PROFILE, FRAMED_PROFILE) or object_key(
                 str(metadata.get("sourceHash")), metadata["encoding"]
             ) != content_hash:
                 raise RuntimeError(f"{key}: inconsistent object fingerprint")
@@ -385,21 +475,36 @@ def build_release(asset_root: Path, max_total_bytes: int, concurrency: int,
     releases_root = child(asset_root, "releases")
     current_root = child(asset_root, "current")
     english = english_sources(source_dir, {str(card["id"]) for card in cards})
+    chinese = chinese_sources(asset_root, cards)
     entries: dict[str, Any] = {}
-    object_sources: dict[str, Path] = {}
+    object_sources: dict[str, tuple[Path, str | None]] = {}
 
-    def prepare(source_path: Path, key: str) -> dict[str, Any]:
+    def prepare(source_path: Path, key: str, chinese_record: dict[str, Any] | None = None) -> dict[str, Any]:
         source = source_path.read_bytes()
         source_hash = sha256_bytes(source)
+        if chinese_record is not None:
+            verify_chinese_source(chinese_record, source, source_hash)
         width, height = inspect_source(source, key)
-        object_sources.setdefault(source_hash, source_path)
-        return {"contentHash": object_key(source_hash, profile), "width": width, "height": height,
-                **({"sourceHash": source_hash, "encoding": profile} if profile else {})}
+        encoding = profile
+        if profile == COMPACT_PROFILE:
+            with Image.open(BytesIO(source)) as image:
+                left, top, right, bottom = portrait_box(image)
+            if (left, top, right, bottom) != (0, 0, width, height) or width > height:
+                width, height = sorted((right - left, bottom - top))
+                encoding = FRAMED_PROFILE
+        object_sources.setdefault(source_hash, (source_path, encoding))
+        return {"contentHash": object_key(source_hash, encoding), "width": width, "height": height,
+                **({"sourceHash": source_hash, "encoding": encoding} if encoding else {})}
 
     for card in cards:
         card_id = str(card["id"])
         pinned = card.get("archiveFace")
-        primary = prepare(pinned_english_face(asset_root, card) if pinned else locate_source(source_dir, card), card_id)
+        reviewed = chinese.get(card_id)
+        if reviewed:
+            primary = prepare(reviewed["path"], card_id, reviewed)
+        else:
+            primary_path = pinned_english_face(asset_root, card) if pinned else locate_source(source_dir, card)
+            primary = prepare(primary_path, card_id)
         entries[card_id] = {
             "cardId": card_id,
             "cardNo": str(card.get("card_no") or ""),
@@ -407,19 +512,20 @@ def build_release(asset_root: Path, max_total_bytes: int, concurrency: int,
             "legacyUrl": str(card.get("image_url") or ""),
             "variants": variant_paths(primary["contentHash"]),
         }
-        if pinned:
+        if pinned and not reviewed:
             entries[card_id]["primaryLanguage"] = "en"
-        elif card_id in english:
-            localized = prepare(english[card_id], f"{card_id}:en")
+        elif pinned or card_id in english:
+            english_path = pinned_english_face(asset_root, card) if pinned else english[card_id]
+            localized = prepare(english_path, f"{card_id}:en")
             entries[card_id]["localized"] = {"en": variant_paths(localized["contentHash"])}
             entries[card_id]["localizedMetadata"] = {"en": localized}
 
     sizes_by_hash: dict[str, dict[str, int]] = {}
     completed = 0
 
-    def build_object(item: tuple[str, Path]) -> tuple[str, dict[str, int]]:
-        source_hash, source_path = item
-        return object_key(source_hash, profile), ensure_object(store_root, source_path.read_bytes(), source_hash, profile)
+    def build_object(item: tuple[str, tuple[Path, str | None]]) -> tuple[str, dict[str, int]]:
+        source_hash, (source_path, encoding) = item
+        return object_key(source_hash, encoding), ensure_object(store_root, source_path.read_bytes(), source_hash, encoding)
 
     with ThreadPoolExecutor(max_workers=max(1, min(12, concurrency))) as executor:
         futures = [executor.submit(build_object, item) for item in object_sources.items()]
@@ -519,9 +625,19 @@ def audit_release(asset_root: Path, manifest_path: Path | None = None) -> dict[s
     entries = manifest["cards"]
     if set(entries) != expected_ids:
         failures.append("manifest card ids do not match public/cards.json")
+    chinese = chinese_sources(asset_root, cards)
     for card in cards:
         entry = entries.get(card["id"], {})
-        if card.get("archiveFace") and (entry.get("primaryLanguage") != "en" or entry.get("sourceHash", entry.get("contentHash")) != card["archiveFace"]):
+        if not card.get("archiveFace"):
+            continue
+        if entry.get("primaryLanguage") == "en":
+            english = entry
+        else:
+            english = entry.get("localizedMetadata", {}).get("en", {})
+            reviewed = chinese.get(card["id"])
+            if not reviewed or entry.get("sourceHash", entry.get("contentHash")) != reviewed["sha256"]:
+                failures.append(f"{card['id']}: wrong Chinese original")
+        if english.get("sourceHash", english.get("contentHash")) != card["archiveFace"]:
             failures.append(f"{card['id']}: wrong English original")
 
     calculated_version, _ = version_and_hashes(entries)
@@ -546,8 +662,12 @@ def audit_release(asset_root: Path, manifest_path: Path | None = None) -> dict[s
                     image.verify()
                 with Image.open(full) as image:
                     target = min(width, int(config["width"]))
-                    if image.format != "WEBP" or image.size != (target, max(1, round(height * target / width))):
+                    ratio = 1041 / 746 if entry.get("encoding") == FRAMED_PROFILE else height / width
+                    if image.format != "WEBP" or image.size != (target, max(1, round(target * ratio))):
                         failures.append(f"{card_id}:{name}: invalid format or dimensions")
+                    elif entry.get("encoding") and (image.width > image.height or
+                            portrait_box(image) != (0, 0, *image.size)):
+                        failures.append(f"{card_id}:{name}: untrimmed card or wrong orientation")
             except Exception as exc:  # noqa: BLE001 - audit should aggregate failures
                 failures.append(f"{card_id}:{name}: decode failed ({exc})")
             measured[name] = size
@@ -658,6 +778,9 @@ def main() -> int:
     parser.add_argument("--allow-c-drive", action="store_true", help=argparse.SUPPRESS)
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("archive", help="copy currently referenced compatibility images into the external archive")
+    chinese_parser = subparsers.add_parser("register-chinese", help="check a reviewed Chinese archive in place")
+    chinese_parser.add_argument("folder", type=Path)
+    chinese_parser.add_argument("--apply", action="store_true", help="register the checked archive without copying images")
     build_parser = subparsers.add_parser("build", help="build a content-addressed derived release")
     build_parser.add_argument("--max-total-bytes", type=int, default=MAX_TOTAL_BYTES)
     build_parser.add_argument("--concurrency", type=int, default=min(8, os.cpu_count() or 4))
@@ -673,6 +796,8 @@ def main() -> int:
     asset_root = assert_external_root(args.asset_root, args.allow_c_drive)
     if args.command == "archive":
         archive_sources(asset_root)
+    elif args.command == "register-chinese":
+        print(register_chinese_archive(asset_root, args.folder, args.apply))
     elif args.command == "build":
         build_release(asset_root, args.max_total_bytes, args.concurrency,
                       None if args.legacy_encoding else COMPACT_PROFILE, stage_only=args.stage_only)

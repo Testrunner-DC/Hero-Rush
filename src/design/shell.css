@@ -59,3 +59,5 @@
 .hra-wait{place-content:center;gap:12px}
 .hra-wait::before{content:"";width:56px;height:9px;transform:skew(-25deg);background:linear-gradient(90deg,var(--brand) 65%,transparent 65% 72%,var(--ink) 72% 86%,transparent 86% 92%,var(--ink) 92%)}
 .hra-tools>button[data-login]:hover{background:#fff483;color:var(--edge)}
+
+.hra-shell[data-page="battle"]:has(.hra-match) > .hra-mast {display:none}

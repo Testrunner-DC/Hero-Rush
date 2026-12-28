@@ -11,6 +11,11 @@ import { payToReturn } from "./secondHelpers";
 const enemyLowLevel = (s: GameStateV2, a: PlayerIndex) =>
   faceUpRoles(s, opponentOf(a)).filter(card => value(s, card, "level") <= 4);
 
+// 301.21.e, 304.2.e: a set card cannot establish a legal Lv1 placement.
+// Re-evaluate after payment, when the card in RETREAT has regained its type.
+const availableLv1 = (s: GameStateV2, a: PlayerIndex) => s.players[a].retreat.filter(card =>
+  s.cards[card].deckKind === "main" && value(s, card, "level") === 1 && !conflictsWithUniqueV2(s, a, card));
+
 function compulsory(choices: string[], amount: number, prompt: string) {
   const count = Math.min(amount, choices.length);
   return { choices, min: count, max: count, prompt };
@@ -42,7 +47,7 @@ export const bpSecondBase: EffectDefinitionV2[] = [
     cardNo: "BP02-052", effectId: "awaken-einherjar", label: "英灵觉醒", sourceZones: field,
     activation: "action", usage: "turn_once", ruleRefs: ["301.21", "301.38", "304.2"],
     contract: { cost: "retreat-set", target: "one-own-set", resolution: "enable-lv1-placement", duration: "instant" },
-    canActivate: (s, _a, id) => ready(s, id, "awaken-einherjar"),
+    canActivate: (s, a, id) => ready(s, id, "awaken-einherjar") && availableLv1(s, a).length > 0,
     targeting: (s, a) => one(s.players[a].baseCovered, "撤退1张我方基地盖卡"),
     buildOperations: (_s, _a, id, ids) => ifSuccessful({ kind: "RETREAT", cardIds: [ids[0]], sourceCardId: id },
       mark(id, "awaken-einherjar")),
@@ -53,8 +58,7 @@ export const bpSecondBase: EffectDefinitionV2[] = [
     contract: { cost: "none", target: "retreat-level-one", resolution: "place-face-up-in-base", duration: "instant" },
     eventFilter: (_s, _a, id, c) => eventOf(c, "CARDS_RETREATED")?.sourceCardId === id,
     condition: (s, a) => fieldChoices(s, a).includes("zone:base"),
-    targeting: (s, a) => one(s.players[a].retreat.filter(card =>
-      value(s, card, "level") === 1 && !conflictsWithUniqueV2(s, a, card)), "选择撤退区1张Lv1角色放置进基地"),
+    targeting: (s, a) => one(availableLv1(s, a), "选择撤退区1张Lv1角色放置进基地"),
     buildOperations: (_s, a, id, ids) => [{ kind: "MOVE_TO_BASE", cardId: ids[0], controller: a, face: "up", sourceCardId: id }],
   },
   {

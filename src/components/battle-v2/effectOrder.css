@@ -1,0 +1,35 @@
+.hra-cast.hra-order { width:min(94vw,344px); }
+.hra-order .hra-cast-face { width:min(70%,29dvh); }
+.hra-order .hra-cast-copy { padding:0 8px 10px; }
+.hra-order .hra-cast-heading { padding-left:6px; }
+.hra-order .hra-cast-heading b { font-size:14px; }
+.hra-order .hra-cast-heading button { font-size:22px; }
+.hra-order ol { overflow:auto; overscroll-behavior:contain; max-height:min(36dvh,350px); }
+.hra-order li { display:grid; grid-template-columns:minmax(0,1fr) 40px 40px; align-items:center; border-top:1px solid #fff2; }
+.hra-order li[data-active] { background:linear-gradient(100deg,#3c4d7b,#223052); }
+.hra-order li button { display:flex; align-items:center; justify-content:center; min-height:46px; }
+.hra-order li button:hover:enabled { background:#fff1; }
+.hra-order li button:disabled { opacity:.2; }
+.hra-order li button:first-child { gap:6px; text-align:left; justify-content:flex-start; }
+.hra-order i { font-size:17px; font-weight:900; color:#ffda65; min-width:21px; text-align:center; }
+.hra-order li button > span { flex:none; width:28px; }
+.hra-order li b { font-size:13px; overflow-wrap:anywhere; line-height:1.35; }
+.hra-order p { grid-column:1/-1; color:#eaf0ff; font-size:13px; line-height:1.45; padding:1px 10px 9px; }
+@media (max-height:690px) {
+  .hra-order .hra-cast-face { width:min(65%,24dvh); }
+}
+@media (max-height:540px) {
+  .hra-cast.hra-order { width:min(97vw,565px); grid-template-columns:minmax(0,34fr) minmax(0,66fr); }
+  .hra-order .hra-cast-face { width:min(95%,55dvh); }
+  .hra-order ol { max-height:45dvh; }
+}
+@media (max-width:1023px), (max-height:609px) {
+  .hra-order li { grid-template-columns:minmax(0,1fr) 44px 44px; }
+}
+
+.hra-order ol[data-optional] li { grid-template-columns:minmax(0,1fr) repeat(3,clamp(36px,10vw,40px)); }
+.hra-order li [data-skip] { color:#ff9da7; }
+.hra-order li button[data-skip][aria-pressed=true] { background:#b81438; color:white; }
+.hra-order li[data-skipped] > button:first-child { opacity:.65; }
+.hra-order li[data-skipped] > button:first-child > b { text-decoration:line-through; }
+.hra-order li[data-skipped] p { color:#ffc2c8; font-weight:800; }

@@ -8,6 +8,12 @@
   --accent: #ffcb4b;
   background-image: repeating-linear-gradient(-55deg, transparent 0 16px, #ffffff06 16px 19px);
 }
+.hra-pulse[data-arena-cue=effect][data-activation="action"] { color:#ff6249; }
+.hra-pulse[data-arena-cue=effect][data-activation="response"] { color:#73d9ff; }
+[data-arena-cue="intercept"] .hra-trail span {
+  animation-direction: reverse;
+  clip-path: polygon(0 50%, 22% 0, 15% 39%, 100% 31%, 86% 58%, 18% 62%, 24% 100%);
+}
 .hero-effect-presentation[data-activation="action"] { --accent: #ff8674; }
 .hero-effect-presentation[data-activation="response"] { --accent: #82d9ff; }
 .hero-effect-presentation-progress, .hra-effect-tag { background-color: var(--accent); }
@@ -72,7 +78,6 @@
 .hra-thrust { animation: hra-launch var(--beat) ease-in both; }
 .hra-pass { animation: hra-whip var(--beat) ease-out both; }
 .hra-disperse { animation: hra-erode var(--beat) ease-out both; }
-.hra-tracer { animation: hra-fade 400ms linear both; }
 @keyframes hra-fade { 0%,70% { opacity: 1 } to { opacity: 0 } }
 @keyframes hra-transfer { 0%,14% { transform: translateX(-100%) } to { transform: translateX(150%) } }
 @keyframes hra-crack {
@@ -91,9 +96,9 @@
   37%,100% { transform: translateY(8%); opacity: 0 }
 }
 @keyframes hra-land {
-  0%,26% { transform: scale(.1); opacity: 0 }
-  39% { transform: scale(.82); opacity: 1 }
-  to { transform: scale(1.26,.42); opacity: 0 }
+  0%,29% { transform:scale(.12,.4);opacity:0 }
+  32%,46% { transform:scale(.9,1.3);opacity:1 }
+  to { transform:scale(1.5,.38);opacity:0 }
 }
 @keyframes hra-parry {
   from { transform: translateY(8%) scaleX(.42); opacity: 0 }
@@ -148,16 +153,259 @@
 @keyframes hra-cut-in { from { transform: translateY(14px); opacity: 0 } to { transform: none; opacity: 1 } }
 @keyframes hra-rake { from { transform: translateX(-80%) } to { transform: translateX(80%) } }
 
-[data-arena-motion="off"] :is(.hra-tracer,.hra-pulse) { display: none; }
+[data-arena-motion="off"] .hra-pulse { display: none; }
 [data-arena-motion="off"].hero-game-result,
-[data-arena-motion="off"] :is(.hra-result-sheet,.hero-effect-presentation,.hero-effect-presentation-shine,.hero-effect-presentation-progress),
+[data-arena-motion="off"] :is(.hra-result-sheet,.hero-effect-presentation,.hero-effect-presentation-progress),
 [data-arena-motion="off"] .hra-result-heading::after { animation: none; }
-[data-arena-motion="off"] :is(.hero-effect-presentation-shine,.hero-effect-presentation-progress),
+[data-arena-motion="off"] .hero-effect-presentation-progress,
 [data-arena-motion="off"] .hra-result-heading::after { display: none; }
 [data-arena-motion="off"] :is([data-card-id],[data-hand-edge] .transition-transform) { transition: none; }
-@media (prefers-reduced-motion: reduce) {
-  .hra-tracer, .hra-pulse, .hero-effect-presentation-shine, .hero-effect-presentation-progress,
-  .hra-result-heading::after { display: none; }
-  .hra-result-sheet, [data-result] .hra-result-heading::after { animation: none; }
-  [data-arena-motion] :is([data-card-id],[data-hand-edge] .transition-transform) { transition: none; }
+
+/* Attack declaration indicates direction. The fracture belongs to resolution. */
+[data-arena-cue=attack] .hra-trail {height:80px;top:calc(50% - 40px)}
+[data-arena-cue=attack] .hra-trail span {
+  width:100%;background:linear-gradient(0deg,currentColor 36%,white 48% 54%,currentColor 65%);
+  clip-path:polygon(0 44%,53% 41%,13% 5%,82% 40%,65% 22%,100% 50%,41% 93%,71% 61%,0 72%,51% 53%);
+  animation:hra-strike var(--beat) linear both;
 }
+[data-arena-cue=attack] .hra-trail::before {
+  content:"";position:absolute;inset:0;
+  background:repeating-linear-gradient(2deg,#12142b 0 2px,transparent 2px 8px);
+  clip-path:polygon(0 0,100% 50%,0 100%,22% 46%);
+  animation:hra-strike var(--beat) linear both;
+}
+@keyframes hra-strike {
+  0%,30% {transform:translateX(-100%)}
+  48%,62% {transform:none}
+  82%,100% {transform:translateX(100%)}
+}
+.hra-pulse:is([data-arena-cue=hit],[data-arena-cue=breach])::before {
+  content:"";position:absolute;inset:6%;border-radius:50%;z-index:-1;
+  background:radial-gradient(var(--ink-chip) 1.3px,transparent 1.6px) 0 0/6px 6px;
+  mask-image:radial-gradient(black,transparent 70%);animation:hra-crack var(--beat) ease-out both;
+}
+
+.hra-flight {
+  position:absolute;transform:translate(-50%,-50%);opacity:0;pointer-events:none;
+  outline:1px solid #ffebaeab;box-shadow:0 8px 16px #05081894,0 0 12px #ffe8a546;border-radius:6%;background:#101529;
+}
+.hra-flight > img {width:100%;height:auto;border-radius:6%}
+.hra-flight [data-card-face] {width:100%;height:auto;display:block}
+
+/* The lower packet only exists during a real shuffle. */
+[data-pile=deck].hra-cutting > img {position:relative;z-index:1}
+[data-pile=deck].hra-cutting::before {
+  content:"";position:absolute;width:min(100%,74px);aspect-ratio:746/1041;
+  background:#111628 url('/assets/battle/card-back-main.png') center/cover;border-radius:5%;
+  box-shadow:2px 3px #e0e6f5,3px 5px #273351;pointer-events:none;
+  animation:hra-split 640ms var(--cut-delay) ease-out both;
+}
+@keyframes hra-split {
+  0%,100% {opacity:0;translate:0 0}
+  19%,78% {opacity:1;translate:3% 4%}
+  46% {opacity:1;translate:-42% 9%}
+}
+
+[data-motion-quality=lite] .hra-flight {box-shadow:none}
+[data-motion-quality=lite] .hra-pulse::before {display:none}
+
+.hra-pulse[data-arena-cue=effect]::after {
+  content:"";position:absolute;inset:18% -26%;z-index:-1;
+  background:repeating-linear-gradient(-10deg,currentColor 0 2px,transparent 2px 7px);
+  clip-path:polygon(2% 37%,39% 18%,28% 84%,0 93%,16% 74%,0 78%,25% 53%,0 60%,100% 14%,84% 31%,100% 28%,89% 45%,100% 42%,66% 69%,73% 18%);
+  animation:hra-focus var(--beat) ease-out both;
+}
+@keyframes hra-focus {
+  from {transform:scaleX(.52);opacity:0}
+  24%,58% {transform:scaleX(1);opacity:.85}
+  to {transform:scaleX(1.1);opacity:0}
+}
+[data-motion-quality=lite] .hra-pulse::after {display:none}
+
+/* The origin and endpoint are in board coordinates. Rotate just the ink. */
+.hra-pulse, .hra-pulse :is(.hra-fall,.hra-landing,.hra-pass,.hra-trail span) {animation-delay:var(--cue-lag,0ms)}
+.hra-pulse:is([data-arena-cue=deploy],[data-arena-cue=summon]) {
+  animation-name:hra-arrive;
+}
+@keyframes hra-arrive {
+  from {opacity:0}
+  15%,48% {opacity:1}
+  to {opacity:0}
+}
+.hra-vector {
+  position:absolute;top:50%;left:50%;height:0;
+  transform-origin:left center;pointer-events:none;
+}
+.hra-contact {
+  position:absolute;width:clamp(88px,14vw,194px);max-width:140%;height:auto;
+  top:0;right:0;translate:36% -50%;transform-origin:64% 50%;
+  animation:hra-contact var(--beat) linear both;
+  overflow:visible;
+}
+@keyframes hra-contact {
+  0%,45% {transform:scaleX(.24) scaleY(.5);opacity:0}
+  48%,62% {transform:scale(1.04);opacity:1}
+  85%,100% {transform:scaleX(1.2) scaleY(1.42);opacity:0}
+}
+[data-arena-cue=intercept] .hra-contact {
+  right:78%;animation-name:hra-guard-contact;
+}
+@keyframes hra-guard-contact {
+  0%,15% {transform:scale(.45);opacity:0}
+  19%,37% {transform:scale(1);opacity:1}
+  80%,100% {transform:scale(1.4);opacity:0}
+}
+
+.hra-pulse[data-arena-cue=attack] .hra-trail::after {
+  content:"";position:absolute;inset:0;animation:hra-strike var(--beat) linear both;
+  background:linear-gradient(90deg,transparent,#fff0ba 47%,white);
+  clip-path:polygon(0 13%,84% 41%,0 21%,82% 43%,12% 46%,98% 49%,65% 56%,6% 75%,66% 61%,0 92%,50% 68%,0 73%,62% 55%,8% 52%);
+}
+.hra-pulse:is([data-arena-cue=hit],[data-arena-cue=breach]) .hra-fracture {
+  animation:hra-fracture var(--beat) linear both;
+}
+@keyframes hra-fracture {
+  0% {transform:scale(.36);opacity:0}
+  7%,26% {transform:scale(1.06);opacity:1}
+  43% {transform:scale(1.13);opacity:.92}
+  100% {transform:scale(1.2);opacity:0}
+}
+.hra-flight[data-landing=field]::after {
+  content:"";position:absolute;inset:-9% -48%;pointer-events:none;
+  background:linear-gradient(0deg,#ffe392 0 16%,#fff 19% 22%,#ffbe43 28% 60%,transparent);
+  clip-path:polygon(0 62%,27% 78%,15% 37%,32% 70%,32% 81%,68% 81%,78% 47%,76% 73%,99% 57%,80% 80%,100% 87%,60% 91%,45% 88%,3% 93%,15% 85%);
+  animation:hra-deposit var(--flight-ms) var(--flight-delay) linear both;transform-origin:50% 82%;
+}
+@keyframes hra-deposit {
+  0%,70% {opacity:0;transform:scale(.4)}
+  72%,81% {opacity:1;transform:scale(1)}
+  to {opacity:0;transform:scale(1.35,.55)}
+}
+[data-motion-quality=lite] :is(.hra-flight,.hra-trail)::after,[data-motion-quality=lite] .hra-vector {display:none}
+
+.hra-pulse[data-impact] > svg,.hra-pulse[data-impact] .hra-contact {scale:var(--force)}
+.hra-pulse[data-impact] .hra-trail {scale:1 var(--force)}
+.hra-flight[data-impact]::after {scale:var(--force)}
+.hra-pulse[data-impact=light] .hra-trail::before,
+.hra-pulse[data-impact=light] .hra-shock-shell {display:none}
+.hra-pulse[data-impact=light] .hra-trail span {clip-path:polygon(0 43%,82% 37%,69% 12%,100% 50%,64% 85%,72% 62%,0 58%)}
+.hra-pressure {
+  position:absolute;inset:14% -14%;color:currentColor;transform-origin:50% 50%;
+  animation:hra-pressure var(--beat) var(--cue-lag,0ms) linear both;
+}
+.hra-pressure svg {display:block;width:100%;height:100%;overflow:visible}
+[data-arena-cue=summon] .hra-pressure {top:48%;bottom:-12%;animation-name:hra-crater}
+[data-arena-cue=summon][data-side=opponent] .hra-pressure {top:-12%;bottom:48%}
+[data-arena-cue=summon][data-impact] > svg {transform-origin:center;scale:var(--force) 1}
+[data-impact=massive] .hra-pressure {color:#ffc536;scale:1.25}
+[data-impact=massive] .hra-pressure svg {stroke-linecap:square}
+@keyframes hra-pressure {
+  0%,12% {opacity:0;transform:scale(1.24)}
+  29% {opacity:1;transform:scale(.65)}
+  48% {opacity:.9;transform:scale(1.08,.7)}
+  80%,100% {opacity:0;transform:scale(1.34,.5)}
+}
+@keyframes hra-crater {
+  0%,31% {opacity:0;transform:scale(.32,.12)}
+  34%,45% {opacity:1;transform:scale(.83,.35)}
+  100% {opacity:0;transform:scale(1.4,.6)}
+}
+[data-motion-quality=lite] .hra-pressure {display:none}
+
+/* One local accent per style, independent of attack strength. */
+.hra-pulse[data-tint=up] .hra-trail {color:#ffda4e}
+.hra-pulse[data-tint=down] .hra-trail {color:#e94a8c}
+.hra-pulse[data-tint=bind] .hra-trail {color:#52ecff}
+.hra-pulse[data-tint=bind] .hra-trail span {clip-path:polygon(0 22%,100% 22%,90% 38%,32% 38%,32% 68%,90% 68%,100% 84%,0 84%)}
+.hra-pulse[data-strike=ranged] .hra-trail {height:36px;top:calc(50% - 18px)}
+.hra-pulse[data-strike=ranged] .hra-trail span {
+  clip-path:polygon(0 47%,76% 39%,61% 14%,100% 50%,63% 86%,76% 62%,0 55%);
+  background:linear-gradient(90deg,transparent,currentColor 37%,#fff9dc 80%,#fff)
+}
+.hra-pulse[data-strike=ranged] .hra-trail::after {clip-path:polygon(12% 10%,70% 38%,22% 20%,4% 90%,69% 62%,0 99%)}
+.hra-pulse[data-strike=followUp] .hra-trail::after {
+  background:#ffde55;animation-name:hra-return-cut;
+  clip-path:polygon(6% 90%,68% 54%,40% 46%,100% 0,78% 37%,98% 50%,55% 63%);
+}
+@keyframes hra-return-cut {
+  0%,10% {transform:translateX(-100%)}
+  22%,35% {transform:none}
+  45%,100% {transform:translateX(100%)}
+}
+.hra-pulse[data-strike=quick] .hra-trail span {
+  clip-path:polygon(0 8%,99% 48%,57% 45%,25% 42%,100% 50%,1% 87%,75% 54%,17% 64%,65% 52%);
+}
+.hra-pulse[data-strike=airRaid] .hra-trail {opacity:.24}
+.hra-flyover {
+  position:absolute;bottom:0;height:clamp(54px,9vh,108px);width:100%;
+  animation:hra-flyover var(--beat) linear both;
+}
+@keyframes hra-flyover {
+  0%,21% {clip-path:inset(0 100% 0 0)}
+  48%,55% {clip-path:inset(0)}
+  88%,100% {clip-path:inset(0 0 0 100%)}
+}
+.hra-pierce {animation:hra-launch var(--beat) ease-in both}
+.hra-reverb {transform-origin:center;animation:hra-reverb var(--beat) ease-out both}
+@keyframes hra-reverb {
+  0%,28% {opacity:0;transform:scale(.44)}
+  37%,54% {opacity:1;transform:scale(.96)}
+  to {opacity:0;transform:scale(1.35)}
+}
+
+/* Float only the net outcome. Keep all pointer targets and labels stationary. */
+.hra-outcome {
+  position:absolute;pointer-events:none;translate:-50% -50%;text-align:center;isolation:isolate;
+  animation:hra-outcome 560ms linear both;display:grid;justify-items:center;
+  font-weight:900;font-style:italic;line-height:1.25;font-variant-numeric:tabular-nums;
+  color:#fff;
+}
+.hra-outcome svg {position:absolute;top:50%;width:100%;translate:0 -77%;overflow:visible;z-index:-1}
+.hra-outcome [data-tone=up] {color:#ffe274}
+.hra-outcome [data-tone=down] {color:#ff80af}
+.hra-outcome b {
+  background:#0b112bf2;border-inline-start:3px solid currentColor;
+  padding:2px 7px 2px 5px;font-size:13px;max-width:100%;font-weight:900;
+  clip-path:polygon(0 0,100% 0,calc(100% - 5px) 100%,0 100%);
+}
+.hra-outcome b[data-value=power] {font-size:22px;letter-spacing:-.6px}
+.hra-outcome b[data-value=attachment] {color:#70f9ff}
+.hra-outcome b[data-value=void] {color:#d2adff}
+.hra-outcome b[data-value=origin] {background:#ffd44d;color:#0e1834;border-color:white}
+@keyframes hra-outcome {
+  from {transform:translateY(8px) scale(.66);opacity:0}
+  9% {transform:translateY(-2px) scale(1.1);opacity:1}
+  16%,74% {transform:none;opacity:1}
+  to {transform:translateY(-16px);opacity:0}
+}
+[data-motion-quality=lite] .hra-outcome svg {display:none}
+[data-motion-quality=lite] .hra-outcome {animation-name:hra-fade}
+[data-motion-quality=lite] .hra-pulse[data-strike=airRaid] .hra-trail {opacity:1}
+[data-arena-motion=off] .hra-outcome {display:none}
+
+/* The sprite disappears into the receiving pile. Never clip its live tile. */
+.hra-flight[data-landing=void] {
+  outline-color:#c7adff;animation:hra-void var(--flight-ms) var(--flight-delay) linear both;
+}
+.hra-flight[data-landing=void]::after {
+  content:"";position:absolute;inset:-10%;background:linear-gradient(120deg,#7142d7,#fdf0ff,#7951f2);
+  clip-path:polygon(0 100%,44% 48%,16% 66%,88% 1%,53% 35%,100% 11%,39% 68%,76% 48%);
+  animation:hra-void-slice var(--flight-ms) var(--flight-delay) linear both;
+}
+@keyframes hra-void {
+  0%,70% {clip-path:polygon(0 0,100% 0,100% 100%,0 100%)}
+  87% {clip-path:polygon(77% 0,100% 0,100% 100%,0 100%)}
+  to {clip-path:polygon(100% 100%,100% 100%,100% 100%,100% 100%)}
+}
+@keyframes hra-void-slice {
+  0%,47% {opacity:0;transform:scale(.4)}
+  67%,95% {opacity:1;transform:scale(1)}
+}
+
+.hra-flight[data-rush-travel] { aspect-ratio:746/1041; }
+[data-timeline-shift] {
+  position:absolute; pointer-events:none; padding:0 10px; transform:translate(-50%,-50%) skew(-10deg);
+  font:italic 1000 26px/1.25 system-ui; color:#10172d; background:#ffda46;
+  box-shadow:3px 3px 0 #111934; border-left:3px solid white;
+}
+[data-timeline-shift=loss] { background:#c60e3c; color:white; }

@@ -10,12 +10,14 @@ import PaginationControls from "./PaginationControls";
 import { CARD_PAGE_SIZE, paginateItems } from "../utils/pagination";
 import { copyDeckText, deckShareLink } from "../utils/deckCode";
 import { analyzeDeck } from "../features/decks/deckAnalysis";
+import { stackDeckEntries } from "../features/decks/deckStacks";
 
 type DeckSortMode = "cost" | "power" | "distance" | "number";
 
-export default function DeckDetailView({ deck, onDownload, cardMap, db, onBack, onLoad, onDelete, onCopyCode }: {
-  deck: Deck; onDownload: () => void; cardMap: Map<string, Card>; db: CardDatabase;
+export default function DeckDetailView({ deck, onShowImage, cardMap, db, onBack, onLoad, onDelete, onCopyCode, publicPath }: {
+  deck: Deck; onShowImage: () => void; cardMap: Map<string, Card>; db: CardDatabase;
   onBack: () => void; onLoad: () => void; onDelete?: () => void; onCopyCode: () => Promise<boolean>;
+  publicPath?: string;
 }) {
   const { locale, t } = useLocale();
   const cardText = useCardText();
@@ -40,7 +42,7 @@ export default function DeckDetailView({ deck, onDownload, cardMap, db, onBack, 
   }, [copied]);
 
   const handleShare = async () => {
-    const url = deckShareLink(deck, window.location.origin);
+    const url = publicPath ? new URL(publicPath, window.location.origin).href : deckShareLink(deck, window.location.origin);
     if (await copyDeckText(url, t("Copy the deck link", "复制以下链接分享卡组", "คัดลอกลิงก์เด็ค"))) {
       alert(t("Deck link copied!", "分享链接已复制到剪贴板!", "คัดลอกลิงก์เด็คแล้ว"));
     }
@@ -49,7 +51,7 @@ export default function DeckDetailView({ deck, onDownload, cardMap, db, onBack, 
   const stats = useMemo(() => analyzeDeck(deck, cardMap, db), [deck, cardMap, db]);
   const sortedCards = useMemo(() => {
     const arr = [...stats.cards];
-    arr.sort((a, b) => {
+    arr.sort(({ card: a }, { card: b }) => {
       let cmp = 0;
       switch (sortMode) {
         case "cost": cmp = a.cost - b.cost; break;
@@ -72,7 +74,8 @@ export default function DeckDetailView({ deck, onDownload, cardMap, db, onBack, 
     setCardPage(1);
   }, [deck, sortMode, sortAsc]);
 
-  const displayCard = selectedCardDetail ?? sortedCards[0] ?? null;
+  const displayCard = selectedCardDetail ?? sortedCards[0]?.card ?? null;
+  const rushStacks = stackDeckEntries(deck.rush_deck ?? []);
   const isValid = stats.valid;
   const colorLabel = stats.attrDistribution.map((a) => attributeLabel(a.name, locale)).join("丨");
   const author: string = deck.author_nickname || t("Local deck", "本地卡组", "เด็คในเครื่อง");
@@ -94,10 +97,12 @@ export default function DeckDetailView({ deck, onDownload, cardMap, db, onBack, 
           </button>
           <h1 className="text-xl font-bold text-stone-800 truncate">{deckLabel(deck.name, locale)}</h1>
         </div>
-        <div className="flex items-center gap-1.5 text-xs text-stone-400 pl-6">
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--muted)] pl-6">
           <span>{author}</span>
+          {deck.user_id && <span className="break-all">· ID {deck.user_id}</span>}
           {formattedDate && (<><span>·</span><span>{formattedDate}</span></>)}
         </div>
+        {deck.description && <p className="pl-6 text-sm text-[var(--ink)]">{deck.description}</p>}
         <div className="flex flex-wrap items-center gap-4 pl-6">
           {stats.attrDistribution.length > 0 && (
             <div className="flex items-center gap-1 flex-shrink-0">
@@ -115,7 +120,7 @@ export default function DeckDetailView({ deck, onDownload, cardMap, db, onBack, 
             <button onClick={onLoad} className="px-3 py-1.5 rounded-lg text-xs font-medium bg-red-600 text-white hover:bg-red-500 transition whitespace-nowrap">{t("Open in builder", "加入组卡器", "เปิดในหน้าจัดเด็ค")}</button>
             <button onClick={handleShare} className="px-3 py-1.5 rounded-lg text-xs font-medium border border-stone-200 text-stone-500 hover:text-stone-700 hover:bg-stone-50 transition whitespace-nowrap">{t("Share", "分享", "แชร์")}</button>
             <button onClick={handleCopy} className="px-3 py-1.5 rounded-lg text-xs font-medium border border-stone-200 text-stone-500 hover:text-stone-700 hover:bg-stone-50 transition whitespace-nowrap">{copied ? t("Copied!", "已复制!", "คัดลอกแล้ว") : t("Copy code", "复制卡组码", "คัดลอกรหัส")}</button>
-            <button onClick={onDownload} className="px-3 py-1.5 rounded-lg text-xs font-medium border border-stone-200 text-stone-500 hover:text-stone-700 hover:bg-stone-50 transition whitespace-nowrap">{t("Deck image", "卡组图", "ภาพเด็ค")}</button>
+            <button type="button" aria-haspopup="dialog" onClick={onShowImage} className="hra-deck-image-link">{t("Deck image", "卡组图", "ภาพเด็ค")}</button>
             {onDelete && (
               <button onClick={onDelete} className="px-3 py-1.5 rounded-lg text-xs font-medium border border-red-300 text-red-500 hover:bg-red-50 transition whitespace-nowrap">{t("Delete", "删除", "ลบ")}</button>
             )}
@@ -164,19 +169,20 @@ export default function DeckDetailView({ deck, onDownload, cardMap, db, onBack, 
             ) : (
               <>
                 <div className="grid grid-cols-4 sm:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-10 gap-2">
-                  {cardPagination.items.map((card, idx) => (
-                    <button key={`${card.card_no}-${cardPagination.page}-${idx}`} type="button" className="flex min-w-0 flex-col items-center cursor-pointer group"
+                  {cardPagination.items.map(({ card, count }) => (
+                    <button key={card.card_no} type="button" className="flex min-w-0 flex-col items-center cursor-pointer group"
                       onClick={() => {
                         setSelectedCardDetail(card);
                         if (window.matchMedia("(width < 1024px)").matches) setExpandedPrint(card);
                       }}>
                       <div className="w-full">
-                        <div className={`w-full aspect-[746/1041] rounded overflow-hidden bg-gray-100 border-2 transition ${selectedCardDetail?.card_no === card.card_no ? "border-red-500 shadow-md" : "border-stone-200 group-hover:border-red-400 group-hover:shadow-md"}`}>
+                        <div className={`relative w-full aspect-[746/1041] rounded overflow-hidden bg-gray-100 border-2 transition ${selectedCardDetail?.card_no === card.card_no ? "border-red-500 shadow-md" : "border-stone-200 group-hover:border-red-400 group-hover:shadow-md"}`}>
                           {card.image_url ? (
                             <LocalizedCardFace card={card} intent="thumb" />
                           ) : (
                             <div className="w-full h-full flex items-center justify-center text-[10px] text-gray-400">{t("Unavailable", "暂无", "ไม่มี")}</div>
                           )}
+                          <b className="hra-deck-copy-count">×{count}</b>
                         </div>
                       </div>
                       <span className="text-[10px] text-stone-700 mt-1 text-center leading-tight truncate w-full group-hover:text-red-600 transition">{cardText(card).name}</span>
@@ -193,6 +199,14 @@ export default function DeckDetailView({ deck, onDownload, cardMap, db, onBack, 
                 />
               </>
             )}
+            <section className="mt-4 border-t border-[var(--line)] pt-3">
+              <h2 className="mb-2 text-sm font-bold text-[var(--ink)]">{t("Rush Points", "冲击卡", "รัชพอยต์")}</h2>
+              {rushStacks.length ? <ul className="flex flex-wrap gap-2">{rushStacks.map(({ card_no, count }) => {
+                const card = cardMap.get(card_no);
+                return <li key={card_no}><button className="flex items-center gap-2 bg-[var(--surface)] px-2 py-1 text-xs" type="button"
+                  disabled={!card} onClick={() => { if (card) setExpandedPrint(card); }}>{card_no}<b className="text-[var(--ink)]">×{count}</b></button></li>;
+              })}</ul> : <p className="text-xs text-[var(--muted)]">{t("Automatic selection", "自动配置冲击卡", "เลือกรัชพอยต์อัตโนมัติ")}</p>}
+            </section>
           </div>
 
           <div className="lg:flex-[20] lg:min-w-[220px] lg:max-w-[280px] max-lg:order-3">

@@ -2,6 +2,10 @@ import { useRef, useState } from "react";
 import type { PublicBoardV2 as Board } from "@hero-rush/protocol";
 import { battleLabel } from "../../i18n/battle";
 import { useLocale } from "../../i18n/locale";
+import { cardPrintIndex } from "../../utils/cardVariants";
+import type { CardDatabase } from "@hero-rush/game-core/card";
+import { loadCardCatalogResource } from "../../features/cards/cardCatalogResource";
+import LocalizedCardFace from "../LocalizedCardFace";
 import CardImage from "../CardImage";
 
 const lanes = ["flankLeft", "vanguard", "rear", "flankRight", "base"] as const;
@@ -16,10 +20,17 @@ export default function PublicBoardV2({ board, names, onInspect }: {
   const { t } = useLocale();
   const [flipped, setFlipped] = useState(false);
   const [print, setPrint] = useState("");
+  const [catalog, setCatalog] = useState<CardDatabase>();
+  const cards = catalog && cardPrintIndex(catalog);
+  const detail = print && cards?.get(print);
+  function requestCatalog() {
+    if (!catalog) void loadCardCatalogResource().then(setCatalog).catch(() => {});
+  }
   const dialog = useRef<HTMLDialogElement>(null);
   function inspect(id: string) {
     onInspect?.();
     setPrint(id);
+    requestCatalog();
     dialog.current?.showModal();
   }
   function lane(side: Side, zone: Zone) {
@@ -29,7 +40,10 @@ export default function PublicBoardV2({ board, names, onInspect }: {
       {side[zone].map(([id, power], index) =>
         <button key={index} type="button" onClick={() => inspect(id)} title={id}
           className="mx-auto w-[90%] max-w-[4.5rem] rounded text-xs text-white hover:bg-white/10">
-          <CardImage className="aspect-[5/7] w-full rounded object-contain" cardId={id} alt={id} />
+          {cards?.has(id)
+            ? <LocalizedCardFace card={cards.get(id)!} intent="thumb" className="w-full rounded" />
+            : <CardImage className="aspect-[746/1041] w-full rounded object-fill" cardId={id} alt={id}
+              onLoad={event => { if (event.currentTarget.dataset.artOnly) requestCatalog(); }} />}
           <span className="font-bold tabular-nums">{power}</span>
         </button>)}
       {!side[zone].length && <span className="py-2 text-slate-500" aria-hidden>—</span>}
@@ -38,7 +52,9 @@ export default function PublicBoardV2({ board, names, onInspect }: {
   return <section className="my-3 min-w-0 rounded-lg bg-slate-900 p-2 text-white sm:p-3"
     aria-label={t("Public board", "公开场面", "สนามที่เปิดเผย")}>
     <div className="flex items-center justify-between gap-2 text-xs text-slate-300">
-      <span>{t("Turn " + board.turn, "第 " + board.turn + " 回合", "เทิร์น " + board.turn)}</span>
+      <span>{board.chooser !== undefined ? names[board.chooser] + t(" chooses turn order", " 获得先后手选择权", " ได้เลือกลำดับเล่น")
+        : board.first !== undefined ? names[board.first] + t(" goes first"," 先攻"," เล่นก่อน")
+        : t("Turn " + board.turn, "第 " + board.turn + " 回合", "เทิร์น " + board.turn)}</span>
       <button className="min-h-9 px-2 hover:text-white" type="button" onClick={() => setFlipped(value => !value)}>
         <span aria-hidden>⇅ </span>{t("Flip board", "翻转棋盘", "พลิกสนาม")}
       </button>
@@ -64,7 +80,7 @@ export default function PublicBoardV2({ board, names, onInspect }: {
     })}
     <dialog ref={dialog} aria-label={print} className="m-auto w-fit max-w-[95vw] rounded-lg bg-slate-900 p-2 text-white backdrop:bg-black/75"
       onClose={() => setPrint("")} onClick={event => { if (event.target === dialog.current) dialog.current.close(); }}>
-      {print && <CardImage cardId={print} intent="detail" alt={print} className="max-h-[78dvh] max-w-[88vw] rounded object-contain" />}
+      {detail ? <LocalizedCardFace card={detail} intent="detail" className="w-[min(55dvh,88vw)]" /> : print && <CardImage cardId={print} intent="detail" alt={print} className="aspect-[746/1041] w-[min(55dvh,88vw)] rounded object-fill" />}
       <div className="flex items-center justify-between gap-4 px-2 text-sm"><span>{print}</span>
         <button type="button" className="min-h-11 px-2" onClick={() => dialog.current?.close()}>{t("Close", "关闭", "ปิด")}</button>
       </div>

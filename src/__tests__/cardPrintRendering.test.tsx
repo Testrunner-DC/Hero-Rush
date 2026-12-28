@@ -77,7 +77,7 @@ describe("print-specific card images", () => {
     ]) {
       expect(html).toContain(`src="/test/${face}/H/detail.webp"`);
       expect(html).toContain(`data-face-language="${face}"`);
-      expect(html).toContain(`data-print-language="${high.id}"`);
+      expect(html).not.toContain("data-print-language");
       expect(html).toContain(`data-full-card="${high.id}"`);
       expect(html).not.toMatch(/hr-compact-card|data-face-pending|\/legacy\/|\/L\//);
     }
@@ -87,6 +87,8 @@ describe("print-specific card images", () => {
     const fallback = render(<CardVariantImage variants={[low]} intent="detail" />);
     expect(fallback).toContain('src="/test/zh/L/detail.webp"');
     expect(fallback).not.toContain("/en/H/");
+    expect(fallback.includes("data-art-only")).toBe(locale !== "zh");
+    if (locale !== "zh") expect(fallback).not.toContain('data-face-language="zh"');
     expect(request).toHaveBeenCalledOnce();
   });
 

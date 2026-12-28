@@ -1,9 +1,11 @@
+import { CombatSummary } from "./BattleCombatV2";
 import { useLocale } from "../../i18n/locale";
 import { battleLabel } from "../../i18n/battle";
 import type { BattleViewV2, PlayerIndex, PlayerViewV2 } from "@hero-rush/game-core";
 
 export function flowLabel(kind: BattleViewV2["flow"]["kind"]): string {
   const labels: Partial<Record<BattleViewV2["flow"]["kind"], string>> = {
+    SETUP_ORDER: "决定先后手",
     SETUP_MULLIGAN: "起始调度",
     TURN_START: "回合开始",
     ACTION: "行动阶段",
@@ -80,26 +82,17 @@ export function PhaseRailV2({ view, steps, selfSeat }: { view: BattleViewV2; ste
     : kind.startsWith("BATTLE_") ? "战斗" : flowLabel(kind);
   const activeSide = view.activePlayer === selfSeat ? "self" : "opponent";
   return (
-    <section className="min-h-0 flex-1 overflow-y-auto px-4 py-4 scrollbar-thin" data-active-side={activeSide} data-ui-contract="hero-rush-v2-vertical-phase-rail">
-      <h2 className="mb-3 flex items-center justify-between gap-1 font-semibold">
-        <span className="text-xs text-slate-500">{t("Turn", "回合", "เทิร์น")} {view.turnNumber}</span>
-        <span className={activeSide === "self" ? "text-red-700" : "text-blue-700"}>{battleLabel(flowLabel(kind), t)}</span>
-      </h2>
-      <ol className="relative grid gap-1 before:absolute before:inset-y-4 before:left-3 before:w-px before:bg-slate-200">
-        {steps.map((step) => {
-          const active = current === step.label;
-          const reminder = step.role === "reminder";
-          return (
-            <li key={step.label} aria-current={active ? "step" : undefined}
-              data-phase-role={step.role ?? "phase"}
-              title={reminder ? t("Formation reminder", "战区调整提醒", "เตือนให้จัดทัพ") : undefined}
-              className={`relative flex min-h-8 items-center gap-3 rounded-md pl-2 text-[13px] ${active ? activeSide === "self" ? "bg-red-50 font-bold text-red-700" : "bg-blue-50 font-bold text-blue-700" : "text-slate-500"}`}>
-              <span aria-hidden="true" className={`size-[9px] rotate-45 ${active ? "bg-current" : reminder ? "border border-slate-300 bg-white" : "bg-slate-200"}`} />
-              {battleLabel(step.label, t)}
-            </li>
-          );
-        })}
-      </ol>
+    <section className="hra-phase-strip" data-active-side={activeSide} data-ui-contract="hero-rush-v2-phase-strip">
+      <h2>{t("Turn", "回合", "เทิร์น")} {view.turnNumber}</h2>
+      {view.combat?.target ? <CombatSummary combat={view.combat} view={view} /> : <ol aria-label={battleLabel(flowLabel(kind), t)}>
+        {steps.map(step => (
+          <li key={step.label} aria-current={current === step.label ? "step" : undefined}
+            data-phase-role={step.role ?? "phase"}>
+            {battleLabel(step.label, t)}
+          </li>
+        ))}
+      </ol>}
+      <strong>{battleLabel(flowLabel(kind), t)}</strong>
     </section>
   );
 }

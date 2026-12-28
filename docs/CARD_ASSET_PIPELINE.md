@@ -46,6 +46,10 @@ objects/<哈希前两位>/<64位SHA-256>/detail-960.webp
 | `board-480.webp` | 480px | 对战场、手牌、基地 |
 | `detail-960.webp` | 960px，不放大原图 | 悬停、侧栏、详情弹窗 |
 
+## 卡图边界
+
+构建时以透明度 128 为界测量卡体外接矩形。仅当有外部留白或图像横置时才采用 `webp-portrait-1-70-74-77`，去掉外围透明带，横图逆时针旋转 90 度，再按 746 ∶ 1041 生成三档。保留圆角和原图，不在浏览器逐帧读像素。其他印次复用既有内容地址，展示时填满同一规格的容器。短卡仍只在战场布局中裁切，详情使用整卡。
+
 ## 英泰共用一张英文卡图
 
 ### P20 按清单登记英文原包
@@ -59,7 +63,7 @@ objects/<哈希前两位>/<64位SHA-256>/detail-960.webp
 .venv\Scripts\python.exe -B scripts/card_asset_release.py audit
 ```
 
-保持一个 5177 开发预览，使用本机已有的 Playwright 和 Chrome 运行 `node scripts/smoke_english_archive.mjs <Playwright目录> <Chrome可执行文件>`。测试检查三语图档路径以及 BP01-050-R 详情实际加载的图片。此项测试需要已构建的英文资源。
+保持一个 5177 开发预览，使用本机已有的 Playwright 和 Chrome 运行 `node scripts/smoke_english_archive.mjs <Playwright目录> <Chrome可执行文件>`。测试检查三语图档路径、BP01-050-R 详情实际加载的图片，以及中文归档的异画与待确认印次。此项测试需要已构建的中英文资源。
 
 导入时逐文件核对字节数和 SHA-256。匹配的印次还要通过卡号、角色数值与颜色或冲击点类型、PNG 解码、尺寸和图稿抽样检查。图稿比较只使用去除边缘、排除文字区的小样。生成物保留完整卡面。异罕贵或同号多图的人工判断绑定本批清单摘要，其他清单不会沿用这些决定。详见[本批核对记录](CARD_REFERENCE_AUDIT.md)。
 
@@ -78,7 +82,20 @@ objects/<哈希前两位>/<64位SHA-256>/detail-960.webp
 2. 本机 Vite 开发模式下刷新页面即可检查缺图补入结果。仅回环连接可读取清单登记的预览文件。已发布的英文分档优先，替换已发布版本时须重建清单。本机临时资源不会传给 CDN、写入 Git 或打包进前端。
 3. 运行 `npm run cards:assets:build` 和 `npm run cards:assets:audit` 生成并检查外置资源。测试可运行 `.venv\Scripts\python.exe -B -m unittest scripts.test_card_asset_release`。清单中的 `variants` 保留中文，`localized.en` 给出三档路径，`localizedMetadata.en` 记录来源哈希、尺寸和派生字节数。版本计算纳入英文来源，旧中文清单仍有效。
 4. 同一文件跨语言及印次按 SHA-256 只保留一组分档。生成、传输清单、服务端检查、审计和历史回收均须计入英文对象。英文和泰文共享资源，不生成泰文副本或短卡图。
-5. 查卡、构筑、导出及对战均按印刷 ID 选图。中文优先中文图，英文与泰文优先英文图。首选语言缺图或各档均加载失败，改用同一印次另一语言的原图。保留原图文字，仅在所有图片都不可用时显示角色摘要。卡外说明随语言切换。导出为保证画布可读，仅绘制同源图片。
+5. 查卡、构筑、导出及对战均按印刷 ID 选图。中文优先中文图，英文与泰文优先英文图。缺图或各档均加载失败时，另一语言只能提供同一印次上部插画，卡面文字按设置排版。详情不能跨语言切换。卡外说明随语言切换。导出为保证画布可读，仅绘制同源图片。
+
+### 按清单登记审核通过的中文原图
+
+对于目录中原先只绑定英文原图的印次，可以从同级 `downloads` 登记已审核的中文归档。先做只读预检，再登记并生成候选版本。
+
+```powershell
+.venv\Scripts\python.exe -B scripts/card_asset_release.py register-chinese "..\downloads\zh-official-20261228"
+.venv\Scripts\python.exe -B scripts/card_asset_release.py register-chinese "..\downloads\zh-official-20261228" --apply
+npm run cards:assets:build -- --stage-only
+npm run cards:assets:audit -- --manifest "..\assets\releases\<assetVersion>\card-assets.manifest.json"
+```
+
+只读取归档 `images` 中状态为 `ready` 的条目。登记写入 `original/chinese-archive.json` 记录原包及清单哈希，构建复验每张图的哈希。中文图使用 `variants`，原有英文图使用 `localized.en`，印次 ID 和卡文沿用卡牌目录。本批登记 298 个印次。归档 `BINDINGS.md` 记录了 CB01-007-CR-v1 的中英文异画及各自来源，LP01-078-MR 仍按待确认印次使用英文图。本机已启用清单 `652d43106db0ba452ffaf83a7f57a4ddb1e2f426599a54085f3ade0f881fc2a5`，三档派生图共 294,919,180 字节。现用清单与审核过的候选文件逐字节一致，已保留上一版 `b5b8ea91`。此切换仅限本地。
 
 ## 本地流程
 
