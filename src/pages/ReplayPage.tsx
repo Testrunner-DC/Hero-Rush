@@ -29,6 +29,7 @@ function AccountHistory({ token }: { token: string }) {
     game_rule: t("Game complete", "规则终局", "จบตามกฎ"),
     surrender: t("Concession", "投降", "ยอมแพ้"),
     disconnect_timeout: t("Connection timed out", "断线超时", "หมดเวลาเชื่อมต่อ"),
+    action_timeout: t("Action timed out", "操作超时", "หมดเวลาดำเนินการ"),
     recovery_timeout: t("Resume timed out", "恢复超时", "หมดเวลากลับเข้าเกม"),
   };
   const [filter, setFilter] = useState(allHistory);

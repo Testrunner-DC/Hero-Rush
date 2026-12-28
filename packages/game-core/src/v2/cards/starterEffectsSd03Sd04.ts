@@ -1,6 +1,7 @@
-import { battleBaseDestinations, battleRoles, eventOf, faceUpRoles, fieldChoices, hasFeature, openFieldZones, opponentOf, parseZone, useKey, zoneChoice } from "../effects/selectors";
+import { hasEffectMoveTarget, movableToBase, movementOperation, movementTargeting } from "../effects/battleBaseTargets";
+import { canMoveByEffect, battleRoles, eventOf, faceUpRoles, fieldChoices, hasFeature, openFieldZones, opponentOf, useKey } from "../effects/selectors";
 import { coverableDeckCount, coverDeckTop, drawThenDiscard, fieldPlacement, ifSuccessful, turnModifier } from "../effects/combinations";
-import type { AtomicOperationV2, BattleBaseLocationV2, FieldZoneV2, GameStateV2, PlayerIndex } from "../model";
+import type { AtomicOperationV2, FieldZoneV2, GameStateV2, PlayerIndex } from "../model";
 import { effectiveValueV2 } from "../effects/atomicOps";
 import { registerEffectV2, type EffectContextV2, type EffectDefinitionV2 } from "../effects/registry";
 
@@ -10,26 +11,14 @@ const usedCount = (state: GameStateV2, source: string, effectId: string): number
 const markUse = (state: GameStateV2, source: string, effectId: string, limit = 1): AtomicOperationV2 => ({ kind: "MARK_EFFECT_USED", key: limit === 1 ? useKey(source, effectId) : useKey(source, effectId, usedCount(state, source, effectId) + 1) });
 const modifier = turnModifier("starter", "delta");
 
-function movementTargeting(state: GameStateV2, actor: PlayerIndex, roles: string[]) {
-  const movable = roles.filter((id) => battleBaseDestinations(state, actor, id).length > 0);
-  const destinations = [...new Set(movable.flatMap((id) => battleBaseDestinations(state, actor, id)))];
-  return { choices: [...movable, ...destinations.map(zoneChoice)], min: 2, max: 2, prompt: "选择 1 张角色及其战基移动目的地", choiceKind: "mixed" as const };
-}
-
-function validateMovement(state: GameStateV2, actor: PlayerIndex, selected: readonly string[]): string | null {
-  const cards = selected.filter((id) => Boolean(state.cards[id]));
-  const zones = selected.filter((id) => id.startsWith("zone:"));
-  if (cards.length !== 1 || zones.length !== 1) return "必须选择 1 张角色和 1 个目的地";
-  return battleBaseDestinations(state, actor, cards[0]).includes(parseZone(zones[0])) ? null : "该角色不能向所选位置进行战基移动";
-}
-
-function movementOperation(selected: readonly string[]): AtomicOperationV2 {
-  return { kind: "MOVE_BATTLE_BASE", cardId: selected.find((id) => !id.startsWith("zone:"))!, destination: parseZone(selected.find((id) => id.startsWith("zone:"))!) };
-}
-
 const eligibleAllies = (state: GameStateV2, actor: PlayerIndex) =>
   state.players[actor].hand.filter(id => hasFeature(state, id, "复仇者联盟"));
 const sourceOnly = (_state: GameStateV2, _actor: PlayerIndex, source: string) => [source];
+const wingTargets = (s: GameStateV2, a: PlayerIndex) => {
+  const enemy = opponentOf(a);
+  const { flankLeft, flankRight } = s.players[enemy].field;
+  return movableToBase(s, enemy).filter(id => (flankLeft.includes(id) || flankRight.includes(id)) && effectiveValueV2(s, id, "level") <= 4);
+};
 
 function retreatedFromField(context: EffectContextV2 | undefined, source: string): boolean {
   const event = eventOf(context, "CARDS_RETREATED");
@@ -42,7 +31,7 @@ function banishSelfThen(source: string, ...next: AtomicOperationV2[]): AtomicOpe
 
 const definitions: EffectDefinitionV2[] = [
   {
-    cardNo: "SD03-001", effectId: "supreme-watch-copy-power", label: "至高守望",
+    cardNo: "SD03-001", effectId: "supreme-watch-copy-power", referenceOnly: true, label: "至高守望",
     contract: { cost: "none", target: "enemy-face-up-role", resolution: "add-enemy-power-to-source", duration: "turn" },
     trigger: "CHARACTER_PLACED", sourceZones: ["field", "base"], ruleRefs: ["301.41", "304.1"],
     eventFilter: (_s, _a, source, c) => selfPlaced(c, source),
@@ -55,9 +44,9 @@ const definitions: EffectDefinitionV2[] = [
     contract: { cost: "none", target: "enemy-flank-level-at-most-four", resolution: "move-to-base-then-cover-if-four-or-more", duration: "instant" },
     trigger: "CHARACTER_PLACED", sourceZones: ["field", "base"], ruleRefs: ["301.12", "301.20", "301.32", "304.1"],
     eventFilter: (_s, _a, source, c) => selfPlaced(c, source),
-    condition: (s, a) => ["flankLeft", "flankRight"].some((z) => s.players[opponentOf(a)].field[z as FieldZoneV2].some((id) => effectiveValueV2(s, id, "level") <= 4)) && baseCount(s, opponentOf(a)) < 6,
-    targeting: (s, a) => ({ choices: [...s.players[opponentOf(a)].field.flankLeft, ...s.players[opponentOf(a)].field.flankRight].filter((id) => effectiveValueV2(s, id, "level") <= 4), min: 1, max: 1, prompt: "选择敌方侧翼区 1 张 Lv4 或以下角色移动至基地" }),
-    buildOperations: (s, a, _source, targets) => [{ kind: "MOVE_TO_BASE", cardId: targets[0], face: "up" }, ...(baseCount(s, opponentOf(a)) >= 3 ? [{ kind: "COVER" as const, cardId: targets[0], requiresPreviousSuccess: true }] : [])]
+    condition: (s, a) => wingTargets(s, a).length > 0,
+    targeting: (s, a) => ({ choices: wingTargets(s, a), min: 1, max: 1, prompt: "选择敌方侧翼区 1 张 Lv4 或以下角色移动至基地" }),
+    buildOperations: (s, a, _source, targets) => [{ kind: "MOVE_BATTLE_BASE", cardId: targets[0], destination: "base" }, ...(baseCount(s, opponentOf(a)) >= 3 ? [{ kind: "COVER" as const, cardId: targets[0], requiresPreviousSuccess: true }] : [])]
   },
   {
     cardNo: "SD03-003", effectId: "emergency-call", label: "紧急号召",
@@ -81,7 +70,7 @@ const definitions: EffectDefinitionV2[] = [
     contract: { cost: "resolution-first:discard-top-two", target: "controller", resolution: "draw-one-after-discard", duration: "instant" },
     activation: "action", usage: "turn_once", sourceZones: ["field"], ruleRefs: ["301.13", "301.32", "304.2", "305.6"],
     canActivate: (s, a, source) => usedCount(s, source, "grappling-arrow") === 0 && s.players[a].deck.length >= 3,
-    buildOperations: (s, a, source) => [...ifSuccessful({ kind: "DISCARD_DECK_TOP", actor: a, count: 2 }, { kind: "DRAW", actor: a, count: 1, sourceCardId: source }), markUse(s, source, "grappling-arrow")]
+    buildOperations: (s, a, source) => ifSuccessful({ kind: "DISCARD_DECK_TOP", actor: a, count: 2 }, { kind: "DRAW", actor: a, count: 1, sourceCardId: source }, markUse(s, source, "grappling-arrow"))
   },
   {
     cardNo: "SD03-007", effectId: "quantum-siphon", label: "量子虹吸",
@@ -98,15 +87,15 @@ const definitions: EffectDefinitionV2[] = [
     canActivate: (s, a, source) => usedCount(s, source, "freedom-inspiration") < 2 && s.players[a].baseCovered.length > 0 && battleRoles(s, a).length > 0,
     targeting: (s, a) => ({ choices: [...s.players[a].baseCovered, ...battleRoles(s, a)], min: 2, max: 2, prompt: "选择 1 张己方基地盖卡撤退，并选择 1 张己方战区角色战力 +500" }),
     validateTargets: (s, a, _source, selected) => selected.filter((id) => s.players[a].baseCovered.includes(id)).length === 1 && selected.filter((id) => battleRoles(s, a).includes(id)).length === 1 ? null : "必须分别选择 1 张盖卡和 1 张战区角色",
-    buildOperations: (s, a, source, selected) => { const base = selected.find((id) => s.players[a].baseCovered.includes(id))!; const role = selected.find((id) => battleRoles(s, a).includes(id))!; return [...ifSuccessful({ kind: "RETREAT", cardIds: [base] }, { ...modifier(source, role, "power", 500, `freedom-${usedCount(s, source, "freedom-inspiration") + 1}`) }), markUse(s, source, "freedom-inspiration", 2)]; }
+    buildOperations: (s, a, source, selected) => { const base = selected.find((id) => s.players[a].baseCovered.includes(id))!; const role = selected.find((id) => battleRoles(s, a).includes(id))!; return ifSuccessful({ kind: "RETREAT", cardIds: [base] }, { ...modifier(source, role, "power", 500, `freedom-${usedCount(s, source, "freedom-inspiration") + 1}`) }, markUse(s, source, "freedom-inspiration", 2)); }
   },
   {
     cardNo: "SD03-009", effectId: "covering-fire-swap", label: "火力掩护",
     contract: { cost: "none", target: "self-and-winning-ally", resolution: "swap-battle-positions", duration: "instant" },
-    trigger: "CHARACTER_BATTLE_RESOLVED", sourceZones: ["field"], optional: true, usage: "turn_once", ruleRefs: ["301.18", "304.1"],
-    eventFilter: (s, a, source, c) => { const e = eventOf(c, "CHARACTER_BATTLE_RESOLVED"); return Boolean(e?.winnerCardId && e.winnerCardId !== source && s.cards[e.winnerCardId]?.owner === a && battleRoles(s, a).includes(e.winnerCardId)); },
+    trigger: "CHARACTER_BATTLE_RESOLVED", sourceZones: ["field", "base"], optional: true, usage: "turn_once", ruleRefs: ["301.18", "304.1"],
+    eventFilter: (s, a, source, c) => { const e = eventOf(c, "CHARACTER_BATTLE_RESOLVED"); return Boolean(e?.winnerCardId && e.winnerCardId !== source && canMoveByEffect(s, source, e.winnerCardId) && battleRoles(s, a).includes(e.winnerCardId)); },
     condition: (s, _a, source) => usedCount(s, source, "covering-fire-swap") === 0,
-    buildOperations: (s, _a, source, _t, c) => [{ kind: "SWAP_POSITIONS", cardIds: [source, eventOf(c, "CHARACTER_BATTLE_RESOLVED")!.winnerCardId!] }, markUse(s, source, "covering-fire-swap")]
+    buildOperations: (s, _a, source, _t, c) => [{ kind: "SWAP_POSITIONS", cardIds: [source, eventOf(c, "CHARACTER_BATTLE_RESOLVED")!.winnerCardId!] }, { ...markUse(s, source, "covering-fire-swap"), requiresPreviousSuccess: true }]
   },
   {
     cardNo: "SD03-010", effectId: "justice-from-above", label: "天降正义",
@@ -126,7 +115,7 @@ const definitions: EffectDefinitionV2[] = [
     cardNo: "SD03-016", effectId: "quantum-entanglement", label: "量子纠缠",
     contract: { cost: "none", target: "attacking-enemy", resolution: "attach-source-to-attacker", duration: "instant" },
     trigger: "ATTACK_DECLARED", sourceZones: ["hand"], optional: true, ruleRefs: ["301.25", "303.2.a.4", "304.1"],
-    eventFilter: (s, a, _source, c) => { const e = eventOf(c, "ATTACK_DECLARED"); return Boolean(e && e.actor === opponentOf(a) && e.target.kind === "character" && s.cards[e.target.cardId]?.owner === a && s.cards[e.target.cardId]?.attribute === 3); },
+    eventFilter: (s, a, _source, c) => { const e = eventOf(c, "ATTACK_DECLARED"); return Boolean(e && e.actor === opponentOf(a) && e.target.kind === "character" && battleRoles(s, a).includes(e.target.cardId) && s.cards[e.target.cardId]?.attribute === 3); },
     buildOperations: (_s, _a, source, _t, c) => [{ kind: "ATTACH", cardId: source, hostCardId: eventOf(c, "ATTACK_DECLARED")!.attackerId }]
   },
   {
@@ -136,25 +125,25 @@ const definitions: EffectDefinitionV2[] = [
     canActivate: (s, a, source) => usedCount(s, source, "flash-arrow") === 0 && s.players[a].hand.some((id) => hasFeature(s, id, "复仇者联盟")) && battleRoles(s, opponentOf(a)).length > 0,
     targeting: (s, a) => ({ choices: [...s.players[a].hand.filter((id) => hasFeature(s, id, "复仇者联盟")), ...battleRoles(s, opponentOf(a))], min: 2, max: 2, prompt: "选择 1 张【复仇者联盟】手牌舍弃，并选择 1 张敌方战区角色战力 -1000" }),
     validateTargets: (s, a, _source, selected) => selected.filter((id) => s.players[a].hand.includes(id) && hasFeature(s, id, "复仇者联盟")).length === 1 && selected.filter((id) => battleRoles(s, opponentOf(a)).includes(id)).length === 1 ? null : "必须分别选择合法手牌和敌方角色",
-    buildOperations: (s, a, source, selected) => { const hand = selected.find((id) => s.players[a].hand.includes(id))!; const enemy = selected.find((id) => battleRoles(s, opponentOf(a)).includes(id))!; return [...ifSuccessful({ kind: "DISCARD", cardIds: [hand] }, { ...modifier(source, enemy, "power", -1000, "flash-arrow") }), markUse(s, source, "flash-arrow")]; }
+    buildOperations: (s, a, source, selected) => { const hand = selected.find((id) => s.players[a].hand.includes(id))!; const enemy = selected.find((id) => battleRoles(s, opponentOf(a)).includes(id))!; return ifSuccessful({ kind: "DISCARD", cardIds: [hand] }, { ...modifier(source, enemy, "power", -1000, "flash-arrow") }, markUse(s, source, "flash-arrow")); }
   },
   {
     cardNo: "SD03-018", effectId: "void-exile-banish", label: "虚空放逐·裁剪",
     contract: { cost: "resolution-first:banish-own-character-in-retreat", target: "own-character-in-retreat", resolution: "banish-and-emit-source-event", duration: "instant" },
     trigger: "END_TRIGGERS_PROCESSED", sourceZones: ["field", "base"], optional: true, ruleRefs: ["301.14", "301.32", "303.2.a.6", "304.1"],
-    eventFilter: (_s, a, _source, c) => eventOf(c, "END_TRIGGERS_PROCESSED")?.actor === a,
-    condition: (s, a) => s.players[a].retreat.some((id) => s.cards[id]?.deckKind === "main") && faceUpRoles(s, a).some((id) => battleBaseDestinations(s, a, id).length > 0),
+    // SD03-018 and BP01-085 say "the turn", including the opponent's turn.
+    eventFilter: (_s, _a, _source, context) => context.triggerEvent?.type === "END_TRIGGERS_PROCESSED",
+    condition: (s, a, source) => s.players[a].retreat.some((id) => s.cards[id]?.deckKind === "main") && hasEffectMoveTarget(s, a, source),
     targeting: (s, a) => ({ choices: s.players[a].retreat.filter((id) => s.cards[id]?.deckKind === "main"), min: 1, max: 1, prompt: "打开撤退区，选择 1 张角色裁剪" }),
     buildOperations: (_s, _a, source, targets) => [{ kind: "BANISH", cardIds: [targets[0]], sourceCardId: source }]
   },
   {
     cardNo: "SD03-018", effectId: "void-exile-move", label: "虚空放逐·战基移动",
     contract: { cost: "none", target: "own-movable-role-and-destination", resolution: "battle-base-move-after-banish", duration: "instant" },
-    trigger: "CARDS_BANISHED", sourceZones: ["field", "base"], ruleRefs: ["301.23", "301.32", "304.1"],
+    trigger: "CARDS_BANISHED", sourceZones: ["field", "base"], ruleRefs: ["301.24", "301.32", "304.1"],
     eventFilter: (_s, _a, source, c) => eventOf(c, "CARDS_BANISHED")?.sourceCardId === source,
-    condition: (s, a) => faceUpRoles(s, a).some((id) => battleBaseDestinations(s, a, id).length > 0),
-    targeting: (s, a) => movementTargeting(s, a, faceUpRoles(s, a)),
-    validateTargets: (s, a, _source, selected) => validateMovement(s, a, selected),
+    condition: (s, a, source) => hasEffectMoveTarget(s, a, source),
+    ...movementTargeting(),
     buildOperations: (_s, _a, _source, selected) => [movementOperation(selected)]
   },
 
@@ -167,7 +156,7 @@ const definitions: EffectDefinitionV2[] = [
     buildOperations: (_s, _a, source, targets) => [{ kind: "ATTACH", cardId: source, hostCardId: targets[0] }]
   },
   {
-    cardNo: "SD04-002", effectId: "cluster-arrow", label: "集束箭",
+    cardNo: "SD04-002", effectId: "cluster-arrow", label: "集束箭", allowNoTargets: true,
     contract: { cost: "resolution-first:discard-top-two", target: "enemy-battle-role-if-present", resolution: "subtract-discarded-level-total-times-one-thousand", duration: "turn" },
     trigger: "CHARACTER_PLACED", sourceZones: ["field", "base"], ruleRefs: ["301.13", "301.32", "301.41", "304.1"],
     eventFilter: (_s, _a, source, c) => selfPlaced(c, source),
@@ -211,15 +200,14 @@ const definitions: EffectDefinitionV2[] = [
     eventFilter: (_s, _a, source, c) => eventOf(c, "BATTLE_BASE_MOVED")?.cardId === source,
     condition: (s, a, source) => usedCount(s, source, "covert-operation") === 0 && faceUpRoles(s, a).some((id) => hasFeature(s, id, "复仇者联盟")),
     targeting: (s, a) => ({ choices: faceUpRoles(s, a).filter((id) => hasFeature(s, id, "复仇者联盟")), min: 1, max: 1, prompt: "选择己方场上 1 张【复仇者联盟】角色移回手牌" }),
-    buildOperations: (s, a, source, targets) => [...ifSuccessful({ kind: "RETURN_TO_HAND", cardIds: [targets[0]] }, { kind: "DRAW", actor: a, count: 1, sourceCardId: source }), markUse(s, source, "covert-operation")]
+    buildOperations: (s, a, source, targets) => ifSuccessful({ kind: "RETURN_TO_HAND", cardIds: [targets[0]] }, { kind: "DRAW", actor: a, count: 1, sourceCardId: source }, markUse(s, source, "covert-operation"))
   },
   {
     cardNo: "SD04-007", effectId: "hydra-commander-move", label: "蛇首督军",
     contract: { cost: "none", target: "own-movable-role-and-destination", resolution: "battle-base-move", duration: "instant" },
-    activation: "action", usage: "turn_once", sourceZones: ["field", "base"], ruleRefs: ["301.23", "304.2"],
-    canActivate: (s, a, source) => usedCount(s, source, "hydra-commander-move") === 0 && faceUpRoles(s, a).some((id) => battleBaseDestinations(s, a, id).length > 0),
-    targeting: (s, a) => movementTargeting(s, a, faceUpRoles(s, a)),
-    validateTargets: (s, a, _source, selected) => validateMovement(s, a, selected),
+    activation: "action", usage: "turn_once", sourceZones: ["field", "base"], ruleRefs: ["301.24", "304.2"],
+    canActivate: (s, a, source) => usedCount(s, source, "hydra-commander-move") === 0 && hasEffectMoveTarget(s, a, source),
+    ...movementTargeting(),
     buildOperations: (s, _a, source, selected) => [movementOperation(selected), markUse(s, source, "hydra-commander-move")]
   },
   {
@@ -248,21 +236,20 @@ const definitions: EffectDefinitionV2[] = [
   },
   {
     cardNo: "SD04-014", effectId: "fair-justice", label: "公平正义",
-    contract: { cost: "none", target: "own-level-six-battle-role", resolution: "swap-with-self-in-retreat", duration: "instant" },
+    contract: { cost: "none", target: "own-level-six-field-role", resolution: "swap-with-self-in-retreat", duration: "instant" },
     trigger: "CARDS_DISCARDED", sourceZones: ["retreat"], optional: true, ruleRefs: ["301.13", "301.18", "304.1"],
     eventFilter: (_s, _a, source, c) => eventOf(c, "CARDS_DISCARDED")?.cardIds.includes(source) ?? false,
-    condition: (s, a) => battleRoles(s, a).some((id) => effectiveValueV2(s, id, "level") === 6),
-    targeting: (s, a) => ({ choices: battleRoles(s, a).filter((id) => effectiveValueV2(s, id, "level") === 6), min: 1, max: 1, prompt: "选择己方场上 1 张 Lv6 角色与此卡互相替换" }),
+    condition: (s, a) => faceUpRoles(s, a).some((id) => canMoveByEffect(s, id) && effectiveValueV2(s, id, "level") === 6),
+    targeting: (s, a) => ({ choices: faceUpRoles(s, a).filter((id) => canMoveByEffect(s, id) && effectiveValueV2(s, id, "level") === 6), min: 1, max: 1, prompt: "选择己方场上 1 张 Lv6 角色与此卡互相替换" }),
     buildOperations: (_s, _a, source, targets) => [{ kind: "SWAP_POSITIONS", cardIds: [source, targets[0]] }]
   },
   {
     cardNo: "SD04-015", effectId: "quantum-gate", label: "量子门",
     contract: { cost: "resolution-first:banish-self-from-retreat", target: "own-movable-role-and-destination", resolution: "battle-base-move-after-banish", duration: "instant" },
-    trigger: "CARDS_RETREATED", sourceZones: ["retreat"], ruleRefs: ["301.14", "301.23", "301.32", "304.1"],
+    trigger: "CARDS_RETREATED", sourceZones: ["retreat"], ruleRefs: ["301.14", "301.24", "301.32", "304.1"],
     eventFilter: (_s, _a, source, c) => retreatedFromField(c, source),
-    condition: (s, a) => faceUpRoles(s, a).some((id) => battleBaseDestinations(s, a, id).length > 0),
-    targeting: (s, a) => movementTargeting(s, a, faceUpRoles(s, a)),
-    validateTargets: (s, a, _source, selected) => validateMovement(s, a, selected),
+    condition: (s, a, source) => hasEffectMoveTarget(s, a, source),
+    ...movementTargeting(),
     buildOperations: (_s, _a, source, selected) => banishSelfThen(source, movementOperation(selected))
   },
   {

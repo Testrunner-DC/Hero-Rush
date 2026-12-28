@@ -21,7 +21,7 @@ function baseline(...capabilities) {
   return {
     contractVersion: 1,
     changeId: "TEST-001",
-    rulesetVersion: "1.02",
+    rulesetVersion: "1.04",
     embeddedDimensionCounts: countEmbeddedDimensions(capabilities),
     capabilities,
   };

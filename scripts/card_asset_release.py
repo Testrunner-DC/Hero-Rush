@@ -186,6 +186,17 @@ def english_sources(source_dir: Path, card_ids: set[str]) -> dict[str, Path]:
     return sources
 
 
+def pinned_english_face(asset_root: Path, card: dict[str, Any]) -> Path:
+    card_id = card["id"]
+    if card.get("image_url") or not re.fullmatch(r"[A-Z]{2}\d{2}-\d{3}-[A-Z]+(?:-v\d+)?", card_id):
+        raise RuntimeError(f"invalid pinned print: {card_id}")
+    folder = child(child(asset_root.parent, "downloads"), "en-official-20261227")
+    path = archive_image(folder, f"images/{card_id[:4]}/{card_id}.png")
+    if sha256_bytes(path.read_bytes()) != card["archiveFace"]:
+        raise RuntimeError(f"English original changed for {card_id}")
+    return path
+
+
 def archive_sources(asset_root: Path) -> dict[str, int]:
     _, cards = read_database()
     archive_dir = child(asset_root, "original")
@@ -193,6 +204,10 @@ def archive_sources(asset_root: Path) -> dict[str, int]:
     copied = retained = 0
     referenced: set[str] = set()
     for card in cards:
+        if card.get("archiveFace"):
+            pinned_english_face(asset_root, card)
+            retained += 1
+            continue
         filename = referenced_filename(card)
         referenced.add(filename.lower())
         source = child(LEGACY_IMAGE_DIR, filename)
@@ -303,6 +318,10 @@ def ensure_object(store_root: Path, source: bytes, source_hash: str) -> dict[str
     return sizes
 
 
+def english_face_count(entries: dict) -> int:
+    return sum(entry.get("primaryLanguage") == "en" or "en" in entry.get("localized", {}) for entry in entries.values())
+
+
 def manifest_faces(entries: dict[str, Any]) -> Iterable[tuple[str, dict[str, Any], dict[str, str]]]:
     """Yield the version key, metadata and resolver paths of each print."""
     for card_id, entry in entries.items():
@@ -360,7 +379,8 @@ def build_release(asset_root: Path, max_total_bytes: int, concurrency: int) -> d
 
     for card in cards:
         card_id = str(card["id"])
-        primary = prepare(locate_source(source_dir, card), card_id)
+        pinned = card.get("archiveFace")
+        primary = prepare(pinned_english_face(asset_root, card) if pinned else locate_source(source_dir, card), card_id)
         entries[card_id] = {
             "cardId": card_id,
             "cardNo": str(card.get("card_no") or ""),
@@ -368,7 +388,9 @@ def build_release(asset_root: Path, max_total_bytes: int, concurrency: int) -> d
             "legacyUrl": str(card.get("image_url") or ""),
             "variants": variant_paths(primary["contentHash"]),
         }
-        if card_id in english:
+        if pinned:
+            entries[card_id]["primaryLanguage"] = "en"
+        elif card_id in english:
             localized = prepare(english[card_id], f"{card_id}:en")
             entries[card_id]["localized"] = {"en": variant_paths(localized["contentHash"])}
             entries[card_id]["localizedMetadata"] = {"en": localized}
@@ -434,8 +456,9 @@ def build_release(asset_root: Path, max_total_bytes: int, concurrency: int) -> d
         asset_root / "current.json",
         {"schemaVersion": 1, "assetVersion": asset_version, "release": str(release_root)},
     )
+    english_count = english_face_count(entries)
     print(
-        f"Release built: cards={len(entries)} english={len(english)} missingEnglish={len(entries) - len(english)} objects={len(objects)} "
+        f"Release built: cards={len(entries)} english={english_count} missingEnglish={len(entries) - english_count} objects={len(objects)} "
         f"bytes={total_bytes} version={asset_version}"
     )
     return manifest
@@ -473,6 +496,10 @@ def audit_release(asset_root: Path, manifest_path: Path | None = None) -> dict[s
     entries = manifest["cards"]
     if set(entries) != expected_ids:
         failures.append("manifest card ids do not match public/cards.json")
+    for card in cards:
+        entry = entries.get(card["id"], {})
+        if card.get("archiveFace") and (entry.get("primaryLanguage") != "en" or entry.get("contentHash") != card["archiveFace"]):
+            failures.append(f"{card['id']}: wrong English original")
 
     calculated_version, _ = version_and_hashes(entries)
     unique_objects: dict[str, dict[str, int]] = {}
@@ -520,7 +547,7 @@ def audit_release(asset_root: Path, manifest_path: Path | None = None) -> dict[s
         for failure in failures[:100]:
             print(f"- {failure}")
         raise RuntimeError(f"asset release audit failed with {len(failures)} issue(s)")
-    english_count = sum("en" in entry.get("localized", {}) for entry in entries.values())
+    english_count = english_face_count(entries)
     result = {
         "cards": len(entries),
         "english": english_count,

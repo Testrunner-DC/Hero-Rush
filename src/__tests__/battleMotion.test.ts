@@ -1,7 +1,7 @@
 import type { BattleViewV2 } from "@hero-rush/game-core";
 import { describe, expect, it } from "vitest";
 import { battleCue } from "../features/battle/presentation/battleCues";
-import { cardFrames, durationMs, type BoardMotion } from "../features/battle/presentation/battleMotion";
+import { allowBoardMotion, cardFrames, durationMs, locateMotion, type BoardMotion } from "../features/battle/presentation/battleMotion";
 
 const before = {
   status: "playing", viewer: 1, winner: null,
@@ -18,6 +18,39 @@ const after = { ...before, combat: null };
 const cue = (...events: unknown[]) => battleCue(events, before, after, false);
 
 describe("projected combat motion", () => {
+  it("keeps device limits separate from settings and supports browsers without memory hints", () => {
+    expect(allowBoardMotion(true, {})).toBe(true);
+    expect(allowBoardMotion(true, { hardwareConcurrency: 2 })).toBe(false);
+    expect(allowBoardMotion(true, { hardwareConcurrency: 8, deviceMemory: 2 })).toBe(false);
+    expect(allowBoardMotion(true, { hardwareConcurrency: 4, deviceMemory: 4 })).toBe(true);
+    expect(allowBoardMotion(false, { hardwareConcurrency: 8, deviceMemory: 8 })).toBe(false);
+  });
+
+  it("only animates the card face, preserving the button's hit area", () => {
+    const face = {};
+    const rect = () => ({ width: 200, height: 100, top: 0, left: 0 });
+    const button = {
+      dataset: { cardInstance: "card" }, getBoundingClientRect: rect,
+      querySelector: (selector: string) => selector === "[data-card-face]" ? face : null,
+    };
+    const board = {
+      getBoundingClientRect: rect, querySelector: () => ({ querySelectorAll: () => [] }),
+      querySelectorAll: () => [button],
+    } as unknown as HTMLElement;
+    const result = locateMotion(board, { kind: "attack", seat: 0, card: "card" }, true);
+    expect(result?.face).toBe(face);
+    expect(result?.mark).toMatchObject({ x: 50, y: 50 });
+  });
+
+  it("uses only a local audio cue for projected choices and gives committed actions priority", () => {
+    const request = { type: "SUMMON_PAYMENT_REQUESTED", actor: 1, cardId: "private" };
+    expect(cue(request)).toEqual({ kind: "choice", seat: 1 });
+    expect(cue({ ...request, actor: 0 })).toBeUndefined();
+    expect(battleCue([request], before, after, true)).toBeUndefined();
+    expect(cue(request, { type: "CHARACTER_SUMMONED", actor: 1 })?.kind).toBe("summon");
+    expect(locateMotion({} as HTMLElement, cue(request)!, true)).toBeUndefined();
+  });
+
   it("tracks the defeated attacker when the defender prevails", () => {
     expect(cue({ type: "CHARACTER_BATTLE_RESOLVED", targetId: "t", defeatedCardIds: ["a"] }))
       .toEqual({ kind: "hit", seat: 1, zone: "vanguard", card: "a" });

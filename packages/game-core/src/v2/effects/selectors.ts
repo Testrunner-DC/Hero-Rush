@@ -1,6 +1,7 @@
 import type { BattleBaseLocationV2, FieldZoneV2, GameEventV2, GameStateV2, PlayerIndex } from "../model";
 import type { EffectContextV2 } from "./registry";
 import { battleFieldZonesV2, locateBattleFieldCardV2 } from "../battleTargetRules";
+import { battleBaseDestinations as destinationsFor } from "../battleBaseRules";
 
 // The iteration order is observable in targeting prompts and replays.
 export const fieldZones = battleFieldZonesV2;
@@ -29,7 +30,13 @@ export function fieldChoices(state: GameStateV2, actor: PlayerIndex, afterBaseRe
   return choices;
 }
 
-export { battleBaseDestinations } from "../battleBaseRules";
+export function canMoveByEffect(state: GameStateV2, ...ids: string[]) {
+  return ids.every(id => !state.usage.movementBlockedCardIds.includes(id));
+}
+
+export function battleBaseDestinations(state: GameStateV2, actor: PlayerIndex, cardId: string) {
+  return destinationsFor(state, actor, cardId, "effect");
+}
 
 export function fieldZoneOf(state: GameStateV2, actor: PlayerIndex, cardId: string): FieldZoneV2 | null {
   return locateBattleFieldCardV2(state.players[actor], cardId);
@@ -41,6 +48,8 @@ export function hasFeature(state: GameStateV2, cardId: string, feature: string):
 
 export function eventOf<T extends GameEventV2["type"]>(context: EffectContextV2 | undefined, type: T) {
   const event = context?.triggerEvent;
+  // Card text referring to ± excludes expiry, exchange and revaluations (301.40).
+  if (event?.type === "CARD_VALUE_CHANGED" && event.adjustmentOnly) return null;
   return event?.type === type ? event as Extract<GameEventV2, { type: T }> : null;
 }
 

@@ -1,9 +1,39 @@
-import { battleRoles, eventOf, faceUpRoles, fieldChoices, fieldZoneOf, fieldZones, hasFeature, openFieldZones, opponentOf, parseFieldZone as parseZone, parseZone as parseLocation, useKey, zoneChoice } from "../effects/selectors";
+import { movableToBase } from "../effects/battleBaseTargets";
+import { battleRoles, canMoveByEffect, battleBaseDestinations, eventOf, faceUpRoles, fieldChoices, fieldZoneOf, fieldZones, hasFeature, openFieldZones, opponentOf, parseFieldZone as parseZone, parseZone as parseLocation, useKey, zoneChoice } from "../effects/selectors";
 import { ifSuccessful, pairedTargets, placeOnField, turnModifier } from "../effects/combinations";
 import type { AtomicOperationV2, GameStateV2, PlayerIndex } from "../model";
-import { effectiveValueV2 } from "../effects/atomicOps";
-import { cardControllerV2 } from "../control";
+import { effectiveValueV2, retreatClosureCardIdsV2 } from "../effects/atomicOps";
+import { conflictsWithUniqueV2 } from "../effects/keywords";
+import { effectTargetFilter } from "../effects/targeting";
+import { battleControllerV2, cardControllerV2 } from "../control";
 import { registerEffectV2, type EffectContextV2, type EffectDefinitionV2 } from "../effects/registry";
+
+function hulkOptions(state: GameStateV2, actor: PlayerIndex, source: string) {
+  const allowed = effectTargetFilter(state, source);
+  const costs = battleRoles(state, actor).filter(id => state.cards[id]?.name.includes("浩克") && allowed(id));
+  const enemies = battleRoles(state, opponentOf(actor)).filter(allowed);
+  return costs.map(cost => {
+    const level = effectiveValueV2(state, cost, "level");
+    const targets = enemies.filter(enemy => effectiveValueV2(state, enemy, "level") === level);
+    const zones = [...openFieldZones(state, actor), fieldZoneOf(state, actor, cost)!].map(zoneChoice);
+    return { cost, targets, zones };
+  });
+}
+
+// 304.2.e and 301.42: test UNIQUE against survivors, not the pre-payment board.
+function phoenixCosts(state: GameStateV2, actor: PlayerIndex, source: string) {
+  const controlled = allFaceUpCards(state, actor);
+  return battleRoles(state, actor).filter(id => {
+    if (effectiveValueV2(state, id, "level") !== 6) return false;
+    const leaving = retreatClosureCardIdsV2(state, [id]);
+    return !conflictsWithUniqueV2(state, actor, source, controlled.filter(card => !leaving.includes(card)));
+  });
+}
+
+function shockerBaseTargets(state: GameStateV2, enemy: PlayerIndex) {
+  return state.players[enemy].baseCards.filter(id => effectiveValueV2(state, id, "level") <= 3
+    && battleBaseDestinations(state, enemy, id).length > 0);
+}
 
 function attachmentCards(state: GameStateV2, actor: PlayerIndex): string[] {
   return faceUpRoles(state, actor).flatMap((host) => state.attachments[host] ?? []);
@@ -42,7 +72,7 @@ const ownWebPlaced: TriggerFilter = (state, actor, _source, context) => {
 };
 const stateRetreatBySource: TriggerFilter = (_state, _actor, source, context) => {
   const event = eventOf(context, "CARDS_RETREATED");
-  return event?.reason === "state" && event.sourceCardId === source;
+  return event?.reason === "state" && event.sourceCardId === source && !!event.directTargetId && event.cardIds.includes(event.directTargetId);
 };
 
 // Read each deck on resolution. The engine stops on a deck-out between operations.
@@ -112,6 +142,7 @@ function multiversePlacement(mode: "repair" | "sense"): Pick<EffectDefinitionV2,
       for (const id of candidates) {
         if (!repair && (state.cards[id]?.owner !== actor || !player.void.includes(id))) continue;
         if (!hasFeature(state, id, repair ? "多元" : "蛛网")) continue;
+        if (repair && conflictsWithUniqueV2(state, actor, id)) continue;
         const count = initialDiscards + (effectiveValueV2(state, id, "level") >= 4 ? 1 : 0);
         if (count <= player.hand.length) required.set(id, count);
       }
@@ -182,16 +213,16 @@ function destinySwaps(cardNo: "SP01-064" | "SP01-065", prefix: string, name: str
   const actionId = `${prefix}-action-swap`;
   const turnId = `${prefix}-turn-swap`;
   const webHost = (state: GameStateV2, source: string) =>
-    Object.entries(state.attachments).find(([host, cards]) => cards.includes(source) && hasFeature(state, host, "蛛网"))?.[0];
-  const webAttachments = (state: GameStateV2, source: string) =>
-    (state.attachments[source] ?? []).filter((id) => hasFeature(state, id, "蛛网"));
+    Object.entries(state.attachments).find(([host, cards]) => cards.includes(source) && canMoveByEffect(state, source, host) && hasFeature(state, host, "蛛网"))?.[0];
+  const webAttachments = (state: GameStateV2, source: string) => !canMoveByEffect(state, source) ? [] :
+    (state.attachments[source] ?? []).filter((id) => canMoveByEffect(state, id) && hasFeature(state, id, "蛛网"));
   const unused = (state: GameStateV2, source: string, id: string) =>
     !state.usage.effectUseKeysThisTurn.includes(useKey(source, id));
 
   function swap(source: string, attached: string, host: string): AtomicOperationV2[] {
     const action = source === attached;
     return [
-      { kind: "SWAP_POSITIONS", cardIds: [attached, host], sourceCardId: source },
+      { kind: "SWAP_POSITIONS", cardIds: [attached, host], sourceCardId: source, requireAttachment: true },
       {
         kind: "GRANT_KEYWORD",
         grant: {
@@ -222,15 +253,15 @@ function destinySwaps(cardNo: "SP01-064" | "SP01-065", prefix: string, name: str
     },
     {
       cardNo, effectId: turnId, label: `${name}·敌方回合替换`,
-      trigger: "TURN_CARDS_DRAWN", usage: "turn_once", sourceZones: ["field", "base"],
+      trigger: "TURN_STARTED", usage: "turn_once", sourceZones: ["field", "base"],
       ruleRefs: ["301.18", "301.23", "301.25", "301.32", "304.1", "305.2"],
       contract: {
         condition: "opponent-turn-start-with-web-attachment", cost: "none", target: "one-web-attachment",
         resolution: "swap-then-grant-new-host-block", duration: "turn", visibility: "public-event",
       },
       eventFilter: (_state, actor, _source, context) => {
-        const event = eventOf(context, "TURN_CARDS_DRAWN");
-        return event?.actor === opponentOf(actor) && !event.sourceCardId;
+        const event = eventOf(context, "TURN_STARTED");
+        return event?.actor === opponentOf(actor);
       },
       condition: (state, _actor, source) => unused(state, source, turnId) && webAttachments(state, source).length > 0,
       targeting: (state, _actor, source) => ({
@@ -301,11 +332,14 @@ const definitions: EffectDefinitionV2[] = [
     usage: "turn_once",
     ruleRefs: ["301.12", "301.28", "301.32", "304.1", "305.6"],
     eventFilter: (_state, _actor, source, context) => eventOf(context, "CARD_ATTACHED")?.hostCardId === source,
-    condition: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-nemesis-mysterio-illusion")) && state.players[actor].hand.some((id) => state.cards[id]?.attribute === 1),
+    mandatoryHandCheck: true,
+    condition: (state, _actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-nemesis-mysterio-illusion")),
     targeting: (state, actor, source) => {
       const red = state.players[actor].hand.filter((id) => state.cards[id]?.attribute === 1);
       const zones = openFieldZones(state, actor);
-      const canPlace = zones.length > 0 && red.some((id) => effectiveValueV2(state, id, "level") === effectiveValueV2(state, source, "level"));
+      if (!red.length) return { choices: [], min: 0, max: 0, prompt: "没有可展示的红色手牌" };
+      const canPlace = zones.length > 0 && red.some((id) => effectiveValueV2(state, id, "level") === effectiveValueV2(state, source, "level")
+        && !conflictsWithUniqueV2(state, actor, id));
       return {
         choices: canPlace ? [...red, ...zones.map(zoneChoice)] : red, min: 1, max: canPlace ? 2 : 1,
         prompt: canPlace ? "展示 1 张红色手牌，若与此卡 Lv 相同，同时选择其放置战区" : "展示 1 张红色手牌",
@@ -319,11 +353,20 @@ const definitions: EffectDefinitionV2[] = [
       const sameLevel = effectiveValueV2(state, red[0], "level") === effectiveValueV2(state, source, "level");
       if (!sameLevel) return selected.length === 1 ? null : "Lv 不同时不能选择放置战区";
       const open = openFieldZones(state, actor);
-      if (!open.length) return selected.length === 1 ? null : "战区已满，仅展示 1 张红色手牌";
+      if (!open.length || conflictsWithUniqueV2(state, actor, red[0])) return selected.length === 1 ? null : "无法放置，仅展示 1 张红色手牌";
       return selected.length === 2 && zones.length === 1 && open.includes(parseZone(zones[0])) ? null : "Lv 相同时必须选择 1 个空战区放置该角色";
     },
     buildOperations: (state, actor, source, selected) => {
-      const shown = selected.find((id) => state.players[actor].hand.includes(id))!;
+      const hand = state.players[actor].hand;
+      const shown = selected.find((id) => hand.includes(id));
+      if (!shown) {
+        if (selected.length || hand.some(id => state.cards[id]?.attribute === 1)) return [];
+        // 304.1.l: reveal only at resolution, never during trigger collection.
+        return [
+          ...(hand.length ? [{ kind: "REVEAL" as const, cardIds: [...hand] }] : []),
+          { kind: "MARK_EFFECT_USED", key: useKey(source, "spider-nemesis-mysterio-illusion") },
+        ];
+      }
       const zone = selected.find((id) => id.startsWith("zone:"));
       return [
         { kind: "REVEAL", cardIds: [shown], sourceCardId: source },
@@ -336,24 +379,30 @@ const definitions: EffectDefinitionV2[] = [
     cardNo: "SP01-003",
     effectId: "phoenix-host-return",
     contract: {
-      cost: "retreat-one-own-lv6-battle-character", target: "self-in-retreat-and-open-battle-zone",
-      resolution: "place-self-in-battle", duration: "instant",
+      cost: "retreat-one-own-lv6-battle-character", target: "self-in-retreat-and-post-cost-field-position",
+      resolution: "place-self-on-field", duration: "instant",
     },
     label: "凤凰宿主·回归",
     activation: "action",
     sourceZones: ["retreat"],
     ruleRefs: ["301.12", "301.14", "301.32", "304.2", "305.6"],
-    canActivate: (state, actor) => battleRoles(state, actor).length < battleRoles(state, opponentOf(actor)).length && battleRoles(state, actor).some((id) => effectiveValueV2(state, id, "level") === 6) && openFieldZones(state, actor).length > 0,
-    targeting: (state, actor) => ({ choices: [...battleRoles(state, actor).filter((id) => effectiveValueV2(state, id, "level") === 6), ...openFieldZones(state, actor).map(zoneChoice)], min: 2, max: 2, prompt: "选择我方战区 1 张 Lv6 角色撤退，并选择此卡的放置战区", choiceKind: "mixed" as const }),
+    canActivate: (state, actor, source) => battleRoles(state, actor).length < battleRoles(state, opponentOf(actor)).length && phoenixCosts(state, actor, source).length > 0,
+    targeting: (state, actor, source) => {
+      const costs = phoenixCosts(state, actor, source);
+      const released = costs.map(id => zoneChoice(fieldZoneOf(state, actor, id)!));
+      return { choices: [...costs, ...fieldChoices(state, actor), ...released], min: 2, max: 2,
+        prompt: "选择我方战区 1 张 Lv6 角色撤退，并选择此卡的场上落点", choiceKind: "mixed" };
+    },
     validateTargets: (state, actor, _source, selected) => {
-      const costs = selected.filter((id) => battleRoles(state, actor).includes(id) && effectiveValueV2(state, id, "level") === 6);
-      const zones = selected.filter((id) => id.startsWith("zone:"));
-      return costs.length === 1 && zones.length === 1 && openFieldZones(state, actor).includes(parseZone(zones[0])) ? null : "必须选择 1 张己方 Lv6 角色和 1 个空战区";
+      const cost = selected.find(id => phoenixCosts(state, actor, _source).includes(id));
+      const zone = selected.find(id => id.startsWith("zone:"));
+      return cost && zone && (fieldChoices(state, actor).includes(zone) || zoneChoice(fieldZoneOf(state, actor, cost)!) === zone)
+        ? null : "必须选择 1 张己方 Lv6 角色及其撤退后可用的场上落点";
     },
     buildOperations: (state, actor, source, selected) => {
-      const cost = selected.find((id) => battleRoles(state, actor).includes(id))!;
-      const destination = parseZone(selected.find((id) => id.startsWith("zone:"))!);
-      return [{ kind: "RETREAT", cardIds: [cost] }, { kind: "PLACE_FIELD", cardId: source, destination, sourceCardId: source, requiresPreviousSuccess: true }];
+      const cost = selected.find(id => battleRoles(state, actor).includes(id))!;
+      const destination = parseLocation(selected.find(id => id.startsWith("zone:"))!);
+      return ifSuccessful({ kind: "RETREAT", cardIds: [cost] }, placeOnField(source, destination, source));
     },
   },
   {
@@ -429,19 +478,23 @@ const definitions: EffectDefinitionV2[] = [
     cardNo: "SP01-005",
     effectId: "endgame-iron-man-arrival",
     contract: {
-      cost: "resolution-first:retreat-all-own-armor-if-any", target: "own-armor-cards-and-open-battle-zone",
+      cost: "resolution-first:retreat-all-own-armor-nonempty", target: "own-armor-cards-and-open-battle-zone",
       resolution: "place-self-from-hand", duration: "instant",
     },
     label: "终局之战",
     activation: "response",
     sourceZones: ["hand"],
     ruleRefs: ["301.12", "301.14", "301.32", "304.2", "305.6"],
-    canActivate: (state, actor) => openFieldZones(state, actor).length > 0,
+    canActivate: (state, actor, source) => openFieldZones(state, actor).length > 0
+      && allFaceUpCards(state, actor).some(id => state.cards[id]?.name.includes("装甲"))
+      && !conflictsWithUniqueV2(state, actor, source),
     targeting: (state, actor) => ({ choices: openFieldZones(state, actor).map(zoneChoice), min: 1, max: 1, prompt: "选择我方 1 个破绽放置此卡", choiceKind: "field_location" as const }),
     validateTargets: (state, actor, _source, selected) => selected.length === 1 && selected[0].startsWith("zone:") && openFieldZones(state, actor).includes(parseZone(selected[0])) ? null : "必须选择我方 1 个破绽",
     buildOperations: (state, actor, source, selected) => {
       const armors = allFaceUpCards(state, actor).filter((id) => state.cards[id]?.name.includes("装甲"));
-      return [...(armors.length ? [{ kind: "RETREAT" as const, cardIds: armors }] : []), { kind: "PLACE_FIELD", cardId: source, destination: parseZone(selected[0]), sourceCardId: source, ...(armors.length ? { requiresPreviousSuccess: true } : {}) }];
+      if (!armors.length) return []; // 301.46.b: zero cannot satisfy “If you do”.
+      return ifSuccessful({ kind: "RETREAT", cardIds: armors },
+        { kind: "PLACE_FIELD", cardId: source, destination: parseZone(selected[0]), sourceCardId: source });
     },
   },
   {
@@ -512,7 +565,7 @@ const definitions: EffectDefinitionV2[] = [
     ruleRefs: ["301.13", "301.14", "301.32", "304.1", "305.6"],
     eventFilter: (state, actor, _source, context) => {
       const event = eventOf(context, "CARDS_RETREATED");
-      return Boolean(event?.fromFieldCardIds?.some((id) => state.cards[id]?.owner === actor && hasFeature(state, id, "人类")));
+      return Boolean(event?.fromFieldCardIds?.some((id) => (event.previousControllers?.[id] ?? state.cards[id]?.owner) === actor && hasFeature(state, id, "人类")));
     },
     condition: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-companion-silver-sable-draw")) && state.players[actor].baseCards.length + state.players[actor].baseCovered.length > 0 && state.players[actor].deck.length > 0,
     targeting: (state, actor) => ({ choices: [...state.players[actor].baseCards, ...state.players[actor].baseCovered], min: 1, max: 1, prompt: "选择我方基地 1 张卡撤退；如此做后抽 1 张" }),
@@ -635,14 +688,13 @@ const definitions: EffectDefinitionV2[] = [
     },
     buildOperations: (state, actor, source, selected) => {
       const count = battleRoles(state, opponentOf(actor)).length;
-      const gated = count > 0;
-      return [
-        ...(gated ? [{ kind: "DISCARD" as const, cardIds: [...selected] }] : []),
-        { ...modifier(source, source, "level", count, "killing-intent-level"), ...(gated ? { requiresPreviousSuccess: true } : {}) },
+      const bonuses: AtomicOperationV2[] = [
+        modifier(source, source, "level", count, "killing-intent-level"),
         modifier(source, source, "range", count, "killing-intent-range"),
         modifier(source, source, "power", count * 1000, "killing-intent-power"),
         { kind: "MARK_EFFECT_USED", key: useKey(source, "killing-intent-hulk") },
       ];
+      return count ? ifSuccessful({ kind: "DISCARD", cardIds: [...selected] }, ...bonuses) : bonuses;
     },
   },
   {
@@ -658,16 +710,16 @@ const definitions: EffectDefinitionV2[] = [
     sourceZones: ["field"],
     ruleRefs: ["301.14", "301.15", "301.32", "304.2", "305.6"],
     canActivate: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-ally-magik")) && battleRoles(state, actor).some((id) => hasFeature(state, id, "人类")),
-    targeting: (state, actor) => {
+    targeting: (state, actor, source) => {
       const costs = battleRoles(state, actor).filter((id) => hasFeature(state, id, "人类"));
       const afterCostIsFewer = battleRoles(state, actor).length - 1 < battleRoles(state, opponentOf(actor)).length;
-      const enemies = afterCostIsFewer ? battleRoles(state, opponentOf(actor)).filter((id) => effectiveValueV2(state, id, "level") <= 3) : [];
+      const enemies = afterCostIsFewer ? battleRoles(state, opponentOf(actor)).filter(effectTargetFilter(state, source)).filter((id) => effectiveValueV2(state, id, "level") <= 3) : [];
       return { choices: [...costs, ...enemies], min: 1, max: enemies.length ? 2 : 1, prompt: enemies.length ? "选择己方 1 张【人类】角色撤退；并选择敌方 1 张 Lv3 或以下角色裁剪" : "选择己方战区 1 张【人类】角色撤退", choiceKind: "mixed" as const };
     },
-    validateTargets: (state, actor, _source, selected) => {
+    validateTargets: (state, actor, source, selected) => {
       const costs = selected.filter((id) => battleRoles(state, actor).includes(id) && hasFeature(state, id, "人类"));
       const afterCostIsFewer = battleRoles(state, actor).length - 1 < battleRoles(state, opponentOf(actor)).length;
-      const legalEnemies = battleRoles(state, opponentOf(actor)).filter((id) => effectiveValueV2(state, id, "level") <= 3);
+      const legalEnemies = battleRoles(state, opponentOf(actor)).filter(effectTargetFilter(state, source)).filter((id) => effectiveValueV2(state, id, "level") <= 3);
       const enemies = selected.filter((id) => legalEnemies.includes(id));
       if (costs.length !== 1) return "必须选择己方 1 张【人类】角色撤退";
       if (afterCostIsFewer && legalEnemies.length > 0) return enemies.length === 1 && selected.length === 2 ? null : "我方角色较少时必须选择敌方 1 张 Lv3 或以下角色";
@@ -760,9 +812,10 @@ const definitions: EffectDefinitionV2[] = [
     usage: "turn_once",
     ruleRefs: ["301.12", "301.32", "301.41", "304.1"],
     eventFilter: (_state, actor, _source, context) => eventOf(context, "CARDS_PLACED_IN_BASE")?.actor === actor,
-    condition: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-ally-luke-cage")) && faceUpRoles(state, opponentOf(actor)).length > 0,
-    targeting: (state, actor) => ({ choices: faceUpRoles(state, opponentOf(actor)), min: 1, max: 1, prompt: "选择敌方场上 1 张角色，本回合战力 -500" }),
-    buildOperations: (_state, _actor, source, targets) => [modifier(source, source, "range", 1, "luke-cage-range"), modifier(source, targets[0], "power", -500, "luke-cage-power"), { kind: "MARK_EFFECT_USED", key: useKey(source, "spider-ally-luke-cage") }],
+    allowNoTargets: true,
+    condition: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-ally-luke-cage")),
+    targeting: (state, actor) => ({ choices: faceUpRoles(state, opponentOf(actor)), min: faceUpRoles(state, opponentOf(actor)).length ? 1 : 0, max: 1, prompt: "选择敌方场上 1 张角色，本回合战力 -500" }),
+    buildOperations: (_state, _actor, source, targets) => [modifier(source, source, "range", 1, "luke-cage-range"), ...(targets.length ? [modifier(source, targets[0], "power", -500, "luke-cage-power")] : []), { kind: "MARK_EFFECT_USED", key: useKey(source, "spider-ally-luke-cage") }],
   },
   {
     cardNo: "SP01-019",
@@ -894,7 +947,7 @@ const definitions: EffectDefinitionV2[] = [
     ruleRefs: ["301.20", "301.23", "301.32", "304.1", "305.3", "305.6"],
     eventFilter: (state, actor, _source, context) => {
       const event = eventOf(context, "CHARACTER_BATTLE_RESOLVED");
-      return Boolean(event && event.winnerCardId === event.attackerId && state.cards[event.attackerId]?.owner === actor && hasFeature(state, event.attackerId, "蛛网"));
+      return Boolean(event && event.winnerCardId === event.attackerId && battleRoles(state, actor).includes(event.attackerId) && canMoveByEffect(state, event.attackerId) && hasFeature(state, event.attackerId, "蛛网"));
     },
     buildOperations: (_state, _actor, source, _selected, context) => {
       const attacker = eventOf(context, "CHARACTER_BATTLE_RESOLVED")!.attackerId;
@@ -1020,11 +1073,11 @@ const definitions: EffectDefinitionV2[] = [
     ruleRefs: ["301.23", "301.25", "301.32", "304.2"],
     canActivate: (state, _actor, source) => {
       const host = Object.entries(state.attachments).find(([, cards]) => cards.includes(source))?.[0];
-      return Boolean(host && hasFeature(state, host, "人类") && !state.usage.effectUseKeysThisTurn.includes(useKey(source, "watch-beloved-attachment-swap")));
+      return Boolean(host && canMoveByEffect(state, source, host) && hasFeature(state, host, "人类") && !state.usage.effectUseKeysThisTurn.includes(useKey(source, "watch-beloved-attachment-swap")));
     },
     buildOperations: (state, _actor, source) => {
       const host = Object.entries(state.attachments).find(([, cards]) => cards.includes(source))![0];
-      return [{ kind: "SWAP_POSITIONS", cardIds: [source, host], sourceCardId: source }, { kind: "MARK_EFFECT_USED", key: useKey(source, "watch-beloved-attachment-swap"), requiresPreviousSuccess: true }];
+      return [{ kind: "SWAP_POSITIONS", cardIds: [source, host], sourceCardId: source, requireAttachment: true }, { kind: "MARK_EFFECT_USED", key: useKey(source, "watch-beloved-attachment-swap"), requiresPreviousSuccess: true }];
     },
   },
   {
@@ -1038,11 +1091,11 @@ const definitions: EffectDefinitionV2[] = [
     activation: "response",
     sourceZones: ["hand"],
     ruleRefs: ["301.20", "301.23", "301.32", "301.41", "304.2"],
-    canActivate: (state, actor) => faceUpRoles(state, actor).some((id) => state.cards[id]?.name.includes("幽灵蜘蛛") || state.cards[id]?.name.includes("格温")) && battleRoles(state, opponentOf(actor)).length > 0,
-    targeting: (state, actor) => ({ choices: [...faceUpRoles(state, actor).filter((id) => state.cards[id]?.name.includes("幽灵蜘蛛") || state.cards[id]?.name.includes("格温")), ...battleRoles(state, opponentOf(actor))], min: 2, max: 2, prompt: "选择我方场上【幽灵蜘蛛】或【格温】互相替换，并选择敌方战区 1 张角色战力 -1000", choiceKind: "mixed" as const }),
-    validateTargets: (state, actor, _source, selected) => selected.filter((id) => faceUpRoles(state, actor).includes(id) && (state.cards[id]?.name.includes("幽灵蜘蛛") || state.cards[id]?.name.includes("格温"))).length === 1 && selected.filter((id) => battleRoles(state, opponentOf(actor)).includes(id)).length === 1 ? null : "必须分别选择合法的我方替换角色和敌方战区角色",
+    canActivate: (state, actor) => faceUpRoles(state, actor).filter(id => canMoveByEffect(state, id)).some((id) => state.cards[id]?.name.includes("幽灵蜘蛛") || state.cards[id]?.name.includes("格温")) && battleRoles(state, opponentOf(actor)).length > 0,
+    targeting: (state, actor) => ({ choices: [...faceUpRoles(state, actor).filter(id => canMoveByEffect(state, id)).filter((id) => state.cards[id]?.name.includes("幽灵蜘蛛") || state.cards[id]?.name.includes("格温")), ...battleRoles(state, opponentOf(actor))], min: 2, max: 2, prompt: "选择我方场上【幽灵蜘蛛】或【格温】互相替换，并选择敌方战区 1 张角色战力 -1000", choiceKind: "mixed" as const }),
+    validateTargets: (state, actor, _source, selected) => selected.filter((id) => faceUpRoles(state, actor).filter(id => canMoveByEffect(state, id)).includes(id) && (state.cards[id]?.name.includes("幽灵蜘蛛") || state.cards[id]?.name.includes("格温"))).length === 1 && selected.filter((id) => battleRoles(state, opponentOf(actor)).includes(id)).length === 1 ? null : "必须分别选择合法的我方替换角色和敌方战区角色",
     buildOperations: (state, actor, source, selected) => {
-      const ally = selected.find((id) => faceUpRoles(state, actor).includes(id))!;
+      const ally = selected.find((id) => faceUpRoles(state, actor).filter(id => canMoveByEffect(state, id)).includes(id))!;
       const enemy = selected.find((id) => battleRoles(state, opponentOf(actor)).includes(id))!;
       return [{ kind: "SWAP_POSITIONS", cardIds: [source, ally], sourceCardId: source }, { ...modifier(source, enemy, "power", -1000, "watch-beloved"), requiresPreviousSuccess: true }];
     },
@@ -1064,6 +1117,8 @@ const definitions: EffectDefinitionV2[] = [
       return Boolean(event?.cardId === source && hasFeature(state, event.hostCardId, "蛛网"));
     },
     ...placeSelfInBattle("选择此卡解除后的空战区"),
+    condition: (state, actor, source) => canMoveByEffect(state, source) && openFieldZones(state, actor).length > 0,
+    buildOperations: (_state, _actor, source, [zone]) => [{ kind: "DETACH", cardId: source, destination: parseZone(zone) }],
   },
   {
     cardNo: "SP01-028",
@@ -1155,7 +1210,10 @@ const definitions: EffectDefinitionV2[] = [
     trigger: "CARDS_BANISHED",
     sourceZones: ["retreat"],
     ruleRefs: ["301.12", "301.15", "301.32", "304.1"],
-    eventFilter: (_state, _actor, source, context) => eventOf(context, "CARDS_BANISHED")?.sourceCardId === source,
+    eventFilter: (_state, _actor, source, context) => {
+      const event = eventOf(context, "CARDS_BANISHED");
+      return event?.sourceCardId === source && event.cardIds.length === 3;
+    },
     condition: (state, actor) => openFieldZones(state, actor).length > 0 && state.players[actor].void.some((id) => hasFeature(state, id, "蛛网")),
     targeting: (state, actor) => {
       const web = state.players[actor].void.filter((id) => hasFeature(state, id, "蛛网"));
@@ -1236,7 +1294,7 @@ const definitions: EffectDefinitionV2[] = [
     ruleRefs: ["301.15", "301.20", "301.32", "304.1", "305.6"],
     eventFilter: (state, actor, _source, context) => {
       const event = eventOf(context, "CHARACTER_BATTLE_RESOLVED");
-      return Boolean(event?.defeatedCardIds.some((id) => state.cards[id]?.owner === actor && hasFeature(state, id, "人类")));
+      return Boolean(event?.defeatedCardIds.some((id) => battleControllerV2(state, event, id) === actor && hasFeature(state, id, "人类")));
     },
     ...pairedTargets(
       (state, actor, source) => {
@@ -1261,10 +1319,10 @@ const definitions: EffectDefinitionV2[] = [
     label: "蜘蛛感应·黄色人类回手",
     activation: "response",
     usage: "turn_once",
-    sourceZones: ["attachment"],
+    sourceZones: ["field", "base", "attachment"],
     ruleRefs: ["301.15", "301.25", "301.32", "304.2"],
-    canActivate: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-sense-return-yellow")) && faceUpRoles(state, actor).some((id) => state.cards[id]?.attribute === 2 && hasFeature(state, id, "人类")),
-    targeting: (state, actor) => ({ choices: faceUpRoles(state, actor).filter((id) => state.cards[id]?.attribute === 2 && hasFeature(state, id, "人类")), min: 1, max: 1, prompt: "裁剪此卡，并选择我方场上 1 张黄色【人类】角色移回手牌" }),
+    canActivate: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-sense-return-yellow")) && faceUpRoles(state, actor).some((id) => id !== source && state.cards[id]?.attribute === 2 && hasFeature(state, id, "人类")),
+    targeting: (state, actor, source) => ({ choices: faceUpRoles(state, actor).filter((id) => id !== source && state.cards[id]?.attribute === 2 && hasFeature(state, id, "人类")), min: 1, max: 1, prompt: "裁剪此卡，并选择我方场上 1 张黄色【人类】角色移回手牌" }),
     buildOperations: (_state, _actor, source, selected) => [{ kind: "BANISH", cardIds: [source], sourceCardId: source }, { kind: "RETURN_TO_HAND", cardIds: [selected[0]], requiresPreviousSuccess: true }, { kind: "MARK_EFFECT_USED", key: useKey(source, "spider-sense-return-yellow"), requiresPreviousSuccess: true }],
   },
   {
@@ -1354,20 +1412,28 @@ const definitions: EffectDefinitionV2[] = [
     activation: "action",
     sourceZones: ["hand"],
     ruleRefs: ["301.12", "301.15", "301.32", "301.41", "304.2"],
-    canActivate: (state, actor) => openFieldZones(state, actor).length > 0 && battleRoles(state, actor).some((id) => state.cards[id]?.name.includes("浩克")),
-    targeting: (state, actor) => ({ choices: [...battleRoles(state, actor).filter((id) => state.cards[id]?.name.includes("浩克")), ...openFieldZones(state, actor).map(zoneChoice), ...battleRoles(state, opponentOf(actor))], min: 3, max: 3, prompt: "选择我方战区【浩克】裁剪、此卡放置战区，以及敌方 1 张与该浩克 Lv 相同的角色", choiceKind: "mixed" as const }),
-    validateTargets: (state, actor, _source, selected) => {
-      const hulks = selected.filter((id) => battleRoles(state, actor).includes(id) && state.cards[id]?.name.includes("浩克"));
-      const zones = selected.filter((id) => id.startsWith("zone:") && openFieldZones(state, actor).includes(parseZone(id)));
-      const enemies = selected.filter((id) => battleRoles(state, opponentOf(actor)).includes(id));
-      return hulks.length === 1 && zones.length === 1 && enemies.length === 1 && effectiveValueV2(state, enemies[0], "level") === effectiveValueV2(state, hulks[0], "level") ? null : "必须选择【浩克】、空战区及与其 Lv 相同的敌方角色";
+    destinationHint: "cost-target-zone",
+    canActivate: (state, actor, source) => hulkOptions(state, actor, source).length > 0,
+    targeting: (state, actor, source) => {
+      const options = hulkOptions(state, actor, source);
+      const choices = [...new Set(options.flatMap(({ cost, zones, targets }) => [cost, ...zones, ...targets]))];
+      return { choices, min: options.some(o => !o.targets.length) ? 2 : 3, max: options.some(o => o.targets.length) ? 3 : 2,
+        prompt: "裁剪战区浩克，选择落点及可用的同等级敌方角色", choiceKind: "mixed" };
+    },
+    validateTargets: (state, actor, source, selected) => {
+      const valid = hulkOptions(state, actor, source).some(({ cost, zones, targets }) => selected.includes(cost)
+        && zones.some(z => selected.includes(z))
+        && (targets.length ? selected.length === 3 && targets.some(id => selected.includes(id)) : selected.length === 2));
+      return valid ? null : "必须选择【浩克】、裁剪后的空战区及可用的同等级敌方角色";
     },
     buildOperations: (state, actor, source, selected) => {
-      const hulk = selected.find((id) => battleRoles(state, actor).includes(id))!;
-      const enemy = selected.find((id) => battleRoles(state, opponentOf(actor)).includes(id))!;
-      const zone = parseZone(selected.find((id) => id.startsWith("zone:"))!);
+      const hulk = selected.find(id => battleRoles(state, actor).includes(id))!;
+      const enemy = selected.find(id => battleRoles(state, opponentOf(actor)).includes(id));
+      const zone = parseZone(selected.find(id => id.startsWith("zone:"))!);
       const level = effectiveValueV2(state, hulk, "level");
-      return [{ kind: "BANISH", cardIds: [hulk], sourceCardId: source }, { kind: "PLACE_FIELD", cardId: source, destination: zone, sourceCardId: source, requiresPreviousSuccess: true }, { ...modifier(source, enemy, "power", -level * 1000, "suppression-device"), requiresPreviousSuccess: true }];
+      return ifSuccessful({ kind: "BANISH", cardIds: [hulk], sourceCardId: source },
+        { kind: "PLACE_FIELD", cardId: source, destination: zone, sourceCardId: source },
+        ...(enemy ? [modifier(source, enemy, "power", -level * 1000, "suppression-device")] : []));
     },
   },
   {
@@ -1382,8 +1448,8 @@ const definitions: EffectDefinitionV2[] = [
     sourceZones: ["field"],
     ruleRefs: ["301.15", "301.20", "301.23", "301.32", "304.1"],
     eventFilter: (_state, _actor, source, context) => eventOf(context, "CHARACTER_BATTLE_RESOLVED")?.winnerCardId === source,
-    condition: (state, actor) => battleRoles(state, opponentOf(actor)).some((id) => effectiveValueV2(state, id, "power") <= 4000 && !state.usage.enteredThisTurn.includes(id) && !state.usage.movedCardIds.includes(id)) && state.players[opponentOf(actor)].baseCards.length + state.players[opponentOf(actor)].baseCovered.length < 6,
-    targeting: (state, actor) => ({ choices: battleRoles(state, opponentOf(actor)).filter((id) => effectiveValueV2(state, id, "power") <= 4000 && !state.usage.enteredThisTurn.includes(id) && !state.usage.movedCardIds.includes(id)), min: 1, max: 1, prompt: "选择敌方战区 1 张战力 4000 或以下角色移动至敌方基地" }),
+    condition: (state, actor) => movableToBase(state, opponentOf(actor)).some((id) => effectiveValueV2(state, id, "power") <= 4000),
+    targeting: (state, actor) => ({ choices: movableToBase(state, opponentOf(actor)).filter((id) => effectiveValueV2(state, id, "power") <= 4000), min: 1, max: 1, prompt: "选择敌方战区 1 张战力 4000 或以下角色移动至敌方基地" }),
     buildOperations: (state, _actor, source, selected) => {
       const machinePresent = allFaceUpCards(state, 0).some((id) => hasFeature(state, id, "机械")) || allFaceUpCards(state, 1).some((id) => hasFeature(state, id, "机械"));
       return [{ kind: "MOVE_BATTLE_BASE", cardId: selected[0], destination: "base" }, ...(machinePresent ? [{ kind: "BANISH" as const, cardIds: [selected[0]], sourceCardId: source, requiresPreviousSuccess: true }] : [])];
@@ -1412,11 +1478,11 @@ const definitions: EffectDefinitionV2[] = [
       resolution: "banish-bottom-three", duration: "instant",
     },
     label: "蜘蛛宿敌·绿魔卡组底裁剪",
-    trigger: "TURN_CARDS_DRAWN",
-    sourceZones: ["base"],
+    trigger: "TURN_STARTED",
+    sourceZones: ["field", "base"],
     usage: "turn_once",
     ruleRefs: ["301.15", "301.32", "304.1"],
-    eventFilter: (state, actor, source, context) => eventOf(context, "TURN_CARDS_DRAWN")?.actor === actor && state.cards[source]?.owner !== actor,
+    eventFilter: (state, actor, source, context) => eventOf(context, "TURN_STARTED")?.actor === actor && state.cards[source]?.owner !== actor,
     condition: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-nemesis-green-goblin-bottom-banish")) && state.players[actor].deck.length > 0,
     buildOperations: (state, actor, source) => [{ kind: "BANISH", cardIds: state.players[actor].deck.slice(-3), sourceCardId: source }, { kind: "MARK_EFFECT_USED", key: useKey(source, "spider-nemesis-green-goblin-bottom-banish"), requiresPreviousSuccess: true }],
   },
@@ -1525,6 +1591,7 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-047",
     effectId: "symbiote-god-knull-copy",
+    referenceOnly: true,
     contract: {
       cost: "none", target: "one-attachment-on-self",
       resolution: "copy-attachment-effects-to-self", duration: "turn",
@@ -1582,7 +1649,7 @@ const definitions: EffectDefinitionV2[] = [
     },
     label: "蜘蛛宿敌·吞噬夺取",
     trigger: "CHARACTER_SUMMONED",
-    sourceZones: ["field"],
+    sourceZones: ["field", "base"],
     optional: true,
     ruleRefs: ["301.12", "301.13", "301.25", "301.32", "304.1"],
     eventFilter: sourceSummoned,
@@ -1609,7 +1676,7 @@ const definitions: EffectDefinitionV2[] = [
     ruleRefs: ["301.13", "301.25", "301.32", "304.1", "305.6"],
     eventFilter: (state, actor, _source, context) => {
       const event = eventOf(context, "ATTACK_DECLARED");
-      return Boolean(event && state.cards[event.attackerId]?.owner === opponentOf(actor) && state.cards[event.attackerId]?.power <= 3000 && hasFeature(state, event.attackerId, "人类"));
+      return Boolean(event && event.actor === opponentOf(actor) && state.cards[event.attackerId]?.power <= 3000 && hasFeature(state, event.attackerId, "人类"));
     },
     condition: (state, actor) => state.players[actor].deck.length >= 3,
     buildOperations: (state, actor, source, _selected, context) => {
@@ -1638,16 +1705,19 @@ const definitions: EffectDefinitionV2[] = [
     cardNo: "SP01-054",
     effectId: "spider-nemesis-lash-banish",
     contract: {
-      cost: "none", target: "all-cards-retreated-by-state-check-from-source",
-      resolution: "banish-retreated-cards", duration: "instant",
+      cost: "none", target: "moved-character-retreated-by-source",
+      resolution: "banish-moved-character", duration: "instant",
     },
     label: "蜘蛛宿敌·皮鞭撤退裁剪",
     trigger: "CARDS_RETREATED",
     sourceZones: ["field"],
     ruleRefs: ["301.15", "301.32", "304.1"],
     eventFilter: stateRetreatBySource,
-    condition: (_state, _actor, _source, context) => (eventOf(context, "CARDS_RETREATED")?.cardIds.length ?? 0) > 0,
-    buildOperations: (_state, _actor, source, _selected, context) => [{ kind: "BANISH", cardIds: [...eventOf(context, "CARDS_RETREATED")!.cardIds], sourceCardId: source }],
+    condition: (state, _actor, _source, context) => {
+      const target = eventOf(context, "CARDS_RETREATED")?.directTargetId;
+      return !!target && state.players[state.cards[target].owner].retreat.includes(target);
+    },
+    buildOperations: (_state, _actor, source, _selected, context) => [{ kind: "BANISH", cardIds: [eventOf(context, "CARDS_RETREATED")!.directTargetId!], sourceCardId: source }],
   },
   {
     cardNo: "SP01-055",
@@ -1797,7 +1867,7 @@ const definitions: EffectDefinitionV2[] = [
     activation: "action",
     sourceZones: ["hand"],
     ruleRefs: ["301.12", "301.28", "301.32", "304.2"],
-    canActivate: (state, actor) => state.usage.summonsThisTurn[actor] === 0 && state.players[actor].baseCovered.length === faceUpRoles(state, actor).length && (["flankLeft", "flankRight"] as const).some((zone) => state.players[actor].field[zone].length === 0),
+    canActivate: (state, actor) => state.usage.summonsThisTurn[actor] === 0 && state.players[actor].baseCovered.length === state.players[actor].baseCards.length && (["flankLeft", "flankRight"] as const).some((zone) => state.players[actor].field[zone].length === 0),
     targeting: (state, actor) => ({ choices: (["flankLeft", "flankRight"] as const).filter((zone) => state.players[actor].field[zone].length === 0).map(zoneChoice), min: 1, max: 1, prompt: "选择我方 1 个空侧翼区放置底片先生；随后翻面我方基地全部卡牌", choiceKind: "field_location" as const }),
     buildOperations: (state, actor, source, selected) => [
       { kind: "PLACE_FIELD", cardId: source, destination: parseZone(selected[0]), sourceCardId: source },
@@ -1855,7 +1925,7 @@ const definitions: EffectDefinitionV2[] = [
     ruleRefs: ["301.12", "301.32", "304.1", "305.6"],
     eventFilter: (_state, actor, source, context) => {
       const event = eventOf(context, "TURN_CARDS_DRAWN");
-      return event?.actor === actor && event.sourceCardId === source && event.contextValue !== undefined;
+      return event?.actor === actor && event.count === 1 && event.sourceCardId === source && event.contextValue !== undefined;
     },
     condition: (state, actor, _source, context) => {
       const level = eventOf(context, "TURN_CARDS_DRAWN")?.contextValue;
@@ -1974,7 +2044,7 @@ const definitions: EffectDefinitionV2[] = [
     condition: (state, _actor, _source, context) => {
       const host = eventOf(context, "CARD_ATTACHED")!.hostCardId;
       const controller = cardControllerV2(state, host);
-      return controller !== null && state.players[controller].baseCards.length + state.players[controller].baseCovered.length < 6 && !state.usage.enteredThisTurn.includes(host) && !state.usage.movedCardIds.includes(host);
+      return controller !== null && movableToBase(state, controller).includes(host);
     },
     buildOperations: (state, _actor, source, _selected, context) => {
       const host = eventOf(context, "CARD_ATTACHED")!.hostCardId;
@@ -1996,7 +2066,7 @@ const definitions: EffectDefinitionV2[] = [
     ruleRefs: ["301.12", "301.32", "301.41", "304.2", "305.6"],
     canActivate: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-companion-mary-jane")) && faceUpRoles(state, actor).some((id) => hasFeature(state, id, "蛛网")),
     targeting: (state, actor) => ({ choices: faceUpRoles(state, actor).filter((id) => hasFeature(state, id, "蛛网")), min: 1, max: 1, prompt: "选择我方场上 1 张【蛛网】角色，本回合 R+1、战力+500" }),
-    buildOperations: (_state, _actor, source, selected) => [{ ...modifier(source, selected[0], "range", 1, "mary-jane-range") }, modifier(source, selected[0], "power", 500, "mary-jane-power"), { kind: "COVER", cardId: source }, { kind: "MARK_EFFECT_USED", key: useKey(source, "spider-companion-mary-jane") }],
+    buildOperations: (_state, _actor, source, selected) => ifSuccessful({ ...modifier(source, selected[0], "range", 1, "mary-jane-range") }, modifier(source, selected[0], "power", 500, "mary-jane-power"), { kind: "COVER", cardId: source }, { kind: "MARK_EFFECT_USED", key: useKey(source, "spider-companion-mary-jane") }),
   },
   {
     cardNo: "SP01-070",
@@ -2081,8 +2151,8 @@ const definitions: EffectDefinitionV2[] = [
     usage: "turn_once",
     sourceZones: ["field"],
     ruleRefs: ["301.12", "301.23", "301.32", "304.2"],
-    canActivate: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "top-hater-jameson-move")) && state.players[actor].baseCards.length + state.players[actor].baseCovered.length < 6 && battleRoles(state, actor).some((id) => (hasFeature(state, id, "蛛网") || state.cards[id]?.name.includes("宿敌")) && !state.usage.enteredThisTurn.includes(id) && !state.usage.movedCardIds.includes(id)) && state.players[actor].deck.length > 0,
-    targeting: (state, actor) => ({ choices: battleRoles(state, actor).filter((id) => (hasFeature(state, id, "蛛网") || state.cards[id]?.name.includes("宿敌")) && !state.usage.enteredThisTurn.includes(id) && !state.usage.movedCardIds.includes(id)), min: 1, max: 1, prompt: "选择我方战区 1 张【蛛网】或名称含【宿敌】的角色移动至基地；如此做后抽 1 张" }),
+    canActivate: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "top-hater-jameson-move")) && movableToBase(state, actor).some((id) => (hasFeature(state, id, "蛛网") || state.cards[id]?.name.includes("宿敌"))) && state.players[actor].deck.length > 0,
+    targeting: (state, actor) => ({ choices: movableToBase(state, actor).filter((id) => (hasFeature(state, id, "蛛网") || state.cards[id]?.name.includes("宿敌"))), min: 1, max: 1, prompt: "选择我方战区 1 张【蛛网】或名称含【宿敌】的角色移动至基地；如此做后抽 1 张" }),
     buildOperations: (_state, actor, source, selected) => [{ kind: "MOVE_BATTLE_BASE", cardId: selected[0], destination: "base" }, { kind: "DRAW", actor, count: 1, sourceCardId: source, requiresPreviousSuccess: true }, { kind: "MARK_EFFECT_USED", key: useKey(source, "top-hater-jameson-move"), requiresPreviousSuccess: true }],
   },
   {
@@ -2200,9 +2270,9 @@ const definitions: EffectDefinitionV2[] = [
       resolution: "move-to-enemy-base-face-up", duration: "instant",
     },
     eventFilter: (_state, actor, source, context) => { const event = eventOf(context, "CHARACTER_SUMMONED"); return event?.actor === actor && event.cardId === source && event.destination !== "base"; },
-    condition: (state, actor) => battleRoles(state, opponentOf(actor)).some((id) => effectiveValueV2(state, id, "level") <= 3) && state.players[opponentOf(actor)].baseCards.length + state.players[opponentOf(actor)].baseCovered.length < 6,
-    targeting: (state, actor) => ({ choices: battleRoles(state, opponentOf(actor)).filter((id) => effectiveValueV2(state, id, "level") <= 3), min: 1, max: 1, prompt: "选择敌方战区 1 张 Lv3 或以下角色移动至敌方基地" }),
-    buildOperations: (_state, _actor, source, selected) => [{ kind: "MOVE_TO_BASE", cardId: selected[0], face: "up", sourceCardId: source }],
+    condition: (state, actor) => movableToBase(state, opponentOf(actor)).some((id) => effectiveValueV2(state, id, "level") <= 3),
+    targeting: (state, actor) => ({ choices: movableToBase(state, opponentOf(actor)).filter((id) => effectiveValueV2(state, id, "level") <= 3), min: 1, max: 1, prompt: "选择敌方战区 1 张 Lv3 或以下角色移动至敌方基地" }),
+    buildOperations: (_state, _actor, source, selected) => [{ kind: "MOVE_BATTLE_BASE", cardId: selected[0], destination: "base" }],
   },
   {
     cardNo: "SP01-080", effectId: "spider-nemesis-shocker-base", label: "蜘蛛宿敌·惊悚基地入场", trigger: "CHARACTER_SUMMONED", sourceZones: ["base"], optional: true, ruleRefs: ["301.12", "301.32", "304.1"],
@@ -2211,15 +2281,15 @@ const definitions: EffectDefinitionV2[] = [
       resolution: "move-to-chosen-enemy-battle-zone", duration: "instant",
     },
     eventFilter: (_state, actor, source, context) => { const event = eventOf(context, "CHARACTER_SUMMONED"); return event?.actor === actor && event.cardId === source && event.destination === "base"; },
-    condition: (state, actor) => state.players[opponentOf(actor)].baseCards.some((id) => effectiveValueV2(state, id, "level") <= 3) && openFieldZones(state, opponentOf(actor)).length > 0,
-    targeting: (state, actor) => ({ choices: [...state.players[opponentOf(actor)].baseCards.filter((id) => effectiveValueV2(state, id, "level") <= 3), ...openFieldZones(state, opponentOf(actor)).map(zoneChoice)], min: 2, max: 2, prompt: "选择敌方基地 1 张 Lv3 或以下角色及其敌方战区放置位置", choiceKind: "mixed" as const }),
+    condition: (state, actor) => shockerBaseTargets(state, opponentOf(actor)).length > 0,
+    targeting: (state, actor) => ({ choices: [...shockerBaseTargets(state, opponentOf(actor)), ...openFieldZones(state, opponentOf(actor)).map(zoneChoice)], min: 2, max: 2, prompt: "选择敌方基地 1 张 Lv3 或以下角色及其敌方战区放置位置", choiceKind: "mixed" as const }),
     validateTargets: (state, actor, _source, selected) => {
       const enemy = opponentOf(actor);
-      const cards = selected.filter((id) => state.players[enemy].baseCards.includes(id) && effectiveValueV2(state, id, "level") <= 3);
+      const cards = selected.filter((id) => shockerBaseTargets(state, enemy).includes(id));
       const zones = selected.filter((id) => id.startsWith("zone:") && openFieldZones(state, enemy).includes(parseZone(id)));
       return cards.length === 1 && zones.length === 1 ? null : "必须选择敌方基地 1 张 Lv3 或以下角色和 1 个敌方空战区";
     },
-    buildOperations: (state, actor, source, selected) => [{ kind: "PLACE_FIELD", cardId: selected.find((id) => state.players[opponentOf(actor)].baseCards.includes(id))!, destination: parseZone(selected.find((id) => id.startsWith("zone:"))!), sourceCardId: source }],
+    buildOperations: (state, actor, source, selected) => [{ kind: "MOVE_BATTLE_BASE", cardId: selected.find((id) => state.players[opponentOf(actor)].baseCards.includes(id))!, destination: parseZone(selected.find((id) => id.startsWith("zone:"))!), sourceCardId: source }],
   },
 ];
 

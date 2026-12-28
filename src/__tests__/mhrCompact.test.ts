@@ -64,7 +64,7 @@ describe("MHR compact imports", () => {
   });
 
   it("matches local main-deck identities and their exact-name limits", () => {
-    const prefixes = ["BP01", "SD01", "SD02", "SD03", "SD04", "EB01", "PB01", "TB01", "SP01"];
+    const prefixes = ["BP01", "SD01", "SD02", "SD03", "SD04", "EB01", "PB01", "TB01", "SP01", "SD05", "SD06", "LP01", "PB02", "CB01", "TR02", "BP02"];
     const entries = new Map(catalog.cards.map(card => [card.card_no, card]));
     const byName = new Map<string, string[]>();
     for (const [index, prefix] of prefixes.entries()) {

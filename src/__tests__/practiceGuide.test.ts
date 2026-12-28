@@ -23,6 +23,7 @@ describe("practice guide", () => {
     expect(isSandboxLaunchStateV2({ ...launch, guided: true })).toBe(true);
     expect(isSandboxLaunchStateV2({ ...launch, guided: "false" })).toBe(false);
     expect(isSandboxLaunchStateV2({ ...launch, opponent: "standard" })).toBe(true);
+    expect(isSandboxLaunchStateV2({ ...launch, opponent: "advanced" })).toBe(true);
     expect(isSandboxLaunchStateV2({ ...launch, opponent: "easy" })).toBe(true);
     expect(isSandboxLaunchStateV2({ ...launch, opponent: "auto" })).toBe(false);
     expect(isSandboxLaunchStateV2({ ...launch, seed: "" })).toBe(false);

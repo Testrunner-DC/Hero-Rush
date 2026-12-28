@@ -4,6 +4,8 @@ import { publicBoardV2 } from "@hero-rush/protocol";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { replayTimeline } from "../features/battle/presentation/replayTimeline";
+import { formatBattleLog } from "../features/battle/presentation/battleLogV2";
+import type { BattleViewV2 } from "@hero-rush/game-core";
 import ReplayTimeline from "../components/battle-v2/ReplayTimeline";
 import { LocaleProvider, translator } from "../i18n/locale";
 import type { ReplayDocumentV2 } from "../transport/http/replayApi";
@@ -45,6 +47,25 @@ it.each([["zh", "播放", "基地部署"], ["en", "Play", "Base deployed"], ["th
     expect(html).not.toContain("private");
   },
 );
+
+it.each(["zh", "en", "th"] as const)("shows a hand effect once and independent reveals in %s", locale => {
+  const definitionId = "SD03-010-R";
+  const events = [
+    { type: "CARDS_REVEALED", presentationOnly: true, cards: [{ definitionId }] },
+    { type: "EFFECT_PRESENTED", actor: 1, effectLabel: "天降正义", definitionId },
+    { type: "CARDS_REVEALED", cards: [{ definitionId }, { definitionId: "CB01-001-CR-v1" }] },
+  ];
+  const t = translator(locale);
+  const view = { players: [{ name: "A" }, { name: "B" }] } as BattleViewV2;
+  const log = formatBattleLog(events, view, [], new Map(), () => { throw new Error("no catalog"); }, { locale, t });
+  expect(log).toHaveLength(2);
+  const { rows } = replayTimeline({ ...replay, events: [[...events,
+    { type: "CARDS_REVEALED", cards: [null, { instanceId: "private" }, { definitionId: "invalid-print" }] },
+  ]] }, t);
+  expect(rows).toHaveLength(2);
+  expect(rows[0]).toMatchObject({ event: 1, detail: "SD03-010", actor: "B" });
+  expect(rows[1]).toMatchObject({ event: 2, detail: "SD03-010, CB01-001", label: t("Revealed", "展示卡牌", "เปิดเผยการ์ด") });
+});
 
 it("does not offer playback of an empty record", () => {
   const html = renderToStaticMarkup(<LocaleProvider><ReplayTimeline replay={{ ...replay, events: [[]] }} /></LocaleProvider>);

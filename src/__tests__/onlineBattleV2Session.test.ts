@@ -6,7 +6,7 @@ const matchKey = "hero-rush:v2:active-match";
 const matchId = "online";
 const hash = "1234567890abcdef";
 const snapshot = (revision = 0, finished = false) => ({
-  matchId, rulesetVersion: "1.02", engineVersion: "test", revision, stateHash: hash, viewer: 0,
+  matchId, rulesetVersion: "1.04", engineVersion: "test", revision, stateHash: hash, viewer: 0,
   players: [{ name: "me" }, { name: "you" }], flow: { kind: finished ? "FINISHED" : "ACTION" },
   status: finished ? "finished" : "playing", winner: finished ? 0 : null,
   availableActions: finished ? [] : ["END_ACTION_PHASE"], legalActions: [],

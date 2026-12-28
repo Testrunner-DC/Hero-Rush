@@ -23,9 +23,9 @@ describe("P7 release identity", () => {
       sourceTree: "b".repeat(40),
       lockfileSha256: "c".repeat(64),
       versions: {
-        rulesetVersion: "1.02",
+        rulesetVersion: "1.04",
         engineVersion,
-        cardDataVersion: "catalog-en-r1",
+        cardDataVersion: "catalog-en-r2",
         protocolVersion: 2,
         cardCatalogSourceSha256: "d".repeat(64),
         cardAssetVersion: "e".repeat(64),
@@ -45,12 +45,12 @@ describe("P7 release identity", () => {
   }
 
   it("validates and exposes the exact immutable manifest identity", async () => {
-    const manifestSha256 = await writeManifest("2.0.0-framework-rc4");
+    const manifestSha256 = await writeManifest("2.0.0-framework-rc6");
     expect(loadReleaseIdentityV2()).toEqual(expect.objectContaining({
       commitSha: "a".repeat(40),
       manifestSha256,
       sourceTreeDirty: false,
-      versions: expect.objectContaining({ engineVersion: "2.0.0-framework-rc4" }),
+      versions: expect.objectContaining({ engineVersion: "2.0.0-framework-rc6" }),
     }));
   });
 

@@ -1,7 +1,7 @@
 {
   "contractVersion": 1,
-  "changeId": "HRA-EFFECTS-FIELD-03",
-  "rulesetVersion": "1.02",
+  "changeId": "P31-1.04-SP01-005-301.46",
+  "rulesetVersion": "1.04",
   "embeddedDimensionCounts": {
     "condition": 0,
     "cost": 0,
@@ -2049,7 +2049,7 @@
       ],
       "condition": "explicit-runtime-guard",
       "cost": "none",
-      "target": "explicit:controller",
+      "target": "explicit:opponent",
       "resolution": "atomic-operations",
       "duration": "instant",
       "visibility": "public-event",
@@ -2069,6 +2069,7 @@
         "activation": null,
         "trigger": "CHARACTER_PLACED",
         "sourceZones": [
+          "field",
           "base"
         ],
         "optional": false,
@@ -2078,7 +2079,7 @@
           "301.32",
           "304.1"
         ],
-        "targetingActor": "controller",
+        "targetingActor": "opponent",
         "requiresTargeting": true,
         "hasCondition": true,
         "hasEventFilter": true,
@@ -2088,7 +2089,7 @@
         "semanticContract": {
           "condition": "explicit-runtime-guard",
           "cost": "none",
-          "target": "explicit:controller",
+          "target": "explicit:opponent",
           "resolution": "atomic-operations",
           "duration": "instant",
           "visibility": "public-event",
@@ -2102,7 +2103,7 @@
           }
         }
       },
-      "structureHash": "9019585b3f8ee56a"
+      "structureHash": "6d6586f3ffc32cc3"
     },
     {
       "identity": "BP01-029:continuous-cover-operations",
@@ -2874,7 +2875,7 @@
         "effectId": "wasp-circuit-swap",
         "label": "蜂回路转·先锋替换",
         "activation": null,
-        "trigger": "TURN_CARDS_DRAWN",
+        "trigger": "TURN_STARTED",
         "sourceZones": [
           "field"
         ],
@@ -2910,7 +2911,7 @@
           }
         }
       },
-      "structureHash": "3199be468f4040a2"
+      "structureHash": "34208645bdb69426"
     },
     {
       "identity": "BP01-039:conductive-surge-thor",
@@ -7369,7 +7370,8 @@
         "trigger": "CARDS_RETREATED",
         "sourceZones": [
           "field",
-          "base"
+          "base",
+          "retreat"
         ],
         "optional": true,
         "usage": null,
@@ -7402,7 +7404,7 @@
           }
         }
       },
-      "structureHash": "183ee5dacb7aff20"
+      "structureHash": "16a201695f4640e1"
     },
     {
       "identity": "BP01-101:split-arrow-retreat-base",
@@ -8466,14 +8468,14 @@
       ],
       "condition": "explicit-runtime-guard",
       "cost": "none",
-      "target": "explicit:controller",
+      "target": "one-random-opposing-set-base-card",
       "resolution": "atomic-operations",
       "duration": "instant",
       "visibility": "public-event",
       "dimensionSources": {
         "condition": "derived",
         "cost": "declared",
-        "target": "derived",
+        "target": "declared",
         "resolution": "derived",
         "duration": "declared",
         "visibility": "derived"
@@ -8497,7 +8499,7 @@
           "304.1"
         ],
         "targetingActor": "controller",
-        "requiresTargeting": true,
+        "requiresTargeting": false,
         "hasCondition": true,
         "hasEventFilter": true,
         "hasActivationGuard": false,
@@ -8506,21 +8508,21 @@
         "semanticContract": {
           "condition": "explicit-runtime-guard",
           "cost": "none",
-          "target": "explicit:controller",
+          "target": "one-random-opposing-set-base-card",
           "resolution": "atomic-operations",
           "duration": "instant",
           "visibility": "public-event",
           "sources": {
             "condition": "derived",
             "cost": "declared",
-            "target": "derived",
+            "target": "declared",
             "resolution": "derived",
             "duration": "declared",
             "visibility": "derived"
           }
         }
       },
-      "structureHash": "081302ef0d85074f"
+      "structureHash": "177dd593a14a7b78"
     },
     {
       "identity": "BP01-113:sudden-falcon",
@@ -8802,7 +8804,7 @@
         "effectId": "rear-guard-evacuation-move",
         "label": "殿后撤离·猎鹰战基移动",
         "activation": null,
-        "trigger": "CARDS_PLACED_IN_BASE",
+        "trigger": "BATTLE_BASE_MOVED",
         "sourceZones": [
           "field",
           "base"
@@ -8838,7 +8840,7 @@
           }
         }
       },
-      "structureHash": "d64e4a4fffb29efa"
+      "structureHash": "d02cc7da2ed86ca7"
     },
     {
       "identity": "BP01-117:continuous-ancestral-blessing",
@@ -13465,7 +13467,8 @@
         "activation": null,
         "trigger": "CHARACTER_BATTLE_RESOLVED",
         "sourceZones": [
-          "field"
+          "field",
+          "base"
         ],
         "optional": true,
         "usage": "turn_once",
@@ -13497,7 +13500,7 @@
           }
         }
       },
-      "structureHash": "ea8c23222f56a8c5"
+      "structureHash": "9ac9d6b0f5e594d4"
     },
     {
       "identity": "SD03-010:justice-from-above",
@@ -14043,7 +14046,7 @@
         "optional": false,
         "usage": null,
         "ruleRefs": [
-          "301.23",
+          "301.24",
           "301.32",
           "304.1"
         ],
@@ -14071,7 +14074,7 @@
           }
         }
       },
-      "structureHash": "d1e9776c535308fe"
+      "structureHash": "6157f942245e45b6"
     },
     {
       "identity": "SD04-001:continuous-mischief",
@@ -14529,7 +14532,7 @@
         "optional": false,
         "usage": "turn_once",
         "ruleRefs": [
-          "301.23",
+          "301.24",
           "304.2"
         ],
         "targetingActor": "controller",
@@ -14556,7 +14559,7 @@
           }
         }
       },
-      "structureHash": "e7b9a88d0b5620c4"
+      "structureHash": "13b4f33d884aa1ef"
     },
     {
       "identity": "SD04-008:strategic-retreat-zemo",
@@ -14872,7 +14875,7 @@
       ],
       "condition": "explicit-runtime-guard",
       "cost": "none",
-      "target": "own-level-six-battle-role",
+      "target": "own-level-six-field-role",
       "resolution": "swap-with-self-in-retreat",
       "duration": "instant",
       "visibility": "public-event",
@@ -14911,7 +14914,7 @@
         "semanticContract": {
           "condition": "explicit-runtime-guard",
           "cost": "none",
-          "target": "own-level-six-battle-role",
+          "target": "own-level-six-field-role",
           "resolution": "swap-with-self-in-retreat",
           "duration": "instant",
           "visibility": "public-event",
@@ -14925,7 +14928,7 @@
           }
         }
       },
-      "structureHash": "ec5733a6536f59d0"
+      "structureHash": "abb2210cd228d710"
     },
     {
       "identity": "SD04-015:quantum-gate",
@@ -14969,7 +14972,7 @@
         "usage": null,
         "ruleRefs": [
           "301.14",
-          "301.23",
+          "301.24",
           "301.32",
           "304.1"
         ],
@@ -14997,7 +15000,7 @@
           }
         }
       },
-      "structureHash": "77879d3d2158d274"
+      "structureHash": "c4fbffa7ac5750e4"
     },
     {
       "identity": "SD04-016:continuous-rear-level-down",
@@ -15667,8 +15670,8 @@
       ],
       "condition": "explicit-runtime-guard",
       "cost": "retreat-one-own-lv6-battle-character",
-      "target": "self-in-retreat-and-open-battle-zone",
-      "resolution": "place-self-in-battle",
+      "target": "self-in-retreat-and-post-cost-field-position",
+      "resolution": "place-self-on-field",
       "duration": "instant",
       "visibility": "public-event",
       "dimensionSources": {
@@ -15708,8 +15711,8 @@
         "semanticContract": {
           "condition": "explicit-runtime-guard",
           "cost": "retreat-one-own-lv6-battle-character",
-          "target": "self-in-retreat-and-open-battle-zone",
-          "resolution": "place-self-in-battle",
+          "target": "self-in-retreat-and-post-cost-field-position",
+          "resolution": "place-self-on-field",
           "duration": "instant",
           "visibility": "public-event",
           "sources": {
@@ -15722,7 +15725,7 @@
           }
         }
       },
-      "structureHash": "e0134f111e8663d1"
+      "structureHash": "c82db21d69feca33"
     },
     {
       "identity": "SP01-004:top-assassin-elektra-arrival",
@@ -15924,7 +15927,7 @@
         "promo-effects-sp01.test.ts"
       ],
       "condition": "explicit-runtime-guard",
-      "cost": "resolution-first:retreat-all-own-armor-if-any",
+      "cost": "resolution-first:retreat-all-own-armor-nonempty",
       "target": "own-armor-cards-and-open-battle-zone",
       "resolution": "place-self-from-hand",
       "duration": "instant",
@@ -15965,7 +15968,7 @@
         "visibility": "public-event",
         "semanticContract": {
           "condition": "explicit-runtime-guard",
-          "cost": "resolution-first:retreat-all-own-armor-if-any",
+          "cost": "resolution-first:retreat-all-own-armor-nonempty",
           "target": "own-armor-cards-and-open-battle-zone",
           "resolution": "place-self-from-hand",
           "duration": "instant",
@@ -15980,7 +15983,7 @@
           }
         }
       },
-      "structureHash": "8a34cb174b105731"
+      "structureHash": "739b06b9e2b9f533"
     },
     {
       "identity": "SP01-005:keyword-unique",
@@ -19730,6 +19733,8 @@
         "activation": "response",
         "trigger": null,
         "sourceZones": [
+          "field",
+          "base",
           "attachment"
         ],
         "optional": false,
@@ -19764,7 +19769,7 @@
           }
         }
       },
-      "structureHash": "24168cc73937f8ec"
+      "structureHash": "5950c3db1b159682"
     },
     {
       "identity": "SP01-037:continuous-spider-mentor-woman-range",
@@ -20346,8 +20351,9 @@
         "effectId": "spider-nemesis-green-goblin-bottom-banish",
         "label": "蜘蛛宿敌·绿魔卡组底裁剪",
         "activation": null,
-        "trigger": "TURN_CARDS_DRAWN",
+        "trigger": "TURN_STARTED",
         "sourceZones": [
+          "field",
           "base"
         ],
         "optional": false,
@@ -20381,7 +20387,7 @@
           }
         }
       },
-      "structureHash": "b4195c8cd6e7145f"
+      "structureHash": "ddc9489f0281b7cc"
     },
     {
       "identity": "SP01-042:spider-nemesis-green-goblin-infiltrate",
@@ -21217,7 +21223,8 @@
         "activation": null,
         "trigger": "CHARACTER_SUMMONED",
         "sourceZones": [
-          "field"
+          "field",
+          "base"
         ],
         "optional": true,
         "usage": null,
@@ -21252,7 +21259,7 @@
           }
         }
       },
-      "structureHash": "504341b3189a7328"
+      "structureHash": "c272a238da35c7d2"
     },
     {
       "identity": "SP01-051:continuous-spider-nemesis-extreme-assault",
@@ -21542,8 +21549,8 @@
       ],
       "condition": "explicit-runtime-guard",
       "cost": "none",
-      "target": "all-cards-retreated-by-state-check-from-source",
-      "resolution": "banish-retreated-cards",
+      "target": "moved-character-retreated-by-source",
+      "resolution": "banish-moved-character",
       "duration": "instant",
       "visibility": "public-event",
       "dimensionSources": {
@@ -21581,8 +21588,8 @@
         "semanticContract": {
           "condition": "explicit-runtime-guard",
           "cost": "none",
-          "target": "all-cards-retreated-by-state-check-from-source",
-          "resolution": "banish-retreated-cards",
+          "target": "moved-character-retreated-by-source",
+          "resolution": "banish-moved-character",
           "duration": "instant",
           "visibility": "public-event",
           "sources": {
@@ -21595,7 +21602,7 @@
           }
         }
       },
-      "structureHash": "d6be19c71cc8a789"
+      "structureHash": "595605f9f0bbb43b"
     },
     {
       "identity": "SP01-054:spider-nemesis-lash-move",
@@ -22820,7 +22827,7 @@
         "effectId": "dual-destiny-turn-swap",
         "label": "二重命运·敌方回合替换",
         "activation": null,
-        "trigger": "TURN_CARDS_DRAWN",
+        "trigger": "TURN_STARTED",
         "sourceZones": [
           "field",
           "base"
@@ -22859,7 +22866,7 @@
           }
         }
       },
-      "structureHash": "a30dc283e2ea441f"
+      "structureHash": "efa1eb59d9cbcc97"
     },
     {
       "identity": "SP01-065:destiny-resonance-action-swap",
@@ -22979,7 +22986,7 @@
         "effectId": "destiny-resonance-turn-swap",
         "label": "命运共鸣·敌方回合替换",
         "activation": null,
-        "trigger": "TURN_CARDS_DRAWN",
+        "trigger": "TURN_STARTED",
         "sourceZones": [
           "field",
           "base"
@@ -23018,7 +23025,7 @@
           }
         }
       },
-      "structureHash": "19ed5e34679410fe"
+      "structureHash": "509739f8fb4e0f0a"
     },
     {
       "identity": "SP01-066:keyword-unique",

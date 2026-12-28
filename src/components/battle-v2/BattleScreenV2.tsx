@@ -2,7 +2,7 @@ import { ThinkingTime } from "./ThinkingTime";
 import type { SessionClock } from "../../battle-v2/onlineBattleV2Session";
 import { useLocale } from "../../i18n/locale";
 import { useCardText } from "../../i18n/cardText";
-import { battleLabel } from "../../i18n/battle";
+import { battleLabel, moveRestrictionText } from "../../i18n/battle";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { BattleBaseLocationV2, BattleViewV2, CardDatabase, FieldZoneV2, PlayerIndex, PlayerViewV2, VisibleCardV2 } from "@hero-rush/game-core";
@@ -21,6 +21,8 @@ import "./formation.css";
 import { ThemeToggle } from "../../design/theme";
 import "../../design/arena.css";
 import { effectDestinations, toggleEffectSelection, visibleCards, zoneEffectActions } from "../../features/battle/presentation/decisionPresentationV2";
+import { companionChoices, unavailableHint } from "../../features/battle/presentation/selectionFeedbackV2";
+import { allowBoardMotion } from "../../features/battle/presentation/battleMotion";
 import { formatBattleLog } from "../../features/battle/presentation/battleLogV2";
 
 const STAGE_WIDTH = 1440;
@@ -245,7 +247,7 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
   const { locale, t } = useLocale();
   const cardText = useCardText();
   const viewportRef = useRef<HTMLDivElement>(null);
-  const { motion } = useBattleFeedback();
+  const motion = allowBoardMotion(useBattleFeedback().motion);
   const [scale, setScale] = useState(1);
   const [wideWidth, setWideWidth] = useState(STAGE_WIDTH);
   const [compactViewport, setCompactViewport] = useState(false);
@@ -287,6 +289,7 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
   }, [actor, attackTargetCardIds, legalSourceIds, view.activePlayer, view.flow.kind, view.pendingDecision, view.players]);
   const suggestion = useMemo(() => guide?.(selected) ?? null, [guide, selected]);
   const inlineGuide = view.pendingDecision ? null : suggestion?.content;
+  const responsePriority = view.flow.kind === "BATTLE_RESPONSE" || view.flow.kind === "TURN_RESPONSE" ? view.flow.priority : null;
   const cardEmphasis = useMemo(() => {
     const emphasis = new Map<string, CardEmphasisV2>();
     for (const id of suggestion?.cards ?? []) {
@@ -295,17 +298,29 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
     if (view.flow.kind === "BATTLE_ADJUST" && view.activePlayer === actor) {
       for (const card of Object.values(view.players[actor].field).flat()) emphasis.set(card.instanceId, "adjustable");
     }
-    if (view.pendingDecision?.kind === "EFFECT_TARGETS") {
-      for (const cardId of view.pendingDecision.choices) emphasis.set(cardId, "effect-target");
-    }
     if (view.combat?.attacker.cardId) emphasis.set(view.combat.attacker.cardId, "attacker");
     if (view.combat?.target?.kind === "character") emphasis.set(view.combat.target.cardId, "battle-target");
     if (view.flow.kind === "BATTLE_FLANK_CHOICE" && view.activePlayer === actor) {
       for (const zone of view.flow.choices) for (const card of view.players[actor].field[zone]) emphasis.set(card.instanceId, "attacker");
     }
+    if (view.pendingDecision?.kind === "EFFECT_TARGETS") {
+      const targets = companionChoices(view, selected) ?? view.pendingDecision.choices;
+      for (const id of targets) emphasis.set(id, "effect-target");
+    } else if (view.pendingDecision?.kind === "SUMMON_PAYMENT") {
+      for (const card of view.decisionCards) {
+        if (selectable.has(card.instanceId) && card.paymentValue !== undefined)
+          emphasis.set(card.instanceId, { paymentValue: card.paymentValue });
+      }
+    } else if (!view.pendingDecision) {
+      for (const id of attackTargetCardIds) emphasis.set(id, "battle-target");
+      if (responsePriority === actor) {
+        for (const id of legalSourceIds) if (emphasis.get(id) !== "guide") emphasis.set(id, "response");
+      }
+    }
     return emphasis;
-  }, [actor, view.activePlayer, view.combat, view.flow, view.pendingDecision, view.players, selected, selectable, suggestion]);
-  const responsePriority = view.flow.kind === "BATTLE_RESPONSE" || view.flow.kind === "TURN_RESPONSE" ? view.flow.priority : null;
+  }, [actor, view, selected, selectable, suggestion, responsePriority, legalSourceIds, attackTargetCardIds]);
+  const focusedHint = focusedCard && (moveRestrictionText(focusedCard, t)
+    ?? (!omniscient && unavailableHint(view, focusedCard.instanceId, selectable, t)));
   const adjustingBattleLayout = !view.pendingDecision && view.flow.kind === "BATTLE_ADJUST" && view.activePlayer === actor;
 
   useLayoutEffect(() => {
@@ -618,7 +633,7 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
             <PlayerBoardV2 narrow={compactViewport} player={boardPlayers[bottomSeat]} db={db} playerSeat={bottomSeat} viewerOwnsBoard={omniscient || bottomSeat === actor} perspective="self" activeTurn={bottomSeat === view.activePlayer} cardByDefinitionId={cardByDefinitionId} attachments={view.attachments} selectedCardIds={displayedSelection} selectableCardIds={selectable} cardEmphasis={cardEmphasis} onCardClick={toggleCard} onCardFocus={focusCard} targetableDestinations={bottomSeat === actor ? targetableDestinations : undefined} targetableBreachZones={bottomSeat !== actor ? targetableBreachZones : undefined} onZoneClick={submitDestination} onBreachClick={submitBreach} zoneActions={bottomSeat === actor ? zoneActions : undefined} voidLeftControl={!compactViewport && bottomSeat === actor ? layoutConfirmControl : undefined} />
             <div className="pointer-events-none absolute inset-x-0 top-1/2 z-20 h-[2px] -translate-y-1/2 bg-gradient-to-b from-blue-500/75 to-red-500/75" data-ui-contract="hero-rush-v2-battle-divider" />
             <CombatOverlayV2 view={view} selfSeat={bottomSeat} />
-            <ArenaFeedback view={view} events={events} neutral={omniscient} bottomSeat={bottomSeat} />
+            <ArenaFeedback view={view} events={events} neutral={omniscient} bottomSeat={bottomSeat} motion={motion} />
           </main>
           {!compactViewport && <aside className="relative flex min-h-0 flex-col bg-white pt-14" data-ui-contract="hero-rush-v2-match-controls">
             <PlayerScore player={view.players[topSeat]} timer={clock && <ThinkingTime clock={clock} seat={topSeat} />} side="opponent" active={topSeat === view.activePlayer} />
@@ -666,6 +681,9 @@ export default function BattleScreenV2({ view, db, submitting = false, omniscien
             <span>{compactViewport ? t("Close", "关闭", "ปิด") : t("Match log", "对局记录", "บันทึกเกม")}</span>
             <span aria-hidden="true" className="text-xl">×</span>
           </button>
+          {focusedHint && <p role="status" className="shrink-0 bg-amber-50 px-3 py-2 text-sm font-bold text-amber-800">
+            {focusedHint}
+          </p>}
           <CardDetailSidebar key={focusedId} card={focusedDefinition} db={db} compact showAddButton={false}
             effectiveStats={focusedCard ? { level: focusedCard.effectiveLevel, power: focusedCard.effectivePower, range: focusedCard.effectiveRange } : null} />
         </aside>, document.body,

@@ -7,8 +7,12 @@ const visibleTypes = new Set([
   "MULLIGAN_SUBMITTED", "BASE_DEPLOYED", "CHARACTER_SUMMONED", "CHARACTER_PLACED",
   "BATTLE_BASE_MOVED", "ACTION_PHASE_ENDED", "BATTLE_PHASE_STARTED", "BATTLE_LAYOUT_SUBMITTED",
   "ATTACK_DECLARED", "CHARACTER_BATTLE_RESOLVED", "BREACH_HIT", "BATTLE_PHASE_ENDED",
-  "TURN_ENDED", "EFFECT_PRESENTED", "GAME_WON",
+  "TURN_ENDED", "CARDS_REVEALED", "EFFECT_PRESENTED", "GAME_WON",
 ]);
+
+function printNumber(id: unknown): string {
+  return typeof id === "string" ? /^([A-Z]+\d+-\d+(?:（[金银]）)?)-[A-Z0-9]+(?:-v\d+)?$/.exec(id)?.[1] ?? "" : "";
+}
 
 // Replay rows only use the public event stream. Do not infer identities from
 // the final board or expose raw payloads from other engine versions.
@@ -31,8 +35,13 @@ export function replayTimeline(doc: ReplayDocumentV2, t: Translate) {
       if (type === "BATTLE_BASE_MOVED") detail = [zone(event.from), zone(event.destination)].filter(Boolean).join(" → ");
       if (type === "CHARACTER_BATTLE_RESOLVED" && event.tied === true) detail = t("Tie", "平局", "เสมอ");
       if (type === "TURN_ENDED") detail = player(event.nextActor);
-      if (type === "EFFECT_PRESENTED" && typeof event.definitionId === "string" && /^[A-Z]+\d+-\d+(?:（[金银]）)?-[A-Z0-9]+$/.test(event.definitionId)) {
-        detail = event.definitionId.split("-").slice(0, 2).join("-");
+      if (type === "EFFECT_PRESENTED") detail = printNumber(event.definitionId);
+      if (type === "CARDS_REVEALED") {
+        // The matching effect row shows a committed hand effect once. A real
+        // reveal (even of the same print) is a separate action.
+        if (event.presentationOnly === true || !Array.isArray(event.cards)) continue;
+        detail = event.cards.map(card => printNumber(card?.definitionId)).filter(Boolean).join(", ");
+        if (!detail) continue;
       }
       const actor = player(type === "GAME_WON" ? event.winner : type === "BREACH_HIT" ? event.attacker : event.actor);
       if (!turns.length || turns[turns.length - 1].turn !== turn) turns.push({ turn, position: rows.length + 1 });

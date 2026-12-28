@@ -160,7 +160,7 @@
 .hra-lobby-hint { margin-top: 7px; line-height: 1.6; color: var(--lobby-copy); }
 .hra-lobby-levels {
   display: grid;
-  grid-template-columns: repeat(3,minmax(0,1fr));
+  grid-template-columns: repeat(4,minmax(0,1fr));
   margin: 14px 0;
   background: var(--lobby-paper);
   border: 1px solid var(--lobby-rule);
@@ -261,7 +261,7 @@
   .hra-lobby-field, .hra-lobby-code { font-size: 16px; height: 44px; }
   .hra-lobby-access { grid-template-columns: minmax(0,1fr); gap: 13px; }
   .hra-lobby-join { align-items: center; }
-  .hra-lobby-levels { font-size: 13px; }
+  .hra-lobby-levels { font-size: 13px; grid-template-columns: repeat(2,minmax(0,1fr)); }
   .hra-lobby-go, .hra-lobby-alternate { padding-inline: 14px; min-height: 44px; }
   .hra-lobby-form > :is(.hra-lobby-access,.hra-lobby-go) { margin-top: 18px; }
   .hra-lobby-meta { gap: 8px 14px; }

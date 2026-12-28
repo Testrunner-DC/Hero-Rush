@@ -11,6 +11,7 @@ const source = JSON.parse(await readFile(sourcePath, "utf8"));
 const capabilities = JSON.parse(await readFile(capabilityPath, "utf8"));
 
 if (!Array.isArray(source.cards) || source.cards.length === 0) throw new Error("public/cards.json cards 为空");
+const shared = JSON.parse(await readFile(resolve(root, "packages/game-core/src/v2/cards/reprints.json"), "utf8"));
 const printIds = new Set();
 const groups = new Map();
 for (const card of source.cards) {
@@ -41,12 +42,20 @@ const ruleFields = (card) => ({
   feature: card.feature,
 });
 
+for (const [no, original] of Object.entries(shared)) {
+  const sourceCard = groups.get(original)?.[0];
+  const reprint = groups.get(no)?.[0];
+  if (sourceCard?.card_type !== 1 || reprint?.card_type !== 1 || Object.hasOwn(shared, original)
+      || hash(ruleFields({ ...reprint, card_no: original })) !== hash(ruleFields(sourceCard))
+      || reprint.effect !== sourceCard.effect) throw Error("Invalid shared effect for " + no);
+}
 const ruleCards = [...groups].sort(([left], [right]) => left.localeCompare(right)).map(([cardNo, variants]) => {
   const canonical = [...variants].sort((left, right) => left.rarity - right.rarity || left.id.localeCompare(right.id))[0];
   const differentRules = variants.filter((variant) => hash(ruleFields(variant)) !== hash(ruleFields(canonical)));
   if (differentRules.length) throw new Error(`同规则卡牌 ${cardNo} 的印刷版本存在规则字段漂移：${differentRules.map((item) => item.id).join(",")}`);
   return {
     ruleCardId: cardNo,
+    ...(shared[cardNo] ? { effectCardNo: shared[cardNo] } : {}),
     canonicalPrintId: canonical.id,
     ruleContentHash: hash(ruleFields(canonical)),
     printIds: variants.map((variant) => variant.id).sort(),

@@ -110,8 +110,8 @@ function enterBattle(state: GameStateV2, actor: PlayerIndex) {
   return layout.state;
 }
 
-describe("V2 1.02 官方关键词原子", () => {
-  it("六种官方能力拥有稳定规则原子，且只解析卡面直接印刷能力", () => {
+describe("V2 1.04 官方关键词原子", () => {
+  it("八种官方能力拥有稳定规则原子，且只解析卡面直接印刷能力", () => {
     expect(OFFICIAL_KEYWORD_CATALOG_V2.map((item) => [item.keyword, item.atom.kind])).toEqual([
       ["counter", "PERMIT_RESPONSE_SUMMON"],
       ["intercept", "REDIRECT_ATTACK_TARGET"],
@@ -119,6 +119,8 @@ describe("V2 1.02 官方关键词原子", () => {
       ["assault", "BREACH_AFTER_BATTLE_WIN"],
       ["airRaid", "PERMIT_OCCUPIED_BREACH"],
       ["unique", "PREVENT_SAME_NAME_ON_FIELD"],
+      ["quickAttack", "PREVENT_ATTACKER_TIE_RETREAT"],
+      ["onslaught", "EXTRA_RUSH_ON_BREACH"],
     ]);
     expect(extractPrintedKeywordsV2("唯一 拦截\n空袭\n连击\n强袭\n应对（常驻【手牌】：此卡可以应对号召。）")).toEqual([
       "counter", "intercept", "combo", "assault", "airRaid", "unique",
@@ -129,6 +131,50 @@ describe("V2 1.02 官方关键词原子", () => {
     const counter = Object.values(state.cards).find((item) => item.definitionId === "K1-M-0");
     expect(direct?.printedKeywords).toEqual(["intercept", "airRaid", "unique"]);
     expect(counter?.printedKeywords).toEqual(["counter"]);
+  });
+
+  it("301.22.d 同名异号的唯一冲突只展示该盖卡，冲突解除后正常翻开", () => {
+    const s = actionState(), actor = s.activePlayer;
+    const existing = placeFromHand(s, actor, "rear");
+    const covered = s.players[actor].hand.shift()!;
+    s.players[actor].baseCovered.push(covered);
+    s.cards[covered].name = s.cards[existing].name;
+    s.cards[covered].printedKeywords = ["unique"];
+    const flip = { kind: "FLIP_BASE_FACE_UP" as const, cardId: covered };
+    const blocked = applyAtomicOperationsV2(s, [flip, { kind: "DRAW", actor, count: 1, requiresPreviousSuccess: true }]);
+    expect(blocked.events).toEqual([{ type: "CARDS_REVEALED", cards: [{ instanceId: covered, definitionId: s.cards[covered].definitionId }] }]);
+    expect(blocked.state.players[actor].baseCovered).toEqual([covered]);
+    const retried = applyAtomicOperationsV2(blocked.state, [{ kind: "RETREAT", cardIds: [existing] }, flip]);
+    expect(retried.state.players[actor].baseCards).toContain(covered);
+    expect(validateStateInvariantsV2(retried.state)).toEqual([]);
+  });
+
+  it.each(["tie", "loss", "win", "breach", "last"] as const)("305.7–8 速攻与猛袭只改变对应判定 %s", scenario => {
+    const s = actionState(), actor = s.activePlayer, defender = actor === 0 ? 1 : 0;
+    const attacker = placeFromHand(s, actor, "vanguard");
+    const opponent = placeFromHand(s, defender, "vanguard");
+    s.cards[attacker].printedKeywords = [...extractPrintedKeywordsV2("速攻\n猛袭"), "assault", "airRaid"];
+    s.cards[attacker].power = 2000;
+    s.cards[attacker].range = 1;
+    s.cards[opponent].printedKeywords = ["quickAttack"];
+    s.cards[opponent].power = scenario === "tie" ? 2000 : scenario === "loss" ? 2500 : 1500;
+    if (scenario === "last") s.players[actor].timeline.push(...s.players[actor].rushDeck.splice(0, 8));
+    const target = scenario === "breach" || scenario === "last"
+      ? { kind: "breach" as const, zone: "vanguard" as const } : { kind: "character" as const, cardId: opponent };
+    const start = command(enterBattle(s, actor), actor, { type: "DECLARE_ATTACK", attackerId: attacker, target });
+    if (!start.ok) throw Error(start.message);
+    const first = command(start.state, defender, { type: "PASS_PRIORITY" });
+    if (!first.ok) throw Error(first.message);
+    const second = command(first.state, actor, { type: "PASS_PRIORITY" });
+    if (!second.ok) throw Error(second.message);
+    const result = second.state;
+    expect(result.players[actor].retreat.includes(attacker)).toBe(scenario === "loss");
+    expect(result.players[defender].retreat.includes(opponent)).toBe(scenario === "tie" || scenario === "win");
+    const gain = scenario === "last" ? 1 : scenario === "win" || scenario === "breach" ? 2 : 0;
+    expect(result.players[actor].timeline).toEqual([...s.players[actor].timeline, ...s.players[actor].rushDeck.slice(0, gain)]);
+    expect(second.events.filter(e => e.type === "BREACH_HIT")).toHaveLength(gain > 0 ? 1 : 0);
+    expect(result.winner).toBe(scenario === "last" ? actor : null);
+    expect(validateStateInvariantsV2(result)).toEqual([]);
   });
 
   it("GRANT/REMOVE_KEYWORD 原子支持期限并保证【唯一】不能失去", () => {

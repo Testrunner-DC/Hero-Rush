@@ -16,8 +16,8 @@ import { effectiveValueV2 } from "./effects/atomicOps";
 import { attackOpportunityLimitV2, effectiveKeywordsV2 } from "./effects/keywords";
 import { isCardEffectSuppressedV2 } from "./effects/suppression";
 import { allowedCommandTypesV2 } from "./commandPolicy";
-import { battleDistanceV2, battleFieldZonesV2 as fieldZones } from "./battleTargetRules";
-import { battleBaseDestinations } from "./battleBaseRules";
+import { attackDistanceV2, battleFieldZonesV2 as fieldZones } from "./battleTargetRules";
+import { battleBaseDestinations, battleBaseRestriction, type BattleBaseRestriction } from "./battleBaseRules";
 import { attackTargetsV2, inspectInterceptV2 } from "./battleAdmission";
 import { inspectActivationV2 } from "./effects/activation";
 import { actionSummonLimitV2, availableSummonDestinationsV2, baseDeploymentIssueV2, createSummonInspectorV2, summonPaymentValueV2 } from "./summonRules";
@@ -44,6 +44,8 @@ export interface VisibleCardV2 {
   keywords: OfficialKeywordV2[];
   /** 当前通过持续条件或效果额外获得、并非卡面直接印刷的能力。 */
   gainedKeywords: OfficialKeywordV2[];
+  /** Only on a face-up role for the player choosing a battle/base move. */
+  moveRestriction?: BattleBaseRestriction;
   effectIds: string[];
 }
 
@@ -91,7 +93,7 @@ export interface PlayerViewV2 {
 
 export interface BattleViewV2 {
   matchId: string;
-  rulesetVersion: "1.02";
+  rulesetVersion: "1.04";
   engineVersion: string;
   revision: number;
   stateHash: string;
@@ -115,6 +117,8 @@ export interface BattleViewV2 {
     paymentValue?: number;
     destinationChoices?: string[];
     partnerChoices?: string[];
+    /** Exact selections for conditional costs, with the zone always last. */
+    placementOptions?: string[][];
   }>;
   battle: BattleContextV2 | null;
   turnResponse: TurnResponseContextV2 | null;
@@ -175,7 +179,7 @@ function projectLegalActions(
       ...fieldZones.flatMap((from) => player.field[from].map((cardId) => ({ cardId, from }))),
     ];
     for (const source of sources) {
-      const destinations = battleBaseDestinations(state, actor, source.cardId, true);
+      const destinations = battleBaseDestinations(state, actor, source.cardId, "action");
       if (destinations.length) actions.push({ type: "MOVE_BATTLE_BASE", ...source, destinations });
     }
   }
@@ -268,7 +272,7 @@ function projectCombat(state: GameStateV2): CombatPresentationV2 | null {
       range: effectiveValueV2(state, attackerId, "range"),
     },
     target,
-    distance: target ? battleDistanceV2(attackerSeat, attackerZone, defender, target.zone) : null,
+    distance: target ? attackDistanceV2(state, attackerSeat, attackerId, attackerZone, target, target.zone) : null,
     priorityPlayer: state.battle?.priorityPlayer ?? null,
     consecutivePasses: state.battle?.consecutivePasses ?? 0,
   };
@@ -327,7 +331,6 @@ function projectDecisionCards(state: GameStateV2, decision: PendingDecisionV2): 
   const cardPair = decision.min === 2 && decision.max === 2 && cards.length === decision.choices.length;
   if (!cardPair && decision.choiceKind !== "mixed") return cards;
   const optionalPlacement = decision.min === 1 && decision.max === 3;
-  if (!optionalPlacement && (decision.min !== 2 || decision.max !== 2)) return cards;
   const resume = decision.continuation;
   const effect = resume.kind === "RESUME_TRIGGER_EFFECT_TARGETS" ? resume.effect : resume;
   const definition = getEffectForCardInstanceV2(state, effect.sourceCardId, effect.effectId);
@@ -342,6 +345,23 @@ function projectDecisionCards(state: GameStateV2, decision: PendingDecisionV2): 
     ...card, partnerChoices: decision.choices.filter(id => id !== card.instanceId && accepts([card.instanceId, id])),
   }));
   if (!zones.length) return cards;
+  if (definition.destinationHint === "cost-target-zone") {
+    // Bounded by four costs, four opposing characters and four zones.
+    const options: string[][] = [];
+    for (const cost of cards) {
+      if (!fieldZones.some(zone => state.players[controller].field[zone].includes(cost.instanceId))) continue;
+      for (const zone of zones) {
+        const ids = [cost.instanceId, zone];
+        if (accepts(ids)) options.push(ids);
+        else for (const target of cards) {
+          const triple = [cost.instanceId, target.instanceId, zone];
+          if (accepts(triple)) options.push(triple);
+        }
+      }
+    }
+    return cards.map(card => ({ ...card, placementOptions: options.filter(option => option[0] === card.instanceId) }));
+  }
+  if (!optionalPlacement && (decision.min !== 2 || decision.max !== 2)) return cards;
   if (!optionalPlacement) return cards.map(card => ({
     ...card, destinationChoices: zones.filter(zone => accepts([card.instanceId, zone])),
   }));
@@ -358,6 +378,11 @@ function projectDecisionCards(state: GameStateV2, decision: PendingDecisionV2): 
 
 // Observers must never build a player's private decision or inspect their legal actions.
 function sharedViewV2(state: GameStateV2, stateHash: string) {
+  const battle = structuredClone(state.battle);
+  if (battle) {
+    delete battle.departedAttackerId;
+    delete battle.pendingComboCardId;
+  }
   return {
     matchId: state.match.matchId,
     rulesetVersion: state.match.rulesetVersion,
@@ -375,7 +400,7 @@ function sharedViewV2(state: GameStateV2, stateHash: string) {
       baseDeploymentsUsed: state.usage.baseDeployedThisTurn ? 1 : 0,
       baseDeploymentLimit: 1 as const,
     },
-    battle: structuredClone(state.battle),
+    battle,
     turnResponse: structuredClone(state.turnResponse),
     attachments: structuredClone(state.attachments),
     combat: projectCombat(state),
@@ -403,6 +428,20 @@ function projectPlayableView(
 ): BattleViewV2 {
   const ownsDecision = state.decision?.actor === viewer;
   const availableActions = allowedCommandTypesV2(state, viewer);
+  const decision = state.decision;
+  if (ownsDecision && decision?.kind === "EFFECT_TARGETS" && decision.choiceKind === "mixed") {
+    const resume = decision.continuation;
+    const effect = resume.kind === "RESUME_TRIGGER_EFFECT_TARGETS" ? resume.effect : resume;
+    const definition = getEffectForCardInstanceV2(state, effect.sourceCardId, effect.effectId);
+    if (definition?.destinationHint === "battle-base") {
+      const side = players[viewer];
+      for (const card of [...Object.values(side.field).flat(), ...side.baseCards]) {
+        if (decision.choices.includes(card.instanceId)) continue;
+        const reason = battleBaseRestriction(state, viewer, card.instanceId);
+        if (reason) card.moveRestriction = reason;
+      }
+    }
+  }
   return {
     ...sharedViewV2(state, stateHash),
     viewer,

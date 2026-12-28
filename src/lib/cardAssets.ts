@@ -15,6 +15,7 @@ interface CardAssetEntry {
   cardId: string;
   contentHash: string;
   legacyUrl?: string;
+  primaryLanguage?: FaceLanguage;
   variants: CardAssetVariants;
   // Optional English prints are indexed by the same internal print ID as the original.
   localized?: Partial<Record<FaceLanguage, CardAssetVariants>>;
@@ -230,13 +231,14 @@ export function cachedCardAssets(
       ];
     });
   const english = [
+    ...(entry.primaryLanguage === "en" ? objects(entry.variants, "en") : []),
     ...(entry.localized?.en ? objects(entry.localized.en, "en") : []),
     ...(typeof original === "string" && localPreview(original, "en")
       ? [{ kind: "same-origin" as const, faceLanguage: "en" as const, url: joinUrl("/card-assets", original) }] : []),
   ];
   const chinese = [
     ...(entry.localized?.zh ? objects(entry.localized.zh, "zh") : []),
-    ...objects(entry.variants ?? {}, "zh"),
+    ...(entry.primaryLanguage === "en" ? [] : objects(entry.variants ?? {}, "zh")),
     ...(legacy ? [{ kind: "legacy" as const, url: legacy }] : []),
   ];
   // Candidate lists contain URLs only. Loading stays lazy and print-specific.

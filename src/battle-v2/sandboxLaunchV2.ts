@@ -1,3 +1,5 @@
+import { PRACTICE_LEVELS_V2, type PracticeLevelV2 } from "@hero-rush/protocol";
+
 export interface SandboxLaunchPlayerV2 {
   name: string;
   deckName: string;
@@ -8,7 +10,7 @@ export interface SandboxLaunchPlayerV2 {
 export interface SandboxLaunchStateV2 {
   source: "battle-lobby";
   guided?: boolean;
-  opponent?: "easy" | "standard";
+  opponent?: PracticeLevelV2;
   seed: string;
   players: [SandboxLaunchPlayerV2, SandboxLaunchPlayerV2];
 }
@@ -31,7 +33,7 @@ export function isSandboxLaunchStateV2(value: unknown): value is SandboxLaunchSt
   const state = value as Partial<SandboxLaunchStateV2>;
   return state.source === "battle-lobby"
     && (state.guided === undefined || typeof state.guided === "boolean")
-    && (state.opponent === undefined || state.opponent === "easy" || state.opponent === "standard")
+    && (state.opponent === undefined || PRACTICE_LEVELS_V2.includes(state.opponent))
     && typeof state.seed === "string" && state.seed.length > 0 && state.seed.length <= 160
     && Array.isArray(state.players)
     && state.players.length === 2

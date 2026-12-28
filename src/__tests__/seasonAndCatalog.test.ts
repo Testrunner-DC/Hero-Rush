@@ -9,11 +9,11 @@ describe("catalog-only entries", () => {
     const { cards } = JSON.parse(readFileSync("public/cards.json", "utf8"));
     const active = new Set(cards.map((c: { card_no: string }) => c.card_no));
     expect(Object.keys(index).filter(id => active.has(id))).toEqual([]);
-    expect(Object.keys(index)).toHaveLength(299);
-    expect(referenceMatches(" cb01 ")).toHaveLength(7);
+    expect(Object.keys(index)).toHaveLength(160);
+    expect(referenceMatches(" cb01 ")).toHaveLength(1);
     expect(referenceMatches("ＢＰ０２－００１")[0][0]).toBe("BP02-001");
-    expect(referenceMatches("SD05019")[0][1][0]).toBe("impact-zh");
-    expect(referenceMatches("SD06-019")[0][1][0]).toBe("impact-zh");
+    expect(referenceMatches("SD05019")).toEqual([]);
+    expect(referenceMatches("SD06-019")).toEqual([]);
     expect(referenceMatches("BP01-001")).toHaveLength(0);
   });
 });

@@ -17,13 +17,15 @@ import {
 import { useLocale } from "../i18n/locale";
 
 interface CardImageProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, "src"> {
+  faceLanguage?: FaceLanguage;
   cardId: string;
   legacyUrl?: string;
   intent?: CardImageIntent;
 }
 
 export default function CardImage(props: CardImageProps) {
-  const faceLanguage = faceLanguageFor(useLocale().locale);
+  const { locale } = useLocale();
+  const faceLanguage = props.faceLanguage ?? faceLanguageFor(locale);
   const key = JSON.stringify([props.cardId, props.legacyUrl, props.intent, faceLanguage]);
   return <PrintImage key={key} {...props} faceLanguage={faceLanguage} />;
 }

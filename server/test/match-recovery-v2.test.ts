@@ -189,7 +189,7 @@ describe("P3 match recovery", () => {
     expect(store.commandResults.get(room.id)).toHaveLength(1);
   });
 
-  it.each(["rc2", "rc3"])("rc4 在重放命令前拒绝哈希有效的 %s 初态并隔离旧房间", async (version) => {
+  it.each(["rc2", "rc3", "rc4", "rc5"])("rc6 在重放命令前拒绝哈希有效的 %s 初态并隔离旧房间", async (version) => {
     const { catalog, connections, room, store } = fixture("2.0.0-framework-" + version);
     const actor = room.snapshot.firstPlayer;
     room.enqueueCommand(actor, room.players[actor].connection!, mulligan(room, actor, version + "-command"));
@@ -197,7 +197,7 @@ describe("P3 match recovery", () => {
     const record = (await store.loadRecoverableMatches())[0];
     const kernel = new GameCoreKernelPortV2();
     const execute = vi.spyOn(kernel, "execute");
-    expect(MATCH_RECOVERY_CONTRACT_V2.engineVersion).toBe("2.0.0-framework-rc4");
+    expect(MATCH_RECOVERY_CONTRACT_V2.engineVersion).toBe("2.0.0-framework-rc6");
     expect(record.commandResults).toHaveLength(1);
     expect(kernel.hash(record.checkpoints[0].state)).toBe(record.creation.initialStateHash);
     expectRecoveryCode(() => recoverMatchV2(record, catalog, kernel), "UNSUPPORTED_ENGINE_VERSION");

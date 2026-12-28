@@ -1,3 +1,4 @@
+import { effectNumberV2 } from "../cards/reprints";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { Card, CardDatabase } from "../../types/card";
@@ -42,12 +43,12 @@ describe("English printed ability headings", () => {
 
   it("agrees with the registered permanent abilities of every character and its alternate prints", () => {
     const implemented = new Map(CARD_IMPLEMENTATIONS_V2.map((record) => [record.cardNo, record.effectIds]));
-    expect(byNumber.size).toBe(290);
+    expect(byNumber.size).toBe(371);
     for (const card of characters) {
       const kinds = card.abilityKinds;
       if (kinds === undefined) throw new Error(`Missing abilityKinds for ${card.id}`);
       expect(kinds, card.id).toBe(byNumber.get(card.card_no)!.abilityKinds);
-      const effects = implemented.get(card.card_no)!;
+      const effects = implemented.get(effectNumberV2(card.card_no))!;
       const registered = effects.filter((id) => id.startsWith("keyword-")).sort();
       const printed = printedAbilitiesV2(kinds).map((keyword) => keyword === "airRaid" ? "keyword-air-raid" : `keyword-${keyword}`);
       expect(printed.sort(), card.id).toEqual(registered);

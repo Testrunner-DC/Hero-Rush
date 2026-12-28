@@ -1,8 +1,9 @@
 import type { CardInstanceIdV2, GameStateV2 } from "../model";
+import { cardHasEffectIdentityV2 } from "./copying";
 
 /** Shared rule predicate for effects such as SP01-067 Anti-Venom. */
 export function isCardEffectSuppressedV2(state: GameStateV2, cardId: CardInstanceIdV2): boolean {
-  return (state.attachments[cardId] ?? []).some((attachedId) => state.cards[attachedId]?.cardNo === "SP01-067");
+  return (state.attachments[cardId] ?? []).some((attachedId) => cardHasEffectIdentityV2(state, attachedId, "SP01-067"));
 }
 
 /** Shared immunity predicate. Character-effect immunity never blocks a card's own effect. */
@@ -16,11 +17,11 @@ export function isCardProtectedFromCharacterEffectV2(
   if (!source || source.deckKind !== "main" || sourceCardId === targetCardId) return false;
   const levelOneAttachmentGuard = sourceLevel === 1 && Object.entries(state.attachments).some(([hostCardId, attachedIds]) => (
     (hostCardId === targetCardId || attachedIds.includes(targetCardId))
-    && attachedIds.some((id) => state.cards[id]?.cardNo === "SP01-050" && !isCardEffectSuppressedV2(state, id))
+    && attachedIds.some((id) => cardHasEffectIdentityV2(state, id, "SP01-050") && !isCardEffectSuppressedV2(state, id))
   ));
   if (levelOneAttachmentGuard) return true;
-  const target = state.cards[targetCardId];
-  return Boolean(target && sourceLevel <= 4 && state.players[target.owner].baseCards.includes(targetCardId) && target.cardNo === "BP01-062" && !isCardEffectSuppressedV2(state, targetCardId));
+  return sourceLevel <= 4 && state.players.some(player => player.baseCards.includes(targetCardId))
+    && cardHasEffectIdentityV2(state, targetCardId, "BP01-062") && !isCardEffectSuppressedV2(state, targetCardId);
 }
 
 /** Backward-compatible name retained for existing continuous-effect call sites. */

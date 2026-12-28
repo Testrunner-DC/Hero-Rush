@@ -42,6 +42,20 @@ describe("card asset resolver", () => {
     vi.restoreAllMocks();
   });
 
+  it("uses the English primary face for every locale if the print lacks Chinese art", async () => {
+    const entry = manifest.cards["SP01-001-MR"];
+    const id = "LP01-042-SR";
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({
+      ...manifest, cards: { [id]: { ...entry, cardId: id, primaryLanguage: "en" } },
+    }) })));
+    for (const locale of ["zh", "en", "th"] as const) {
+      const list = await resolveCardAssets(id, "", "detail", faceLanguageFor(locale));
+      expect(list[0]).toMatchObject({ faceLanguage: "en", url: "/card-assets/" + entry.variants.detailWebp });
+      expect(list.filter(x => x.faceLanguage === "zh" && x.url.includes("objects/"))).toEqual([]);
+      expect(new Set(list.map(x => x.url)).size).toBe(list.length);
+    }
+  });
+
   it("routes Thai and English to one English print with Chinese art as fallback", async () => {
     const entry = manifest.cards["SP01-001-MR"];
     const fetchManifest = vi.fn(async () => ({ ok: true, json: async () => ({

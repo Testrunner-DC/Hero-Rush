@@ -21,13 +21,15 @@ try {
   const summary = await page.evaluate(async () => {
     const { loadCardAssetManifest, faceLanguageFor, cachedCardAssets } = await import("/src/lib/cardAssets.ts");
     const manifest = await loadCardAssetManifest();
-    let english = 0;
+    let english = 0, chinese = 0;
     const entries = Object.values(manifest.cards);
     for (const entry of entries) {
-      if (entry.localized?.en) english++;
+      const faces = { [entry.primaryLanguage ?? "zh"]: entry.variants, ...entry.localized };
+      if (faces.en) english++;
+      if (faces.zh) chinese++;
       for (const locale of ["zh", "en", "th"]) {
-        const target = locale !== "zh" && entry.localized?.en ? "en" : "zh";
-        const variants = target === "en" ? entry.localized.en : entry.variants;
+        const target = locale === "zh" ? (faces.zh ? "zh" : "en") : (faces.en ? "en" : "zh");
+        const variants = faces[target];
         for (const intent of ["thumb", "board", "detail"]) {
           const actual = cachedCardAssets(entry.cardId, undefined, intent, faceLanguageFor(locale))[0];
           if (actual.faceLanguage !== target || actual.url !== manifest.basePath + "/" + variants[intent + "Webp"]) {
@@ -36,9 +38,11 @@ try {
         }
       }
     }
-    return { version: manifest.assetVersion, cards: entries.length, english, fallback: entries.length - english };
+    return { version: manifest.assetVersion, cards: entries.length, english, chinese, fallback: entries.length - english };
   });
-  assert.ok(summary.english > 0);
+  assert.equal(summary.cards, 595);
+  assert.equal(summary.english, 576);
+  assert.equal(summary.chinese, 456);
   const urls = {};
   for (const locale of ["zh", "en", "th", "zh"]) {
     await page.locator("header select").first().selectOption(locale);

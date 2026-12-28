@@ -9,6 +9,7 @@ import { ThemeToggle } from "../design/theme";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { Card, CardDatabase, Deck } from "@hero-rush/game-core";
+import { PRACTICE_LEVELS_V2 } from "@hero-rush/protocol";
 import RematchControlsV2 from "../components/battle-v2/RematchControlsV2";
 import BattleScreenV2 from "../components/battle-v2/BattleScreenV2";
 import ResultHeading from "../components/battle-v2/ResultHeading";
@@ -176,6 +177,7 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
     const reason = {
       surrender: t("Concession", "投降", "ยอมแพ้"),
       disconnect_timeout: t("Connection timed out", "断线超时", "หมดเวลาเชื่อมต่อ"),
+      action_timeout: t("Action timed out", "操作超时", "หมดเวลาดำเนินการ"),
       recovery_timeout: t("Resume timed out", "恢复超时", "หมดเวลากลับเข้าเกม"),
       game_rule: t("Game complete", "对局结束", "จบตามกฎ"),
     }[result.reason];
@@ -235,11 +237,12 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
           ) : (
             <section className="hra-lobby-form">
               {practice && <div role="group" aria-label={t("Opponent", "练习对手", "คู่ฝึก")} className="hra-lobby-levels">
-                {([undefined, "easy", "standard"] as const).map(level =>
+                {([undefined, ...PRACTICE_LEVELS_V2] as const).map(level =>
                   <button key={level ?? "manual"} type="button" data-practice-level={level ?? "manual"}
                     aria-pressed={opponent === level} onClick={() => setOpponent(level)}
                     className="min-h-11">
-                    {level === "standard" ? t("Standard bot", "标准陪练", "บอตมาตรฐาน") :
+                    {level === "advanced" ? t("Advanced bot", "进阶陪练", "บอตขั้นสูง") :
+                      level === "standard" ? t("Standard bot", "标准陪练", "บอตมาตรฐาน") :
                       level === "easy" ? t("Easy bot", "入门陪练", "บอตง่าย") : t("Both sides", "双手操作", "เล่นสองฝ่าย")}
                   </button>)}
               </div>}

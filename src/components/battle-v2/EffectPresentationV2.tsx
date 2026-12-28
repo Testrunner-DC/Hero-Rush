@@ -26,13 +26,25 @@ export default function EffectPresentationV2({ events, db }: { events: readonly 
   const [active, setActive] = useState<EffectPresentedEventV2 | null>(null);
 
   useEffect(() => {
-    const incoming = newBattleEvents(cursorRef.current, events).filter(isEffectPresentedEvent);
+    function dropHiddenEffects() {
+      if (!document.hidden) return;
+      setQueue([]);
+      setActive(null);
+    }
+    document.addEventListener("visibilitychange", dropHiddenEffects);
+    return () => document.removeEventListener("visibilitychange", dropHiddenEffects);
+  }, []);
+
+  useEffect(() => {
+    const previous = cursorRef.current;
     cursorRef.current = events;
+    if (document.hidden) return;
+    const incoming = newBattleEvents(previous, events).filter(isEffectPresentedEvent);
     if (incoming.length > 0) setQueue(current => [...current, ...incoming].slice(-4));
   }, [events]);
 
   useEffect(() => {
-    if (active || queue.length === 0) return;
+    if (active || queue.length === 0 || document.hidden) return;
     setActive(queue[0]);
     setQueue((current) => current.slice(1));
   }, [active, queue]);

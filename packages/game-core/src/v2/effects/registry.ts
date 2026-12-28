@@ -1,4 +1,5 @@
 import type { AtomicOperationV2, GameEventV2, GameStateV2, PlayerIndex } from "../model";
+import { effectNumberV2 } from "../cards/reprints";
 import { effectCardNosForInstanceV2 } from "./copying";
 
 export interface EffectContextV2 {
@@ -25,8 +26,14 @@ export interface EffectDefinitionV2 {
   optional?: boolean;
   /** Who answers this effect's targeting prompt; effect operations still resolve for the source controller. */
   targetingActor?: "controller" | "opponent";
-  /** A cost can stand alone or accompany one hand card and one zone. All offered hand cards share the same zones for each cost. */
-  destinationHint?: "cost-hand-zone";
+  /** The choice only supplies information, e.g. copying a printed value. */
+  referenceOnly?: boolean;
+  /** Resolve the initial operations even when immunity removes every optional follow-up target. */
+  allowNoTargets?: boolean;
+  /** 304.1.l: reconsider a mandatory hand requirement even when initially empty. */
+  mandatoryHandCheck?: true;
+  /** Select the projection strategy explicitly. Movement and placement can both be card/zone pairs. */
+  destinationHint?: "cost-hand-zone" | "battle-base" | "cost-target-zone";
   usage?: "turn_once";
   /** 可逐项替换默认描述；未声明的维度会在能力报告中标记为 derived/embedded。 */
   contract?: EffectSemanticContractV2;
@@ -111,10 +118,10 @@ export function triggerLookupV2(state: GameStateV2, trigger: GameEventV2["type"]
   const { triggers, positions } = effectIndex();
   const byCard = triggers.get(trigger);
   if (!byCard) return null;
-  if (!state.effectCopies?.length) return (id: string) => byCard.get(state.cards[id].cardNo);
+  if (!state.effectCopies?.length) return (id: string) => byCard.get(effectNumberV2(state.cards[id].cardNo));
   const copied = new Set(state.effectCopies.map(copy => copy.targetCardId));
   return (id: string) => {
-    if (!copied.has(id)) return byCard.get(state.cards[id].cardNo);
+    if (!copied.has(id)) return byCard.get(effectNumberV2(state.cards[id].cardNo));
     const identities = effectCardNosForInstanceV2(state, id);
     return identities.flatMap(no => byCard.get(no) ?? []).sort((a, b) => positions.get(a)! - positions.get(b)!);
   };
@@ -130,7 +137,7 @@ export function registerEffectV2(definition: EffectDefinitionV2): void {
 }
 
 export function getEffectV2(cardNo: string, effectId: string): EffectDefinitionV2 | null {
-  return definitions.get(key(cardNo, effectId)) ?? null;
+  return definitions.get(key(effectNumberV2(cardNo), effectId)) ?? null;
 }
 
 export function getEffectForCardInstanceV2(state: GameStateV2, cardId: string, effectId: string): EffectDefinitionV2 | null {
@@ -198,7 +205,7 @@ export function effectRegistrySnapshotV2(): EffectRegistryRecordV2[] {
 }
 
 export function implementedEffectIdsForCardV2(cardNo: string): string[] {
-  return effectIndex().activations.get(cardNo)?.slice() ?? [];
+  return effectIndex().activations.get(effectNumberV2(cardNo))?.slice() ?? [];
 }
 
 export function clearEffectRegistryForTestsV2(): void {

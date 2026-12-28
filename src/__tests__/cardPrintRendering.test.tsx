@@ -77,9 +77,11 @@ describe("print-specific card images", () => {
     ]) {
       expect(html).toContain(`src="/test/${face}/H/detail.webp"`);
       expect(html).toContain(`data-face-language="${face}"`);
+      expect(html).toContain(`data-print-language="${high.id}"`);
       expect(html).toContain(`data-full-card="${high.id}"`);
       expect(html).not.toMatch(/hr-compact-card|data-face-pending|\/legacy\/|\/L\//);
     }
+    expect(render(<CardDetailSidebar card={low} db={db} />)).not.toContain("data-print-language");
     const compact = render(<CompactCard card={card} intent="board" />);
     expect(compact.split(`src="/test/${face}/H/board.webp"`)).toHaveLength(3);
     const fallback = render(<CardVariantImage variants={[low]} intent="detail" />);

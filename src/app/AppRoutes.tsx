@@ -47,7 +47,7 @@ export default function AppRoutes() {
     <Route path="/login" element={<AuthPage />} /><Route path="/chat" element={<ChatPage />} />
     <Route path="/search" element={db && <CardSearchPage db={db} cardMap={cardMap} />} />
     <Route path="/plaza" element={db && <DeckPlazaPage db={db} cardMap={cardMap} onLoadDeck={decks.loadDeckFromPlaza} />} />
-    <Route path="/builder" element={db && <DeckBuilderPage db={db} cardMap={cardMap} deckName={decks.deckName} setDeckName={decks.setDeckName} mainDeck={decks.mainDeck} rushDeck={decks.rushDeck} resetRush={decks.resetRush} stats={decks.stats} savedDecks={decks.savedDecks} onAdd={decks.addToDeck} onRemove={decks.removeFromDeck} onClear={decks.clearDeck} onSave={decks.saveDeck} onSaveAs={decks.saveDeckAs} onLoad={decks.loadDeck} onDelete={decks.deleteDeck} onShare={decks.shareDeck} />} />
+    <Route path="/builder" element={db && <DeckBuilderPage db={db} cardMap={cardMap} deckName={decks.deckName} setDeckName={decks.setDeckName} mainDeck={decks.mainDeck} rushDeck={decks.rushDeck} resetRush={decks.resetRush} stats={decks.stats} savedDecks={decks.savedDecks} onAdd={decks.addToDeck} onSelectPrint={decks.selectPrint} onRemove={decks.removeFromDeck} onClear={decks.clearDeck} onSave={decks.saveDeck} onSaveAs={decks.saveDeckAs} onLoad={decks.loadDeck} onDelete={decks.deleteDeck} onShare={decks.shareDeck} />} />
     <Route path="/battle" element={db && <BattlePageV2 db={db} savedDecks={decks.savedDecks} cardMap={cardMap} />} />
     <Route path="/battle-v2" element={<Navigate to="/battle" replace />} />
     <Route path="/battle/sandbox" element={db && <BattleSandboxPageV2 db={db} />} />

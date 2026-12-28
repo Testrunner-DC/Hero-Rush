@@ -1,6 +1,12 @@
 import type { BattleCue, CueKind } from "./battleCues";
 
-export type BoardMotion = Exclude<CueKind, "win" | "loss">;
+// Missing device hints are normal. Never persist this local downgrade as a
+// preference, or suppress audio, text or the markers needed to play.
+export function allowBoardMotion(enabled: boolean, device: { hardwareConcurrency?: number; deviceMemory?: number } = globalThis.navigator ?? {}) {
+  return enabled && (device.hardwareConcurrency ?? Infinity) > 2 && (device.deviceMemory ?? Infinity) > 2;
+}
+
+export type BoardMotion = Exclude<CueKind, "win" | "loss" | "choice">;
 export const durationMs: Record<BoardMotion, number> = {
   deal: 130, deploy: 190, move: 200, summon: 320, effect: 260, retreat: 260,
   turn: 280, attack: 230, hit: 280, intercept: 260, breach: 380,
@@ -25,7 +31,7 @@ function center(element: HTMLElement, field: DOMRect): Point {
 // screen positions across resizes, removed cards or changes of practice seats.
 export function locateMotion(board: HTMLElement, cue: BattleCue, self: boolean) {
   const kind = cue.kind;
-  if (kind === "win" || kind === "loss") return;
+  if (kind === "win" || kind === "loss" || kind === "choice") return;
   const side = board.querySelector<HTMLElement>(`article[data-seat="${cue.seat}"]`);
   if (!side) return;
   const field = board.getBoundingClientRect();
@@ -55,7 +61,7 @@ export function locateMotion(board: HTMLElement, cue: BattleCue, self: boolean) 
     const length = Math.hypot(dx, dy);
     if (length > 4) mark.trail = { angle: Math.atan2(dy, dx), length };
   }
-  return { mark, tile };
+  return { mark, face: tile?.querySelector<HTMLElement>("[data-card-face]") };
 }
 
 // Freeze a struck tile for 45ms at maximum recoil. The rules and all input

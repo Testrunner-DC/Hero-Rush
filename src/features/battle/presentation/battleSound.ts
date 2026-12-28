@@ -30,6 +30,7 @@ export const cuts = {
 } as const;
 type Layer = [clip: keyof typeof cuts, speed: number, level: number, delay?: number];
 const layers: Record<CueKind, Layer[]> = {
+  choice: [["paper", 1.5, .29]],
   deal: [["paper", 1.28, .43], ["drawSnap", 1.16, .28]],
   deploy: [["paper", .85, .7], ["knockSnap", .91, .43, .065]],
   move: [["arc", 1.28, .54], ["dashSnap", .96, .21, .09]],

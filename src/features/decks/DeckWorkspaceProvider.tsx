@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { useLocation, useNavigate } from "react-router-dom";
 import { useLocale } from "../../i18n/locale";
 import { loadStarters } from "./starters";
+import { withDeckPrint } from "./deckPrints";
 import type { Card, Deck, DeckEntry } from "@hero-rush/game-core";
 import { useCardCatalog } from "../cards/CardCatalogProvider";
 import {
@@ -37,7 +38,8 @@ interface DeckWorkspaceValue {
   resetRush: () => void;
   savedDecks: Deck[];
   stats: DeckStats;
-  addToDeck: (card: Card) => void;
+  addToDeck: (card: Card, preview?: Card) => void;
+  selectPrint: (card: Card) => void;
   removeFromDeck: (cardNo: string) => void;
   clearDeck: () => void;
   saveDeck: () => void;
@@ -77,7 +79,7 @@ export function DeckWorkspaceProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (pathname !== "/builder" || !loadSettings().autoSaveDeck) return;
     try {
-      if (!mainDeck.length) localStorage.removeItem(DRAFT_KEY);
+      if (!mainDeck.length && !rushDeck.length) localStorage.removeItem(DRAFT_KEY);
       else localStorage.setItem(DRAFT_KEY, encodeDeck({ name: deckName, main_deck: mainDeck, rush_deck: rushDeck, created_at: "" }));
     } catch { /* Editing still works if storage is disabled. */ }
   }, [pathname, deckName, mainDeck, rushDeck]);
@@ -106,7 +108,17 @@ export function DeckWorkspaceProvider({ children }: { children: ReactNode }) {
     navigate("/builder", { replace: true });
   }, [navigate, hash, search, pathname]);
 
-  const addToDeck = useCallback((card: Card) => {
+  const selectPrint = useCallback((card: Card) => {
+    const canonical = cardMap.get(card.card_no);
+    if (!canonical || canonical.card_type !== card.card_type) return;
+    if (card.card_type === 2) {
+      setRushDeck([withDeckPrint({ card_no: card.card_no, count: 9 }, card, canonical)]);
+      return;
+    }
+    setMainDeck(current => current.map(entry => entry.card_no === card.card_no ? withDeckPrint(entry, card, canonical) : entry));
+  }, [cardMap]);
+
+  const addToDeck = useCallback((card: Card, preview = card) => {
     if (card.card_type === 2) return;
     if (card.card_type !== 1) {
       window.alert(t("Only characters can join the main deck.", "角色卡才能加入卡组！", "เพิ่มได้เฉพาะตัวละครในเด็คหลัก"));
@@ -116,9 +128,8 @@ export function DeckWorkspaceProvider({ children }: { children: ReactNode }) {
       if (countDeckCardsWithExactName(current, cardMap, card.name) >= 3) return current;
       const existing = current.find((entry) => entry.card_no === card.card_no);
       if (existing?.count === 3) return current;
-      return existing
-        ? current.map((entry) => entry.card_no === card.card_no ? { ...entry, count: entry.count + 1 } : entry)
-        : [...current, { card_no: card.card_no, count: 1 }];
+      const added = withDeckPrint({ card_no: card.card_no, count: (existing?.count ?? 0) + 1 }, preview, cardMap.get(card.card_no));
+      return existing ? current.map(entry => entry === existing ? added : entry) : [...current, added];
     });
   }, [cardMap, t]);
 
@@ -156,6 +167,7 @@ export function DeckWorkspaceProvider({ children }: { children: ReactNode }) {
     savedDecks,
     stats,
     addToDeck,
+    selectPrint,
     removeFromDeck,
     clearDeck: () => { setMainDeck([]); setRushDeck([]); },
     saveDeck: () => { persistDeck(deckName); window.alert(t("Deck saved", "卡组已保存", "บันทึกเด็คแล้ว")); },
@@ -171,7 +183,7 @@ export function DeckWorkspaceProvider({ children }: { children: ReactNode }) {
         () => window.prompt(t("Copy link", "复制以下链接分享卡组", "คัดลอกลิงก์"), url),
       );
     },
-  }), [addToDeck, deckName, mainDeck, rushDeck, navigate, persistDeck, removeFromDeck, savedDecks, stats, t]);
+  }), [addToDeck, selectPrint, deckName, mainDeck, rushDeck, navigate, persistDeck, removeFromDeck, savedDecks, stats, t]);
 
   return <DeckWorkspaceContext.Provider value={value}>{children}</DeckWorkspaceContext.Provider>;
 }

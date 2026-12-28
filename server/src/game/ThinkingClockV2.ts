@@ -1,13 +1,24 @@
 import { allowedCommandTypesV2, type GameStateV2, type PlayerIndex } from "@hero-rush/game-core";
 import type { ThinkingClockV2 as ClockReading } from "@hero-rush/protocol";
 
-// Display only. No ticking job, wall clock dependency, rules mutation or journal writes.
+/** Server policy only. Private and casual tables retain the elapsed clock. */
+export function rankedActionLimitMs(value = process.env.BATTLE_V2_RANKED_ACTION_MS): number {
+  const ms = Number(value);
+  return value?.trim() && Number.isSafeInteger(ms) && (ms === 0 || (ms >= 10_000 && ms <= 3_600_000))
+    ? ms : 120_000;
+}
+
+// No per-second job, wall clock dependency, rules mutation or journal writes.
 export class ThinkingClockV2 {
   private readonly elapsed: [number, number] = [0, 0];
   private running: PlayerIndex | null = null;
   private anchor = 0;
 
-  constructor(private readonly recovered: boolean) {}
+  private windowSeat: PlayerIndex | null = null;
+  private windowTurn = -1;
+  private windowStart = 0;
+
+  constructor(private readonly recovered: boolean, private readonly limitMs = 0) {}
 
   sync(state: GameStateV2, enabled: boolean) {
     let next: PlayerIndex | null = null;
@@ -16,11 +27,18 @@ export class ThinkingClockV2 {
       const second = allowedCommandTypesV2(state, 1).length > 0;
       if (first !== second) next = first ? 0 : 1;
     }
-    if (next === this.running) return;
+    if (next === this.running && (next === null || this.windowTurn === state.turnNumber)) return;
     const now = performance.now();
     if (this.running !== null) this.elapsed[this.running] += Math.max(0, now - this.anchor);
     this.anchor = now;
     this.running = next;
+    // A pause or a new revision alone never replenishes the allowance. This
+    // includes reconnects, takeovers and repeatedly opening/cancelling a prompt.
+    if (next !== null && (next !== this.windowSeat || this.windowTurn !== state.turnNumber)) {
+      this.windowSeat = next;
+      this.windowTurn = state.turnNumber;
+      this.windowStart = this.elapsed[next];
+    }
   }
 
   read(): ClockReading {
@@ -29,6 +47,9 @@ export class ThinkingClockV2 {
     return {
       elapsedMs: [Math.floor(elapsedMs[0]), Math.floor(elapsedMs[1])],
       running: this.running,
+      ...(this.running !== null && this.limitMs > 0 ? {
+        actionRemainingMs: Math.max(0, Math.ceil(this.limitMs - (elapsedMs[this.running] - this.windowStart))),
+      } : {}),
       ...(this.recovered ? { sinceRecovery: true } : {}),
     };
   }

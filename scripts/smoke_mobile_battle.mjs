@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // node scripts/smoke_mobile_battle.mjs [path/to/playwright] [path/to/chrome]
 // Uses only an existing local preview. No downloads, profile, traces or screenshots.
+import { testBattleSocket } from "./test_battle_socket.mjs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 const origin = "http://127.0.0.1:5177";
+const fixture = await testBattleSocket();
 const [playwrightPath = process.env.PLAYWRIGHT_PATH, chrome = process.env.CHROME_PATH] = process.argv.slice(2);
 const portrait = { width: 320, height: 568 };
 const landscape = { width: 667, height: 350 };
@@ -63,7 +65,8 @@ async function checkMobile(browser, [locale, practice, start, details, minimize,
   try {
     context.setDefaultTimeout(12_000);
     await context.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-    await context.routeWebSocket(url => url.origin !== "ws://127.0.0.1:5177", ws => ws.close());
+    await fixture.connect(context);
+    await context.routeWebSocket(url => url.origin !== fixture.origin && url.origin !== "ws://127.0.0.1:5177", ws => ws.close());
     const page = await context.newPage();
     const compact = locale !== "en-US";
     await page.addInitScript(value => localStorage.setItem("hero-rush:battle-compact-cards", String(value)), compact);
@@ -78,7 +81,7 @@ async function checkMobile(browser, [locale, practice, start, details, minimize,
     let roomSeed;
     let onResume;
     const resumed = new Promise(resolve => { onResume = resolve; });
-    await page.routeWebSocket("ws://127.0.0.1:5177/ws/", route => {
+    await page.routeWebSocket(fixture.origin + "/ws/", route => {
       const server = route.connectToServer();
       route.onMessage(data => {
         const msg = JSON.parse(data);
@@ -318,4 +321,5 @@ try {
   process.exitCode = 1;
 } finally {
   await browser?.close();
+  await fixture.close();
 }

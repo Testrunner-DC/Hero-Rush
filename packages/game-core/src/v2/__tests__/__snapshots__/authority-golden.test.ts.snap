@@ -25,7 +25,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
       "type": "BASE_DEPLOYED",
     },
   ],
-  "finalHash": "396657694cf610b0",
+  "finalHash": "2912b93f038e94be",
   "finalState": {
     "activePlayer": 0,
     "attachments": {},
@@ -2242,7 +2242,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
       "cardDataVersion": "public-catalog-golden-v1",
       "engineVersion": "2.0.0-framework-rc1",
       "matchId": "golden-sd01-vs-sd02",
-      "rulesetVersion": "1.02",
+      "rulesetVersion": "1.04",
     },
     "modifiers": [],
     "players": [
@@ -2452,7 +2452,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
     "matchId": "golden-sd01-vs-sd02",
     "seed": "hero-rush-p1-authority-golden-v1",
   },
-  "initialHash": "b606247e9a780fec",
+  "initialHash": "778051b44587c16e",
   "journal": [
     {
       "actor": 0,
@@ -2465,7 +2465,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
       },
       "commandId": "golden-command-1",
       "expectedRevision": 0,
-      "stateHash": "0b443d67a5550072",
+      "stateHash": "313a280d4ed3dad0",
     },
     {
       "actor": 1,
@@ -2475,7 +2475,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
       },
       "commandId": "golden-command-2",
       "expectedRevision": 1,
-      "stateHash": "d83bbe2928e62287",
+      "stateHash": "9155586faa3d3de9",
     },
     {
       "actor": 0,
@@ -2485,7 +2485,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
       },
       "commandId": "golden-command-3",
       "expectedRevision": 3,
-      "stateHash": "396657694cf610b0",
+      "stateHash": "2912b93f038e94be",
     },
   ],
   "projections": [
@@ -2761,8 +2761,8 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         },
       ],
       "revision": 4,
-      "rulesetVersion": "1.02",
-      "stateHash": "396657694cf610b0",
+      "rulesetVersion": "1.04",
+      "stateHash": "2912b93f038e94be",
       "status": "playing",
       "turnNumber": 1,
       "turnResponse": null,
@@ -2923,8 +2923,8 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         },
       ],
       "revision": 4,
-      "rulesetVersion": "1.02",
-      "stateHash": "396657694cf610b0",
+      "rulesetVersion": "1.04",
+      "stateHash": "2912b93f038e94be",
       "status": "playing",
       "turnNumber": 1,
       "turnResponse": null,
@@ -2932,7 +2932,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
       "winner": null,
     },
   ],
-  "replayHash": "396657694cf610b0",
+  "replayHash": "2912b93f038e94be",
   "results": [
     {
       "commandId": "golden-command-1",
@@ -2940,7 +2940,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "MULLIGAN_SUBMITTED",
       ],
       "revision": 1,
-      "stateHash": "0b443d67a5550072",
+      "stateHash": "313a280d4ed3dad0",
     },
     {
       "commandId": "golden-command-2",
@@ -2949,7 +2949,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "TURN_CARDS_DRAWN",
       ],
       "revision": 3,
-      "stateHash": "d83bbe2928e62287",
+      "stateHash": "9155586faa3d3de9",
     },
     {
       "commandId": "golden-command-3",
@@ -2957,7 +2957,7 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
         "BASE_DEPLOYED",
       ],
       "revision": 4,
-      "stateHash": "396657694cf610b0",
+      "stateHash": "2912b93f038e94be",
     },
   ],
   "schemaVersion": 1,

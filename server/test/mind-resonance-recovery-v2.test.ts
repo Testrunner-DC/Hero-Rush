@@ -303,7 +303,7 @@ it("EB01-007 混选在检查点恢复后仍按费用提示落点，私有候选�
   await restarted.prepareForShutdown();
 });
 
-it("BP01-112 在线选盖卡按位置校验，终局回放按席位保留部署隐私", async () => {
+it("BP01-112 在线随机撤退不向玩家发选卡请求，终局回放按席位保留部署隐私", async () => {
   const catalog: CardDatabase = JSON.parse(readFileSync(new URL("../../public/cards.json", import.meta.url), "utf8"));
   const players = participants(catalog, "SD04", "BP01-112-R");
   const connections = new Messages();
@@ -325,22 +325,16 @@ it("BP01-112 在线选盖卡按位置校验，终局回放按席位保留部署�
   await play(owner, { type: "END_ACTION_PHASE" });
   await play(chooser, { type: "PASS_PRIORITY" });
   await play(owner, { type: "PASS_PRIORITY" });
+  for (const recipient of ["p" + chooser, "public"]) {
+    expect(JSON.stringify(connections.latest.get(recipient))).not.toContain(covered);
+  }
   const start = room.snapshot;
   const source = start.players[chooser].hand.find(id => start.cards[id].cardNo === "BP01-112")!;
   await play(chooser, { type: "SUMMON_CHARACTER", cardId: source, destination: "vanguard" });
   const view = connections.view("p" + chooser, "STATE_UPDATED_V2");
-  expect(view.pendingDecision?.choices).toEqual(["hidden:base:1"]);
+  expect(view.pendingDecision).toBeNull();
   expect(view.decisionCards).toEqual([]);
-  for (const recipient of ["p" + chooser, "public"]) {
-    expect(JSON.stringify(connections.latest.get(recipient))).not.toContain(covered);
-  }
-  const answer = (id: string) => ({
-    type: "ANSWER_DECISION" as const, decisionId: view.pendingDecision!.id, cardIds: [id],
-  });
-  await submit(room, chooser, envelope(room, "raw-id", answer(covered)));
-  expect(connections.latest.get("p" + chooser)).toMatchObject({ type: "COMMAND_REJECTED_V2", code: "CHOICE_NOT_AVAILABLE" });
-  expect(room.snapshot.players[owner].baseCovered).toEqual([covered]);
-  await play(chooser, answer(view.pendingDecision!.choices[0]));
+  expect(room.snapshot.players[owner].baseCovered).toEqual([]);
   expect(room.snapshot.players[owner].retreat).toContain(covered);
   expect(rebuildGameV2(room.replayInput, room.journalSnapshot)).toEqual(room.snapshot);
   room.surrender(owner, room.players[owner].connection!);

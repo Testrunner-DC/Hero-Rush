@@ -5,7 +5,7 @@ import { attributeLabel, traitLabel } from "../i18n/deck";
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import type { Card, CardDatabase } from "../types/card";
 import { detailVariants } from "../utils/cardVariants";
-import LocalizedCardFace from "./LocalizedCardFace";
+import DetailCardFace from "./DetailCardFace";
 
 interface Props {
   card: Card;
@@ -42,9 +42,7 @@ function PrintModal({ card, db, onClose }: Props) {
         <div className="flex flex-col md:flex-row gap-4 p-4">
           {/* Card image */}
           <div className="flex-shrink-0 mx-auto md:mx-0">
-            <div className="hra-modal-art relative aspect-[746/1041]">
-              <LocalizedCardFace card={currentCard} intent="detail" />
-            </div>
+            <DetailCardFace card={currentCard} frame="hra-modal-art relative aspect-[746/1041]" />
             {/* Variant selector */}
             {variants.length > 1 && (
               <div className="hra-art-switch flex gap-1.5 mt-2 justify-center flex-wrap">

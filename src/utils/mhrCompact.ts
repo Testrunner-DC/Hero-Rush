@@ -1,3 +1,4 @@
+import { reprintNumbers as equivalents } from "@hero-rush/game-core/client";
 import type { Deck } from "../types/card";
 
 // Compatible with aaronht88/marvel-hero-rush-deck (MIT, see /THIRD_PARTY_NOTICES.txt).
@@ -58,9 +59,11 @@ export function inspectMhrCompact(input: string): Deck | { unsupported: string[]
     const number = Number(part[2]);
     const range = characters[set];
     const cardNo = `${set}-${part[2]}`;
-    if (!range || number < range[0] || number > range[1]) unsupported.add(cardNo);
-    const shared = reprints[set]?.[number - 14];
-    const nameId = shared ? `BP01-${String(shared).padStart(3, "0")}` : cardNo;
+    const equivalent = (equivalents as Record<string, string>)[cardNo];
+    if (!equivalent && (!range || number < range[0] || number > range[1])) unsupported.add(cardNo);
+    const identity = equivalent ?? cardNo;
+    const shared = reprints[identity.slice(0, 4)]?.[Number(identity.slice(5)) - 14];
+    const nameId = shared ? `BP01-${String(shared).padStart(3, "0")}` : identity;
     const count = Number(part[3]);
     const copies = (names.get(nameId) ?? 0) + count;
     total += count;

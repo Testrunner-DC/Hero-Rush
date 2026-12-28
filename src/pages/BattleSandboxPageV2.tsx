@@ -239,7 +239,8 @@ export default function BattleSandboxPageV2({ db }: { db: CardDatabase }) {
               {t("Guide me through each move", "开启新手操作引导", "แนะนำการเล่นทีละขั้น")}
             </label>
             {opponent && <div className="flex flex-wrap items-center gap-2 text-xs">
-              <b className="flex-1">{opponent.level === "easy" ? t("Easy bot", "入门陪练", "บอตง่าย") : t("Standard bot", "标准陪练", "บอตมาตรฐาน")}</b>
+              <b className="flex-1">{opponent.level === "advanced" ? t("Advanced bot", "进阶陪练", "บอตขั้นสูง")
+                : opponent.level === "easy" ? t("Easy bot", "入门陪练", "บอตง่าย") : t("Standard bot", "标准陪练", "บอตมาตรฐาน")}</b>
               <button type="button" disabled={busy} data-take-over onClick={takeOver} className="min-h-10 rounded bg-slate-100 px-3 font-semibold">
                 {t("Take over both sides", "接管双方", "เล่นแทนทั้งสองฝ่าย")}
               </button>

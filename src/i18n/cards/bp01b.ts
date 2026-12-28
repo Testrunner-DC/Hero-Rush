@@ -61,8 +61,8 @@ export default {
     "[คำตัดสินแห่งเสรีภาพ] กัปตันอเมริกา", "ACTI [มือ] PRUNE การ์ดนี้จากมือ หากทำ ให้ข้ามช่วงต่อสู้ของคุณในเทิร์นนี้ และให้ตัวละคร 1 ใบในสนามรบของฝ่ายตรงข้ามได้พลัง −X ในเทิร์นนี้ โดย X คือพลังรวมของตัวละครในสนามรบของคุณ",
   ],
   "BP01-091": [
-    "[Hacker Arrow] Hawkeye", "TRIG [FIELD, once per turn] When the card count in the opposing BASE increases, if all your characters on the FIELD are green, you may discard 1 card from hand to retreat 2 face-down cards from that BASE.",
-    "[ลูกธนูแฮ็กเกอร์] ฮอว์คอาย", "TRIG [สนาม เทิร์นละครั้ง] เมื่อจำนวนการ์ดในฐานของฝ่ายตรงข้ามเพิ่มขึ้น หากตัวละครในสนามของคุณเป็นสีเขียวทั้งหมด คุณอาจทิ้งการ์ดจากมือ 1 ใบเพื่อให้การ์ดคว่ำ 2 ใบในฐานนั้นถอยทัพ",
+    "[Hacker Arrow] Hawkeye", "TRIG [FIELD, once per turn] When the card count in the opposing BASE increases, if all your characters on the FIELD are green, you may discard 1 card from hand to randomly retreat 2 face-down cards from that BASE.",
+    "[ลูกธนูแฮ็กเกอร์] ฮอว์คอาย", "TRIG [สนาม เทิร์นละครั้ง] เมื่อจำนวนการ์ดในฐานของฝ่ายตรงข้ามเพิ่มขึ้น หากตัวละครในสนามของคุณเป็นสีเขียวทั้งหมด คุณอาจทิ้งการ์ดจากมือ 1 ใบเพื่อสุ่มให้การ์ดคว่ำ 2 ใบในฐานนั้นถอยทัพ",
   ],
   "BP01-092": [
     "[Quantum Superposition] Ant-Man", "TRIG [RETREAT] When this goes from the FIELD to RETREAT, PRUNE it from RETREAT. If you do and your BASE holds at least 4 cards, you may put 1 Avengers character from hand into your BASE.",
@@ -73,8 +73,8 @@ export default {
     "[คู่ใจสายฟ้า] ไมตี้ธอร์", "TRIG [ปีก] เมื่อการ์ดนี้โจมตี หากตัวละครปีกอีกใบของคุณมีพลังไม่เกิน 4000 และยังไม่ได้โจมตีในเทิร์นนี้ ให้เพิ่มพลังของการ์ดนี้เท่าพลังของใบนั้นจนจบเทิร์น หากทำ ตัวละครใบนั้นโจมตีไม่ได้ในเทิร์นนี้",
   ],
   "BP01-094": [
-    "[God of Stories] Loki", "TRIG [FIELD] At the end of your turn, you may retreat either 1 LvX character or X face-down cards from the opposing FIELD. X counts your BATTLE ZONE characters that did not attack this turn.",
-    "[เทพแห่งเรื่องเล่า] โลกิ", "TRIG [สนาม] เมื่อจบเทิร์นของคุณ คุณอาจให้ตัวละคร LvX 1 ใบหรือการ์ดคว่ำ X ใบในสนามของฝ่ายตรงข้ามถอยทัพ โดย X คือจำนวนตัวละครในสนามรบของคุณที่ไม่ได้โจมตีในเทิร์นนี้",
+    "[God of Stories] Loki", "TRIG [FIELD] At the end of your turn, you may retreat 1 opposing LvX character on the FIELD or randomly retreat X set cards in the opposing BASE. X counts your BATTLE ZONE characters that did not attack this turn.",
+    "[เทพแห่งเรื่องเล่า] โลกิ", "TRIG [สนาม] เมื่อจบเทิร์นของคุณ คุณอาจให้ตัวละคร LvX 1 ใบในสนามฝ่ายตรงข้ามถอยทัพ หรือสุ่มให้การ์ดคว่ำ X ใบในฐานฝ่ายตรงข้ามถอยทัพ โดย X คือจำนวนตัวละครในสนามรบของคุณที่ไม่ได้โจมตีในเทิร์นนี้",
   ],
   "BP01-095": [
     "[For the Greater Good] Captain America", "TRIG [RETREAT] When an effect discards this card into RETREAT, you may PRUNE it from RETREAT to move 1 opposing Lv3 or lower character from the BATTLE ZONE to its BASE.",
@@ -145,8 +145,8 @@ export default {
     "[ประตูควอนตัม] แอนท์แมน", "TRIG [กองถอยทัพ] เมื่อการ์ดนี้เข้าสู่กองถอยทัพจากสนาม ให้ PRUNE การ์ดนี้จากกองถอยทัพ หากทำ ให้ย้ายตัวละครของคุณ 1 ใบระหว่างสนามรบกับฐาน 1 ครั้ง",
   ],
   "BP01-112": [
-    "[Cloaked in Darkness] Daredevil", "TRIG [FIELD] On entry, retreat 1 face-down card in the opposing BASE.",
-    "[ความมืดปกคลุม] แดร์เดวิล", "TRIG [สนาม] เมื่อลงสนาม ให้การ์ดคว่ำ 1 ใบในฐานของฝ่ายตรงข้ามถอยทัพ",
+    "[Cloaked in Darkness] Daredevil", "TRIG [FIELD] On entry, randomly retreat 1 set card in the opposing BASE.",
+    "[ความมืดปกคลุม] แดร์เดวิล", "TRIG [สนาม] เมื่อลงสนาม สุ่มให้การ์ดคว่ำ 1 ใบในฐานของฝ่ายตรงข้ามถอยทัพ",
   ],
   "BP01-113": [
     "[Out of Nowhere] Falcon", "TRIG [FIELD, once per turn] When the opposing rear attacks, you may move this card once between BATTLE ZONE and BASE.",

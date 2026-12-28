@@ -78,13 +78,17 @@ const candidate = {};
 const report = {};
 const localDrift = [];
 for (const card of cards) {
+  if (card.archiveFace) {
+    if (manifest.cards[card.id]?.contentHash !== card.archiveFace) localDrift.push(card.id);
+    continue;
+  }
   const image = new URL("public" + card.image_url, root);
   if (!image.href.startsWith(new URL("public/cards/", root).href)) throw Error("Invalid local art path");
   const digest = createHash("sha256").update(await readFile(image)).digest("hex");
   if (manifest.cards[card.id]?.contentHash !== digest) localDrift.push(card.id);
 }
 report.localDrift = localDrift;
-const noEnglishPrint = cards.filter(card => !manifest.cards[card.id]?.localized?.en?.detailWebp);
+const noEnglishPrint = cards.filter(card => manifest.cards[card.id]?.primaryLanguage !== "en" && !manifest.cards[card.id]?.localized?.en?.detailWebp);
 report.englishAssets = {
   listed: cards.length - noEnglishPrint.length,
   missing: noEnglishPrint.map(card => card.id),

@@ -37,7 +37,7 @@ function view(revision = 0): BattleViewV2 {
   ];
   return {
     matchId: "match-v2",
-    rulesetVersion: "1.02",
+    rulesetVersion: "1.04",
     engineVersion: "test",
     revision,
     stateHash: "1234567890abcdef",
@@ -90,6 +90,19 @@ describe("V2 浏览器契约状态", () => {
     expect(state.seat).toBe(0);
     expect(state.view?.pendingDecision?.actor).toBe(0);
     expect(state.lastError).toBeNull();
+  });
+
+  it("允许只读旧版本投影，拒绝同局跨规则升级与未知版本", () => {
+    const legacy = { ...matchFound(), state: { ...view(), rulesetVersion: "1.02" } };
+    const previous = reduceOnlineBattleMessageV2(initialOnlineBattleStateV2, parseServerMessageV2(legacy));
+    expect(previous.view?.rulesetVersion).toBe("1.02");
+    const next = reduceOnlineBattleMessageV2(previous, parseServerMessageV2({
+      ...matchFound(), type: "STATE_UPDATED_V2", events: [], state: view(1), revision: 1,
+    }));
+    expect(next.lastError?.code).toBe("INVALID_VIEW");
+    expect(next.view).toBe(previous.view);
+    const unknown = parseServerMessageV2({ ...legacy, state: { ...legacy.state, rulesetVersion: "0.0" } });
+    expect(reduceOnlineBattleMessageV2(initialOnlineBattleStateV2, unknown).lastError?.code).toBe("INVALID_VIEW");
   });
 
   it("忽略其他对局及较旧 revision 的更新", () => {

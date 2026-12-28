@@ -1,5 +1,5 @@
 import { useLocale } from "../../i18n/locale";
-import { battleLabel } from "../../i18n/battle";
+import { battleLabel, moveRestrictionText } from "../../i18n/battle";
 import { useCardText } from "../../i18n/cardText";
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -20,10 +20,10 @@ const KEYWORD_LABELS: Record<OfficialKeywordV2, string> = {
   combo: "连击",
   assault: "强袭",
   airRaid: "空袭",
-  unique: "唯一",
+  unique: "唯一", quickAttack: "速攻", onslaught: "猛袭",
 };
 
-export type CardEmphasisV2 = "attacker" | "battle-target" | "effect-target" | "adjustable" | "guide";
+export type CardEmphasisV2 = "attacker" | "battle-target" | "effect-target" | "adjustable" | "guide" | "response" | { paymentValue: number };
 
 interface PlayerBoardV2Props {
   player: PlayerViewV2;
@@ -83,7 +83,7 @@ export function CardActionMenu({ cardId, actions }: { cardId: string; actions: C
   );
 }
 
-function CardTile({ card, definition, selected, selectable, emphasis, onClick, onFocus, useShortFace = false, handEdge, preview = false, dimmed = false, exhausted = false }: {
+function CardTile({ card, definition, selected, selectable, emphasis: marker, onClick, onFocus, useShortFace = false, handEdge, preview = false, dimmed = false, exhausted = false }: {
   card: VisibleCardV2;
   definition?: Card;
   selected?: boolean;
@@ -99,6 +99,13 @@ function CardTile({ card, definition, selected, selectable, emphasis, onClick, o
 }) {
   const { t } = useLocale();
   const cardText = useCardText();
+  const emphasis = typeof marker === "object" ? "payment" : marker;
+  const badge = typeof marker === "object" ? t(`Pay ${marker.paymentValue}`, `支付 ${marker.paymentValue}`, `จ่าย ${marker.paymentValue}`)
+    : emphasis === "response" ? t("Counter", "应对", "โต้กลับ")
+    : emphasis === "attacker" ? t("Attack", "攻击", "โจมตี")
+    : emphasis === "battle-target" ? t("Target", "目标", "เป้าหมาย")
+    : emphasis === "adjustable" ? t("Move", "调整", "ย้าย")
+    : emphasis === "effect-target" ? t("Effect", "效果", "เอฟเฟกต์") : undefined;
   const emphasisClass = emphasis === "guide" ? "ring-[3px] ring-teal-500"
     : emphasis === "attacker"
     ? "ring-2 ring-amber-300 shadow-[0_0_18px_rgba(251,191,36,.8)]"
@@ -118,6 +125,7 @@ function CardTile({ card, definition, selected, selectable, emphasis, onClick, o
   const compact = useShortFace && definition?.card_type === 1;
   const name = definition ? cardText(definition).name : t("Card", "卡牌", "การ์ด");
   const keywords = card.gainedKeywords.map((keyword) => battleLabel(KEYWORD_LABELS[keyword], t));
+  const restriction = moveRestrictionText(card, t);
   const badges = compact && keywords.length > 2 ? [keywords[0], `+${keywords.length - 1}`] : keywords;
   return (
     <button
@@ -125,7 +133,10 @@ function CardTile({ card, definition, selected, selectable, emphasis, onClick, o
       aria-disabled={!selectable}
       data-card-id={card.instanceId}
       data-emphasis={emphasis}
-      aria-description={emphasis === "guide" ? t("Suggested move", "引导推荐", "ตัวเลือกแนะนำ") : undefined}
+      aria-pressed={selectable ? selected : undefined}
+      data-move-restriction={card.moveRestriction}
+      title={restriction}
+      aria-description={emphasis === "guide" ? t("Suggested move", "引导推荐", "ตัวเลือกแนะนำ") : restriction ?? badge}
       onClick={selectable ? onClick : undefined}
       onPointerDown={event => { if (event.pointerType === "touch") onFocus?.(); }}
       onMouseEnter={onFocus}
@@ -137,7 +148,7 @@ function CardTile({ card, definition, selected, selectable, emphasis, onClick, o
       data-exhausted={exhausted || undefined}
       aria-label={[`${name} · ${t("Power", "战力", "พลัง")} ${card.effectivePower} · ${t("Range", "射程", "ระยะ")} ${card.effectiveRange}`, ...keywords].join(" · ")}
     >
-      <span className={`relative block ${compact ? "aspect-[746/759]" : "aspect-[746/1041]"} w-full rounded-[5px] bg-stone-900 shadow-[0_0_0_1px_rgba(87,74,64,.35)]`}>
+      <span data-card-face className={`relative block ${compact ? "aspect-[746/759]" : "aspect-[746/1041]"} w-full rounded-[5px] bg-stone-900 shadow-[0_0_0_1px_rgba(87,74,64,.35)]`}>
         {compact ? (
           <CompactCard card={definition} alt={name} intent="board"
             effectivePower={card.effectivePower} effectiveRange={card.effectiveRange} level={card.effectiveLevel} />
@@ -153,7 +164,8 @@ function CardTile({ card, definition, selected, selectable, emphasis, onClick, o
           {badges.map((badge) => <span key={badge} className="max-w-full truncate rounded-[2px] border border-white/65 bg-violet-800/95 px-1 py-0.5 text-[7px] font-black leading-[8px] text-white shadow">{badge}</span>)}
         </span>}
       </span>
-      {emphasis && emphasis !== "guide" && <span className={`absolute right-0 top-0 rounded-bl px-1 py-0.5 text-[7px] font-black text-stone-950 ${emphasis === "attacker" ? "bg-amber-300" : emphasis === "battle-target" ? "bg-rose-300" : emphasis === "adjustable" ? "bg-violet-300" : "bg-cyan-300"}`}>{emphasis === "attacker" ? t("Attack", "攻击", "โจมตี") : emphasis === "battle-target" ? t("Target", "目标", "เป้าหมาย") : emphasis === "adjustable" ? t("Move", "调整", "ย้าย") : t("Effect", "效果", "เอฟเฟกต์")}</span>}
+      {restriction && <span className="hra-move-reason" aria-hidden="true">{moveRestrictionText(card, t, true)}</span>}
+      {badge && <span aria-hidden="true" className={`absolute right-0 top-0 rounded-bl px-1 py-0.5 text-[9px] font-black text-stone-950 ${emphasis === "attacker" ? "bg-amber-300" : emphasis === "battle-target" ? "bg-rose-300" : emphasis === "adjustable" ? "bg-violet-300" : "bg-cyan-300"}`}>{badge}</span>}
     </button>
   );
 }
@@ -331,12 +343,17 @@ function KnownBaseResource({ card, ...common }: SharedCardProps & { card: Visibl
   const compact = common.compactBattleCards && definition?.card_type === 1;
   const selected = common.selectedCardIds.has(card.instanceId);
   const selectable = common.selectableCardIds.has(card.instanceId);
+  const marker = common.cardEmphasis.get(card.instanceId);
+  const cost = typeof marker === "object" ? marker.paymentValue : 1;
   return (
     <button
       type="button"
       aria-disabled={!selectable}
-      aria-label={`${definition ? cardText(definition).name : t("Card", "卡牌", "การ์ด")} · ${t("Face-down base, call cost 1", "背面基地卡，号召费用 1", "ฐานคว่ำ ค่าร่าย 1")}`}
+      aria-label={`${definition ? cardText(definition).name : t("Card", "卡牌", "การ์ด")} · ${t(`Face-down base, call cost ${cost}`, `背面基地卡，号召费用 ${cost}`, `ฐานคว่ำ ค่าร่าย ${cost}`)}`}
       data-card-id={card.instanceId}
+      aria-pressed={selectable ? selected : undefined}
+      data-selected={selected || undefined}
+      data-emphasis={typeof marker === "object" ? "payment" : marker}
       data-short={compact || undefined}
       data-ui-contract="hero-rush-v2-known-base-resource"
       onClick={selectable ? () => common.onCardClick?.(card.instanceId) : undefined}
@@ -345,9 +362,11 @@ function KnownBaseResource({ card, ...common }: SharedCardProps & { card: Visibl
       onFocus={() => common.onCardFocus?.(card)}
       className={`relative ${compact ? "aspect-[746/759]" : "aspect-[746/1041]"} w-[64px] shrink-0 overflow-visible rounded-[5px] border-0 bg-stone-900 p-0 brightness-[.7] transition ${selected ? "z-30 -translate-y-2 ring-2 ring-amber-400" : selectable ? "cursor-pointer hover:z-20 hover:-translate-y-1 hover:brightness-90" : "cursor-default"}`}
     >
-      {compact ? <CompactCard card={definition} alt={cardText(definition).name} intent="board" effectivePower={card.effectivePower} effectiveRange={card.effectiveRange} level={card.effectiveLevel} />
-        : definition ? <LocalizedCardFace card={definition} intent="board" className="h-full w-full rounded-[5px] object-contain" /> : <span className="absolute inset-0 grid place-items-center rounded-[5px] px-1 text-[7px] text-white/65">{t("Card", "卡牌", "การ์ด")}</span>}
-      <span className={`pointer-events-none absolute inset-x-1 ${compact ? "top-1/2 -translate-y-1/2" : "bottom-1"} rounded-sm bg-black/75 py-0.5 text-center text-[8px] font-black text-white`}>{t("Base · 1", "基地 · 1", "ฐาน · 1")}</span>
+      <span data-card-face className="block h-full w-full">
+        {compact ? <CompactCard card={definition} alt={cardText(definition).name} intent="board" effectivePower={card.effectivePower} effectiveRange={card.effectiveRange} level={card.effectiveLevel} />
+          : definition ? <LocalizedCardFace card={definition} intent="board" className="h-full w-full rounded-[5px] object-contain" /> : <span className="absolute inset-0 grid place-items-center rounded-[5px] px-1 text-[7px] text-white/65">{t("Card", "卡牌", "การ์ด")}</span>}
+      </span>
+      <span className={`pointer-events-none absolute inset-x-1 ${compact ? "top-1/2 -translate-y-1/2" : "bottom-1"} rounded-sm bg-black/75 py-0.5 text-center text-[8px] font-black text-white`}>{typeof marker === "object" ? t(`Pay ${cost}`, `支付 ${cost}`, `จ่าย ${cost}`) : t("Base · 1", "基地 · 1", "ฐาน · 1")}</span>
     </button>
   );
 }

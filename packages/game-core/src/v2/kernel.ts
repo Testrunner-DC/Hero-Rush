@@ -15,6 +15,7 @@ import type {
 } from "./model";
 import { createMulliganDecisionV2 } from "./setup";
 import { preventsTieRetreatV2 } from "./cards/starterContinuous";
+import { resetFieldStateV2 } from "./effects/fieldState";
 import { allowedCommandTypesV2 } from "./commandPolicy";
 import { availableSummonDestinationsV2, baseDeploymentIssueV2, createSummonInspectorV2, paymentLevelV2 } from "./summonRules";
 import { attackIssueV2, attackTargetsV2, inspectInterceptV2 } from "./battleAdmission";
@@ -191,6 +192,7 @@ function completeSummonV2(
   summonKind: "action" | "battle_response" | "turn_response",
   paymentAlreadyRetreated = false,
   previouslyRetreatedCardIds: readonly string[] = paymentCardIds,
+  faceUpPaymentCardIds = paymentCardIds.filter(id => !state.players[actor].baseCovered.includes(id)),
 ): CommandResultV2 {
   const retreatedCardIds = paymentAlreadyRetreated ? [...previouslyRetreatedCardIds] : retreatClosureCardIdsV2(state, paymentCardIds);
   const paidState = paymentAlreadyRetreated || paymentCardIds.length === 0 ? state : retreatCardsV2(state, paymentCardIds);
@@ -208,15 +210,14 @@ function completeSummonV2(
   const summons: [number, number] = [...state.usage.summonsThisTurn];
   if (summonKind === "action") summons[actor] += 1;
   let nextState: GameStateV2 = {
-    ...state,
+    ...paidState,
     revision: state.revision + 1,
     decision: null,
     players: replacePlayerV2(paidState.players, actor, nextPlayer),
-    attachments: paidState.attachments,
     usage: {
-      ...state.usage,
+      ...paidState.usage,
       summonsThisTurn: summons,
-      enteredThisTurn: [...state.usage.enteredThisTurn, cardId],
+      enteredThisTurn: [...paidState.usage.enteredThisTurn, cardId],
     },
   };
   if (summonKind === "battle_response" && nextState.battle) {
@@ -270,6 +271,8 @@ function completeSummonV2(
       type: "CARDS_RETREATED" as const,
       cardIds: retreatedCardIds,
       reason: "summon_payment" as const,
+      fromFieldCardIds: faceUpPaymentCardIds,
+      previousControllers: Object.fromEntries(faceUpPaymentCardIds.map(id => [id, actor])),
       followedAttachmentCardIds: retreatedCardIds.filter((id) => !paymentCardIds.includes(id)),
     }] : []),
     {
@@ -389,6 +392,7 @@ function executeDecisionCommandV2(
           cardId: decision.continuation.cardId,
           paymentCardIds: [...selected],
           retreatedCardIds,
+          faceUpPaymentCardIds: selected.filter(id => !state.players[envelope.actor].baseCovered.includes(id)),
           summonKind: decision.continuation.summonKind,
         },
       },
@@ -415,6 +419,7 @@ function executeDecisionCommandV2(
       decision.continuation.summonKind,
       true,
       decision.continuation.retreatedCardIds,
+      decision.continuation.faceUpPaymentCardIds,
     );
   }
   if (decision.kind === "DISCARD_TO_LIMIT") {
@@ -553,7 +558,8 @@ function executeActionCommandV2(state: GameStateV2, envelope: CommandEnvelopeV2)
         baseDeployedThisTurn: true,
       },
     };
-    const checked = applyVictoryConditionsV2(nextState, [{ type: "BASE_DEPLOYED", actor, cardId: command.cardId, drawnCount: 1 }]);
+    const covered = resetFieldStateV2(nextState, new Set([command.cardId]));
+    const checked = applyVictoryConditionsV2(covered, [{ type: "BASE_DEPLOYED", actor, cardId: command.cardId, drawnCount: 1 }]);
     return successV2(checked.state, checked.events);
   }
 
@@ -562,7 +568,7 @@ function executeActionCommandV2(state: GameStateV2, envelope: CommandEnvelopeV2)
   }
 
   if (command.type === "MOVE_BATTLE_BASE") {
-    const issue = battleBaseMoveIssue(state, actor, command, true);
+    const issue = battleBaseMoveIssue(state, actor, command, "action");
     if (issue) return rejectV2(state, issue.code, issue.message);
     const nextPlayer = movedBattleBasePlayer(player, command);
     const nextState: GameStateV2 = {
@@ -626,28 +632,28 @@ function resolveBattleJudgmentV2(state: GameStateV2, actor: PlayerIndex): Comman
   const battle = state.battle;
   if (!battle?.attackerId || !battle.target) return rejectV2(state, "INVALID_FLOW", "缺少待判定战斗");
   const events: GameEventV2[] = [];
-  let players = state.players;
-  let attachments = state.attachments;
+  let settled = state;
   let scoresBreach = battle.target.kind !== "character";
+  let wonCharacterBattle = false;
 
   if (battle.target.kind === "character") {
     const attackerPower = effectiveValueV2(state, battle.attackerId, "power");
     const targetPower = effectiveValueV2(state, battle.target.cardId, "power");
     const attackerWon = attackerPower > targetPower;
+    wonCharacterBattle = attackerWon;
     const retreated = attackerPower === targetPower
-      ? [battle.attackerId, battle.target.cardId].filter((id) => !preventsTieRetreatV2(state, id))
+      ? [battle.attackerId, battle.target.cardId].filter((id) => !preventsTieRetreatV2(state, id)
+          && !(id === battle.attackerId && hasKeywordV2(state, id, "quickAttack")))
       : attackerPower < targetPower
         ? [battle.attackerId]
         : [battle.target.cardId];
     const fromFieldZones = Object.fromEntries(retreated.flatMap((id) => {
-      const owner = state.cards[id]?.owner;
-      const zone = owner === undefined ? null : locateFieldCardV2(state.players[owner], id);
+      const controller = id === battle.attackerId ? actor : otherPlayerV2(actor);
+      const zone = locateFieldCardV2(state.players[controller], id);
       return zone ? [[id, zone] as const] : [];
     }));
     const allRetreated = retreatClosureCardIdsV2(state, retreated);
-    const retreatedState = retreatCardsV2(state, retreated);
-    players = retreatedState.players;
-    attachments = retreatedState.attachments;
+    settled = retreatCardsV2(state, retreated);
     const tied = attackerPower === targetPower;
     const winnerCardId = tied ? null : attackerPower > targetPower ? battle.attackerId : battle.target.cardId;
     const defeatedCardIds = tied ? [] : retreated;
@@ -656,44 +662,51 @@ function resolveBattleJudgmentV2(state: GameStateV2, actor: PlayerIndex): Comman
       cardIds: allRetreated,
       reason: "battle",
       fromFieldCardIds: retreated,
+      previousControllers: Object.fromEntries(retreated.map(id => [id, id === battle.attackerId ? actor : otherPlayerV2(actor)])),
       fromFieldZones,
       followedAttachmentCardIds: allRetreated.filter((id) => !retreated.includes(id)),
     });
     events.push({ type: "CHARACTERS_RETREATED_BY_BATTLE", cardIds: allRetreated });
-    events.push({ type: "CHARACTER_BATTLE_RESOLVED", attackerId: battle.attackerId, targetId: battle.target.cardId, winnerCardId, defeatedCardIds, tied });
+    events.push({ type: "CHARACTER_BATTLE_RESOLVED", attackingPlayer: actor, attackerId: battle.attackerId, targetId: battle.target.cardId, winnerCardId, defeatedCardIds, tied });
     scoresBreach = attackerWon && hasKeywordV2(state, battle.attackerId, "assault");
   }
   if (scoresBreach) {
     const defender = otherPlayerV2(actor);
-    const attackerState = players[actor];
-    const rushCardId = attackerState.rushDeck[0];
+    const attackerState = settled.players[actor];
+    // 305.8 modifies the award, not the number of successful hits.
+    const awarded = attackerState.rushDeck.slice(0, hasKeywordV2(state, battle.attackerId, "onslaught") ? 2 : 1);
+    const rushCardId = awarded[0];
     if (!rushCardId) return rejectV2(state, "INVALID_FLOW", "进攻方冲击卡组为空");
     const nextAttacker: PlayerStateV2 = {
       ...attackerState,
-      rushDeck: attackerState.rushDeck.slice(1),
-      timeline: [...attackerState.timeline, rushCardId],
+      rushDeck: attackerState.rushDeck.slice(awarded.length),
+      timeline: [...attackerState.timeline, ...awarded],
     };
-    players = replacePlayerV2(players, actor, nextAttacker);
-    events.push({ type: "BREACH_HIT", attacker: actor, attackerCardId: battle.attackerId, defender, rushCardId });
-    const scored = applyVictoryConditionsV2({ ...state, players, attachments }, events);
+    settled = { ...settled, players: replacePlayerV2(settled.players, actor, nextAttacker) };
+    events.push({ type: "BREACH_HIT", attacker: actor, attackerCardId: battle.attackerId, defender, rushCardId, ...(awarded.length === 2 ? { rushCount: 2 as const } : {}) });
+    const scored = applyVictoryConditionsV2(settled, events);
     if (scored.state.status === "finished") {
       return successV2({ ...scored.state, revision: state.revision + 1 }, scored.events);
     }
   }
 
-  const checked = applyStateBasedActionsV2({ ...state, players, attachments });
-  players = checked.state.players;
-  attachments = checked.state.attachments;
+  const checked = applyStateBasedActionsV2(settled);
   events.push(...checked.events);
   if (checked.state.status === "finished") {
     return successV2({ ...checked.state, revision: state.revision + 1 }, events);
   }
 
-  const attackerStillPresent = locateFieldCardV2(players[actor], battle.attackerId) !== null;
+  const attackerStillPresent = locateFieldCardV2(checked.state.players[actor], battle.attackerId) !== null;
   const hasNextOpportunity = attackerStillPresent
-    && consumedAttackOpportunitiesV2(state, battle.attackerId) < attackOpportunityLimitV2(state, battle.attackerId);
+    && consumedAttackOpportunitiesV2(checked.state, battle.attackerId) < attackOpportunityLimitV2(checked.state, battle.attackerId);
+  // Victory triggers may exchange the winning character and then grant
+  // Combo. Only the holder of this first attack may resume this slot.
+  const waitForCombo = wonCharacterBattle && attackerStillPresent && !hasNextOpportunity
+    && consumedAttackOpportunitiesV2(checked.state, battle.attackerId) === 1;
   const nextBattle: BattleContextV2 = {
     ...battle,
+    attackedCardIds: checked.state.battle!.attackedCardIds,
+    ...(waitForCombo ? { pendingComboCardId: battle.attackerId } : {}),
     cursor: battle.cursor + (hasNextOpportunity ? 0 : 1),
     attackerId: null,
     target: null,
@@ -704,8 +717,6 @@ function resolveBattleJudgmentV2(state: GameStateV2, actor: PlayerIndex): Comman
   const nextState: GameStateV2 = {
     ...checked.state,
     revision: state.revision + 1,
-    players,
-    attachments,
     flow: { kind: "BATTLE_NEXT", actor },
     battle: nextBattle,
   };
@@ -879,14 +890,16 @@ function executeBattleCommandV2(state: GameStateV2, envelope: CommandEnvelopeV2)
     }
     const passEvent: GameEventV2 = { type: "PRIORITY_PASSED", actor, scope: "battle" };
     if (state.battle.consecutivePasses + 1 >= 2) {
-      const attackerId = state.battle.attackerId;
+      const attackerId = state.battle.attackerId ?? state.battle.departedAttackerId;
       const target = state.battle.target;
-      if (!attackerId || !target) return rejectV2(state, "INVALID_FLOW", "应对步骤缺少攻击者或目标");
-      const targetInvalid = attackIssueV2(state, state.activePlayer, attackerId, target);
+      if (!attackerId) return rejectV2(state, "INVALID_FLOW", "应对步骤缺少攻击者");
+      const targetInvalid = !state.battle.attackerId || !target || attackIssueV2(state, state.activePlayer, attackerId, target);
       if (targetInvalid) {
-        const canReselect = attackTargetsV2(state, state.activePlayer, attackerId).length > 0;
+        const canReselect = !!state.battle.attackerId && attackTargetsV2(state, state.activePlayer, attackerId).length > 0;
+        const { departedAttackerId, ...remaining } = state.battle;
         const nextBattle: BattleContextV2 = {
-          ...state.battle,
+          ...remaining,
+          attackerId: canReselect ? attackerId : null,
           cursor: canReselect ? state.battle.cursor : state.battle.cursor + 1,
           target: null,
           priorityPlayer: null,
@@ -1019,6 +1032,33 @@ export function advanceAutomaticFlowV2(state: GameStateV2): CommandResultV2 {
   const actor = state.activePlayer;
 
   if (state.flow.kind === "TURN_START") {
+    // 303.2.a.1–2: reset usage once, resolve start triggers (including choices),
+    // then draw. Keep the one-step path and journal for turns without triggers.
+    if (!state.flow.startProcessed) {
+      state = {
+        ...state,
+        usage: {
+          summonsThisTurn: [0, 0],
+          baseDeployedThisTurn: false,
+          movedCardIds: [],
+          movementBlockedCardIds: [],
+          enteredThisTurn: [],
+          interceptUsedCardIds: [],
+          attackedCardIdsByPlayer: (state.usage.attackedCardIdsByPlayer ?? [[], []]).map((ids, seat) => seat === actor ? [] : [...ids]) as [string[], string[]],
+          attackedTargetCardIdsThisTurn: [],
+          characterOnlyAdditionalAttackCardIds: [],
+          summonPaymentBlockedCardIds: [],
+          minimumSummonPaymentLevelBlockedThisTurn: [null, null],
+          effectUseKeysThisTurn: [],
+          battlePhaseSkippedThisTurn: false,
+          attackBlockedCardIds: [],
+        },
+      };
+      const started = { type: "TURN_STARTED", actor } as const;
+      if (collectTriggeredEffectsV2(state, [started]).length) {
+        return successV2({ ...state, revision: state.revision + 1, flow: { kind: "TURN_START", actor, startProcessed: true } }, [started]);
+      }
+    }
     const player = state.players[actor];
     const drawn = player.deck.slice(0, 2);
     const nextPlayer = { ...player, hand: [...player.hand, ...drawn], deck: player.deck.slice(drawn.length) };
@@ -1036,22 +1076,6 @@ export function advanceAutomaticFlowV2(state: GameStateV2): CommandResultV2 {
       revision: state.revision + 1,
       flow: { kind: "ACTION", actor },
       players: replacePlayerV2(state.players, actor, nextPlayer),
-      usage: {
-        summonsThisTurn: [0, 0],
-        baseDeployedThisTurn: false,
-        movedCardIds: [],
-        movementBlockedCardIds: [],
-        enteredThisTurn: [],
-        interceptUsedCardIds: [],
-        attackedCardIdsByPlayer: (state.usage.attackedCardIdsByPlayer ?? [[], []]).map((ids, seat) => seat === actor ? [] : [...ids]) as [string[], string[]],
-        attackedTargetCardIdsThisTurn: [],
-        characterOnlyAdditionalAttackCardIds: [],
-        summonPaymentBlockedCardIds: [],
-        minimumSummonPaymentLevelBlockedThisTurn: [null, null],
-        effectUseKeysThisTurn: [],
-        battlePhaseSkippedThisTurn: false,
-        attackBlockedCardIds: [],
-      },
     };
     return successV2(nextState, events);
   }
@@ -1078,9 +1102,13 @@ export function advanceAutomaticFlowV2(state: GameStateV2): CommandResultV2 {
 
   if (state.flow.kind === "BATTLE_NEXT") {
     if (!state.battle) return rejectV2(state, "INVALID_FLOW", "缺少战斗上下文");
-    let cursor = state.battle.cursor;
-    while (cursor < state.battle.order.length) {
-      if (cursor === 1 && state.battle.flankOrderChosen !== true) {
+    const { pendingComboCardId, ...battle } = state.battle;
+    let cursor = battle.cursor;
+    if (pendingComboCardId && cursor > 0
+      && state.players[actor].field[battle.order[cursor - 1]][0] === pendingComboCardId
+      && hasKeywordV2(state, pendingComboCardId, "combo")) cursor--;
+    while (cursor < battle.order.length) {
+      if (cursor === 1 && cursor >= battle.cursor && battle.flankOrderChosen !== true) {
         const choices = (["flankLeft", "flankRight"] as const).filter((zone) => {
           const candidateId = state.players[actor].field[zone][0];
           return Boolean(candidateId)
@@ -1093,12 +1121,12 @@ export function advanceAutomaticFlowV2(state: GameStateV2): CommandResultV2 {
             ...state,
             revision: state.revision + 1,
             flow: { kind: "BATTLE_FLANK_CHOICE", actor, choices: ["flankLeft", "flankRight"] },
-            battle: { ...state.battle, cursor },
+            battle: { ...battle, cursor },
           };
           return successV2(nextState, []);
         }
       }
-      const zone = state.battle.order[cursor];
+      const zone = battle.order[cursor];
       const attackerId = state.players[actor].field[zone][0];
       if (
         attackerId
@@ -1110,7 +1138,7 @@ export function advanceAutomaticFlowV2(state: GameStateV2): CommandResultV2 {
           ...state,
           revision: state.revision + 1,
           flow: { kind: "BATTLE_ATTACK", actor, zone, attackerId },
-          battle: { ...state.battle, cursor, attackerId },
+          battle: { ...battle, cursor, attackerId },
         };
         return successV2(nextState, []);
       }

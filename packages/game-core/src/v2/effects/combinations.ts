@@ -1,4 +1,5 @@
 import type { AtomicOperationV2, BattleBaseLocationV2, GameStateV2, ModifierStateV2, PlayerIndex } from "../model";
+import { conflictsWithUniqueV2 } from "./keywords";
 import type { EffectDefinitionV2 } from "./registry";
 import { eventOf, fieldChoices, openFieldZones, parseZone, zoneChoice } from "./selectors";
 
@@ -66,7 +67,7 @@ export function fieldPlacement(
   const destinations = (state: GameStateV2, actor: PlayerIndex) => scope === "field"
     ? fieldChoices(state, actor) : openFieldZones(state, actor).map(zoneChoice);
   function resolve(state: GameStateV2, actor: PlayerIndex, source: string, selected: readonly string[]) {
-    const cards = candidates(state, actor, source);
+    const cards = candidates(state, actor, source).filter(id => !conflictsWithUniqueV2(state, actor, id));
     const zones = destinations(state, actor).filter(zone => selected.includes(zone));
     const chosen = cards.length === 1 ? cards : cards.filter(id => selected.includes(id));
     if (selected.length !== (cards.length === 1 ? 1 : 2) || chosen.length !== 1 || zones.length !== 1) return null;
@@ -74,7 +75,7 @@ export function fieldPlacement(
   }
   return {
     targeting(state, actor, source) {
-      const cards = candidates(state, actor, source);
+      const cards = candidates(state, actor, source).filter(id => !conflictsWithUniqueV2(state, actor, id));
       const zones = destinations(state, actor);
       if (cards.length === 1) return { choices: zones, min: 1, max: 1, prompt: scope === "field" ? "选择己方空战区或基地明置角色" : "点击 1 个空战区直接放置角色", choiceKind: "field_location" };
       return { choices: cards.length && zones.length ? [...cards, ...zones] : [], min: 2, max: 2, prompt: "选择 1 张角色及其放置位置", choiceKind: "mixed" };
@@ -132,7 +133,7 @@ export function drawThenDiscard({ cardNo, sourceZones, draw, discard, match, pro
       },
       eventFilter: (_state, actor, source, context) => {
         const event = eventOf(context, "TURN_CARDS_DRAWN");
-        return event?.sourceCardId === source && (match === "source" || event.actor === actor);
+        return event?.sourceCardId === source && event.count === 1 && (match === "source" || event.actor === actor);
       },
       condition: (state, actor) => state.players[actor].hand.length > 0,
       targeting: (state, actor) => ({ choices: [...state.players[actor].hand], min: 1, max: 1, prompt }),

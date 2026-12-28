@@ -9,6 +9,7 @@ import {
   PROTOCOL_VERSION_V2,
   ServerMessageV2Schema,
   type GameCommandV2Message,
+  type PracticeLevelV2 as PracticeLevel,
   type SandboxCommandPayloadV2Message,
 } from "@hero-rush/protocol";
 import { supabase } from "../transport/supabase/client";
@@ -31,7 +32,6 @@ export interface SandboxLogV2 {
   trace?: unknown[];
 }
 
-type PracticeLevel = "easy" | "standard";
 interface SandboxInput {
   seed: string;
   players: [SandboxDeckInputV2, SandboxDeckInputV2];

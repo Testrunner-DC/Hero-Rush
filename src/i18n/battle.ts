@@ -1,8 +1,24 @@
-import type { CommandErrorCodeV2, GameEventV2, PendingDecisionV2 } from "@hero-rush/game-core";
+import type { VisibleCardV2, CommandErrorCodeV2, GameEventV2, PendingDecisionV2 } from "@hero-rush/game-core";
 import type { Translate } from "./locale";
 
 // Display labels only. Never substitute these strings into decisions or commands.
 type Copy = readonly [string, string, string];
+const moveRestrictions: Record<NonNullable<VisibleCardV2["moveRestriction"]>, [Copy, Copy]> = {
+  CARD_MOVE_FORBIDDEN: [
+    ["Locked", "禁移", "ห้ามย้าย"], ["An effect prevents movement this turn.", "受效果限制，本回合不能移动。", "เอฟเฟกต์ห้ามย้ายในเทิร์นนี้"],
+  ],
+  BASE_FULL: [
+    ["Base full", "基地满", "ฐานเต็ม"], ["No free space in the base.", "基地已满，没有可用落点。", "ไม่มีที่ว่างในฐาน"],
+  ],
+  BATTLE_FULL: [
+    ["No slot", "战区满", "สนามเต็ม"], ["No battle position is empty.", "战区已满，没有可用落点。", "ไม่มีตำแหน่งว่างในสนามรบ"],
+  ],
+};
+export function moveRestrictionText(card: VisibleCardV2, t: Translate, short = false) {
+  const copy = card.moveRestriction && moveRestrictions[card.moveRestriction];
+  return copy ? t(...copy[short ? 0 : 1]) : undefined;
+}
+
 const updateFailed: Copy = ["The board couldn’t update. Refresh to try again.", "场面更新失败，请刷新页面重试。", "อัปเดตสนามไม่ได้ โปรดรีเฟรชหน้าแล้วลองอีกครั้ง"];
 const labels: Readonly<Record<string, Copy> & Record<GameEventV2["type"], Copy>> = {
   "手牌": ["Hand", "手牌", "มือ"],
@@ -37,10 +53,24 @@ const labels: Readonly<Record<string, Copy> & Record<GameEventV2["type"], Copy>>
     "选择我方战区 1 张人类角色撤退，再选择腾出或空闲的战区放置此卡。",
     "เลือกตัวละครมนุษย์ 1 ใบในเขตต่อสู้ของคุณให้ถอยทัพ แล้ววางการ์ดนี้ในเขตเดิมหรือเขตที่ว่าง",
   ],
-  "选择我方战区 1 张 Lv6 角色撤退，并选择此卡的放置战区": [
-    "Retreat 1 Lv6 character from your Battle zone and place this card in another empty Battle zone.",
-    "选择我方战区 1 张 Lv6 角色撤退，再选择另一个空战区放置此卡。",
-    "เลือกตัวละคร Lv6 ในเขตต่อสู้ของคุณ 1 ใบให้ถอยทัพ แล้ววางการ์ดนี้ในเขตต่อสู้อื่นที่ว่าง",
+  "选择我方战区 1 张 Lv6 角色撤退，并选择此卡的场上落点": [
+    "Retreat a Lv6 character in Battle. Choose a free position, including its slot or your Base.",
+    "撤退我方战区 1 张 Lv6 角色，再选空战区、刚腾出的战区或基地。",
+    "ถอยตัวละคร Lv6 จากสนามรบ 1 ใบ แล้วเลือกช่องว่าง ช่องที่เพิ่งว่าง หรือฐาน",
+  ],
+  "舍弃 1 张手牌，随机撤退敌方基地 2 张盖卡": [
+    "Discard 1 card. Retreat 2 random set cards from the opposing Base.",
+    "舍弃 1 张手牌，随机撤退敌方基地 2 张盖卡。",
+    "ทิ้งการ์ดบนมือ 1 ใบ แล้วสุ่มให้การ์ดคว่ำ 2 ใบในฐานฝ่ายตรงข้ามถอยทัพ",
+  ],
+  "选择对方基地 1 张 Lv3 或以下角色撤退": [
+    "Retreat a Lv3 or lower character in the opposing Base.", "选择对方基地 1 张 Lv3 或以下角色撤退。",
+    "เลือกตัวละคร Lv3 หรือต่ำกว่าในฐานฝ่ายตรงข้าม 1 ใบให้ถอยทัพ",
+  ],
+  "裁剪战区浩克，选择落点及可用的同等级敌方角色": [
+    "Prune a Hulk in Battle. Choose a slot and, if available, an enemy of the same level.",
+    "裁剪战区 1 张浩克并选择落点。若有同等级敌方战区角色，须选 1 张。",
+    "นำฮัลค์ในสนามรบออก เลือกช่องวางและตัวละครศัตรูเลเวลเดียวกัน 1 ใบถ้ามี",
   ],
   "选择撤退区 1 张 Lv4 或以上角色裁剪，再选择己方空战区或基地明置此卡": [
     "Prune a Lv4+ character from Retreat, then choose an empty Battle zone or your Base.",
@@ -117,6 +147,8 @@ const labels: Readonly<Record<string, Copy> & Record<GameEventV2["type"], Copy>>
   "拦截": ["BLOCK", "拦截", "สกัด"],
   "连击": ["DOUBLE ATTACK", "连击", "โจมตีสองครั้ง"],
   "强袭": ["Assault", "强袭", "จู่โจม"],
+  "速攻": ["Quick Attack", "速攻", "โจมตีเร็ว"],
+  "猛袭": ["Onslaught", "猛袭", "บุกหนัก"],
   "空袭": ["AIR STRIKE", "空袭", "โจมตีทางอากาศ"],
   "唯一": ["Unique", "唯一", "พิเศษ"],
   "应对·起动": ["Counter", "应对·起动", "โต้กลับ"],
@@ -211,6 +243,7 @@ const labels: Readonly<Record<string, Copy> & Record<GameEventV2["type"], Copy>>
   "TURN_SWITCH": ["Change turn", "回合交替", "เปลี่ยนเทิร์น"],
   "FINISHED": ["Game over", "对局结束", "จบเกม"],
   "MULLIGAN_SUBMITTED": ["Mulligan submitted", "完成调度", "เปลี่ยนมือแล้ว"],
+  "TURN_STARTED": ["Turn started", "回合开始", "เริ่มเทิร์น"],
   "TURN_CARDS_DRAWN": ["Drew cards", "抽卡", "จั่วการ์ด"],
   "CARDS_DISCARDED": ["Discarded", "弃牌", "ทิ้งการ์ด"],
   "CARDS_RETREATED": ["Retreated", "撤退", "ถอยทัพ"],
@@ -241,7 +274,7 @@ const labels: Readonly<Record<string, Copy> & Record<GameEventV2["type"], Copy>>
   "PRIORITY_PASSED": ["Passed priority", "放弃应对", "ผ่าน"],
   "CHARACTERS_RETREATED_BY_BATTLE": ["Retreated after battle", "战斗撤退", "ถอยหลังต่อสู้"],
   "CHARACTER_BATTLE_RESOLVED": ["Battle resolved", "战斗结算", "จบการต่อสู้"],
-  "BREACH_HIT": ["Hit a breach, +1 Rush", "破绽命中，获得冲击卡", "โจมตีช่องว่างสำเร็จ +1 รัช"],
+  "BREACH_HIT": ["Hit a breach", "破绽命中，获得冲击卡", "โจมตีช่องว่างสำเร็จ"],
   "BATTLE_PHASE_ENDED": ["Battle phase ended", "战斗结束", "จบช่วงต่อสู้"],
   "TURN_RESPONSE_STARTED": ["Turn counter window", "回合结束应对", "ช่วงโต้กลับท้ายเทิร์น"],
   "END_TRIGGERS_PROCESSED": ["End effects resolved", "结束效果已处理", "ทำเอฟเฟกต์ท้ายเทิร์นแล้ว"],
@@ -297,6 +330,15 @@ export function battlePrompt(decision: Prompt, t: Translate): string {
   }
   if (kind === "DISCARD_TO_LIMIT") return t(`Discard ${min} from your hand.`, prompt, `ทิ้งการ์ดบนมือ ${min} ใบ`);
   if (kind === "OPTIONAL_EFFECT") return t("Resolve this effect?", prompt, "ใช้เอฟเฟกต์นี้หรือไม่");
+  const randomBase = /^(?:选择敌方场上 1 张 Lv(\d+) 角色，或)?随机撤退敌方基地 (\d+) 张盖卡$/.exec(prompt);
+  if (randomBase) {
+    const [, level, n] = randomBase;
+    return t(
+      `${level ? `Retreat 1 opposing Lv${level} character on the field or randomly` : "Randomly"} retreat ${n} set ${n === "1" ? "card" : "cards"} in the opposing Base.`,
+      prompt,
+      `${level ? `เลือกให้ตัวละคร Lv${level} 1 ใบในสนามฝ่ายตรงข้ามถอยทัพ หรือ` : ""}สุ่มให้การ์ดคว่ำ ${n} ใบในฐานฝ่ายตรงข้ามถอยทัพ`,
+    );
+  }
   const coveredAlternative = /^选择敌方场上 1 张 Lv(\d+) 角色，或敌方基地 (\d+) 张盖卡撤退$/.exec(prompt);
   if (coveredAlternative) {
     const [, level, cards] = coveredAlternative;

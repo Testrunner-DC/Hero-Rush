@@ -130,6 +130,9 @@ export function effectOptionLabels(
     let label: string;
     if (id === "mode:banish-retreat") {
       label = t("PRUNE all Web characters in Retreat", "裁剪撤退区全部蛛网角色", "PRUNE ตัวละครใยแมงมุมทั้งหมดในกองถอยทัพ");
+    } else if (/^mode:random-base:[1-4]$/.test(id)) {
+      const n = id.slice(-1);
+      label = t(`Retreat ${n} random set ${n === "1" ? "card" : "cards"}`, `随机撤退 ${n} 张盖卡`, `สุ่มให้การ์ดคว่ำ ${n} ใบถอยทัพ`);
     } else if (id === "mode:return-void") {
       label = t("Return all Web characters from Void to Retreat", "虚空区全部蛛网角色移回撤退区", "ย้ายตัวละครใยแมงมุมทั้งหมดจากวอยด์เข้ากองถอยทัพ");
     } else if (/^breach:(vanguard|flankLeft|flankRight|rear)$/.test(id)) {
@@ -166,6 +169,12 @@ export function effectDestinations(view: EffectSelectionView, selection: Readonl
     const cards = [...selection].filter(choice => !choice.startsWith("zone:"));
     if (cards.length + 1 < decision.min || cards.length >= decision.max) return [];
     if (cards.some(id => !decision.choices.includes(id))) return [];
+    if (view.decisionCards.some(card => card.placementOptions)) {
+      const offered = new Set(view.decisionCards.flatMap(card => card.placementOptions ?? [])
+        .filter(option => option.length === cards.length + 1 && cards.every(id => option.includes(id)))
+        .map(option => option[option.length - 1]));
+      return zones.filter(zone => offered.has(zone)).map(zone => zone.slice(5) as BattleBaseLocationV2);
+    }
     let pairedChoices = view.decisionCards.find(card => card.instanceId === cards[0])?.destinationChoices;
     if (hasOptionalPlacement(view)) {
       if (cards.length !== 2) return [];
@@ -183,6 +192,9 @@ export function effectSelectionReady(view: EffectSelectionView, selection: Reado
   if (decision?.kind !== "EFFECT_TARGETS" || selection.size < decision.min || selection.size > decision.max
     || [...selection].some(id => !decision.choices.includes(id))) return false;
   const [first, second] = selection;
+  if (view.decisionCards.some(card => card.placementOptions)) {
+    return effectDestinations(view, selection).some(zone => selection.has(`zone:${zone}`));
+  }
   const partners = view.decisionCards.find(card => card.instanceId === first)?.partnerChoices;
   if (partners) return partners.includes(second);
   if (requiresPairedDestination(view)) {
@@ -205,6 +217,11 @@ export function toggleEffectSelection(view: EffectSelectionView, current: Readon
   if (decision?.kind !== "EFFECT_TARGETS" || !decision.choices.includes(choice)) return next;
   const isLocation = choice.startsWith("zone:");
   const removing = next.delete(choice);
+  if (!removing && !isLocation && view.decisionCards.some(card => card.placementOptions)) {
+    const options = view.decisionCards.flatMap(card => card.placementOptions ?? []);
+    const partner = [...next].find(id => !id.startsWith("zone:") && options.some(o => o.includes(id) && o.includes(choice)));
+    return partner ? new Set([partner, choice]) : new Set([choice]);
+  }
   if (!removing && next.size === 1) {
     const partners = view.decisionCards.find(card => next.has(card.instanceId))?.partnerChoices;
     if (partners && !partners.includes(choice)) return new Set([choice]);

@@ -1,5 +1,5 @@
 import type { CardInstanceIdV2, GameStateV2, PlayerIndex } from "./model";
-import { hasKeywordV2 } from "./effects/keywords";
+import { hasKeywordV2, samePrintedNameV2 } from "./effects/keywords";
 import { cardControllerV2, controlledFaceUpCardsV2 } from "./control";
 
 function allZoneCards(state: GameStateV2): CardInstanceIdV2[] {
@@ -136,8 +136,7 @@ export function validateStateInvariantsV2(state: GameStateV2): string[] {
       if (cards.length > 1) errors.push(`${zone} 超过 1 张角色`);
     }
     const onField = controlledFaceUpCardsV2(state, seat as PlayerIndex);
-    const uniqueNames = new Set(onField.filter((id) => hasKeywordV2(state, id, "unique")).map((id) => state.cards[id]?.cardNo));
-    if ([...uniqueNames].some((cardNo) => onField.filter((id) => state.cards[id]?.cardNo === cardNo).length > 1)) {
+    if (onField.some(a => hasKeywordV2(state, a, "unique") && onField.some(b => a !== b && samePrintedNameV2(state, a, b)))) {
       errors.push(`玩家 ${seat} 场上存在重复【唯一】同名卡`);
     }
   }

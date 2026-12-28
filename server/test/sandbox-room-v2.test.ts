@@ -299,7 +299,7 @@ describe("V2 练习房间事务", () => {
     await room.whenIdle();
     expect(socket.take("COMMAND_REJECTED_V2")).toMatchObject({
       commandId: "unique", requestId: "request-unique", currentRevision: initial.revision,
-      stateHash: initial.stateHash, code: "STATE_INVARIANT_VIOLATION", message: expect.stringContaining("唯一"),
+      stateHash: initial.stateHash, code: "INVALID_ATOMIC_OPERATION", message: expect.stringContaining("唯一"),
     });
     expect(socket.messages).toEqual([]);
     expect(room.disconnect(socket as unknown as WebSocket)).toBe(true);
@@ -310,7 +310,7 @@ describe("V2 练习房间事务", () => {
       revision: initial.revision, stateHash: initial.stateHash, recovered: true, invariantIssues: [],
       journal: [
         { commandId: "finish", accepted: true },
-        { commandId: "unique", accepted: false, revision: initial.revision, code: "STATE_INVARIANT_VIOLATION", events: [] },
+        { commandId: "unique", accepted: false, revision: initial.revision, code: "INVALID_ATOMIC_OPERATION", events: [] },
       ],
     });
     expect(recovery.state).toEqual(initial.state);

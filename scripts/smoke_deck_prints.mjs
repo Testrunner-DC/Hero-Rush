@@ -1,0 +1,154 @@
+#!/usr/bin/env node
+// Usage: node scripts/smoke_deck_prints.mjs [path/to/playwright] [path/to/chrome]
+// Isolated headless smoke. The only endpoint used is the existing loopback preview.
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+const origin = "http://127.0.0.1:5177";
+const [path = process.env.PLAYWRIGHT_PATH, executablePath = process.env.CHROME_PATH] = process.argv.slice(2);
+const { chromium } = createRequire(import.meta.url)(path ? resolve(path) : "playwright");
+const { cards } = JSON.parse(readFileSync(new URL("../public/cards.json", import.meta.url), "utf8"));
+const hawkeye = cards.find(c => c.card_no === "LP01-042");
+const rush = cards.find(c => c.card_type === 2 && c.card_no.startsWith("LP01-"));
+assert.ok(hawkeye && rush, "LP01 character and Rush print required");
+assert.equal(hawkeye.name, cards.find(c => c.card_no === "SD03-006").name);
+const starter = JSON.parse(readFileSync(new URL("../public/precon_sd03.json", import.meta.url), "utf8"));
+const counts = new Map();
+for (const id of starter.cards) {
+  const no = cards.find(card => card.id === id).card_no;
+  counts.set(no, (counts.get(no) ?? 0) + 1);
+}
+const title = "Art test | ภาพ";
+const token = Buffer.from(title + "|" + [...counts].map(([no, n]) => no + ":" + n).join(",")).toString("base64");
+const browser = await chromium.launch({ headless: true, executablePath });
+try {
+  const context = await browser.newContext({ locale: "en-US", viewport: { width: 1600, height: 1000 }, serviceWorkers: "block" });
+  context.setDefaultTimeout(15000);
+  await context.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await context.routeWebSocket(url => url.origin !== "ws://127.0.0.1:5177", socket => socket.close());
+  await context.addInitScript(() => {
+    localStorage.setItem("marvel_tcg_settings", JSON.stringify({ autoSaveDeck: true, confirmClearDeck: false }));
+    // Never read or replace the host machine's clipboard.
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async value => { window.testCopy = value; } } });
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("dialog", async dialog => { await dialog.accept(); });
+  const name = page.locator(".hra-cards-title input");
+  const filter = page.locator('.hra-builder-filters input[type="text"]').first();
+  const button = label => page.locator(".hra-builder-actions").getByRole("button", { name: label, exact: true });
+  const pool = page.locator(".hra-pool article.hra-print");
+  const card = async no => {
+    await filter.fill(no);
+    const result = pool.filter({ has: page.getByText(no, { exact: true }) });
+    await result.waitFor();
+    return result;
+  };
+  const face = async (tile, language, archivedPrint) => {
+    const img = tile.locator('img[data-face-language="' + language + '"]');
+    await img.waitFor();
+    await img.scrollIntoViewIfNeeded();
+    const info = await img.evaluate(async element => {
+      await element.decode();
+      return [element.currentSrc, element.naturalWidth, element.dataset.cardAssetSource];
+    });
+    assert.equal(new URL(info[0]).origin, origin);
+    assert.ok(info[1] > 0);
+    assert.notEqual(info[2], "placeholder");
+    if (archivedPrint) {
+      assert.equal(info[1], 240, archivedPrint.id + " should use the thumbnail");
+      assert.ok(info[0].includes("/" + archivedPrint.archiveFace + "/"), archivedPrint.id + " must use its own face");
+    }
+    return info[0];
+  };
+  const language = page.locator(".hra-tools select");
+  await page.goto(origin + "/builder#deck=" + token);
+  await button("Save").waitFor();
+  await page.waitForFunction(value => document.querySelector(".hra-cards-title input")?.value === value, title);
+  assert.ok(await button("Save").isEnabled());
+
+  // A reprint shares the exact-name cap. Swapping one copy preserves a legal deck.
+  // Leave one slot open so the 50-card limit cannot mask a broken exact-name cap.
+  const unrelated = await card("SD03-002");
+  await unrelated.locator(".hra-quantity button").first().click();
+  assert.ok(await unrelated.locator(".hra-quantity button").last().isEnabled());
+  const reprint = await card(hawkeye.card_no);
+  const add = reprint.locator(".hra-quantity button").last();
+  assert.ok(await add.isDisabled());
+  const english = await face(reprint, "en", hawkeye);
+  await language.selectOption("th");
+  await button("บันทึก").waitFor();
+  assert.equal(await face(reprint, "en"), english);
+  await language.selectOption("zh");
+  await button("保存").waitFor();
+  assert.equal(await face(reprint, "en"), english, "LP01 has only the English face");
+  await card("SD03-002");
+  await unrelated.locator(".hra-quantity button").last().click();
+  const original = await card("SD03-006");
+  const chinese = await face(original, "zh");
+  await language.selectOption("en");
+  await button("Save").waitFor();
+  assert.notEqual(await face(original, "en"), chinese);
+  await original.locator(".hra-quantity button").first().click();
+  assert.ok(await button("Save").isDisabled());
+  await card(hawkeye.card_no);
+  assert.ok(await add.isEnabled());
+  await add.click();
+  assert.ok(await add.isDisabled());
+  assert.ok(await button("Save").isEnabled());
+
+  // Switch rarity in place without changing the number of cards or authorizing premium art.
+  const variants = await card("SD03-001");
+  await variants.getByRole("button", { name: "Next artwork", exact: true }).click();
+  await variants.getByText(/Preview only/).waitFor();
+  const preview = variants.locator('[data-ui-contract="hero-rush-card-variant-switcher"]');
+  assert.equal(await preview.getAttribute("data-variant-index"), "1");
+  await page.locator(".hra-deck-list article").filter({ hasText: "SD03-001" }).getByText(/Preview only/).waitFor();
+
+  const rushTile = await card(rush.card_no);
+  await face(rushTile, "en", rush);
+  await rushTile.getByRole("button", { name: "Use ×9" }).click();
+  await rushTile.getByRole("button", { name: "Selected ×9" }).waitFor();
+  await button("Save").click();
+  const saved = await page.evaluate(key => JSON.parse(localStorage.getItem("marvel-tcg-decks")).find(d => d.name === key), title);
+  const entry = no => saved.main_deck.find(e => e.card_no === no);
+  assert.equal(entry("SD03-006").count, 2);
+  assert.equal(entry(hawkeye.card_no).count, 1);
+  assert.equal(entry("SD03-001").printId, "SD03-001-MR");
+  assert.deepEqual(saved.rush_deck, [{ card_no: rush.card_no, count: 9 }]);
+  await button("Share").click();
+  await page.waitForFunction(() => Boolean(window.testCopy));
+  const shared = await page.evaluate(() => window.testCopy);
+  assert.ok(shared.startsWith(origin + "/builder#deck="));
+  const code = shared.split("#deck=")[1];
+  assert.equal(await page.evaluate(() => localStorage.getItem("hero-rush:deck-draft")), code);
+  await button("Copy code").click();
+  await page.waitForFunction(value => window.testCopy === value, code);
+
+  const restored = async () => {
+    await card("SD03-001");
+    assert.equal(await preview.getAttribute("data-variant-index"), "1");
+    await card(rush.card_no);
+    await rushTile.getByRole("button", { name: "Selected ×9" }).waitFor();
+    assert.ok(await button("Save").isEnabled());
+    assert.equal(await name.inputValue(), title);
+  };
+  await page.reload();
+  await restored();
+  await button("Clear").click();
+  await page.locator(".hra-builder-filters article button").filter({ hasText: title }).click();
+  await restored();
+  await button("Clear").click();
+  await page.goto(shared);
+  await restored();
+  await page.getByRole("button", { name: "Auto-select Rush cards" }).click();
+  await rushTile.getByRole("button", { name: "Use ×9" }).waitFor();
+  assert.deepEqual(errors, []);
+  console.log("Deck smoke passed", hawkeye.id, rush.id, "EN/TH faces, ZH switch, copy cap, artwork preview, save, draft and link");
+  await context.close();
+} finally {
+  await browser.close();
+}

@@ -23,7 +23,7 @@ export const DeckSelectionSchema = z.object({
 export type DeckSelection = z.infer<typeof DeckSelectionSchema>;
 const PlayerIndexSchemaV2 = z.union([z.literal(0), z.literal(1)]);
 const FieldZoneSchemaV2 = z.enum(["vanguard", "flankLeft", "flankRight", "rear"]);
-const OfficialKeywordSchemaV2 = z.enum(["counter", "intercept", "combo", "assault", "airRaid", "unique"]);
+const OfficialKeywordSchemaV2 = z.enum(["counter", "intercept", "combo", "assault", "airRaid", "unique", "quickAttack", "onslaught"]);
 const AttackTargetSchemaV2 = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("character"), cardId: IdSchemaV2 }),
   z.object({ kind: z.literal("breach"), zone: FieldZoneSchemaV2 }),
@@ -181,7 +181,9 @@ export const GameCommandEnvelopeV2Schema = z.object({
   command: GameCommandV2Schema,
 });
 
-const PracticeLevelSchema = z.enum(["easy", "standard"]);
+export const PRACTICE_LEVELS_V2 = ["easy", "standard", "advanced"] as const;
+export type PracticeLevelV2 = typeof PRACTICE_LEVELS_V2[number];
+const PracticeLevelSchema = z.enum(PRACTICE_LEVELS_V2);
 const SandboxHistorySchema = z.object({
   opponent: z.object({ level: PracticeLevelSchema, acting: z.boolean() }).optional(),
   undo: z.number().int().nonnegative(),
@@ -193,6 +195,7 @@ const SandboxHistorySchema = z.object({
 const ThinkingClockSchema = z.object({
   elapsedMs: z.tuple([z.number().int().nonnegative(), z.number().int().nonnegative()]),
   running: PlayerIndexSchemaV2.nullable(),
+  actionRemainingMs: z.number().int().nonnegative().optional(),
   sinceRecovery: z.boolean().optional(),
 });
 export type ThinkingClockV2 = z.infer<typeof ThinkingClockSchema>;
@@ -310,7 +313,7 @@ export const MatchEndedV2Schema = z.object({
   protocolVersion: z.literal(PROTOCOL_VERSION_V2),
   matchId: IdSchemaV2,
   winner: PlayerIndexSchemaV2.nullable(),
-  reason: z.enum(["game_rule", "surrender", "disconnect_timeout", "recovery_timeout"]),
+  reason: z.enum(["game_rule", "surrender", "disconnect_timeout", "recovery_timeout", "action_timeout"]),
 });
 
 export const ObserveOkV2Schema = z.object({

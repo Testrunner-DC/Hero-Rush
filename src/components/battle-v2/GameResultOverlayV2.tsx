@@ -3,6 +3,7 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useBattleFeedback } from "../../hooks/useBattleFeedback";
+import { allowBoardMotion } from "../../features/battle/presentation/battleMotion";
 import ResultHeading from "./ResultHeading";
 import { type BattleViewV2, type GameEventV2 } from "@hero-rush/game-core";
 
@@ -17,7 +18,7 @@ function lastWinEvent(events: readonly unknown[]): Extract<GameEventV2, { type: 
 export default function GameResultOverlayV2({ view, events, omniscient, onReturnToLobby, resultActions }: { view: BattleViewV2; events: readonly unknown[]; omniscient: boolean; onReturnToLobby?: () => void; resultActions?: React.ReactNode }) {
   const { t } = useLocale();
   const navigate = useNavigate();
-  const { motion } = useBattleFeedback();
+  const motion = allowBoardMotion(useBattleFeedback().motion);
   const [minimized, setMinimized] = useState(false);
   if (view.status !== "finished" || view.winner === null) return null;
 

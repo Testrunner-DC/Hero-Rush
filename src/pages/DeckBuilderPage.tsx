@@ -23,6 +23,7 @@ import { encodeDeck } from "../utils/deckCode";
 import { downloadDeckImage } from "../utils/deckImage";
 import { compareCardsByDefaultDeckOrder, countDeckCardsWithExactName } from "../utils/deckBuilding";
 import { deckEligibleVariant, groupCardVariants, ORDINARY_CARD_VARIANT_ACCESS } from "../utils/cardVariants";
+import { eligibleDeckMap, previewPrint } from "../features/decks/deckPrints";
 import { CARD_PAGE_SIZE, paginateItems } from "../utils/pagination";
 
 import type { DeckStats } from "../features/decks/DeckWorkspaceProvider";
@@ -37,7 +38,8 @@ interface Props {
   resetRush: () => void;
   stats: DeckStats;
   savedDecks: Deck[];
-  onAdd: (card: Card) => void;
+  onAdd: (card: Card, preview?: Card) => void;
+  onSelectPrint: (card: Card) => void;
   onRemove: (cardNo: string) => void;
   onClear: () => void;
   onSave: () => void;
@@ -50,7 +52,7 @@ interface Props {
 type PickerTab = "all" | "main" | "impact";
 type DeckSort = "deck_order" | "energy" | "power" | "name";
 
-export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, mainDeck, rushDeck, resetRush, stats, savedDecks, onAdd, onRemove, onClear, onSave, onSaveAs, onLoad, onDelete, onShare }: Props) {
+export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, mainDeck, rushDeck, resetRush, stats, savedDecks, onAdd, onSelectPrint, onRemove, onClear, onSave, onSaveAs, onLoad, onDelete, onShare }: Props) {
   const { locale, t } = useLocale();
   const cardText = useCardText();
   const sortLabels: Record<DeckSort, string> = { deck_order: t("Deck order", "构筑顺序", "ลำดับในเด็ค"), energy: t("Level", "等级", "เลเวล"), power: t("Power", "战力", "พลัง"), name: t("Name", "名称", "ชื่อ") };
@@ -95,6 +97,18 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
   const countFor = useCallback((card: Card) => mainDeck.find((entry) => entry.card_no === card.card_no)?.count || 0, [mainDeck]);
   const nameCountFor = useCallback((card: Card) => countDeckCardsWithExactName(mainDeck, cardMap, card.name), [mainDeck, cardMap]);
   const allGroupsByNo = useMemo(() => new Map(groupCardVariants(db.cards).map((group) => [group.cardNo, group])), [db.cards]);
+  const preferences = useMemo(() => new Map([...mainDeck, ...rushDeck].map(entry => [entry.card_no, entry])), [mainDeck, rushDeck]);
+  const [previews, setPreviews] = useState(() => new Map<string, string>());
+  const deckCard = (no: string) => {
+    const canonical = cardMap.get(no);
+    return canonical && previewPrint(db, canonical, preferences.get(no));
+  };
+  const selectVariant = (card: Card) => {
+    setSelectedCard(card);
+    setHoveredCard(card);
+    setPreviews(current => new Map(current).set(card.card_no, card.id));
+    if (card.card_type === 1 && preferences.has(card.card_no)) onSelectPrint(card);
+  };
   const filteredGroups = useMemo(() => {
     const keyword = filters.search.trim().toLocaleLowerCase(locale);
     const matched = db.cards.filter((card) => {
@@ -129,7 +143,7 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
     return values;
   }, [mainDeck, cardMap]);
   const maxCurve = Math.max(1, ...curve);
-  const detailCard = hoveredCard ?? selectedCard ?? (deckEntries[0] ? cardMap.get(deckEntries[0].card_no) ?? null : null);
+  const detailCard = hoveredCard ?? selectedCard ?? (deckEntries[0] ? deckCard(deckEntries[0].card_no) ?? null : null);
   const overLimit = stats.overThreeNames.map((name) => {
     const namedCard = db.cards.find((card) => card.name === name);
     return namedCard ? cardText(namedCard).name : name;
@@ -150,13 +164,14 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
   const add = (requested: Card) => {
     const group = allGroupsByNo.get(requested.card_no);
     const card = group ? deckEligibleVariant(group, ORDINARY_CARD_VARIANT_ACCESS, requested) : requested;
-    setSelectedCard(card);
-    if (card.card_type === 1 && nameCountFor(card) < 3 && stats.mainCount < 50) onAdd(card);
+    setSelectedCard(requested);
+    if (card.card_type === 1 && nameCountFor(card) < 3 && stats.mainCount < 50) onAdd(card, requested);
   };
   const clearDeck = () => {
-    if (mainDeck.length && settings.confirmClearDeck &&
+    if ((mainDeck.length || rushDeck.length) && settings.confirmClearDeck &&
       !window.confirm(t("Clear the current deck?", "清空当前组牌内容吗？", "ล้างเด็คปัจจุบันหรือไม่?"))) return false;
     onClear();
+    setPreviews(new Map()); setHoveredCard(null);
     setSelectedCard(null);
     return true;
   };
@@ -167,7 +182,7 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
     onSaveAs(candidate);
   };
   const handleImport = (deck: Deck) => {
-    onLoad(deck); setSelectedCard(null);
+    onLoad(deck); setSelectedCard(null); setPreviews(new Map()); setHoveredCard(null);
   };
   const copyCode = () => {
     const code = encodeDeck({ name: deckName, main_deck: mainDeck, rush_deck: rushDeck, created_at: new Date().toISOString() });
@@ -176,7 +191,7 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
   const publish = async (title: string, description: string) => { const created = await createDeck(title, description, JSON.stringify(mainDeck), true); if (created) setShowPublish(false); };
   const handleDeckImageDownload = async () => {
     setGeneratingImage(true);
-    try { await downloadDeckImage({ name: deckName, main_deck: mainDeck, rush_deck: rushDeck, created_at: new Date().toISOString() }, cardMap, locale); }
+    try { await downloadDeckImage({ name: deckName, main_deck: mainDeck, rush_deck: rushDeck, created_at: new Date().toISOString() }, eligibleDeckMap(db, cardMap, mainDeck), locale); }
     finally { setGeneratingImage(false); }
   };
 
@@ -204,17 +219,31 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
           <FilterSidebar db={db} state={filters} onChange={(patch) => setFilters((current) => ({ ...current, ...patch }))} onReset={() => setFilters(DEFAULT_FILTERS)} resultCount={filteredGroups.length} multiSelect />
           <div className="my-4 border-t border-[var(--msa-border)]" />
           <div className="mb-2 flex items-center justify-between"><div><p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[var(--msa-text-muted)]">{t("Saved Decks", "已保存", "บันทึกแล้ว")}</p><h2 className="text-sm font-bold text-[var(--msa-text-primary)]">{t("My decks", "我的卡组", "เด็คของฉัน")}</h2></div><span className="text-[10px] text-[var(--msa-text-muted)]">{savedDecks.length}</span></div>
-          <div className="space-y-1.5">{savedDecks.length ? savedDecks.map((deck) => <article key={`${deck.name}-${deck.created_at}`} className={`flex items-center rounded-lg border ${deck.name === deckName ? "border-red-300 bg-red-50" : "border-[var(--msa-border)] bg-[var(--msa-bg-alt)]"}`}><button onClick={() => onLoad(deck)} className="min-w-0 flex-1 px-2 py-2 text-left"><b className="block truncate text-xs text-[var(--msa-text-primary)]">{deckLabel(deck.name, locale)}</b><span className="text-[9px] text-[var(--msa-text-muted)]">{deck.main_deck.reduce((sum, entry) => sum + entry.count, 0)} {t("cards", "张", "ใบ")}</span></button><button onClick={() => confirm(t(`Delete “${deck.name}”?`, `确定删除「${deck.name}」吗？`, `ลบ “${deck.name}” หรือไม่`)) && onDelete(deck.name)} className="px-2 py-2 text-stone-400 hover:text-red-600">×</button></article>) : <p className="py-3 text-center text-[10px] text-[var(--msa-text-muted)]">{t("No saved decks", "暂无本地卡组", "ยังไม่มีเด็คที่บันทึกไว้")}</p>}</div>
+          <div className="space-y-1.5">{savedDecks.length ? savedDecks.map((deck) => <article key={`${deck.name}-${deck.created_at}`} className={`flex items-center rounded-lg border ${deck.name === deckName ? "border-red-300 bg-red-50" : "border-[var(--msa-border)] bg-[var(--msa-bg-alt)]"}`}><button onClick={() => handleImport(deck)} className="min-w-0 flex-1 px-2 py-2 text-left"><b className="block truncate text-xs text-[var(--msa-text-primary)]">{deckLabel(deck.name, locale)}</b><span className="text-[9px] text-[var(--msa-text-muted)]">{deck.main_deck.reduce((sum, entry) => sum + entry.count, 0)} {t("cards", "张", "ใบ")}</span></button><button onClick={() => confirm(t(`Delete “${deck.name}”?`, `确定删除「${deck.name}」吗？`, `ลบ “${deck.name}” หรือไม่`)) && onDelete(deck.name)} className="px-2 py-2 text-stone-400 hover:text-red-600">×</button></article>) : <p className="py-3 text-center text-[10px] text-[var(--msa-text-muted)]">{t("No saved decks", "暂无本地卡组", "ยังไม่มีเด็คที่บันทึกไว้")}</p>}</div>
         </aside>
 
         <section ref={pool} className={`hra-pool ${panel === "pool" ? "" : "max-[779px]:hidden"} flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--msa-border)] bg-[var(--msa-surface)]`}>
           <header className="flex flex-wrap items-center justify-between border-b border-[var(--msa-border)] px-3 py-2"><div><p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[var(--msa-text-muted)]">{t("Card Pool", "可用卡牌", "การ์ดที่ใช้ได้")}</p><h2 className="text-sm font-bold text-[var(--msa-text-primary)]">{t("Cards", "卡池", "การ์ด")}</h2></div><div className="flex flex-wrap items-center gap-2"><span className="text-[10px] text-[var(--msa-text-muted)]">{filteredGroups.length} {t("results", "张结果", "รายการ")}</span><ColumnSelector maxColumns={maxColumns} columns={columns} onChange={setColumns} /></div></header>
-          <nav className="grid grid-cols-3 gap-1 border-b border-[var(--msa-border)] bg-[var(--msa-bg-alt)] p-1.5" aria-label={t("Card categories", "组卡器卡池分类", "ประเภทการ์ด")}>{([{ key: "all", label: t("All cards", "全部卡牌", "การ์ดทั้งหมด") }, { key: "main", label: t("Character", "角色卡", "การ์ดตัวละคร") }, { key: "impact", label: t("Rush Points", "冲击参考", "รัชพอยต์") }] as { key: PickerTab; label: string }[]).map((tab) => <button key={tab.key} aria-pressed={pickerTab === tab.key} onClick={() => setPickerTab(tab.key)} className={`rounded px-3 py-1.5 text-xs font-medium transition ${pickerTab === tab.key ? "bg-red-600 text-white" : "bg-[var(--msa-surface)] text-[var(--msa-text-muted)] hover:text-[var(--msa-text-primary)]"}`}>{tab.label}</button>)}</nav>
+          <nav className="grid grid-cols-3 gap-1 border-b border-[var(--msa-border)] bg-[var(--msa-bg-alt)] p-1.5" aria-label={t("Card categories", "组卡器卡池分类", "ประเภทการ์ด")}>{([{ key: "all", label: t("All cards", "全部卡牌", "การ์ดทั้งหมด") }, { key: "main", label: t("Character", "角色卡", "การ์ดตัวละคร") }, { key: "impact", label: t("Rush Points", "冲击卡", "รัชพอยต์") }] as { key: PickerTab; label: string }[]).map((tab) => <button key={tab.key} aria-pressed={pickerTab === tab.key} onClick={() => setPickerTab(tab.key)} className={`rounded px-3 py-1.5 text-xs font-medium transition ${pickerTab === tab.key ? "bg-red-600 text-white" : "bg-[var(--msa-surface)] text-[var(--msa-text-muted)] hover:text-[var(--msa-text-primary)]"}`}>{tab.label}</button>)}</nav>
           <div className="min-h-0 flex-1 overflow-y-auto p-2 scrollbar-thin">
-            <div className={compact ? "grid gap-1" : "grid gap-2"} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>{pagination.items.map((group) => { const card = group.lowest; const count = countFor(card); const nameCount = nameCountFor(card); const addDisabled = card.card_type !== 1 || nameCount >= 3 || stats.mainCount >= 50; return <article key={group.cardNo} data-selected={selectedCard?.card_no === card.card_no} data-in-deck={!!count} onMouseEnter={() => setHoveredCard(card)} onMouseLeave={() => setHoveredCard(null)} onClick={() => setSelectedCard(card)} className="hra-print">{settings.showCardImages && <div role="button" tabIndex={0}
+            <div className={compact ? "grid gap-1" : "grid gap-2"} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>{pagination.items.map((group) => {
+              const stored = deckCard(group.cardNo);
+              const preferred = previews.get(group.cardNo) ?? stored?.id;
+              const card = group.variants.find(print => print.id === preferred) ?? group.lowest;
+              const isRush = card.card_type === 2;
+              const selectedRush = isRush && rushDeck.length === 1 && rushDeck[0].count === 9 && stored?.id === card.id;
+              const count = isRush ? (selectedRush ? 9 : 0) : countFor(card);
+              const nameCount = nameCountFor(card);
+              const addDisabled = card.card_type !== 1 || nameCount >= 3 || stats.mainCount >= 50;
+              return <article key={group.cardNo} data-selected={selectedCard?.card_no === card.card_no} data-in-deck={!!count} onMouseEnter={() => setHoveredCard(card)} onMouseLeave={() => setHoveredCard(null)} onClick={() => setSelectedCard(card)} className="hra-print">{settings.showCardImages && <div role="button" tabIndex={0}
                 onKeyDown={event => { if (event.key === "Enter" && event.currentTarget === event.target) setExpandedPrint(card); }}
-                onDoubleClick={(event) => { event.stopPropagation(); add(card); }} className="relative block w-full overflow-hidden bg-stone-100 aspect-[746/1041]"><CardVariantImage variants={group.variants} lockedToLowest onVariantChange={(variant) => { setSelectedCard(variant); setHoveredCard(variant); }} />{count > 0 && <b className="pointer-events-none absolute left-1/2 top-1 -translate-x-1/2 rounded bg-red-600 px-1.5 py-0.5 text-[10px] text-white">×{count}</b>}</div>}<button type="button" className="hra-expand-print" aria-label={t("View card", "查看卡牌", "ดูการ์ด") + " " + cardText(card).name}
-                onClick={event => { event.stopPropagation(); setExpandedPrint(selectedCard?.card_no === card.card_no ? selectedCard : card); }}><b className="block truncate text-[10px] text-[var(--msa-text-primary)]">{cardText(card).name}</b><span className="block truncate text-[8px] text-[var(--msa-text-muted)]">{card.card_no}</span></button><div className="hra-quantity grid grid-cols-[1fr_28px_1fr] border-t border-[var(--msa-border)]"><button aria-label={`${t("Remove", "减少", "ลด")} ${cardText(card).name}`} disabled={!count} onClick={(event) => { event.stopPropagation(); onRemove(card.card_no); }} className="py-1 text-sm text-[var(--msa-text-secondary)] disabled:opacity-30">−</button><strong className="grid place-items-center border-x border-[var(--msa-border)] text-[10px]">{count}</strong><button aria-label={`${t("Add", "增加", "เพิ่ม")} ${cardText(card).name}`} title={nameCount >= 3 ? limitHint : undefined} disabled={addDisabled} onClick={(event) => { event.stopPropagation(); add(card); }} className="py-1 text-sm text-[var(--msa-text-secondary)] disabled:opacity-30">＋</button></div></article>; })}</div>
+                onDoubleClick={(event) => { event.stopPropagation(); if (!isRush && !(event.target as Element).closest("button")) add(card); }} className="relative block w-full overflow-hidden bg-stone-100 aspect-[746/1041]"><CardVariantImage variants={group.variants} selectedId={card.id} lowestId={cardMap.get(group.cardNo)?.id} lockedToLowest={!ORDINARY_CARD_VARIANT_ACCESS.canUsePremiumVariants} onVariantChange={selectVariant} />{count > 0 && <b className="pointer-events-none absolute left-1/2 top-1 -translate-x-1/2 rounded bg-red-600 px-1.5 py-0.5 text-[10px] text-white">×{count}</b>}</div>}<button type="button" className="hra-expand-print" aria-label={t("View card", "查看卡牌", "ดูการ์ด") + " " + cardText(card).name}
+                onClick={event => { event.stopPropagation(); setExpandedPrint(card); }}><b className="block truncate text-[10px] text-[var(--msa-text-primary)]">{cardText(card).name}</b><span className="block truncate text-[8px] text-[var(--msa-text-muted)]">{card.card_no}</span></button>
+              {isRush ? <button type="button" aria-pressed={selectedRush}
+                onClick={event => { event.stopPropagation(); setSelectedCard(card); onSelectPrint(card); }}
+                className="w-full border-t border-[var(--msa-border)] px-1 py-2 text-[10px] font-bold aria-pressed:bg-red-600 aria-pressed:text-white">
+                {selectedRush ? t("Selected ×9", "已选 ×9", "เลือกแล้ว ×9") : t("Use ×9", "设为冲击卡 ×9", "ใช้ ×9")}
+              </button> : <div className="hra-quantity grid grid-cols-[1fr_28px_1fr] border-t border-[var(--msa-border)]"><button aria-label={`${t("Remove", "减少", "ลด")} ${cardText(card).name}`} disabled={!count} onClick={(event) => { event.stopPropagation(); onRemove(card.card_no); }} className="py-1 text-sm text-[var(--msa-text-secondary)] disabled:opacity-30">−</button><strong className="grid place-items-center border-x border-[var(--msa-border)] text-[10px]">{count}</strong><button aria-label={`${t("Add", "增加", "เพิ่ม")} ${cardText(card).name}`} title={nameCount >= 3 ? limitHint : undefined} disabled={addDisabled} onClick={(event) => { event.stopPropagation(); add(card); }} className="py-1 text-sm text-[var(--msa-text-secondary)] disabled:opacity-30">＋</button></div>}</article>; })}</div>
             <PaginationControls page={pagination.page} pageCount={pagination.pageCount} total={pagination.total} pageSize={CARD_PAGE_SIZE} onPageChange={setPage} />
           </div>
         </section>
@@ -224,7 +253,7 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
           <div className="flex h-[92px] flex-shrink-0 items-end gap-1 border-y border-[var(--msa-border)] bg-[var(--msa-bg-alt)] px-3 py-2">{curve.map((value, index) => <div key={index} className="grid h-full flex-1 content-end justify-items-center"><span className="w-full max-w-5 rounded-t bg-red-400" style={{ height: `${Math.max(3, value / maxCurve * 54)}px` }} /><b className="text-[8px] text-[var(--msa-text-secondary)]">{index === 8 ? "8+" : index}</b><small className="text-[7px] text-[var(--msa-text-muted)]">{value}</small></div>)}</div>
           <div className="flex items-center gap-2 border-b border-[var(--msa-border)] px-3 py-2"><div className="h-1.5 flex-1 overflow-hidden rounded-full bg-stone-200"><div className={`h-full ${stats.allValid ? "bg-emerald-500" : "bg-red-500"}`} style={{ width: `${Math.min(100, stats.mainCount / 50 * 100)}%` }} /></div><select value={deckSort} onChange={(event) => setDeckSort(event.target.value as DeckSort)} className="rounded border border-[var(--msa-border)] bg-white px-1.5 py-0.5 text-[9px]">{(Object.keys(sortLabels) as DeckSort[]).map((key) => <option key={key} value={key}>{sortLabels[key]}</option>)}</select></div>
           <div className="min-h-0 flex-1 overflow-y-auto p-2 scrollbar-thin">{deckEntries.length ? deckEntries.map((entry) => {
-            const card = cardMap.get(entry.card_no); if (!card) return <div key={entry.card_no} className="flex items-center justify-between p-2 text-xs text-red-700">
+            const card = deckCard(entry.card_no); if (!card) return <div key={entry.card_no} className="flex items-center justify-between p-2 text-xs text-red-700">
               <span>{entry.card_no} ×{entry.count}</span>
               <button onClick={() => onRemove(entry.card_no)}>{t("Remove", "移除", "นำออก")}</button>
             </div>;
@@ -232,7 +261,7 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
               {settings.showCardImages && <CardImage cardId={card.id} legacyUrl={card.image_url} intent="thumb" alt="" aria-hidden="true" className="absolute inset-0 z-0 h-full w-full object-cover object-[center_28%] opacity-45 saturate-[.9] contrast-110" />}
               <span className="absolute inset-0 z-[1] bg-gradient-to-r from-white/95 via-white/55 to-white/90" />
               <span className="relative z-10 grid h-7 w-7 flex-shrink-0 place-items-center rounded bg-white/90 text-xs font-bold shadow-sm">{card.cost}</span>
-              <div className="relative z-10 min-w-0 flex-1"><b className="block truncate text-[10px] text-[var(--msa-text-primary)]">{cardText(card).name}</b><small className="block text-[8px] text-[var(--msa-text-secondary)]">{card.card_no}</small></div>
+              <div className="relative z-10 min-w-0 flex-1"><b className="block truncate text-[10px] text-[var(--msa-text-primary)]">{cardText(card).name}</b><small className="block text-[8px] text-[var(--msa-text-secondary)]">{card.card_no} · {card.rarity_code}{card.id !== cardMap.get(card.card_no)?.id && t(" · Preview only", " · 仅预览", " · ดูตัวอย่างเท่านั้น")}</small></div>
               <strong className="relative z-10 text-xs text-red-700">×{entry.count}</strong>
               <button aria-label={`${t("Add", "增加", "เพิ่ม")} ${cardText(card).name}`} disabled={nameCountFor(card) >= 3 || stats.mainCount >= 50} title={nameCountFor(card) >= 3 ? limitHint : undefined} onClick={(event) => { event.stopPropagation(); add(card); }} className="relative z-10 grid h-7 w-7 place-items-center rounded border border-[var(--msa-border)] bg-white/90 disabled:opacity-30">＋</button>
               <button aria-label={`${t("Remove", "减少", "ลด")} ${cardText(card).name}`} onClick={(event) => { event.stopPropagation(); onRemove(entry.card_no); }} className="relative z-10 grid h-7 w-7 place-items-center rounded border border-[var(--msa-border)] bg-white/90">−</button>
@@ -241,6 +270,7 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
           {detailCard && <section className="flex max-h-[150px] flex-shrink-0 gap-2 border-t border-[var(--msa-border)] bg-[var(--msa-bg-alt)] p-2"><LocalizedCardFace card={detailCard} intent="detail" className="h-[132px] w-[95px] shrink-0 rounded" /><div className="min-w-0 overflow-y-auto"><small className="text-[8px] text-red-500">{detailCard.card_no}</small><h3 className="text-xs font-bold text-[var(--msa-text-primary)]">{cardText(detailCard).name}</h3><div className="mt-1 text-xs text-[var(--msa-text-muted)]"><LocalizedEffect card={detailCard} /></div></div></section>}
           <footer className={`flex-shrink-0 border-t px-3 py-2 text-xs ${stats.allValid ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-amber-200 bg-amber-50 text-amber-700"}`}>
             {validation}
+            {rushDeck.length === 1 && <span className="ml-2">{rushDeck[0].card_no} · {deckCard(rushDeck[0].card_no)?.rarity_code} ×{rushDeck[0].count}</span>}
             {rushDeck.length > 0 && <button type="button" onClick={resetRush} className="ml-2 underline">
               {t("Auto-select Rush cards", "恢复自动配冲击卡", "เลือกการ์ดรัชอัตโนมัติ")}
             </button>}

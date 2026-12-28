@@ -1,17 +1,19 @@
 #!/usr/bin/env node
 // Runs against the existing local preview. Fix only the opening seed so the bot acts first.
 import assert from "node:assert/strict";
+import { testBattleSocket } from "./test_battle_socket.mjs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 const origin = "http://127.0.0.1:5177";
+const fixture = await testBattleSocket();
 const [playwrightPath = process.env.PLAYWRIGHT_PATH, chrome = process.env.CHROME_PATH] = process.argv.slice(2);
 const { chromium } = createRequire(import.meta.url)(playwrightPath ? resolve(playwrightPath) : "playwright");
 const scenarios = [
   ["zh-CN", 1440, "standard", "自由练习", "开始练习", "不调度", "撤销", "GM 面板"],
   ["en-US", 375, "easy", "Practice", "Start practice", "Keep hand", "Undo", "GM controls"],
-  ["th-TH", 320, "standard", "ฝึกเล่น", "เริ่มฝึก", "เก็บมือเดิม", "ย้อนกลับ", "แผง GM"],
+  ["th-TH", 320, "advanced", "ฝึกเล่น", "เริ่มฝึก", "เก็บมือเดิม", "ย้อนกลับ", "แผง GM"],
 ];
 
 async function check(browser, [locale, width, level, practice, start, keep, undo, gm]) {
@@ -33,8 +35,9 @@ async function check(browser, [locale, width, level, practice, start, keep, undo
   let takingOver = false;
   try {
     await context.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-    await context.routeWebSocket(url => url.origin !== "ws://127.0.0.1:5177", ws => ws.close());
-    await page.routeWebSocket("ws://127.0.0.1:5177/ws/", route => {
+    await fixture.connect(context);
+    await context.routeWebSocket(url => url.origin !== fixture.origin && url.origin !== "ws://127.0.0.1:5177", ws => ws.close());
+    await page.routeWebSocket(fixture.origin + "/ws/", route => {
       const server = route.connectToServer();
       route.onMessage(raw => {
         const msg = JSON.parse(raw);
@@ -121,9 +124,11 @@ async function check(browser, [locale, width, level, practice, start, keep, undo
     await context.close();
   }
 }
-const browser = await chromium.launch({ headless: true, executablePath: chrome || undefined });
+let browser;
 try {
+  browser = await chromium.launch({ headless: true, executablePath: chrome || undefined });
   for (const scenario of scenarios) await check(browser, scenario);
 } finally {
-  await browser.close();
+  await browser?.close();
+  await fixture.close();
 }

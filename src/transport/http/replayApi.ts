@@ -6,7 +6,7 @@ export interface ReplaySummaryV2 {
   mode: "casual" | "ranked" | "private";
   players: Array<{ seat: 0 | 1; displayName: string; firstPlayer: boolean }>;
   winnerSeat: 0 | 1 | null;
-  finishReason: "game_rule" | "surrender" | "disconnect_timeout" | "recovery_timeout";
+  finishReason: "game_rule" | "surrender" | "disconnect_timeout" | "recovery_timeout" | "action_timeout";
   turnCount: number;
   finalRevision: number;
   rulesetVersion: string;

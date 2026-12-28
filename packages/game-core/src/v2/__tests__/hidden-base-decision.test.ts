@@ -65,11 +65,11 @@ function triggerHackerArrow(chooser: PlayerIndex) {
   const targets = submit(triggered.state, chooser, {
     type: "ANSWER_DECISION", decisionId: triggered.state.decision!.id, cardIds: ["resolve"],
   });
-  expect(targets.state.decision).toMatchObject({ kind: "EFFECT_TARGETS", actor: chooser, min: 3, max: 3 });
+  expect(targets.state.decision).toMatchObject({ kind: "EFFECT_TARGETS", actor: chooser, min: 1, max: 1 });
   return { owner, covered, optional: triggered.state, targets: targets.state };
 }
 
-describe.each([0, 1] as const)("BP01-091 黑客箭由玩家 %i 选择敌方盖卡", chooser => {
+describe.each([0, 1] as const)("BP01-091 黑客箭由玩家 %i 选弃牌，服务端随机撤退敌方盖卡", chooser => {
   it("可选触发和选牌两步均隐藏敌方盖卡的实例、卡面和触发事件中的身份", () => {
     const { owner, covered, optional, targets } = triggerHackerArrow(chooser);
     for (const state of [optional, targets]) {
@@ -94,59 +94,44 @@ describe.each([0, 1] as const)("BP01-091 黑客箭由玩家 %i 选择敌方盖�
     const view = projectBattleViewV2(targets, chooser, hashStateV2(targets));
     const hand = targets.players[chooser].hand;
     expect(view.decisionCards.map(card => card.instanceId)).toEqual(hand);
-    expect(view.pendingDecision?.choices).toEqual([...hand, "hidden:base:1", "hidden:base:2", "hidden:base:3"]);
+    expect(view.pendingDecision?.choices).toEqual(hand);
   });
 
-  it("按敌方盖卡顺序从 1 起编号，回传第一与第三个代号只撤退相应实体", () => {
+  it("随机无放回，原始存档重放得到相同结果，未抽中的盖卡保持隐藏", () => {
     const { owner, covered, targets } = triggerHackerArrow(chooser);
-    const view = projectBattleViewV2(targets, chooser, hashStateV2(targets));
     const cost = targets.players[chooser].hand[0];
-    const result = submit(targets, chooser, {
-      type: "ANSWER_DECISION", decisionId: view.pendingDecision!.id,
-      cardIds: [cost, "hidden:base:1", "hidden:base:3"],
-    });
-    expect(result.state.players[owner].baseCovered).toEqual([covered[1]]);
-    expect(result.state.players[owner].retreat).toEqual([...targets.players[owner].retreat, covered[0], covered[2]]);
-    expect(result.state.players[chooser].hand).not.toContain(cost);
+    const command: GameCommandV2 = { type: "ANSWER_DECISION", decisionId: targets.decision!.id, cardIds: [cost] };
+    const resolve = () => submit(structuredClone(targets), chooser, command);
+    const result = resolve();
+    expect(result).toEqual(resolve());
+    expect(result.state.randomState).not.toEqual(targets.randomState);
+    const remaining = result.state.players[owner].baseCovered;
+    expect(remaining).toHaveLength(1);
+    const retired = result.state.players[owner].retreat.filter(id => covered.includes(id));
+    expect(retired).toHaveLength(2);
+    expect(new Set([...retired, ...remaining])).toEqual(new Set(covered));
+    expect(result.events).toContainEqual(expect.objectContaining({ type: "CARDS_RETREATED", cardIds: retired }));
+    expect(JSON.stringify(projectBattleViewV2(result.state, chooser, "test"))).not.toContain(remaining[0]);
     expect(result.state.players[chooser].retreat).toEqual([cost]);
     expect(result.state.decision).toBeNull();
     expect(validateStateInvariantsV2(result.state)).toEqual([]);
   });
 
-  it("拒绝对方代答、越界或重复代号、原始实体和混合提交，原决策仍可继续", () => {
+  it("拒绝代答、盖卡位置代号、实体与混合提交，原决策仍可继续", () => {
     const { owner, covered, targets } = triggerHackerArrow(chooser);
     const stateHash = hashStateV2(targets);
     const decisionId = targets.decision!.id;
     const cost = targets.players[chooser].hand[0];
-    const first = "hidden:base:1";
-    const second = "hidden:base:2";
-    for (const id of [covered[0], "unknown", "hidden:base:99"]) {
-      const rejection = (cardIds: string[]) => executeAuthoritativeCommandV2(targets, {
-        actor: chooser, expectedRevision: targets.revision, commandId: "invalid-payload",
-        command: { type: "ANSWER_DECISION", decisionId, cardIds },
-      });
-      expect(rejection([id])).toMatchObject({ ok: false, code: "INVALID_CHOICE_COUNT" });
-      expect(rejection([id, id, cost])).toMatchObject({ ok: false, code: "DUPLICATE_CHOICE" });
-      expect(rejection([id, second, cost])).toMatchObject({ ok: false, code: "CHOICE_NOT_AVAILABLE" });
-    }
-    for (const [actor, a, b, code] of [
-      [owner, first, second, "NOT_DECISION_ACTOR"],
-      [chooser, "hidden:base:0", second, "CHOICE_NOT_AVAILABLE"],
-      [chooser, first, "hidden:base:4", "CHOICE_NOT_AVAILABLE"],
-      [chooser, "hidden:base:01", second, "CHOICE_NOT_AVAILABLE"],
-      [chooser, first, first, "DUPLICATE_CHOICE"],
-      [chooser, covered[0], covered[1], "CHOICE_NOT_AVAILABLE"],
-      [chooser, first, covered[1], "CHOICE_NOT_AVAILABLE"],
-      [chooser, covered[0], first, "CHOICE_NOT_AVAILABLE"],
-    ] as const) {
-      const result = executeAuthoritativeCommandV2(targets, {
-        actor, expectedRevision: targets.revision, commandId: `reject-${actor}-${a}-${b}`,
-        command: { type: "ANSWER_DECISION", decisionId, cardIds: [cost, a, b] },
-      });
-      expect(result, `${actor}: ${a}, ${b}`).toMatchObject({ ok: false, code, stateHash, currentRevision: targets.revision });
+    const answer = (actor: PlayerIndex, cardIds: string[]) => executeAuthoritativeCommandV2(targets, {
+      actor, expectedRevision: targets.revision, commandId: "invalid-payload",
+      command: { type: "ANSWER_DECISION", decisionId, cardIds },
+    });
+    expect(answer(owner, [cost])).toMatchObject({ ok: false, code: "NOT_DECISION_ACTOR" });
+    for (const id of [...covered, "hidden:base:0", "hidden:base:1", "hidden:base:99", "unknown"]) {
+      expect(answer(chooser, [id])).toMatchObject({ ok: false, code: "CHOICE_NOT_AVAILABLE", stateHash });
+      expect(answer(chooser, [cost, id])).toMatchObject({ ok: false, code: "INVALID_CHOICE_COUNT", stateHash });
       expect(hashStateV2(targets)).toBe(stateHash);
     }
-    const retry = submit(targets, chooser, { type: "ANSWER_DECISION", decisionId, cardIds: [cost, first, second] });
-    expect(retry.state.players[owner].baseCovered).toEqual([covered[2]]);
+    expect(answer(chooser, [cost]).ok).toBe(true);
   });
 });

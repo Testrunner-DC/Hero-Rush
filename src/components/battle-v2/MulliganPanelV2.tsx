@@ -87,7 +87,7 @@ export default function MulliganPanelV2({
                   onClick={() => onToggle(card.instanceId)} onMouseEnter={() => onCardFocus?.(card)} onFocus={() => onCardFocus?.(card)}
                   className="group min-w-0 text-left focus-visible:outline-offset-[-2px] disabled:opacity-50">
                   <span className="relative block aspect-[746/1041] w-full overflow-hidden rounded-[5%] bg-slate-100 transition group-hover:brightness-105">
-                    {definition && <LocalizedCardFace card={definition} intent="detail" className="h-full w-full object-contain" />}
+                    {definition && <LocalizedCardFace card={definition} intent="board" className="h-full w-full object-contain" />}
                     {selected && <span aria-hidden className="absolute inset-0 grid place-items-center bg-slate-950/35">
                       <span className="grid size-8 place-items-center rounded-full bg-[#d73723] text-base font-bold text-white">✓</span>
                     </span>}

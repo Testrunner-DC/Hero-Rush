@@ -1,7 +1,7 @@
 import type { BattleViewV2, GameEventV2, PlayerIndex } from "@hero-rush/game-core";
 
 export const priority = {
-  deal: 1, turn: 2, move: 3, deploy: 4, effect: 5, retreat: 6, summon: 7,
+  choice: 0, deal: 1, turn: 2, move: 3, deploy: 4, effect: 5, retreat: 6, summon: 7,
   attack: 8, intercept: 9, hit: 10, breach: 11, win: 12, loss: 12,
 };
 export type CueKind = keyof typeof priority;
@@ -32,6 +32,11 @@ export function battleCue(events: readonly unknown[], before: Frame, after: Fram
     if (!input || typeof input !== "object") continue;
     const e = input as GameEventV2;
     switch (e.type) {
+      case "SUMMON_PAYMENT_REQUESTED":
+      case "SUMMON_DESTINATION_REQUESTED":
+      case "EFFECT_TARGETS_REQUESTED":
+        if (!neutral && e.actor === after.viewer) offer({ kind: "choice", seat: e.actor });
+        break;
       case "TURN_CARDS_DRAWN":
         if (e.count > 0) offer({ kind: "deal", seat: e.actor });
         break;

@@ -32,7 +32,7 @@ export const ATOMIC_OPERATION_CATALOG_V2: readonly AtomicOperationDescriptorV2[]
   { kind: "SWAP_POSITIONS", label: "互相替换", category: "区域", description: "依来源区域同时交换两张卡的位置，并分别判定移动或放置。", stateCheckAfter: true },
   { kind: "ADD_MODIFIER", label: "添加数值修正", category: "数值", description: "添加战力、距离或等级的替换/增减修正。", stateCheckAfter: true },
   { kind: "REMOVE_MODIFIER", label: "移除数值修正", category: "数值", description: "按稳定标识移除一个数值修正。", stateCheckAfter: true },
-  { kind: "GRANT_KEYWORD", label: "获得关键词", category: "能力", description: "向角色授予有明确期限的 1.02 官方关键词能力。", stateCheckAfter: true },
+  { kind: "GRANT_KEYWORD", label: "获得关键词", category: "能力", description: "向角色授予有明确期限的 1.04 官方关键词能力。", stateCheckAfter: true },
   { kind: "REMOVE_KEYWORD", label: "移除关键词", category: "能力", description: "按稳定标识移除动态关键词；印刷【唯一】永远不会因此失去。", stateCheckAfter: true },
   { kind: "ATTACH", label: "结附", category: "附着", description: "将一张卡从原区域移出并结附到宿主。", stateCheckAfter: true },
   { kind: "DETACH", label: "解除结附", category: "附着", description: "解除结附并移动到手牌、撤退区、基地或指定空战区。", stateCheckAfter: true },

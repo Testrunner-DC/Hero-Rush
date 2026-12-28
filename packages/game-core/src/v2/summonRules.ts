@@ -1,7 +1,7 @@
 import { commandRejectionV2 } from "./commandPolicy";
 import { controlledFaceUpCardsV2 } from "./control";
 import { promoSummonPaymentForbiddenV2 } from "./cards/promoContinuous";
-import { hasKeywordV2 } from "./effects/keywords";
+import { conflictsWithUniqueV2, hasKeywordV2 } from "./effects/keywords";
 import { battleFieldZonesV2 } from "./battleTargetRules";
 import { effectiveValueV2 } from "./effects/atomicOps";
 import type { BattleBaseLocationV2, GameStateV2, PlayerIndex } from "./model";
@@ -96,8 +96,7 @@ export function createSummonInspectorV2(state: GameStateV2, actor: PlayerIndex) 
     if (summonKind !== "action" && !hasKeywordV2(state, cardId, "counter")) {
       return commandRejectionV2("EFFECT_NOT_AVAILABLE", "该手牌角色不具备【应对】，不能进行应对号召");
     }
-    if (controlled.some(id => state.cards[id]?.cardNo === card.cardNo
-      && (hasKeywordV2(state, id, "unique") || hasKeywordV2(state, cardId, "unique")))) {
+    if (conflictsWithUniqueV2(state, actor, cardId, controlled)) {
       return commandRejectionV2("LIMIT_REACHED", "己方场上已经存在同名【唯一】卡牌");
     }
     if (summonKind === "action" && state.usage.summonsThisTurn[actor] >= actionSummonLimitV2(state, actor)) {

@@ -17,8 +17,8 @@ export default {
     "[นักฆ่าชั้นยอด] อิเล็กตรา", "TRIG [มือ] เมื่อมนุษย์ฝ่ายตรงข้าม Lv3 หรือต่ำกว่าลงสนาม คุณอาจวางการ์ดนี้จากมือลงสนามรบของคุณ หากทำและมีตัวละครที่มีคำว่าแดร์เดวิลในชื่อในสนามของคุณ ให้ PRUNE มนุษย์ใบนั้น TRIG [กองถอยทัพ] เมื่อเอฟเฟกต์ส่งการ์ดนี้จากสนามเข้ากองถอยทัพ ให้ตัวละครในสนามของคุณ 1 ใบได้ R+1 ในเทิร์นนี้",
   ],
   "SP01-005": [
-    "[Endgame] Iron Man", "UNIQUE. COUNTER · ACTI [HAND] If you have a weakness, retreat all cards on your FIELD with Armor in their names to put this from hand into your BATTLE ZONE. AUTO [BATTLE ZONE] +1000 Power per character in your RETREAT with Armor in its name.",
-    "[ศึกสุดท้าย] ไอรอนแมน", "UNIQUE. COUNTER · ACTI [มือ] หากคุณมีจุดอ่อน ให้การ์ดในสนามของคุณทั้งหมดที่มีคำว่าเกราะในชื่อถอยทัพเพื่อวางการ์ดนี้จากมือลงสนามรบของคุณ AUTO [สนามรบ] ได้พลัง +1000 ต่อตัวละครในกองถอยทัพของคุณที่มีคำว่าเกราะในชื่อ",
+    "[Endgame] Iron Man", "UNIQUE. COUNTER · ACTI [HAND] If you have a Weakness, retreat all your cards on the field with 【Buster】 in their names. If you do, place this card from HAND onto your BATTLE. AUTO [BATTLE] This card gets Power+1000 for each character in your RETREAT with 【Buster】 in its name.",
+    "[ศึกสุดท้าย] ไอรอนแมน", "UNIQUE. COUNTER · ACTI [มือ] หากคุณมีจุดอ่อน ให้การ์ดทั้งหมดในสนามของคุณที่มีคำว่า 【Buster】 ในชื่อถอยทัพ หากทำเช่นนั้น ให้วางการ์ดนี้จากมือลงในเขตต่อสู้ของคุณ AUTO [เขตต่อสู้] ได้พลัง +1000 ต่อตัวละครในกองถอยทัพของคุณที่มีคำว่า 【Buster】 ในชื่อ",
   ],
   "SP01-006": [
     "[Spider Rival] Red Goblin", "ACTI [BATTLE ZONE, once per turn] PRUNE this card and 1 other character or attachment on your FIELD. If you do, PRUNE 1 opposing character in the BATTLE ZONE whose Lv equals their combined Lv.",

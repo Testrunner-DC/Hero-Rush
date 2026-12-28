@@ -1,3 +1,5 @@
+import { cardHasEffectIdentityV2 } from "./effects/copying";
+import { isCardEffectSuppressedV2 } from "./effects/suppression";
 import type { AttackTargetV2, FieldZoneV2, GameStateV2, PlayerIndex, PlayerStateV2 } from "./model";
 
 export const battleFieldZonesV2: readonly FieldZoneV2[] = ["vanguard", "flankLeft", "flankRight", "rear"];
@@ -27,6 +29,17 @@ export function battleDistanceV2(
   );
 }
 
+/** BP01-049 changes only this character pair's distance. Rear breaches use the board distance. */
+export function attackDistanceV2(
+  state: GameStateV2, actor: PlayerIndex, attackerId: string, attackerZone: FieldZoneV2,
+  target: AttackTargetV2, targetZone: FieldZoneV2,
+): number {
+  const defender = actor === 0 ? 1 : 0;
+  if (state.activePlayer === actor && target.kind === "character" && targetZone === "rear"
+    && cardHasEffectIdentityV2(state, attackerId, "BP01-049") && !isCardEffectSuppressedV2(state, attackerId)) return 1;
+  return battleDistanceV2(actor, attackerZone, defender, targetZone);
+}
+
 export type AttackTargetRuleIssueV2 =
   | { code: "CARD_CANNOT_ATTACK"; message: string }
   | { code: "INVALID_TARGET"; message: string }
@@ -42,6 +55,11 @@ export function attackTargetRuleIssueV2(
   hasKeyword: (cardId: string, keyword: "airRaid") => boolean,
   additionalRestriction: (attackerId: string, target: AttackTargetV2) => string | null = () => null,
 ): AttackTargetRuleIssueV2 | null {
+  // A prohibition can be applied after a character has already been given
+  // its attack opportunity, including during the response window.
+  if (state.usage.attackBlockedCardIds.includes(attackerId)) {
+    return { code: "CARD_CANNOT_ATTACK", message: "该角色本回合不能攻击" };
+  }
   const attackerZone = locateBattleFieldCardV2(state.players[actor], attackerId);
   const attacker = state.cards[attackerId];
   const range = effectiveRange(attackerId);
@@ -68,7 +86,7 @@ export function attackTargetRuleIssueV2(
   }
   const additionalIssue = additionalRestriction(attackerId, target);
   if (additionalIssue) return { code: "INVALID_TARGET", message: additionalIssue };
-  return battleDistanceV2(actor, attackerZone, defender, targetZone) > range
+  return attackDistanceV2(state, actor, attackerId, attackerZone, target, targetZone) > range
     ? { code: "ATTACK_OUT_OF_RANGE", message: "目标超出攻击者 R 范围" }
     : null;
 }

@@ -1,4 +1,5 @@
 import type { Deck, DeckEntry, CardDatabase } from "../types/card";
+import type { DeckPrintEntry } from "../features/decks/deckPrints";
 import { inspectMhrCompact } from "./mhrCompact";
 
 const LOCAL_DECKS_KEY = "marvel-tcg-decks";
@@ -22,7 +23,10 @@ export function encodeDeck(deck: Deck): string {
   const explicit = rush.length > 0 && rush.every(e => Number.isInteger(e.count) && e.count > 0)
     && rush.reduce((sum, e) => sum + e.count, 0) === 9;
   const suffix = explicit ? "|rush=" + rush.map(e => e.card_no + ":" + e.count).join(",") : "";
-  const raw = `${deck.name || "未命名卡组"}|${main}${suffix}`;
+  // Index by entry, not by expanded copy. No extra bytes for default artwork.
+  const art = [...deck.main_deck, ...(explicit ? rush : [])].flatMap((entry: DeckPrintEntry, index) =>
+    validPrintId(entry.printId) ? [index + ":" + entry.printId] : []);
+  const raw = `${deck.name || "未命名卡组"}|${main}${suffix}${art.length ? "|art=" + art.join(",") : ""}`;
   return btoa(unescape(encodeURIComponent(raw)));
 }
 
@@ -36,6 +40,10 @@ export function inspectDeckCode(code: string): { deck: Deck | null; unsupported:
   return { deck: compact ?? decodeLegacyDeck(code), unsupported: [] };
 }
 
+function validPrintId(value: unknown): value is string {
+  return typeof value === "string" && /^[\p{L}\p{N}_（）.()-]{1,96}$/u.test(value);
+}
+
 function decodeLegacyDeck(code: string): Deck | null {
   try {
     const raw = decodeURIComponent(escape(atob(code)));
@@ -43,6 +51,7 @@ function decodeLegacyDeck(code: string): Deck | null {
     // arbitrary decoded bytes as a named empty deck.
     if (!raw.includes("|")) return null;
     const parts = raw.split("|");
+    const art = parts.length >= 3 && parts[parts.length - 1].startsWith("art=") ? parts.pop()!.slice(4) : "";
     const rush = parts.length >= 3 && parts[parts.length - 1].startsWith("rush=") ? parts.pop()!.slice(5) : "";
     // Legacy links can end in |rush entries. Keep that layout when the
     // preceding field is a deck, otherwise a literal | belongs to the title.
@@ -65,10 +74,18 @@ function decodeLegacyDeck(code: string): Deck | null {
           return { card_no, count: Number(count) };
         });
     };
+    const main_deck = parseEntries(main);
+    const rush_deck = parseEntries(rush);
+    const combined: DeckPrintEntry[] = [...main_deck, ...rush_deck];
+    if (art) for (const token of art.split(",")) {
+      const [index, printId, extra] = token.split(":");
+      const entry = combined[Number(index)];
+      if (entry && /^\d+$/.test(index) && extra === undefined && validPrintId(printId)) entry.printId = printId;
+    }
     return {
       name,
-      main_deck: parseEntries(main),
-      rush_deck: parseEntries(rush),
+      main_deck,
+      rush_deck,
       created_at: new Date().toISOString(),
     };
   } catch {

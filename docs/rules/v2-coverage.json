@@ -1,11 +1,26 @@
 {
-  "rulesetVersion": "1.02",
+  "rulesetVersion": "1.04",
   "requiredRuleRefs": [
     "101.1", "103", "301.8", "301.19", "301.41", "303.1",
     "303.2.a.1", "303.2.a.3", "303.2.a.4", "303.2.a.5", "303.2.a.6",
-    "304.1", "304.2"
+    "304.1", "304.2",
+    "301.22.d", "301.24.b", "301.40", "301.45", "301.54", "305.7", "305.8",
+    "304.1.g.4", "304.1.l", "304.2.e", "301.46.b", "304.2.d"
   ],
   "evidence": [
+    { "ruleRef": "304.1.g.4", "testFile": "packages/game-core/src/v2/__tests__/m4-effects.test.ts", "testTitle": "304.1.g.4 规则展示不触发卡效且旧回放中的真实展示仍获得同一个触发编号" },
+    { "ruleRef": "304.1.l", "testFile": "packages/game-core/src/v2/__tests__/promo-effects-sp01.test.ts", "testTitle": "304.1.l 必须展示红色手牌时在结算点复查" },
+    { "ruleRef": "304.2.e", "testFile": "packages/game-core/src/v2/__tests__/promo-effects-sp01.test.ts", "testTitle": "304.2.e 唯一冲突须在起动前排除" },
+    { "ruleRef": "301.46.b", "testFile": "packages/game-core/src/v2/__tests__/promo-effects-sp01.test.ts", "testTitle": "301.46.b 所有装甲为零时不能起动 SP01-005" },
+    { "ruleRef": "304.2.d", "testFile": "packages/game-core/src/v2/__tests__/starter-effects-sd03-sd04.test.ts", "testTitle": "304.2.d 应对起动先展示「恶作剧之神」后结附" },
+    { "ruleRef": "301.22.d", "testFile": "packages/game-core/src/v2/__tests__/m6-keywords.test.ts", "testTitle": "301.22.d 同名异号的唯一冲突只展示该盖卡，冲突解除后正常翻开" },
+    { "ruleRef": "301.24.b", "testFile": "packages/game-core/src/v2/__tests__/starter-effects-sd03-sd04.test.ts", "testTitle": "满战区的鹰眼攻击过仍可由效果移动" },
+    { "ruleRef": "301.40", "testFile": "packages/game-core/src/v2/__tests__/m4-effects.test.ts", "testTitle": "301.40 变更、撤销和重复修正不会当作新获得的增减，后续新加成有效" },
+    { "ruleRef": "301.40", "testFile": "packages/game-core/src/v2/__tests__/promo-effects-bp01.test.ts", "testTitle": "301.40 回合加成自然到期不触发 BP01-063" },
+    { "ruleRef": "301.45", "testFile": "packages/game-core/src/v2/__tests__/field-state-transitions.test.ts", "testTitle": "cleans simultaneous battle departures while retaining attack history" },
+    { "ruleRef": "301.54", "testFile": "packages/game-core/src/v2/__tests__/field-state-transitions.test.ts", "testTitle": "swaps both battle roles, attack counts, attachments and applied results" },
+    { "ruleRef": "305.7", "testFile": "packages/game-core/src/v2/__tests__/m6-keywords.test.ts", "testTitle": "305.7–8 速攻与猛袭只改变对应判定" },
+    { "ruleRef": "305.8", "testFile": "packages/game-core/src/v2/__tests__/m6-keywords.test.ts", "testTitle": "305.7–8 速攻与猛袭只改变对应判定" },
     { "ruleRef": "101.1", "testFile": "server/test/deck-validation-v2.test.ts", "testTitle": "接受满足 50+9、同名上限和双色上限的快照" },
     { "ruleRef": "101.1", "testFile": "server/test/deck-validation-v2.test.ts", "testTitle": "跨卡号按名称合计并拒绝第 4 张同名角色" },
     { "ruleRef": "103", "testFile": "packages/game-core/src/v2/__tests__/m3-battle.test.ts", "testTitle": "攻击破绽把冲击卡放入时间线，第 9 张立即判胜" },

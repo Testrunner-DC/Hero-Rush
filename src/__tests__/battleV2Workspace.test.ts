@@ -462,12 +462,15 @@ describe("V2 battle workspace contracts", () => {
     expect(detail).toContain('t("Rush Point"');
     expect(detail).toContain("currentCard.package_short");
     expect(detail).toContain("if (compact) return [card]");
-    expect(detail).toContain('intent="detail"');
+    expect(detail).toContain("<DetailCardFace");
+    const face = readSource("components/DetailCardFace.tsx");
+    expect(face).toContain('<LocalizedCardFace card={card} intent="detail"');
+    expect(face).not.toContain("<CompactCard");
     expect(detail).not.toContain("<CompactCard");
     expect(screen).toContain("visible.find(card => card.instanceId === focusedId)");
     expect(screen).not.toContain("setFocusedCard(allVisible[0]");
     const battleDetail = detail.slice(detail.indexOf("if (compact) {"), detail.indexOf("const sectionClass"));
-    expect(battleDetail).toContain('intent="detail"');
+    expect(battleDetail).toContain("<DetailCardFace card={currentCard}");
     expect(battleDetail).toContain("localized.effect");
     expect(battleDetail).not.toContain("currentCard.rarity_code");
     expect(screen).not.toContain("eventLabels[type] ?? type");

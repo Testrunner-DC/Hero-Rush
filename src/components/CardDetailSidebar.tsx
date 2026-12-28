@@ -4,7 +4,7 @@ import { attributeLabel, traitLabel } from "../i18n/deck";
 import { useMemo, useState } from "react";
 import type { Card, CardDatabase } from "../types/card";
 import { detailVariants } from "../utils/cardVariants";
-import LocalizedCardFace from "./LocalizedCardFace";
+import DetailCardFace from "./DetailCardFace";
 
 // These legacy CN prints differ in a stat, color or effect from the reviewed EN reference.
 const changedPrints = new Set([
@@ -96,9 +96,7 @@ function PrintSidebar({ card, db, onAddToDeck, showAddButton = true, compact = f
     ] as const;
     return (
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4 text-[13px] scrollbar-thin" data-ui-contract="hero-rush-unified-card-detail">
-        <div className="relative mx-auto aspect-[746/1041] w-full max-w-[min(320px,34vh)]">
-          <LocalizedCardFace card={currentCard} intent="detail" className="absolute inset-0 h-full w-full object-contain" />
-        </div>
+        <DetailCardFace card={currentCard} frame="relative mx-auto aspect-[746/1041] w-full max-w-[min(320px,34vh)]" />
         <div className="px-1 pt-3">
           <h3 className="text-base font-bold leading-snug">{localized.name}</h3>
           <p className="mt-1 text-xs leading-5 text-slate-600"><span className="mr-1.5 inline-block size-2.5 rounded-full" style={{ backgroundColor: currentCard.attribute_color }} />{attributes.join(" · ")}</p>
@@ -132,9 +130,7 @@ function PrintSidebar({ card, db, onAddToDeck, showAddButton = true, compact = f
     <div className="hra-print-detail min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto px-2 text-[13px] scrollbar-thin" data-ui-contract="hero-rush-unified-card-detail">
       <section className={sectionClass}>
         <div className="hra-detail-art mx-auto">
-          <div className="relative aspect-[746/1041] w-full overflow-hidden rounded-lg bg-stone-100">
-            <LocalizedCardFace card={currentCard} intent="detail" loading="lazy" className="absolute inset-0 h-full w-full object-contain" />
-          </div>
+          <DetailCardFace card={currentCard} frame="relative aspect-[746/1041] w-full overflow-hidden rounded-lg bg-stone-100" loading="lazy" />
           {variants.length > 1 && <div className="hra-art-switch mt-2 flex flex-wrap justify-center gap-1" aria-label={t("Alternate artwork", "罕贵卡图切换", "เปลี่ยนภาพการ์ด")}>{variants.map(variant => <button key={variant.id} type="button" aria-pressed={variant.id === currentCard.id} onClick={() => setSelectedId(variant.id)} className={`rounded border px-1.5 py-0.5 text-[9px] font-bold transition ${variant.id === currentCard.id ? "border-transparent text-white" : "border-stone-200 bg-white text-stone-500 hover:border-stone-400"}`} style={variant.id === currentCard.id ? { backgroundColor: variant.rarity_color } : undefined}>{variant.rarity_code}</button>)}</div>}
         </div>
         <div className="mt-2.5 text-center"><h3 className="text-lg font-bold leading-tight text-stone-800">{localized.name}</h3><p className="mt-0.5 font-mono text-[10px] text-stone-400">{currentCard.card_no}</p></div>

@@ -1,13 +1,15 @@
 import { otherPlayerV2 } from "../invariants";
-import { starterContinuousDeltaV2, starterContinuousReplacementV2 } from "../cards/starterContinuous";
+import { attachedRangeReplacementV2 } from "../cards/attachedRange";
+import { starterContinuousDeltaV2 } from "../cards/starterContinuous";
 import { promoAttackTargetRestrictionV2, promoContinuousDeltaV2, promoContinuousReplacementV2, promoPowerReductionMitigationV2, promoPowerReductionMultiplierV2 } from "../cards/promoContinuous";
-import { effectiveKeywordsV2 } from "./keywords";
+import { conflictsWithUniqueV2, effectiveKeywordsV2, samePrintedNameV2 } from "./keywords";
 import { isCardProtectedFromCharacterEffectV2 } from "./suppression";
 import { nextRandom } from "../random";
 import { legalAttackTargetsV2 } from "../battleTargetRules";
 import { cardControllerV2, controlledFaceUpCardsV2 } from "../control";
 import { battleBaseMoveIssue, movedBattleBasePlayer } from "../battleBaseRules";
-import { fieldZoneOf } from "./selectors";
+import { canMoveByEffect, fieldZoneOf } from "./selectors";
+import { resetFieldStateV2, swapFieldStateV2 } from "./fieldState";
 import type {
   AtomicOperationV2,
   AtomicOperationKindV2,
@@ -22,6 +24,8 @@ import type {
 
 export { ATOMIC_OPERATION_CATALOG_V2, type AtomicOperationDescriptorV2 } from "./operationCatalog";
 
+const uniqueConflict = "违反【唯一】限制，场上已存在同名卡牌";
+
 export interface AtomicExecutionTraceV2 {
   index: number;
   kind: AtomicOperationKindV2;
@@ -29,6 +33,8 @@ export interface AtomicExecutionTraceV2 {
   emittedEvents: GameEventV2["type"][];
   gameFinished: boolean;
   succeeded: boolean;
+  /** Some requested cards were immune. The remaining operation ran, but cannot pay a full cost. */
+  partial?: boolean;
 }
 
 export function validateAtomicOperationV2(state: GameStateV2, operation: AtomicOperationV2): string[] {
@@ -41,6 +47,7 @@ export function validateAtomicOperationV2(state: GameStateV2, operation: AtomicO
   } else if (operation.kind === "DISCARD_DECK_TOP" || operation.kind === "BANISH_DECK_TOP" || operation.kind === "REVEAL_RANDOM_HAND") {
     if (!Number.isInteger(operation.count) || operation.count <= 0) issues.push("牌库顶舍弃数量必须是正整数");
   } else if (operation.kind === "RETREAT_RANDOM_BASE_COVERED") {
+    if (operation.count !== undefined && (!Number.isInteger(operation.count) || operation.count < 1)) issues.push("随机撤退数量必须是正整数");
     if (state.players[operation.actor].baseCovered.length === 0) issues.push("随机撤退需要至少 1 张基地盖卡");
   } else if (operation.kind === "COVER_RANDOM_HAND") {
     if (state.players[operation.actor].hand.length === 0) issues.push("随机盖放需要至少 1 张手牌");
@@ -56,13 +63,15 @@ export function validateAtomicOperationV2(state: GameStateV2, operation: AtomicO
     if (!state.cards[operation.cardId]) issues.push("移动目标不存在");
     if (operation.kind === "PLACE_FIELD" && operation.controller !== undefined && operation.controller !== 0 && operation.controller !== 1) issues.push("放置控制者非法");
     if (operation.kind === "MOVE_TO_BASE" && operation.controller !== undefined && operation.controller !== 0 && operation.controller !== 1) issues.push("基地放置控制者非法");
-    if (operation.kind === "MOVE_TO_BASE" && operation.face === "down" && operation.controller !== undefined && operation.controller !== state.cards[operation.cardId]?.owner) issues.push("不能把卡牌盖放进非拥有者基地");
   } else if (operation.kind === "RETURN_TO_HAND" || operation.kind === "MOVE_TO_HAND") {
     if (operation.cardIds.length === 0) issues.push("回手原子至少需要一张卡");
     if (operation.cardIds.some((id) => !state.cards[id])) issues.push("回手目标包含不存在的卡牌");
   } else if (operation.kind === "SWAP_POSITIONS") {
     if (operation.cardIds[0] === operation.cardIds[1]) issues.push("互相替换需要两张不同卡牌");
     if (operation.cardIds.some((id) => !state.cards[id])) issues.push("互相替换目标包含不存在的卡牌");
+    if (operation.requireAttachment && !state.attachments[operation.cardIds[1]]?.includes(operation.cardIds[0])) {
+      issues.push("结附关系已解除，不能替换宿主");
+    }
   } else if (operation.kind === "REVEAL") {
     if (operation.cardIds.length === 0) issues.push("展示原子至少需要一张卡");
     if (operation.cardIds.some((id) => !state.cards[id])) issues.push("展示目标包含不存在的卡牌");
@@ -81,7 +90,7 @@ export function validateAtomicOperationV2(state: GameStateV2, operation: AtomicO
       const controller = cardControllerV2(state, operation.grant.targetCardId);
       if (target && controller !== null) {
         const onField = controlledFaceUpCardsV2(state, controller);
-        if (onField.some((id) => id !== operation.grant.targetCardId && state.cards[id]?.cardNo === target.cardNo)) {
+        if (onField.some((id) => id !== operation.grant.targetCardId && samePrintedNameV2(state, id, operation.grant.targetCardId))) {
           issues.push("不能向存在同名场上卡牌的角色授予【唯一】");
         }
       }
@@ -96,11 +105,11 @@ export function validateAtomicOperationV2(state: GameStateV2, operation: AtomicO
     if (!state.cards[operation.cardId]) issues.push("解除结附目标不存在");
     if (!Object.values(state.attachments).some((ids) => ids.includes(operation.cardId))) issues.push("解除目标当前不是结附卡");
     if (operation.destination === "base") {
-      const owner = state.cards[operation.cardId]?.owner;
-      if (owner !== undefined && state.players[owner].baseCards.length + state.players[owner].baseCovered.length >= 6) issues.push("解除目标的基地已满");
+      const controller = cardControllerV2(state, operation.cardId);
+      if (controller !== null && state.players[controller].baseCards.length + state.players[controller].baseCovered.length >= 6) issues.push("解除目标的基地已满");
     } else if (["vanguard", "flankLeft", "flankRight", "rear"].includes(operation.destination)) {
-      const owner = state.cards[operation.cardId]?.owner;
-      if (owner !== undefined && state.players[owner].field[operation.destination as keyof PlayerStateV2["field"]].length > 0) issues.push("解除目标战区已有角色");
+      const controller = cardControllerV2(state, operation.cardId);
+      if (controller !== null && state.players[controller].field[operation.destination as keyof PlayerStateV2["field"]].length > 0) issues.push("解除目标战区已有角色");
     }
   } else if (operation.kind === "MARK_EFFECT_USED") {
     if (!operation.key.trim()) issues.push("回合一次效果键不能为空");
@@ -175,20 +184,27 @@ export function effectiveValueV2(
     const base = type === "power" ? card.power : type === "range" ? card.range : card.level;
     const modifiers = state.modifiers.filter((modifier) => modifier.targetCardId === cardId && modifier.type === type);
     const explicitReplacement = modifiers.reduce((value, modifier) => modifier.mode === "replace" ? modifier.value : value, base);
-    const replaced = starterContinuousReplacementV2(state, cardId, type)
+    const replaced = attachedRangeReplacementV2(state, cardId, type)
       ?? promoContinuousReplacementV2(state, cardId, type, (id) => effectiveValueV2(state, id, "range"))
       ?? explicitReplacement;
-    const deltas = modifiers.filter((modifier) => (modifier.mode ?? "delta") === "delta").map((modifier) => modifier.value);
-    const positiveDelta = deltas.filter((value) => value >= 0).reduce((sum, value) => sum + value, 0);
-    const negativeDelta = deltas.filter((value) => value < 0).reduce((sum, value) => sum + value, 0);
-    const continuousDelta = starterContinuousDeltaV2(state, cardId, type, (id, valueType) => effectiveValueV2(state, id, valueType))
-      + promoContinuousDeltaV2(state, cardId, type, (id) => effectiveKeywordsV2(state, id).length, (id) => effectiveValueV2(state, id, "level"), (id) => effectiveValueV2(state, id, "range"), (id) => effectiveValueV2(state, id, "power"));
-    const reductionMultiplier = type === "power" ? promoPowerReductionMultiplierV2(state, cardId) : 1;
-    const totalDelta = positiveDelta + negativeDelta * reductionMultiplier + (continuousDelta < 0 ? continuousDelta * reductionMultiplier : continuousDelta);
-    const mitigation = type === "power" && totalDelta < 0
-      ? Math.min(-totalDelta, promoPowerReductionMitigationV2(state, cardId))
-      : 0;
-    return Math.max(0, replaced + totalDelta + mitigation);
+    // Apply "any Power-reductions" to each loss before it meets positive bonuses.
+    // Resolve the two continuous lookups lazily; most values have no negative component.
+    let multiplier: number | undefined, mitigation: number | undefined;
+    const powerLoss = (amount: number) => {
+      multiplier ??= promoPowerReductionMultiplierV2(state, cardId);
+      mitigation ??= promoPowerReductionMitigationV2(state, cardId, id => effectiveValueV2(state, id, "level"));
+      return Math.max(0, amount * multiplier - mitigation);
+    };
+    let delta = 0;
+    for (const modifier of modifiers) {
+      if (modifier.mode === "replace") continue;
+      delta += type === "power" && modifier.value < 0 ? -powerLoss(-modifier.value) : modifier.value;
+    }
+    delta += starterContinuousDeltaV2(state, cardId, type, (id, valueType) => effectiveValueV2(state, id, valueType), powerLoss);
+    delta += promoContinuousDeltaV2(state, cardId, type, (id) => effectiveKeywordsV2(state, id).length,
+      (id) => effectiveValueV2(state, id, "level"), (id) => effectiveValueV2(state, id, "range"),
+      (id) => effectiveValueV2(state, id, "power"), powerLoss);
+    return Math.max(0, replaced + delta);
   } finally {
     activeEvaluations.delete(evaluationKey);
     if (activeEvaluations.size === 0) effectiveValueEvaluationStackV2.delete(state);
@@ -250,15 +266,15 @@ function filterCharacterEffectImmuneTargetsV2(
   return operation;
 }
 
-function valueChangeEventsV2(before: ReadonlyMap<string, { power: number; range: number }>, state: GameStateV2, sourceCardId: string | null): GameEventV2[] {
+function valueChangeEventsV2(before: ReadonlyMap<string, { power: number; range: number }>, state: GameStateV2, sourceCardId: string | null, adjustmentOnly = false): GameEventV2[] {
   const after = valueSnapshotV2(state);
   const events: GameEventV2[] = [];
   for (const [targetCardId, previous] of before) {
     const current = after.get(targetCardId);
     if (!current) continue;
     const source = sourceCardId ?? targetCardId;
-    if (current.power !== previous.power) events.push({ type: "CARD_VALUE_CHANGED", sourceCardId: source, targetCardId, valueType: "power", delta: current.power - previous.power });
-    if (current.range !== previous.range) events.push({ type: "CARD_VALUE_CHANGED", sourceCardId: source, targetCardId, valueType: "range", delta: current.range - previous.range });
+    if (current.power !== previous.power) events.push({ type: "CARD_VALUE_CHANGED", ...(adjustmentOnly ? { adjustmentOnly: true as const } : {}), sourceCardId: source, targetCardId, valueType: "power", delta: current.power - previous.power });
+    if (current.range !== previous.range) events.push({ type: "CARD_VALUE_CHANGED", ...(adjustmentOnly ? { adjustmentOnly: true as const } : {}), sourceCardId: source, targetCardId, valueType: "range", delta: current.range - previous.range });
   }
   return events;
 }
@@ -319,6 +335,16 @@ function removeFromAllPlayerZones(player: PlayerStateV2, cardIds: ReadonlySet<st
   };
 }
 
+// Only borrowed characters need an override once the card is back with its owner.
+function retreatControllers(state: GameStateV2, ids: readonly string[]) {
+  const previousControllers: Record<string, PlayerIndex> = {};
+  for (const id of ids) {
+    const controller = cardControllerV2(state, id);
+    if (controller !== null && controller !== state.cards[id]?.owner) previousControllers[id] = controller;
+  }
+  return Object.keys(previousControllers).length ? { previousControllers } : {};
+}
+
 export function retreatCardsV2(state: GameStateV2, cardIds: readonly string[]): GameStateV2 {
   const selected = attachmentClosure(state, cardIds);
   const players = state.players.map((player, seat) => {
@@ -332,7 +358,7 @@ export function retreatCardsV2(state: GameStateV2, cardIds: readonly string[]): 
       .map(([host, attached]) => [host, attached.filter((id) => !selected.has(id))])
       .filter(([, attached]) => attached.length > 0),
   );
-  return { ...state, players, attachments };
+  return resetFieldStateV2({ ...state, players, attachments }, selected);
 }
 
 function moveCardsToOwnerZoneV2(state: GameStateV2, cardIds: readonly string[], zone: "retreat" | "void"): GameStateV2 {
@@ -345,7 +371,7 @@ function moveCardsToOwnerZoneV2(state: GameStateV2, cardIds: readonly string[], 
   const attachments = Object.fromEntries(
     Object.entries(state.attachments).map(([host, cards]) => [host, cards.filter((id) => !selected.has(id))]).filter(([, cards]) => cards.length > 0),
   );
-  return { ...state, players, attachments };
+  return resetFieldStateV2({ ...state, players, attachments }, selected);
 }
 
 function moveCardsToOwnerHandsV2(state: GameStateV2, cardIds: readonly string[]): GameStateV2 {
@@ -361,7 +387,7 @@ function moveCardsToOwnerHandsV2(state: GameStateV2, cardIds: readonly string[])
       .map(([host, cards]) => [host, cards.filter((id) => !selected.has(id))])
       .filter(([, cards]) => cards.length > 0),
   );
-  return { ...state, players, attachments };
+  return resetFieldStateV2({ ...state, players, attachments }, selected);
 }
 
 function fieldLocationV2(state: GameStateV2, cardId: string) {
@@ -372,30 +398,20 @@ function fieldLocationV2(state: GameStateV2, cardId: string) {
   return null;
 }
 
-function coverCardV2(state: GameStateV2, cardId: string): GameStateV2 {
-  const owner = state.cards[cardId]?.owner;
-  if (owner === undefined) return state;
+function coverCardV2(state: GameStateV2, cardId: string, controller = cardControllerV2(state, cardId)): GameStateV2 {
+  if (controller === null) return state;
   const attachments = state.attachments[cardId] ?? [];
   let next = attachments.length ? retreatCardsV2(state, attachments) : state;
   const selected = new Set([cardId]);
   const players = next.players.map((player, seat) => {
     const without = removeFromAllPlayerZones(player, selected);
-    return seat === owner ? { ...without, baseCovered: [...without.baseCovered, cardId] } : without;
+    return seat === controller ? { ...without, baseCovered: [...without.baseCovered, cardId] } : without;
   }) as GameStateV2["players"];
-  const nextAttachments = Object.fromEntries(Object.entries(next.attachments).filter(([host]) => host !== cardId));
-  return {
-    ...next,
-    players,
-    attachments: nextAttachments,
-    modifiers: next.modifiers.filter((modifier) => modifier.targetCardId !== cardId),
-    keywordGrants: next.keywordGrants.filter((grant) => grant.targetCardId !== cardId),
-    // 官方裁定：盖卡不再是此前的角色，因此清除“该角色当回合进场”状态。
-    // 之后翻开只恢复为角色卡，不会重新产生一次角色进场事件。
-    usage: {
-      ...next.usage,
-      enteredThisTurn: next.usage.enteredThisTurn.filter((id) => id !== cardId),
-    },
-  };
+  const nextAttachments = Object.fromEntries(Object.entries(next.attachments)
+    .filter(([host]) => host !== cardId)
+    .map(([host, ids]) => [host, ids.filter(id => id !== cardId)] as const)
+    .filter(([, ids]) => ids.length));
+  return resetFieldStateV2({ ...next, players, attachments: nextAttachments }, selected);
 }
 
 /** 303.2.a.6.1.2.1 also applies to new turn effects created during expiry. */
@@ -406,7 +422,7 @@ export function expireTurnEffectsV2(input: GameStateV2): { state: GameStateV2; e
   if (modifiers.length === input.modifiers.length && keywordGrants.length === input.keywordGrants?.length
     && effectCopies.length === input.effectCopies?.length) return applyStateBasedActionsV2(input);
   const expired = { ...input, modifiers, keywordGrants, effectCopies };
-  const changes = detectValueChangeEventsV2(input, expired);
+  const changes = valueChangeEventsV2(valueSnapshotV2(input), expired, null, true);
   const checked = applyStateBasedActionsV2(expired);
   return { state: checked.state, events: [...changes, ...checked.events] };
 }
@@ -425,6 +441,7 @@ function dropAbsentSources(state: GameStateV2): GameStateV2 {
 export function applyStateBasedActionsV2(
   input: GameStateV2,
   sourceCardId: string | null = null,
+  powerTargetId?: string,
 ): { state: GameStateV2; events: GameEventV2[] } {
   if (input.status === "finished") return { state: input, events: [] };
   let state = dropAbsentSources(input);
@@ -440,7 +457,9 @@ export function applyStateBasedActionsV2(
     const retreated = retreatClosureCardIdsV2(state, zeroPower);
     const followedAttachmentCardIds = followedAttachmentCardIdsV2(state, zeroPower);
     state = dropAbsentSources(retreatCardsV2(state, zeroPower));
-    events.push({ type: "CARDS_RETREATED", cardIds: retreated, reason: "state", ...(followedAttachmentCardIds.length ? { followedAttachmentCardIds } : {}), ...(sourceCardId ? { sourceCardId } : {}) });
+    const directTargetId = powerTargetId && zeroPower.includes(powerTargetId) ? powerTargetId : undefined;
+    events.push({ type: "CARDS_RETREATED", cardIds: retreated, reason: "state", fromFieldCardIds: zeroPower, ...retreatControllers(before, zeroPower),
+      ...(directTargetId ? { directTargetId } : {}), ...(followedAttachmentCardIds.length ? { followedAttachmentCardIds } : {}), ...(sourceCardId ? { sourceCardId } : {}) });
     events.push({ type: "STATE_BASED_RETREAT", cardIds: retreated });
     events.push(...detectValueChangeEventsV2(before, state, sourceCardId));
   }
@@ -497,12 +516,23 @@ export function applyAtomicOperationsV2(
       continue;
     }
     const validationIssues = validateAtomicOperationV2(state, operation);
+    // Check the board at this step. An earlier operation in the same batch
+    // may have removed the conflicting card or introduced a new one.
+    if (!validationIssues.length && (operation.kind === "PLACE_FIELD"
+      || (operation.kind === "MOVE_TO_BASE" && operation.face === "up"))) {
+      const controller = operation.controller ?? state.cards[operation.cardId].owner;
+      if (conflictsWithUniqueV2(state, controller, operation.cardId)) validationIssues.push(uniqueConflict);
+    }
     if (validationIssues.length > 0) {
       trace.push({ index, kind: operation.kind, validationIssues, emittedEvents: [], gameFinished: state.status === "finished", succeeded: false });
       previousSucceeded = false;
       continue;
     }
     const valuesBefore = valueSnapshotV2(state);
+    // 301.40.b–d: keep the display delta, but only a new ± is a gain/loss trigger.
+    const adjustmentOnly = operation.kind === "REMOVE_MODIFIER" || operation.kind === "SWAP_POSITIONS"
+      || (operation.kind === "ADD_MODIFIER" && (operation.modifier.mode === "replace"
+        || state.modifiers.some(m => m.id === operation.modifier.id)));
     let operationSucceeded = true;
     if (operation.kind === "DRAW") {
       const player = state.players[operation.actor];
@@ -553,14 +583,20 @@ export function applyAtomicOperationsV2(
       events.push({ type: "CARDS_REVEALED", cards: selected.map((instanceId) => ({ instanceId, definitionId: state.cards[instanceId].definitionId })), ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) });
       operationSucceeded = selected.length === operation.count;
     } else if (operation.kind === "RETREAT_RANDOM_BASE_COVERED") {
-      const covered = state.players[operation.actor].baseCovered;
+      const covered = [...state.players[operation.actor].baseCovered];
       if (covered.length === 0) operationSucceeded = false;
       else {
-        const next = nextRandom(state.randomState);
-        const cardId = covered[Math.floor(next.value * covered.length)];
-        state = { ...retreatCardsV2(state, [cardId]), randomState: next.state };
+        const cardIds: string[] = [];
+        let randomState = state.randomState;
+        while (covered.length && cardIds.length < (operation.count ?? 1)) {
+          const next = nextRandom(randomState);
+          randomState = next.state;
+          cardIds.push(...covered.splice(Math.floor(next.value * covered.length), 1));
+        }
+        state = { ...retreatCardsV2(state, cardIds), randomState };
         const sourceCardId = operation.sourceCardId ?? effectSourceCardId;
-        events.push({ type: "CARDS_RETREATED", cardIds: [cardId], reason: "effect", ...(sourceCardId ? { sourceCardId } : {}) });
+        events.push({ type: "CARDS_RETREATED", cardIds, reason: "effect", ...(sourceCardId ? { sourceCardId } : {}) });
+        operationSucceeded = cardIds.length === (operation.count ?? 1);
       }
     } else if (operation.kind === "COVER_RANDOM_HAND") {
       const hand = state.players[operation.actor].hand;
@@ -586,15 +622,20 @@ export function applyAtomicOperationsV2(
           fromFieldZones[id] = location.zone;
           return true;
         }
-        return state.players.some(player => player.baseCards.includes(id) || player.baseCovered.includes(id))
+        if (state.players.some(player => player.baseCards.includes(id))) {
+          fromFieldCardIds.push(id);
+          return true;
+        }
+        return state.players.some(player => player.baseCovered.includes(id))
           || Object.values(state.attachments).some(cards => cards.includes(id));
       });
       if (operationSucceeded) {
         const retreated = retreatClosureCardIdsV2(state, operation.cardIds);
         const followedAttachmentCardIds = followedAttachmentCardIdsV2(state, operation.cardIds);
+        const controllers = retreatControllers(state, fromFieldCardIds);
         state = retreatCardsV2(state, operation.cardIds);
         const sourceCardId = operation.sourceCardId ?? effectSourceCardId;
-        events.push({ type: "CARDS_RETREATED", cardIds: retreated, reason: "effect", fromFieldCardIds, ...(fromFieldCardIds.length ? { fromFieldZones } : {}), ...(followedAttachmentCardIds.length ? { followedAttachmentCardIds } : {}), ...(sourceCardId ? { sourceCardId } : {}) });
+        events.push({ type: "CARDS_RETREATED", cardIds: retreated, reason: "effect", fromFieldCardIds, ...controllers, ...(Object.keys(fromFieldZones).length ? { fromFieldZones } : {}), ...(followedAttachmentCardIds.length ? { followedAttachmentCardIds } : {}), ...(sourceCardId ? { sourceCardId } : {}) });
       }
     } else if (operation.kind === "BANISH") {
       const fromRetreatCardIds = operation.cardIds.filter((id) => {
@@ -616,7 +657,7 @@ export function applyAtomicOperationsV2(
       if (owner !== undefined && controller !== undefined && state.players[controller].baseCards.length + state.players[controller].baseCovered.length < 6) {
         if (operation.face === "down") {
           const attached = retreatClosureCardIdsV2(state, state.attachments[operation.cardId] ?? []);
-          state = coverCardV2(state, operation.cardId);
+          state = coverCardV2(state, operation.cardId, controller);
           if (attached.length) events.push({ type: "CARDS_RETREATED", cardIds: attached, reason: "effect" });
         }
         else {
@@ -656,50 +697,53 @@ export function applyAtomicOperationsV2(
         events.push({ type: "CHARACTER_PLACED", actor: controller, cardId: operation.cardId, destination: operation.destination, placementKind: "effect" });
       } else operationSucceeded = false;
     } else if (operation.kind === "COVER") {
-      const owner = state.cards[operation.cardId]?.owner;
-      const alreadyInBase = owner !== undefined && state.players[owner].baseCards.includes(operation.cardId);
-      if (owner !== undefined && (alreadyInBase || state.players[owner].baseCards.length + state.players[owner].baseCovered.length < 6)) {
+      const controller = cardControllerV2(state, operation.cardId);
+      const alreadyInBase = controller !== null && state.players[controller].baseCards.includes(operation.cardId);
+      if (controller !== null && (alreadyInBase || state.players[controller].baseCards.length + state.players[controller].baseCovered.length < 6)) {
         const attached = retreatClosureCardIdsV2(state, state.attachments[operation.cardId] ?? []);
-        state = coverCardV2(state, operation.cardId);
+        state = coverCardV2(state, operation.cardId, controller);
         if (attached.length) events.push({ type: "CARDS_RETREATED", cardIds: attached, reason: "effect" });
         events.push({ type: "CARDS_COVERED", cardIds: [operation.cardId] });
       } else operationSucceeded = false;
     } else if (operation.kind === "REVEAL") {
       events.push({ type: "CARDS_REVEALED", cards: operation.cardIds.map((instanceId) => ({ instanceId, definitionId: state.cards[instanceId].definitionId })), ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) });
     } else if (operation.kind === "FLIP_BASE_FACE_UP") {
-      const owner = state.cards[operation.cardId]?.owner;
-      if (owner !== undefined && state.players[owner].baseCovered.includes(operation.cardId)) {
-        const player = state.players[owner];
+      const controller = cardControllerV2(state, operation.cardId);
+      if (controller !== null && state.players[controller].baseCovered.includes(operation.cardId)
+        && conflictsWithUniqueV2(state, controller, operation.cardId)) {
+        // 301.22.d: a blocked flip reveals only this face, never a successful flip.
+        operationSucceeded = false;
+        events.push({ type: "CARDS_REVEALED", cards: [{ instanceId: operation.cardId, definitionId: state.cards[operation.cardId].definitionId }] });
+      } else if (controller !== null && state.players[controller].baseCovered.includes(operation.cardId)) {
+        const player = state.players[controller];
         const nextPlayer = { ...player, baseCovered: player.baseCovered.filter((id) => id !== operation.cardId), baseCards: [...player.baseCards, operation.cardId] };
-        state = { ...state, players: owner === 0 ? [nextPlayer, state.players[1]] : [state.players[0], nextPlayer] };
-        events.push({ type: "BASE_CARD_FLIPPED", actor: owner, cardId: operation.cardId });
+        state = { ...state, players: controller === 0 ? [nextPlayer, state.players[1]] : [state.players[0], nextPlayer] };
+        events.push({ type: "BASE_CARD_FLIPPED", actor: controller, cardId: operation.cardId });
       } else operationSucceeded = false;
-    } else if (operation.kind === "MOVE_TO_DECK_BOTTOM") {
-      const owner = state.cards[operation.cardId]?.owner;
-      if (owner !== undefined) {
-        const selected = new Set([operation.cardId]);
-        const players = state.players.map((player, seat) => {
-          const without = removeFromAllPlayerZones(player, selected);
-          return seat === owner ? { ...without, deck: [...without.deck, operation.cardId] } : without;
-        }) as GameStateV2["players"];
-        state = { ...state, players };
-        events.push({ type: "CARD_MOVED_TO_DECK_BOTTOM", actor: owner, cardId: operation.cardId });
-      } else operationSucceeded = false;
-    } else if (operation.kind === "MOVE_TO_DECK_TOP") {
-      const owner = state.cards[operation.cardId]?.owner;
-      if (owner !== undefined) {
-        const selected = new Set([operation.cardId]);
-        const players = state.players.map((player, seat) => {
-          const without = removeFromAllPlayerZones(player, selected);
-          return seat === owner ? { ...without, deck: [operation.cardId, ...without.deck] } : without;
-        }) as GameStateV2["players"];
-        state = { ...state, players };
-        events.push({ type: "CARD_MOVED_TO_DECK_TOP", actor: owner, cardId: operation.cardId, ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) });
-      } else operationSucceeded = false;
+    } else if (operation.kind === "MOVE_TO_DECK_BOTTOM" || operation.kind === "MOVE_TO_DECK_TOP") {
+      // 301.25.e–i: host first, then each attachment in attachment order, to its owner's deck.
+      const moved = attachmentClosure(state, [operation.cardId]);
+      const top = operation.kind === "MOVE_TO_DECK_TOP";
+      const players = state.players.map((player, seat) => {
+        const without = removeFromAllPlayerZones(player, moved);
+        const owned = [...moved].filter(id => state.cards[id].owner === seat);
+        return { ...without, deck: top ? [...owned.reverse(), ...without.deck] : [...without.deck, ...owned] };
+      }) as GameStateV2["players"];
+      const attachments = Object.fromEntries(Object.entries(state.attachments)
+        .filter(([host]) => !moved.has(host))
+        .map(([host, ids]) => [host, ids.filter(id => !moved.has(id))] as const)
+        .filter(([, ids]) => ids.length));
+      state = resetFieldStateV2({ ...state, players, attachments }, moved);
+      for (const cardId of moved) {
+        const actor = state.cards[cardId].owner;
+        events.push(operation.kind === "MOVE_TO_DECK_TOP"
+          ? { type: "CARD_MOVED_TO_DECK_TOP", actor, cardId, ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) }
+          : { type: "CARD_MOVED_TO_DECK_BOTTOM", actor, cardId });
+      }
     } else if (operation.kind === "MOVE_FIELD") {
       const { cardId, destination } = operation;
       const location = fieldLocationV2(state, cardId);
-      if (!location || state.players[location.controller].field[destination].length > 0) operationSucceeded = false;
+      if (!location || !canMoveByEffect(state, cardId) || state.players[location.controller].field[destination].length > 0) operationSucceeded = false;
       else {
         const { controller: actor, zone: from } = location;
         const player = state.players[actor];
@@ -712,16 +756,16 @@ export function applyAtomicOperationsV2(
       const actor = cardControllerV2(state, cardId);
       const from = actor === null ? "base" : fieldZoneOf(state, actor, cardId) ?? "base";
       const move = { from, destination, cardId } as const;
-      if (actor === null || battleBaseMoveIssue(state, actor, move, false)) {
+      if (actor === null || battleBaseMoveIssue(state, actor, move, "effect")) {
         operationSucceeded = false;
       } else {
         const updated = movedBattleBasePlayer(state.players[actor], move);
         state = {
           ...state,
           players: actor === 0 ? [updated, state.players[1]] : [state.players[0], updated],
-          usage: { ...state.usage, movedCardIds: [...state.usage.movedCardIds, cardId] },
         };
-        events.push({ type: "BATTLE_BASE_MOVED", actor, cardId, from, destination });
+        events.push({ type: "BATTLE_BASE_MOVED", actor, cardId, from, destination,
+          ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) });
       }
     } else if (operation.kind === "RETURN_TO_HAND" || operation.kind === "MOVE_TO_HAND") {
       operationSucceeded = operation.cardIds.every((id) => {
@@ -738,8 +782,12 @@ export function applyAtomicOperationsV2(
       }
     } else if (operation.kind === "SWAP_POSITIONS") {
       const [firstId, secondId] = operation.cardIds;
+      const beforeSwap = state;
+      let entering: string | undefined;
       const firstField = fieldLocationV2(state, firstId);
       const secondField = fieldLocationV2(state, secondId);
+      const firstBase = state.players.findIndex(player => player.baseCards.includes(firstId));
+      const secondBase = state.players.findIndex(player => player.baseCards.includes(secondId));
       const firstOwner = state.cards[firstId]?.owner;
       const secondOwner = state.cards[secondId]?.owner;
       const firstRetreat = firstOwner !== undefined && state.players[firstOwner].retreat.includes(firstId);
@@ -748,27 +796,41 @@ export function applyAtomicOperationsV2(
       const secondHand = secondOwner !== undefined && state.players[secondOwner].hand.includes(secondId);
       const firstHost = Object.entries(state.attachments).find(([, cards]) => cards.includes(firstId))?.[0];
       const secondHost = Object.entries(state.attachments).find(([, cards]) => cards.includes(secondId))?.[0];
-      if (firstHost === secondId || secondHost === firstId) {
+      // 301.18: cards already on the field move, incoming cards from off-field are placed.
+      if (firstId === secondId || (!firstHand && !firstRetreat && !canMoveByEffect(state, firstId))
+        || (!secondHand && !secondRetreat && !canMoveByEffect(state, secondId))) {
+        operationSucceeded = false;
+      } else if (firstHost === secondId || secondHost === firstId) {
         const attachedId = firstHost === secondId ? firstId : secondId;
         const hostId = attachedId === firstId ? secondId : firstId;
         const hostField = hostId === firstId ? firstField : secondField;
         const seat = hostField?.controller ?? ([0, 1] as const).find((index) => state.players[index].baseCards.includes(hostId));
         if (seat === undefined) operationSucceeded = false;
         else {
-          // 301.18/301.25: both cards are already on the field. Keep their move history and stack order.
+          // Both cards are already on the field. The common swap below
+          // exchanges their roles and preserves the attachment stack order.
           const player = state.players[seat];
           const updated = hostField
             ? { ...player, field: { ...player.field, [hostField.zone]: [attachedId] } }
             : { ...player, baseCards: player.baseCards.map((id) => id === hostId ? attachedId : id) };
-          const attachments = { ...state.attachments };
-          attachments[attachedId] = attachments[hostId].map((id) => id === attachedId ? hostId : id);
-          delete attachments[hostId];
-          state = { ...state, players: seat === 0 ? [updated, state.players[1]] : [state.players[0], updated], attachments };
+          state = { ...state, players: seat === 0 ? [updated, state.players[1]] : [state.players[0], updated] };
           events.push(
-            { type: "CARD_DETACHED", cardId: attachedId, destination: hostField?.zone ?? "base" },
+            { type: "CARD_DETACHED", cardId: attachedId, destination: hostField?.zone ?? "base", swap: true },
             { type: "CARD_ATTACHED", cardId: hostId, hostCardId: attachedId, ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) },
           );
         }
+      } else if (firstField?.controller === secondBase || secondField?.controller === firstBase) {
+        // Simultaneous, including a full base. Neither role enters the field.
+        const { controller: actor, zone } = (firstField ?? secondField)!;
+        const [out, incoming] = firstField ? [firstId, secondId] : [secondId, firstId];
+        const player = state.players[actor];
+        const updated = { ...player, field: { ...player.field, [zone]: [incoming] },
+          baseCards: player.baseCards.map(id => id === incoming ? out : id) };
+        state = { ...state, players: actor === 0 ? [updated, state.players[1]] : [state.players[0], updated] };
+        events.push(
+          { type: "BATTLE_BASE_MOVED", actor, cardId: out, from: zone, destination: "base", swap: true },
+          { type: "BATTLE_BASE_MOVED", actor, cardId: incoming, from: "base", destination: zone, swap: true },
+        );
       } else if (firstField && secondField && firstField.controller === secondField.controller) {
         const actor = firstField.controller;
         const player = state.players[actor];
@@ -779,33 +841,62 @@ export function applyAtomicOperationsV2(
           { type: "CARD_MOVED_BY_EFFECT", actor, cardId: secondId, from: secondField.zone, destination: firstField.zone },
         );
       } else {
-        const incomingId = (firstRetreat || firstHand) && secondField ? firstId : (secondRetreat || secondHand) && firstField ? secondId : null;
+        const incomingId = (firstRetreat || firstHand) && (secondField || secondBase >= 0) ? firstId
+          : (secondRetreat || secondHand) && (firstField || firstBase >= 0) ? secondId : null;
         const outgoingId = incomingId === firstId ? secondId : incomingId === secondId ? firstId : null;
         const outgoingField = outgoingId === firstId ? firstField : secondField;
         const incomingOwner = incomingId ? state.cards[incomingId]?.owner : undefined;
         const incomingFromHand = incomingId === firstId ? firstHand : incomingId === secondId ? secondHand : false;
-        if (!incomingId || !outgoingId || !outgoingField || incomingOwner !== outgoingField.controller) operationSucceeded = false;
+        const destination = outgoingField?.zone ?? "base";
+        const controller = outgoingField?.controller ?? (outgoingId === firstId ? firstBase : secondBase);
+        if (!incomingId || !outgoingId || incomingOwner === undefined || incomingOwner !== controller) operationSucceeded = false;
         else {
-          const outgoingClosure = retreatClosureCardIdsV2(state, [outgoingId]);
-          let swapped = incomingFromHand ? moveCardsToOwnerHandsV2(state, [outgoingId]) : retreatCardsV2(state, [outgoingId]);
-          const selected = new Set([incomingId]);
-          const players = swapped.players.map((player, seat) => {
-            const without = removeFromAllPlayerZones(player, selected);
-            return seat === incomingOwner ? { ...without, field: { ...without.field, [outgoingField.zone]: [incomingId] } } : without;
+          // This is simultaneous, not a normal return followed by placement.
+          // The outgoing card alone leaves. Its attachments stay in the slot.
+          entering = incomingId;
+          const returnZone = incomingFromHand ? "hand" : "retreat";
+          const players = state.players.map((player, seat) => {
+            const returned = player[returnZone].filter(id => id !== incomingId);
+            if (seat === state.cards[outgoingId].owner) returned.push(outgoingId);
+            const next = { ...player, [returnZone]: returned };
+            if (seat !== incomingOwner) return next;
+            return destination === "base"
+              ? { ...next, baseCards: player.baseCards.map(id => id === outgoingId ? incomingId : id) }
+              : { ...next, field: { ...player.field, [destination]: [incomingId] } };
           }) as GameStateV2["players"];
-          state = { ...swapped, players, usage: { ...swapped.usage, enteredThisTurn: [...swapped.usage.enteredThisTurn, incomingId] } };
-          if (incomingFromHand) events.push({ type: "CARDS_RETURNED_TO_HAND", cardIds: outgoingClosure });
-          else events.push({ type: "CARDS_RETREATED", cardIds: outgoingClosure, reason: "effect", fromFieldCardIds: [outgoingId], followedAttachmentCardIds: outgoingClosure.filter((id) => id !== outgoingId) });
-          events.push(
-            { type: "CARD_PLACED_FIELD_BY_EFFECT", actor: incomingOwner, cardId: incomingId, destination: outgoingField.zone, fromZone: incomingFromHand ? "hand" : "retreat", ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) },
-            { type: "CHARACTER_PLACED", actor: incomingOwner, cardId: incomingId, destination: outgoingField.zone, placementKind: "effect" },
-          );
+          state = { ...state, players };
+          if (incomingFromHand) events.push({ type: "CARDS_RETURNED_TO_HAND", cardIds: [outgoingId] });
+          else events.push({ type: "CARDS_RETREATED", cardIds: [outgoingId], reason: "effect", fromFieldCardIds: [outgoingId], previousControllers: { [outgoingId]: incomingOwner }, ...(destination === "base" ? {} : { fromFieldZones: { [outgoingId]: destination } }) });
+          const origin = operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {};
+          events.push(destination === "base"
+            ? { type: "CARDS_PLACED_IN_BASE", actor: incomingOwner, cardIds: [incomingId], face: "up", swap: true, ...origin }
+            : { type: "CARD_PLACED_FIELD_BY_EFFECT", actor: incomingOwner, cardId: incomingId, destination, fromZone: incomingFromHand ? "hand" : "retreat", ...origin });
+          events.push({ type: "CHARACTER_PLACED", actor: incomingOwner, cardId: incomingId, destination, placementKind: "effect" });
+        }
+      }
+      if (operationSucceeded) {
+        state = swapFieldStateV2(state, firstId, secondId, entering);
+        // Check the final set, so an outgoing UNIQUE does not block its own replacement.
+        const conflict = operation.cardIds.some(id => {
+          const actor = cardControllerV2(state, id);
+          if (actor === null) return false;
+          const faceUp = controlledFaceUpCardsV2(state, actor);
+          return faceUp.includes(id) && conflictsWithUniqueV2(state, actor, id, faceUp);
+        });
+        if (conflict) {
+          validationIssues.push(uniqueConflict);
+          state = beforeSwap;
+          events.length = eventOffset;
+          operationSucceeded = false;
         }
       }
     } else if (operation.kind === "ADD_MODIFIER") {
       state = {
         ...state,
-        modifiers: [...state.modifiers.filter((item) => item.id !== operation.modifier.id), operation.modifier],
+        // 301.41.a/k: a replacement ends earlier non-continuous adjustments to this stat only.
+        modifiers: [...state.modifiers.filter(item => item.id !== operation.modifier.id
+          && !(operation.modifier.mode === "replace" && item.targetCardId === operation.modifier.targetCardId
+            && item.type === operation.modifier.type && item.duration !== "while_source_present")), operation.modifier],
       };
     } else if (operation.kind === "REMOVE_MODIFIER") {
       state = { ...state, modifiers: state.modifiers.filter((item) => item.id !== operation.modifierId) };
@@ -824,6 +915,12 @@ export function applyAtomicOperationsV2(
     } else if (operation.kind === "ATTACH") {
       const hostIsFaceUp = state.players.some((player) => player.baseCards.includes(operation.hostCardId) || Object.values(player.field).flat().includes(operation.hostCardId));
       if (hostIsFaceUp && !Object.values(state.attachments).flat().includes(operation.hostCardId)) {
+        // A former host becoming an attachment is no longer a character (301.25.l).
+        const followers = retreatClosureCardIdsV2(state, state.attachments[operation.cardId] ?? []);
+        if (followers.length) {
+          state = retreatCardsV2(state, followers);
+          events.push({ type: "CARDS_RETREATED", reason: "effect", cardIds: followers, followedAttachmentCardIds: followers });
+        }
         const selected = new Set([operation.cardId]);
         const players = state.players.map((player) => removeFromAllPlayerZones(player, selected)) as GameStateV2["players"];
         const attachments = Object.fromEntries(
@@ -834,13 +931,14 @@ export function applyAtomicOperationsV2(
         events.push({ type: "CARD_ATTACHED", cardId: operation.cardId, hostCardId: operation.hostCardId, ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) });
       } else operationSucceeded = false;
     } else if (operation.kind === "DETACH") {
-      const playerIndex = state.cards[operation.cardId]?.owner;
-      if (playerIndex !== undefined) {
+      const playerIndex = operation.destination === "hand" || operation.destination === "retreat"
+        ? state.cards[operation.cardId]?.owner : cardControllerV2(state, operation.cardId);
+      if (playerIndex != null) {
         const attached = Object.values(state.attachments).some((ids) => ids.includes(operation.cardId));
         const fieldDestination = (["vanguard", "flankLeft", "flankRight", "rear"] as const).find((zone) => zone === operation.destination);
         const capacity = operation.destination !== "base" || state.players[playerIndex].baseCards.length + state.players[playerIndex].baseCovered.length < 6;
         const destinationOpen = !fieldDestination || state.players[playerIndex].field[fieldDestination].length === 0;
-        if (!attached || !capacity || !destinationOpen) {
+        if (!attached || !capacity || !destinationOpen || !canMoveByEffect(state, operation.cardId)) {
           operationSucceeded = false;
         } else {
         const player = state.players[playerIndex];
@@ -855,6 +953,7 @@ export function applyAtomicOperationsV2(
           Object.entries(state.attachments).map(([host, cards]) => [host, cards.filter((id) => id !== operation.cardId)]),
         );
         state = { ...state, players, attachments };
+        if (destination === "hand" || destination === "retreat") state = resetFieldStateV2(state, new Set([operation.cardId]));
         events.push({ type: "CARD_DETACHED", cardId: operation.cardId, destination: operation.destination });
         }
       } else operationSucceeded = false;
@@ -905,8 +1004,13 @@ export function applyAtomicOperationsV2(
       state = { ...state, usage: { ...state.usage, attackBlockedCardIds: [...new Set([...(state.usage.attackBlockedCardIds ?? []), operation.cardId])] } };
       events.push({ type: "CARD_ATTACK_FORBIDDEN", cardId: operation.cardId, ...(operation.sourceCardId ? { sourceCardId: operation.sourceCardId } : {}) });
     }
-    if (operationSucceeded) events.push(...valueChangeEventsV2(valuesBefore, state, operationSourceCardIdV2(operation)));
-    const checked = applyStateBasedActionsV2(state, operationSourceCardIdV2(operation));
+    // Resolve every unprotected member of a group, but a partial payment
+    // cannot unlock an "If you do" clause.
+    const partial = "cardIds" in requestedOperation && "cardIds" in operation
+      && requestedOperation.cardIds.length !== operation.cardIds.length;
+    if (operationSucceeded) events.push(...valueChangeEventsV2(valuesBefore, state, operationSourceCardIdV2(operation), adjustmentOnly));
+    const checked = applyStateBasedActionsV2(state, operationSourceCardIdV2(operation),
+      operation.kind === "ADD_MODIFIER" && operation.modifier.type === "power" ? operation.modifier.targetCardId : undefined);
     state = checked.state;
     events.push(...checked.events);
     trace.push({
@@ -916,8 +1020,9 @@ export function applyAtomicOperationsV2(
       emittedEvents: events.slice(eventOffset).map((event) => event.type),
       gameFinished: state.status === "finished",
       succeeded: operationSucceeded,
+      ...(partial && operationSucceeded ? { partial: true } : {}),
     });
-    previousSucceeded = operationSucceeded;
+    previousSucceeded = operationSucceeded && !partial;
     if (state.status === "finished") break;
   }
   return { state, events, trace };

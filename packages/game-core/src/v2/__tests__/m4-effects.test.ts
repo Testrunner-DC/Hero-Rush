@@ -21,6 +21,7 @@ import {
   validateStateInvariantsV2,
   validateAtomicOperationsV2,
 } from "../index";
+import { eventOf } from "../effects/selectors";
 import type { AcceptedJournalEntryV2, CreateGameInputV2, GameCommandV2, GameStateV2, PlayerIndex } from "../index";
 
 function definition(id: string, type: 1 | 2): Card {
@@ -197,6 +198,22 @@ describe("304.1 同一时点的嵌套触发", () => {
     chain.checkReplay();
   });
 
+  it("304.1.g.4 规则展示不触发卡效且旧回放中的真实展示仍获得同一个触发编号", () => {
+    const state = actionState();
+    const actor = state.activePlayer;
+    const [source] = state.players[actor].hand;
+    registerEffectV2({
+      cardNo: state.cards[source].cardNo, effectId: "on-reveal", trigger: "CARDS_REVEALED", sourceZones: ["hand"],
+      buildOperations: () => [],
+    });
+    const reveal = { type: "CARDS_REVEALED" as const, cards: [{ instanceId: source, definitionId: state.cards[source].definitionId }] };
+    const notice = { ...reveal, presentationOnly: true as const };
+    const legacy = collectTriggeredEffectsV2(state, [reveal]);
+    expect(legacy).toHaveLength(1);
+    expect(collectTriggeredEffectsV2(state, [notice])).toEqual([]);
+    expect(collectTriggeredEffectsV2(state, [notice, reveal])).toEqual(legacy);
+  });
+
   it.each([true, false])("循环触发拒绝整条命令，原对局与哈希不变（选发 %s）", optional => {
     const initial = actionState();
     const actor = initial.activePlayer;
@@ -315,7 +332,9 @@ describe("V2 M4 效果运行时骨架", () => {
       { kind: "MOVE_BATTLE_BASE", cardId: id, destination: "rear" },
     ]);
     expect(placed.state.usage.enteredThisTurn).toEqual([id]);
-    expect(placed.trace.map(step => step.succeeded)).toEqual([true, true, true, false]);
+    expect(placed.trace.map(step => step.succeeded)).toEqual([true, true, true, true]);
+    expect(placed.state.usage.movedCardIds).toEqual([]);
+    expect(placed.state.players[actor].field.rear).toEqual([id]);
     expect(placed.events.filter(e => e.type === "CHARACTER_PLACED")).toEqual([
       { type: "CHARACTER_PLACED", actor, cardId: id, destination: "base", placementKind: "effect" },
     ]);
@@ -415,7 +434,7 @@ describe("V2 M4 效果运行时骨架", () => {
     expect(result.state.players[1].hand).toEqual([...second.hand, other]);
     expect(result.events).toEqual([{ type: "CARDS_RETURNED_TO_HAND", cardIds: [other] }]);
     expect(result.trace).toMatchObject([
-      { kind, succeeded: true, emittedEvents: ["CARDS_RETURNED_TO_HAND"] },
+      { kind, succeeded: true, partial: true, emittedEvents: ["CARDS_RETURNED_TO_HAND"] },
       { kind, succeeded: false, validationIssues: ["目标免疫该角色卡效果"], emittedEvents: [] },
     ]);
   });
@@ -459,7 +478,10 @@ describe("V2 M4 效果运行时骨架", () => {
     expect(result.state.effects.queue).toEqual([]);
     expect(result.state.effects.resolving).toBe(false);
     expect(result.state.effects.resolvedEffectIds).toHaveLength(1);
-    expect(result.events.map((event) => event.type)).toEqual(["EFFECT_QUEUED", "EFFECT_PRESENTED", "EFFECT_RESOLVED"]);
+    expect(result.events.map((event) => event.type)).toEqual(["EFFECT_QUEUED", "CARDS_REVEALED", "EFFECT_PRESENTED", "EFFECT_RESOLVED"]);
+    expect(result.events[1]).toEqual({ type: "CARDS_REVEALED", presentationOnly: true, cards: [
+      { instanceId: sourceCardId, definitionId: state.cards[sourceCardId].definitionId },
+    ] });
     expect(result.events.find((event) => event.type === "EFFECT_PRESENTED")).toMatchObject({
       actor,
       sourceCardId,
@@ -489,6 +511,7 @@ describe("V2 M4 效果运行时骨架", () => {
     const requested = submit(state, actor, { type: "ACTIVATE_EFFECT", sourceCardId, effectId: "targeted-retreat" });
     expect(requested.ok).toBe(true);
     if (!requested.ok || requested.state.decision?.kind !== "EFFECT_TARGETS") return;
+    expect(requested.events.map(e => e.type)).toEqual(["EFFECT_TARGETS_REQUESTED"]);
     expectDecisionReconnectStable(requested.state, actor);
     expect(JSON.parse(JSON.stringify(requested.state.decision))).toEqual(requested.state.decision);
     const cancelled = submit(requested.state, actor, {
@@ -500,6 +523,7 @@ describe("V2 M4 效果运行时骨架", () => {
       expect(cancelled.state.decision).toBeNull();
       expect(cancelled.state.players[defender].field.vanguard).toContain(targetCardId);
       expect(cancelled.events).toContainEqual(expect.objectContaining({ type: "EFFECT_TARGETS_CANCELLED", effectId: "targeted-retreat" }));
+      expect(cancelled.events.map(e => e.type)).toEqual(["EFFECT_TARGETS_CANCELLED"]);
     }
     const before = hashStateV2(requested.state);
     const forged = submit(requested.state, actor, {
@@ -515,7 +539,12 @@ describe("V2 M4 效果运行时骨架", () => {
       cardIds: [targetCardId],
     });
     expect(resolved.ok).toBe(true);
-    if (resolved.ok) expect(resolved.state.players[defender].retreat).toContain(targetCardId);
+    if (resolved.ok) {
+      expect(resolved.state.players[defender].retreat).toContain(targetCardId);
+      expect(resolved.events.filter(e => e.type === "CARDS_REVEALED")).toEqual([
+        { type: "CARDS_REVEALED", presentationOnly: true, cards: [{ instanceId: sourceCardId, definitionId: state.cards[sourceCardId].definitionId }] },
+      ]);
+    }
   });
 
   it("每个原子操作后执行状态检查，战力降到 0 的角色立即锁定撤退", () => {
@@ -855,6 +884,26 @@ describe("V2 M4 效果运行时骨架", () => {
     });
     expect(answer("zone:vanguard")).toMatchObject({ ok: false, code: "INVALID_TARGET" });
     expect(answer("zone:rear").ok).toBe(true);
+  });
+
+  it("301.40 变更、撤销和重复修正不会当作新获得的增减，后续新加成有效", () => {
+    const s = actionState();
+    const p = s.players[s.activePlayer];
+    const target = p.hand.shift()!;
+    p.field.rear.push(target);
+    const change = (id: string, value: number, mode: "replace" | "delta" = "delta") => ({
+      kind: "ADD_MODIFIER" as const, modifier: { id, value, mode, sourceCardId: target, targetCardId: target,
+        type: "power" as const, duration: "turn" as const },
+    });
+    const out = applyAtomicOperationsV2(s, [
+      change("old", 500), change("old", 800), change("set", 3000, "replace"), change("later", 1000),
+      { kind: "REMOVE_MODIFIER", modifierId: "later" },
+    ]);
+    const deltas = out.events.filter(e => e.type === "CARD_VALUE_CHANGED");
+    expect(deltas.map(e => e.delta)).toEqual([500, 300, 1200, 1000, -1000]);
+    expect(deltas.filter(triggerEvent => eventOf({ triggerEvent }, "CARD_VALUE_CHANGED")).map(e => e.delta)).toEqual([500, 1000]);
+    expect(out.state.modifiers.map(m => m.id)).toEqual(["set"]);
+    expect(effectiveValueV2(out.state, target, "power")).toBe(3000);
   });
 
   it("数值层先应用替换值，再叠加增减值，且允许最终 R 为 0", () => {

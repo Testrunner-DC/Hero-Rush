@@ -5,7 +5,7 @@ export type CardInstanceIdV2 = string;
 export type DeckKindV2 = "main" | "rush";
 export type FieldZoneV2 = "vanguard" | "flankLeft" | "flankRight" | "rear";
 export type BattleBaseLocationV2 = FieldZoneV2 | "base";
-export type OfficialKeywordV2 = "counter" | "intercept" | "combo" | "assault" | "airRaid" | "unique";
+export type OfficialKeywordV2 = "counter" | "intercept" | "combo" | "assault" | "airRaid" | "unique" | "quickAttack" | "onslaught";
 
 export interface CardInstanceV2 {
   instanceId: CardInstanceIdV2;
@@ -33,6 +33,10 @@ export interface BattleContextV2 {
   cursor: number;
   flankOrderChosen?: boolean;
   attackerId: CardInstanceIdV2 | null;
+  /** Internal reference for ATTACK_TARGET_INVALIDATED after the attacker left play. */
+  departedAttackerId?: CardInstanceIdV2;
+  /** Internal holder of the first attack while victory triggers resolve. */
+  pendingComboCardId?: CardInstanceIdV2;
   target: AttackTargetV2 | null;
   attackedCardIds: CardInstanceIdV2[];
   priorityPlayer: PlayerIndex | null;
@@ -79,7 +83,7 @@ export type AtomicOperationV2 = (
   | { kind: "DISCARD_DECK_TOP"; actor: PlayerIndex; count: number }
   | { kind: "BANISH_DECK_TOP"; actor: PlayerIndex; count: number; sourceCardId?: CardInstanceIdV2 }
   | { kind: "REVEAL_RANDOM_HAND"; actor: PlayerIndex; count: number; sourceCardId?: CardInstanceIdV2 }
-  | { kind: "RETREAT_RANDOM_BASE_COVERED"; actor: PlayerIndex; sourceCardId?: CardInstanceIdV2 }
+  | { kind: "RETREAT_RANDOM_BASE_COVERED"; actor: PlayerIndex; count?: number; sourceCardId?: CardInstanceIdV2 }
   | { kind: "COVER_RANDOM_HAND"; actor: PlayerIndex; sourceCardId?: CardInstanceIdV2 }
   | { kind: "RETREAT"; cardIds: CardInstanceIdV2[]; sourceCardId?: CardInstanceIdV2; fromZone?: "void" }
   | { kind: "BANISH"; cardIds: CardInstanceIdV2[]; sourceCardId?: CardInstanceIdV2 }
@@ -91,10 +95,10 @@ export type AtomicOperationV2 = (
   | { kind: "MOVE_TO_DECK_BOTTOM"; cardId: CardInstanceIdV2 }
   | { kind: "MOVE_TO_DECK_TOP"; cardId: CardInstanceIdV2; sourceCardId?: CardInstanceIdV2 }
   | { kind: "MOVE_FIELD"; cardId: CardInstanceIdV2; destination: FieldZoneV2; sourceCardId?: CardInstanceIdV2 }
-  | { kind: "MOVE_BATTLE_BASE"; cardId: CardInstanceIdV2; destination: BattleBaseLocationV2 }
+  | { kind: "MOVE_BATTLE_BASE"; cardId: CardInstanceIdV2; destination: BattleBaseLocationV2; sourceCardId?: CardInstanceIdV2 }
   | { kind: "RETURN_TO_HAND"; cardIds: CardInstanceIdV2[] }
   | { kind: "MOVE_TO_HAND"; cardIds: CardInstanceIdV2[]; sourceCardId?: CardInstanceIdV2 }
-  | { kind: "SWAP_POSITIONS"; cardIds: [CardInstanceIdV2, CardInstanceIdV2]; sourceCardId?: CardInstanceIdV2 }
+  | { kind: "SWAP_POSITIONS"; cardIds: [CardInstanceIdV2, CardInstanceIdV2]; sourceCardId?: CardInstanceIdV2; requireAttachment?: boolean }
   | { kind: "ADD_MODIFIER"; modifier: ModifierStateV2 }
   | { kind: "REMOVE_MODIFIER"; modifierId: string }
   | { kind: "GRANT_KEYWORD"; grant: KeywordGrantStateV2 }
@@ -119,6 +123,7 @@ export type AtomicOperationV2 = (
 export type AtomicOperationKindV2 = AtomicOperationV2["kind"];
 
 export interface QueuedEffectV2 {
+  recheckHand?: true;
   id: string;
   sourceCardId: CardInstanceIdV2;
   controller: PlayerIndex;
@@ -200,6 +205,7 @@ export interface SummonDestinationDecisionV2 {
     cardId: CardInstanceIdV2;
     paymentCardIds: CardInstanceIdV2[];
     retreatedCardIds: CardInstanceIdV2[];
+    faceUpPaymentCardIds?: CardInstanceIdV2[];
     summonKind: "action" | "battle_response" | "turn_response";
   };
 }
@@ -291,6 +297,8 @@ export type FlowStateV2 =
   | {
       kind: "TURN_START";
       actor: PlayerIndex;
+      /** Start effects must finish before the compulsory draw. */
+      startProcessed?: true;
     }
   | {
       kind: "ACTION";
@@ -358,7 +366,7 @@ export type FlowStateV2 =
 export interface GameStateV2 {
   match: {
     matchId: string;
-    rulesetVersion: "1.02";
+    rulesetVersion: "1.04";
     cardDataVersion: string;
     engineVersion: string;
   };
@@ -382,6 +390,7 @@ export interface GameStateV2 {
   usage: {
     summonsThisTurn: [number, number];
     baseDeployedThisTurn: boolean;
+    /** Only the once-per-turn action. Effect moves emit BATTLE_BASE_MOVED independently. */
     movedCardIds: CardInstanceIdV2[];
     movementBlockedCardIds: CardInstanceIdV2[];
     /**
@@ -441,20 +450,21 @@ export interface CommandEnvelopeV2 {
 }
 
 export type GameEventV2 =
+  | { type: "TURN_STARTED"; actor: PlayerIndex }
   | { type: "MULLIGAN_SUBMITTED"; actor: PlayerIndex; replacedCount: number }
   | { type: "TURN_CARDS_DRAWN"; actor: PlayerIndex; count: number; sourceCardId?: CardInstanceIdV2; contextValue?: number }
   | { type: "CARDS_DISCARDED"; cardIds: CardInstanceIdV2[] }
-  | { type: "CARDS_RETREATED"; cardIds: CardInstanceIdV2[]; reason: "effect" | "state" | "battle" | "summon_payment"; fromFieldCardIds?: CardInstanceIdV2[]; fromFieldZones?: Partial<Record<CardInstanceIdV2, FieldZoneV2>>; followedAttachmentCardIds?: CardInstanceIdV2[]; sourceCardId?: CardInstanceIdV2 }
+  | { type: "CARDS_RETREATED"; cardIds: CardInstanceIdV2[]; reason: "effect" | "state" | "battle" | "summon_payment"; directTargetId?: CardInstanceIdV2; previousControllers?: Partial<Record<CardInstanceIdV2, PlayerIndex>>; fromFieldCardIds?: CardInstanceIdV2[]; fromFieldZones?: Partial<Record<CardInstanceIdV2, FieldZoneV2>>; followedAttachmentCardIds?: CardInstanceIdV2[]; sourceCardId?: CardInstanceIdV2 }
   | { type: "CARDS_BANISHED"; cardIds: CardInstanceIdV2[]; sourceCardId?: CardInstanceIdV2; fromRetreatCardIds?: CardInstanceIdV2[] }
-  | { type: "CARDS_REVEALED"; cards: Array<{ instanceId: CardInstanceIdV2; definitionId: string }>; sourceCardId?: CardInstanceIdV2 }
+  | { type: "CARDS_REVEALED"; presentationOnly?: true; cards: Array<{ instanceId: CardInstanceIdV2; definitionId: string }>; sourceCardId?: CardInstanceIdV2 }
   | { type: "CARDS_COVERED"; cardIds: CardInstanceIdV2[] }
   | { type: "BASE_CARD_FLIPPED"; actor: PlayerIndex; cardId: CardInstanceIdV2 }
-  | { type: "CARDS_PLACED_IN_BASE"; actor: PlayerIndex; cardIds: CardInstanceIdV2[]; face: "up" | "down"; sourceCardId?: CardInstanceIdV2 }
+  | { type: "CARDS_PLACED_IN_BASE"; actor: PlayerIndex; cardIds: CardInstanceIdV2[]; face: "up" | "down"; sourceCardId?: CardInstanceIdV2; swap?: true }
   | { type: "CARD_PLACED_FIELD_BY_EFFECT"; actor: PlayerIndex; cardId: CardInstanceIdV2; destination: FieldZoneV2; fromZone: "hand" | "field" | "base" | "retreat" | "void" | "deck" | "attachment" | "unknown"; sourceCardId?: CardInstanceIdV2 }
   | { type: "CARD_MOVED_TO_DECK_BOTTOM"; actor: PlayerIndex; cardId: CardInstanceIdV2 }
   | { type: "CARD_MOVED_TO_DECK_TOP"; actor: PlayerIndex; cardId: CardInstanceIdV2; sourceCardId?: CardInstanceIdV2 }
   | { type: "CARDS_RETURNED_TO_HAND"; cardIds: CardInstanceIdV2[] }
-  | { type: "CARD_VALUE_CHANGED"; sourceCardId: CardInstanceIdV2; targetCardId: CardInstanceIdV2; valueType: "power" | "range" | "level"; delta: number }
+  | { type: "CARD_VALUE_CHANGED"; sourceCardId: CardInstanceIdV2; targetCardId: CardInstanceIdV2; valueType: "power" | "range" | "level"; delta: number; adjustmentOnly?: true }
   | { type: "EFFECT_USE_MARKED"; key: string }
   | { type: "SUMMON_PAYMENT_FORBIDDEN"; cardId: CardInstanceIdV2 }
   | { type: "HIGH_LEVEL_SUMMON_PAYMENT_FORBIDDEN"; actor: PlayerIndex; minimumLevel: number }
@@ -469,7 +479,7 @@ export type GameEventV2 =
   | { type: "SUMMON_PAYMENT_CANCELLED"; actor: PlayerIndex; cardId: CardInstanceIdV2 }
   | { type: "CHARACTER_SUMMONED"; actor: PlayerIndex; cardId: CardInstanceIdV2; destination: BattleBaseLocationV2; paymentCardIds: CardInstanceIdV2[]; summonKind: "action" | "battle_response" | "turn_response" }
   | { type: "CHARACTER_PLACED"; actor: PlayerIndex; cardId: CardInstanceIdV2; destination: BattleBaseLocationV2; placementKind: "summon" | "effect" }
-  | { type: "BATTLE_BASE_MOVED"; actor: PlayerIndex; cardId: CardInstanceIdV2; from: BattleBaseLocationV2; destination: BattleBaseLocationV2 }
+  | { type: "BATTLE_BASE_MOVED"; actor: PlayerIndex; cardId: CardInstanceIdV2; from: BattleBaseLocationV2; destination: BattleBaseLocationV2; sourceCardId?: CardInstanceIdV2; swap?: true }
   | { type: "ACTION_PHASE_ENDED"; actor: PlayerIndex; next: "BATTLE_START" | "TURN_RESPONSE_START" }
   | { type: "BATTLE_PHASE_STARTED"; actor: PlayerIndex }
   | { type: "BATTLE_LAYOUT_SUBMITTED"; actor: PlayerIndex; order: FieldZoneV2[] }
@@ -479,8 +489,8 @@ export type GameEventV2 =
   | { type: "ATTACK_TARGET_INVALIDATED"; actor: PlayerIndex; attackerId: CardInstanceIdV2; canReselect: boolean }
   | { type: "PRIORITY_PASSED"; actor: PlayerIndex; scope: "battle" | "turn" }
   | { type: "CHARACTERS_RETREATED_BY_BATTLE"; cardIds: CardInstanceIdV2[] }
-  | { type: "CHARACTER_BATTLE_RESOLVED"; attackerId: CardInstanceIdV2; targetId: CardInstanceIdV2; winnerCardId: CardInstanceIdV2 | null; defeatedCardIds: CardInstanceIdV2[]; tied: boolean }
-  | { type: "BREACH_HIT"; attacker: PlayerIndex; attackerCardId: CardInstanceIdV2; defender: PlayerIndex; rushCardId: CardInstanceIdV2 }
+  | { type: "CHARACTER_BATTLE_RESOLVED"; attackingPlayer?: PlayerIndex; attackerId: CardInstanceIdV2; targetId: CardInstanceIdV2; winnerCardId: CardInstanceIdV2 | null; defeatedCardIds: CardInstanceIdV2[]; tied: boolean }
+  | { type: "BREACH_HIT"; attacker: PlayerIndex; attackerCardId: CardInstanceIdV2; defender: PlayerIndex; rushCardId: CardInstanceIdV2; rushCount?: 2 }
   | { type: "BATTLE_PHASE_ENDED"; actor: PlayerIndex }
   | { type: "TURN_RESPONSE_STARTED"; actor: PlayerIndex; priority: PlayerIndex }
   | { type: "END_TRIGGERS_PROCESSED"; actor: PlayerIndex }
@@ -501,7 +511,7 @@ export type GameEventV2 =
   | { type: "STATE_BASED_RETREAT"; cardIds: CardInstanceIdV2[] }
   | { type: "CARD_ATTACHED"; cardId: CardInstanceIdV2; hostCardId: CardInstanceIdV2; sourceCardId?: CardInstanceIdV2 }
   | { type: "CARD_MOVED_BY_EFFECT"; actor: PlayerIndex; cardId: CardInstanceIdV2; from: FieldZoneV2; destination: FieldZoneV2 }
-  | { type: "CARD_DETACHED"; cardId: CardInstanceIdV2; destination: "hand" | "retreat" | "base" | FieldZoneV2 }
+  | { type: "CARD_DETACHED"; cardId: CardInstanceIdV2; destination: "hand" | "retreat" | "base" | FieldZoneV2; swap?: true }
   | { type: "CARD_MOVE_FORBIDDEN"; cardId: CardInstanceIdV2; sourceCardId?: CardInstanceIdV2 }
   | { type: "DECK_CARDS_REORDERED"; actor: PlayerIndex; topCardIds: CardInstanceIdV2[]; bottomCardIds: CardInstanceIdV2[]; sourceCardId?: CardInstanceIdV2 }
   | { type: "KEYWORD_GRANTED"; sourceCardId: CardInstanceIdV2; targetCardId: CardInstanceIdV2; keyword: OfficialKeywordV2; grantId: string }

@@ -1,3 +1,8 @@
+/* Moving the face must not change the size or position of the hit target. */
+.hra-match [data-card-face] { pointer-events: none; }
+.hra-match :is([data-emphasis="payment"],[data-emphasis="response"]):not([data-selected]),
+[data-companion] > span:first-child { outline: 3px solid #0099ad; outline-offset: 1px; }
+.hra-match [data-emphasis="payment"][data-selected] { outline: 3px solid #ffce42; outline-offset: 2px; }
 /* Each comic accent has a finite lifetime. No full-board flashes or screen shake. */
 .hero-effect-presentation {
   --accent: #ffcb4b;
@@ -149,10 +154,10 @@
 [data-arena-motion="off"] .hra-result-heading::after { animation: none; }
 [data-arena-motion="off"] :is(.hero-effect-presentation-shine,.hero-effect-presentation-progress),
 [data-arena-motion="off"] .hra-result-heading::after { display: none; }
-[data-arena-motion="off"] [data-card-instance] { transition: none; }
+[data-arena-motion="off"] :is([data-card-id],[data-hand-edge] .transition-transform) { transition: none; }
 @media (prefers-reduced-motion: reduce) {
   .hra-tracer, .hra-pulse, .hero-effect-presentation-shine, .hero-effect-presentation-progress,
   .hra-result-heading::after { display: none; }
   .hra-result-sheet, [data-result] .hra-result-heading::after { animation: none; }
-  [data-arena-motion] [data-card-instance] { transition: none; }
+  [data-arena-motion] :is([data-card-id],[data-hand-edge] .transition-transform) { transition: none; }
 }

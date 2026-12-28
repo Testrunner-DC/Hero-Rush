@@ -1,4 +1,4 @@
-import { ThinkingClockV2 } from "./ThinkingClockV2.js";
+import { rankedActionLimitMs, ThinkingClockV2 } from "./ThinkingClockV2.js";
 import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -69,6 +69,7 @@ export class MatchRoomV2 {
   private readonly connections: ConnectionPortV2;
   private readonly kernel: KernelPortV2;
   private readonly clock: ThinkingClockV2;
+  private actionTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly input: CreateGameInputV2;
   private readonly disconnectGraceMs: number;
   private readonly disconnectGrace: [DisconnectGrace | null, DisconnectGrace | null] = [null, null];
@@ -98,6 +99,7 @@ export class MatchRoomV2 {
     cardDataVersion?: string;
     engineVersion?: string;
     disconnectGraceMs?: number;
+    rankedActionMs?: number;
     onFinished?: (matchId: string, fact: FinalizeMatchRecordV2["fact"]) => void;
     onTransactionPhase?: (phase: MatchTransactionPhaseV2, commandId: string) => void;
     onOperationalEvent?: (level: OperationalLevelV2, event: string, context?: OperationalContextV2) => void;
@@ -107,7 +109,8 @@ export class MatchRoomV2 {
     this.id = options.id;
     this.mode = options.mode;
     this.players = options.players;
-    this.clock = new ThinkingClockV2(Boolean(options.recovery));
+    this.clock = new ThinkingClockV2(Boolean(options.recovery),
+      this.mode === "ranked" ? options.rankedActionMs ?? rankedActionLimitMs() : 0);
     this.persistence = options.persistence;
     this.connections = options.connections;
     this.kernel = options.kernel ?? new GameCoreKernelPortV2();
@@ -212,9 +215,24 @@ export class MatchRoomV2 {
     return seat === 0 || seat === 1 ? seat : null;
   }
 
-  private syncClock() {
-    this.clock.sync(this.state, !this.shuttingDown && !this.ended && !this.frozenReason
+  private syncClock(enabled = true) {
+    if (this.actionTimer) clearTimeout(this.actionTimer);
+    this.actionTimer = null;
+    this.clock.sync(this.state, enabled && !this.shuttingDown && !this.ended && !this.frozenReason
       && this.players.every(player => player.connection !== null));
+    const { running, actionRemainingMs } = this.clock.read();
+    if (running === null || actionRemainingMs === undefined) return;
+    const timer = setTimeout(() => {
+      // Serialize with command persistence. A command already in the queue can
+      // legitimately hand priority to the opponent before this callback runs.
+      this.processing = this.processing.then(async () => {
+        if (this.actionTimer !== timer) return;
+        if (this.clock.read().actionRemainingMs !== 0) return this.syncClock();
+        await this.finish(running === 0 ? 1 : 0, "action_timeout");
+      });
+    }, actionRemainingMs);
+    timer.unref();
+    this.actionTimer = timer;
   }
 
   async sendInitial(previousMatchId?: string): Promise<boolean> {
@@ -255,7 +273,14 @@ export class MatchRoomV2 {
     connection: ConnectionBindingV2,
     envelope: GameCommandEnvelopeV2Message,
   ): void {
+    // Check at admission as well, even when a delayed event loop has not yet
+    // dispatched the timeout. Commands received before expiry keep their order.
+    const expired = this.clock.read().actionRemainingMs === 0 ? this.actionTimer : null;
     this.processing = this.processing.then(async () => {
+      if (expired && expired === this.actionTimer) {
+        const { running } = this.clock.read();
+        if (running !== null) return this.finish(running === 0 ? 1 : 0, "action_timeout");
+      }
       const startedAt = performance.now();
       const revisionBefore = this.state.revision;
       try {
@@ -358,6 +383,17 @@ export class MatchRoomV2 {
 
   disconnect(seat: PlayerIndex, connection: ConnectionBindingV2): void {
     if (this.shuttingDown || !this.sameConnection(this.players[seat].connection, connection) || this.ended) return;
+    // A socket close after the budget is exhausted cannot convert a loss into
+    // disconnect grace. A previously queued commit may still change priority.
+    const { running, actionRemainingMs } = this.clock.read();
+    if (running !== null && actionRemainingMs === 0) {
+      const revision = this.state.revision;
+      this.processing = this.processing.then(() => {
+        if (revision === this.state.revision && !this.shuttingDown) {
+          return this.finish(running === 0 ? 1 : 0, "action_timeout");
+        }
+      });
+    }
     this.players[seat].connection = null;
     this.syncClock();
     const graceDeadline = this.ensureDisconnectTimer(seat);
@@ -402,7 +438,7 @@ export class MatchRoomV2 {
 
   async prepareForShutdown(): Promise<void> {
     this.shuttingDown = true;
-    this.clock.sync(this.state, false);
+    this.syncClock(false);
     this.clearRoomTimers();
     this.players[0].connection = null;
     this.players[1].connection = null;
@@ -471,7 +507,7 @@ export class MatchRoomV2 {
       command: envelope.command,
       stateHash: result.stateHash,
     };
-    this.clock.sync(this.state, false);
+    this.syncClock(false);
     const nextJournal = [...this.journal, journalEntry];
     const terminal = result.state.status === "finished"
       ? this.buildFinalization(result.state, result.stateHash, nextJournal, result.state.winner, "game_rule")
@@ -699,7 +735,7 @@ export class MatchRoomV2 {
 
   private freeze(reason: string, rejectedSeat?: PlayerIndex): void {
     this.frozenReason = reason;
-    this.clock.sync(this.state, false);
+    this.syncClock(false);
     for (const seat of [0, 1] as const) {
       if (seat === rejectedSeat) continue;
       this.sendTo(seat, {
@@ -749,7 +785,7 @@ export class MatchRoomV2 {
     reason: Exclude<MatchFinishReasonV2, "game_rule">,
   ): Promise<void> {
     if (this.ended || this.frozenReason || this.initializationError) return;
-    this.clock.sync(this.state, false);
+    this.syncClock(false);
     const stateHash = this.kernel.hash(this.state);
     const finalization = this.buildFinalization(
       this.state,

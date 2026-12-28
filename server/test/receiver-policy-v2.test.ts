@@ -4,6 +4,17 @@ import { playerEventsV2, publicReplayEventsV2 } from "../src/facts/matchFactsV2.
 import { RECEIVER_PERMISSION_MATRIX_V2, ReceiverAccessPolicyV2 } from "../src/access/receiverPolicyV2.js";
 
 describe("P11 receiver access policy", () => {
+  it("a covered card is visible only to the current base controller", () => {
+    const state = {
+      cards: { borrowed: { owner: 1 } },
+      players: [{ baseCovered: ["borrowed"] }, { baseCovered: [] }],
+    } as unknown as GameStateV2;
+    const events: GameEventV2[] = [{ type: "CARDS_COVERED", cardIds: ["borrowed"] }];
+    expect(playerEventsV2(events, 0, state)).toEqual(events);
+    expect(playerEventsV2(events, 1, state)).toEqual([{ type: "CARDS_COVERED", cardIds: [""] }]);
+    expect(publicReplayEventsV2(events)).toEqual([]);
+  });
+
   it("only the answering seat sees trigger order or skipped options, including nested IDs", () => {
     const state = {
       players: [0, 1].map(() => ({ hand: [], baseCovered: [], deck: [], rushDeck: [] })),
@@ -29,7 +40,60 @@ describe("P11 receiver access policy", () => {
     const before = structuredClone(events);
     expect(playerEventsV2(events, 0, state)).toEqual([...privateEvents, presented]);
     expect(playerEventsV2(events, 1, state)).toEqual([presented]);
-    expect(publicReplayEventsV2(events)).toEqual([presented]);
+    const { sourceCardId, ...publicPresentation } = presented;
+    expect(publicReplayEventsV2(events)).toEqual([publicPresentation]);
+    expect(events).toEqual(before);
+  });
+
+  it("301.22.d and 304 reveal faces without a cross-zone handle, even when the source is also revealed", () => {
+    const state = {
+      players: [0, 1].map(seat => ({ hand: seat ? ["hidden-hand"] : [], baseCovered: seat ? ["hidden-cover"] : [],
+        deck: seat ? ["hidden-top"] : [], rushDeck: [] })),
+    } as unknown as GameStateV2;
+    const sourceCardId = "hidden-hand";
+    const events: GameEventV2[] = [
+      { type: "EFFECT_TARGETS_SELECTED", actor: 1, sourceCardId, effectId: "play", targetCardIds: ["hidden-cover"] },
+      { type: "CARDS_REVEALED", presentationOnly: true, cards: [{ instanceId: sourceCardId, definitionId: "hand-print" }] },
+      { type: "EFFECT_PRESENTED", actor: 1, sourceCardId, definitionId: "hand-print", effectId: "play", effectLabel: "Play", activation: "action" },
+      { type: "CARDS_REVEALED", cards: [{ instanceId: "hidden-cover", definitionId: "covered-print" }] },
+      { type: "CARDS_REVEALED", sourceCardId, cards: [
+        { instanceId: "hidden-hand", definitionId: "hand-print" }, { instanceId: "hidden-top", definitionId: "deck-print" },
+      ] },
+      { type: "TURN_CARDS_DRAWN", actor: 1, count: 1, sourceCardId },
+    ];
+    const before = structuredClone(events);
+    for (const batch of [playerEventsV2(events, 0, state), publicReplayEventsV2(events)]) {
+      expect(JSON.stringify(batch)).not.toMatch(/hidden-|instanceId|sourceCardId/);
+      expect(batch.filter(e => e.type === "CARDS_REVEALED")).toEqual([
+        { type: "CARDS_REVEALED", presentationOnly: true, cards: [{ definitionId: "hand-print" }] },
+        { type: "CARDS_REVEALED", cards: [{ definitionId: "covered-print" }] },
+        { type: "CARDS_REVEALED", cards: [{ definitionId: "hand-print" }, { definitionId: "deck-print" }] },
+      ]);
+      expect(batch).toContainEqual(expect.objectContaining({ type: "EFFECT_PRESENTED", definitionId: "hand-print" }));
+    }
+    expect(playerEventsV2(events, 1, state)).toContainEqual(events[2]);
+    expect(events).toEqual(before);
+  });
+
+  it("a formerly visible source returning to hand cannot be followed through a detach or grant key", () => {
+    const state = {
+      players: [0, 1].map(seat => ({ hand: seat ? ["private-source"] : [], baseCovered: [], deck: [], rushDeck: [] })),
+    } as unknown as GameStateV2;
+    const sourceCardId = "private-source";
+    const grantId = "promo:" + sourceCardId + ":combo:host";
+    const events: GameEventV2[] = [
+      { type: "EFFECT_PRESENTED", sourceCardId, definitionId: "print", actor: 1, effectLabel: "Combo", effectId: "combo", activation: "trigger" },
+      { type: "KEYWORD_GRANTED", keyword: "combo", grantId, sourceCardId, targetCardId: "host" },
+      { type: "CARD_EFFECTS_COPIED", grantId, sourceCardId, targetCardId: "host", copiedFromCardId: sourceCardId, copiedCardNo: "SD01-001" },
+      { type: "CARD_DETACHED", cardId: sourceCardId, destination: "hand" },
+      { type: "KEYWORD_REMOVED", keyword: "combo", grantId },
+    ];
+    const before = structuredClone(events);
+    const other = playerEventsV2(events, 0, state);
+    expect(JSON.stringify(other)).not.toContain(sourceCardId);
+    expect(other).toHaveLength(events.length);
+    expect(other[1]).toMatchObject({ keyword: "combo", targetCardId: "host" });
+    expect(playerEventsV2(events, 1, state)).toContainEqual(events[3]);
     expect(events).toEqual(before);
   });
 

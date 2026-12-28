@@ -81,7 +81,7 @@ exports[`P1 交互恢复黄金夹具 > 可选效果检查点可分别恢复后�
       "unknownVersionPolicy": "fail-closed",
       "version": 1,
     },
-    "stateHash": "e1e08e237084af99",
+    "stateHash": "3ac0895d19399b37",
     "stateHashContract": {
       "algorithm": "canonical-json-dual-fnv1a-32",
       "digestEncoding": "lowercase-hex-16",
@@ -102,7 +102,7 @@ exports[`P1 交互恢复黄金夹具 > 可选效果检查点可分别恢复后�
       "kind": "ACTION",
     },
     "revision": 5,
-    "stateHash": "44382fe6faa6177f",
+    "stateHash": "5b951b58f157a231",
   },
   "skipped": {
     "decision": null,
@@ -114,7 +114,7 @@ exports[`P1 交互恢复黄金夹具 > 可选效果检查点可分别恢复后�
       "kind": "ACTION",
     },
     "revision": 5,
-    "stateHash": "3cd18b90b3c69106",
+    "stateHash": "718ce0cef186480c",
   },
 }
 `;
@@ -244,7 +244,7 @@ exports[`P1 交互恢复黄金夹具 > 同时触发排序检查点恢复后保�
       "unknownVersionPolicy": "fail-closed",
       "version": 1,
     },
-    "stateHash": "930bd0ce5e230b23",
+    "stateHash": "fded665443db17ad",
     "stateHashContract": {
       "algorithm": "canonical-json-dual-fnv1a-32",
       "digestEncoding": "lowercase-hex-16",
@@ -271,7 +271,7 @@ exports[`P1 交互恢复黄金夹具 > 同时触发排序检查点恢复后保�
       "kind": "ACTION",
     },
     "revision": 5,
-    "stateHash": "c650ad22f3e1814a",
+    "stateHash": "01ec927cd0f7dbe4",
   },
   "submittedOrder": [
     "trigger:4:0:1",
@@ -308,7 +308,7 @@ exports[`P1 交互恢复黄金夹具 > 回合应对检查点跨两次恢复后�
       "unknownVersionPolicy": "fail-closed",
       "version": 1,
     },
-    "stateHash": "ab58b5d8bd9a2b15",
+    "stateHash": "74748b4ac01f8c8f",
     "stateHashContract": {
       "algorithm": "canonical-json-dual-fnv1a-32",
       "digestEncoding": "lowercase-hex-16",
@@ -326,7 +326,7 @@ exports[`P1 交互恢复黄金夹具 > 回合应对检查点跨两次恢复后�
       "priority": 0,
     },
     "revision": 4,
-    "stateHash": "0152b1eeec5f23cb",
+    "stateHash": "f2c84c64665ce059",
   },
   "nextActor": 1,
   "nextTurn": 2,
@@ -344,7 +344,7 @@ exports[`P1 交互恢复黄金夹具 > 回合应对检查点跨两次恢复后�
       "kind": "ACTION",
     },
     "revision": 9,
-    "stateHash": "06638cf85d2eb629",
+    "stateHash": "3756f196eddc826b",
   },
 }
 `;
@@ -361,7 +361,7 @@ exports[`P1 交互恢复黄金夹具 > 目标选择检查点可分别恢复后�
       "kind": "ACTION",
     },
     "revision": 5,
-    "stateHash": "ec2af81fa1e661c2",
+    "stateHash": "3fa9b51996ab02ac",
   },
   "checkpoint": {
     "actorActions": [
@@ -421,7 +421,7 @@ exports[`P1 交互恢复黄金夹具 > 目标选择检查点可分别恢复后�
       "unknownVersionPolicy": "fail-closed",
       "version": 1,
     },
-    "stateHash": "b6841a57f0f69332",
+    "stateHash": "92385f89705d9f7c",
     "stateHashContract": {
       "algorithm": "canonical-json-dual-fnv1a-32",
       "digestEncoding": "lowercase-hex-16",
@@ -433,6 +433,7 @@ exports[`P1 交互恢复黄金夹具 > 目标选择检查点可分别恢复后�
     "eventTypes": [
       "EFFECT_TARGETS_SELECTED",
       "EFFECT_QUEUED",
+      "CARDS_REVEALED",
       "EFFECT_PRESENTED",
       "CARDS_RETREATED",
       "EFFECT_RESOLVED",
@@ -442,7 +443,7 @@ exports[`P1 交互恢复黄金夹具 > 目标选择检查点可分别恢复后�
       "kind": "ACTION",
     },
     "revision": 5,
-    "stateHash": "e6afd90f460b490c",
+    "stateHash": "9fc059d54af4fe9e",
   },
   "targetRetreated": true,
 }

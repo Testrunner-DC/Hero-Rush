@@ -5,7 +5,7 @@ import { readEnglishMetadata } from "./english_catalog_cache.mjs";
 
 // Compare fields, headings and reviewed fingerprints. Never fetch art or retain rule paragraphs.
 const { cards } = JSON.parse(await readFile(new URL("../public/cards.json", import.meta.url), "utf8"));
-const expectedDigest = "f5ed7574611b90a439e44c5d7691aba854dcf2e711dffca545e64758b0c9626f";
+const expectedDigest = "42d88590957a5e8a71af62dcda2f808b8cf1201d37bc59e537da8e02097d09cf";
 const rules = new Map();
 for (const card of cards.filter(item => item.card_type === 1)) {
   const row = [card.cost, card.attribute, Number(card.power), card.r, card.abilityKinds];
@@ -28,7 +28,9 @@ if (process.argv.includes("--online") || process.argv.includes("--offline")) {
   const conflicts = reviewPrintExceptions(upstream);
   for (const [id, local] of sorted) {
     const variants = upstream.get(id.replace(/（[金银]）$/, "")) ?? [];
-    const same = (row) => JSON.stringify(row) === JSON.stringify(local);
+    // The cached scraper did not recognize the bracketed BLOCK on CB01-005.
+    const same = row => JSON.stringify(id === "CB01-005" && row[4] === "TRIG,COUNTER·ACTI"
+      ? [...row.slice(0, 4), "BLOCK," + row[4]] : row) === JSON.stringify(local);
     // SP01-009 MR currently lacks the SR's TRIG line. Check the precise exception, not a blanket skip.
     if (!variants.some(v => same(v.row))) conflicts.push(id);
     for (const { rarity, row } of variants) {

@@ -76,7 +76,12 @@ def main() -> int:
         if path.is_file() and path.suffix.lower() in SUPPORTED_IMAGE_EXTENSIONS
     )
     image_names = {path.name for path in image_paths}
-    referenced_images = {Path(card["image_url"]).name for card in cards}
+    referenced_images = {Path(card["image_url"]).name for card in cards if not card.get("archiveFace")}
+    pinned = [card for card in cards if card.get("archiveFace")]
+    if pinned:
+        from card_asset_release import pinned_english_face, DEFAULT_ASSET_ROOT
+        check(all(pinned_english_face(DEFAULT_ASSET_ROOT, c).is_file() for c in pinned),
+              "all pinned English originals match the reviewed hashes")
     invalid_references = sorted(
         name
         for name in referenced_images

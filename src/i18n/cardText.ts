@@ -5,6 +5,7 @@ import bp01a from "./cards/bp01a";
 import bp01b from "./cards/bp01b";
 import sp01a from "./cards/sp01a";
 import sp01b from "./cards/sp01b";
+import { reprintNumbers as reprints } from "@hero-rush/game-core/client";
 import starter from "./cards/starter";
 
 type Summary = readonly [enName: string, en: string, thName: string, th: string];
@@ -38,12 +39,13 @@ export function cardTextFor(locale: Locale, card: Card) {
   if (card.card_type === 2) {
     return { name: locale === "th" ? "รัชพอยต์" : locale === "zh" ? "冲击卡" : "Rush Point", effect: "", englishEffect: "", language: locale };
   }
-  const row = summaries[summaryRefs[card.card_no] ?? card.card_no];
+  const original = (reprints as Record<string, string>)[card.card_no] ?? card.card_no;
+  const row = summaries[summaryRefs[original] ?? original];
   const englishEffect = row?.[1] ?? "";
   if (locale === "zh" || !row) return {
     language: "zh" as const, name: card.name, effect: card.abilityKinds === "" ? "" : card.effect, englishEffect,
   };
-  const englishName = card.card_no === "SD03-014" ? "[Freedom Watcher] New Captain America" : row[0];
+  const englishName = original === "SD03-014" ? "[Freedom Watcher] New Captain America" : row[0];
   return { language: locale, name: locale === "en" ? englishName : row[2], effect: locale === "en" ? englishEffect : row[3], englishEffect };
 }
 

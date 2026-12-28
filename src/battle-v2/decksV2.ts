@@ -2,6 +2,8 @@ import type { Card, CardDatabase, Deck } from "@hero-rush/game-core";
 import { deckEntriesToCardIds, getRushCardIds } from "@hero-rush/game-core/client";
 import { inspectMainDeck, validRushSelection } from "../utils/deckBuilding";
 import { loadStarters } from "../features/decks/starters";
+import { eligibleDeckMap } from "../features/decks/deckPrints";
+import type { CardVariantAccess } from "../utils/cardVariants";
 
 export interface BattleDeckOptionV2 {
   id: string;
@@ -54,11 +56,14 @@ export async function loadOfficialBattleDecksV2(db: CardDatabase): Promise<Battl
   });
 }
 
-export function localBattleDecksV2(db: CardDatabase, cardMap: Map<string, Card>, decks: readonly Deck[]): BattleDeckOptionV2[] {
+export function localBattleDecksV2(db: CardDatabase, cardMap: Map<string, Card>, decks: readonly Deck[], access?: CardVariantAccess): BattleDeckOptionV2[] {
   return decks.map((deck): BattleDeckOptionV2 => {
     const info = inspectMainDeck(deck.main_deck, cardMap);
-    const mainDeck = info.allValid ? deckEntriesToCardIds(deck.main_deck, cardMap) : [];
-    const rushDeck = info.allValid ? resolveRush(db, deck, cardMap) : [];
+    const map = info.allValid && access?.canUsePremiumVariants
+      ? eligibleDeckMap(db, cardMap, [...deck.main_deck, ...(Array.isArray(deck.rush_deck) ? deck.rush_deck : [])], access)
+      : cardMap;
+    const mainDeck = info.allValid ? deckEntriesToCardIds(deck.main_deck, map) : [];
+    const rushDeck = info.allValid ? resolveRush(db, deck, map) : [];
     const problem = info.invalidEntry ? "entry" : !info.mainValid ? "size" : !info.colorValid ? "colors"
       : !info.nameValid ? "copies" : rushDeck.length !== 9 ? "rush" : undefined;
     return {

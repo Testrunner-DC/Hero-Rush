@@ -16,7 +16,7 @@ export function countEmbeddedDimensions(capabilities) {
 }
 
 function indexBaseline(payload) {
-  if (payload?.contractVersion !== 1 || payload.rulesetVersion !== "1.02" || !hasText(payload.changeId)
+  if (payload?.contractVersion !== 1 || payload.rulesetVersion !== "1.04" || !hasText(payload.changeId)
     || !Array.isArray(payload.capabilities) || !payload.capabilities.length) {
     throw new Error("版本、变更 ID 或能力列表无效");
   }

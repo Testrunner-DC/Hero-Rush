@@ -7,6 +7,7 @@ import PlayerBoardV2, { CardActionMenu, ZoneContentsModal } from "../components/
 import MulliganPanelV2 from "../components/battle-v2/MulliganPanelV2";
 import { battlePrompt } from "../i18n/battle";
 import { LocaleProvider, translator } from "../i18n/locale";
+import { companionChoices, unavailableHint } from "../features/battle/presentation/selectionFeedbackV2";
 import { effectDestinations, effectOptionLabels, effectSelectionAnswer, effectSelectionReady, hiddenBaseChoices, moveTrigger, toggleEffectSelection, triggerPanelKey, zoneEffectActions } from "../features/battle/presentation/decisionPresentationV2";
 import {
   authoritativeEffectNameV2,
@@ -37,7 +38,7 @@ describe("authoritative effect presentation", () => {
       field: { vanguard: [], flankLeft: [], flankRight: [], rear: [] }, attackedCardIds: [], exhaustedCardIds: [],
     };
     return {
-      matchId: "match", rulesetVersion: "1.02", engineVersion: "test", revision: 1, stateHash: "test",
+      matchId: "match", rulesetVersion: "1.04", engineVersion: "test", revision: 1, stateHash: "test",
       status: "playing", winner: null, viewer: 0, firstPlayer: 0, activePlayer: 0, turnNumber: 1,
       actionUsage: { summonsUsed: 0, summonLimit: 1, baseDeploymentsUsed: 0, baseDeploymentLimit: 1 },
       players: [player, { ...player }], flow: { kind: "ACTION", actor: 0 }, decisionCards: [], pendingDecision,
@@ -365,6 +366,23 @@ describe("authoritative effect presentation", () => {
     }
   });
 
+  it("BP01-094 offers a translated random mode without exposing individual backs", () => {
+    const mode = "mode:random-base:3";
+    const offered = { ...decision, min: 1, max: 1, choices: ["cost", mode], prompt: "选择敌方场上 1 张 Lv3 角色，或随机撤退敌方基地 3 张盖卡" };
+    const view = { pendingDecision: offered, decisionCards: [card] };
+    expect(effectSelectionAnswer(view, new Set([mode]))?.cardIds).toEqual([mode]);
+    expect(effectSelectionAnswer(view, new Set(["hidden:base:1"]))).toBeNull();
+    for (const locale of ["zh", "en", "th"] as const) {
+      const t = translator(locale);
+      const labels = effectOptionLabels(offered, [{ card, zone: "基地区", covered: false }], t);
+      expect(labels).toHaveLength(1);
+      const random = { zh: "随机", en: "random", th: "สุ่ม" }[locale];
+      expect(labels[0].label).toContain(random);
+      expect(battlePrompt(offered, t)).toContain(random);
+      expect(battlePrompt({ ...offered, prompt: "随机撤退敌方基地 3 张盖卡" }, t).toLowerCase()).toContain(random);
+    }
+  });
+
   it("keeps breach buttons distinct from cards, board locations and deck ordering", () => {
     const choices = ["cost", "zone:base", "breach:flankRight", "breach:flankLeft", "future:opaque"];
     const options = effectOptionLabels({ ...decision, choices }, [{ card, zone: "基地区", covered: false }], translator("en"));
@@ -379,6 +397,90 @@ describe("authoritative effect presentation", () => {
     expect([...toggleEffectSelection(attack, new Set(["breach:flankLeft"]), "cost")]).toEqual(["cost"]);
   });
 
+  it.each([
+    ["zh", "还需支付 2 级", "费用正好", "超出 1 级", "当前无可用应对", "选择应对", "不能用于本次号召支付", "等待对方应对", "选择可搭配的卡牌"],
+    ["en", "Need 2 more", "Exact cost", "Over by 1", "No counter available", "Choose a counter", "cannot pay for this call", "Waiting for your opponent", "Choose a matching card"],
+    ["th", "ขาดอีก 2 เลเวล", "จ่ายครบแล้ว", "เกิน 1 เลเวล", "ไม่มีการ์ดที่ใช้โต้กลับได้", "เลือกการ์ดโต้กลับ", "ใช้การ์ดนี้จ่ายค่าเรียกครั้งนี้ไม่ได้", "รอฝ่ายตรงข้าม", "เลือกการ์ดที่จับคู่กันได้"],
+  ] as const)("shows projected payment, counter and paired-choice feedback in %s", (locale, short, exact, over, pass, counter, unavailable, waiting, next) => {
+    const view = effectView({
+      kind: "SUMMON_PAYMENT", actor: 0, id: "pay", min: 1, max: 3, requiredLevel: 3,
+      choices: ["cost", "second", "third"], prompt: "",
+      continuation: { kind: "RESUME_SUMMON_PAYMENT", cardId: "summon", summonKind: "action" },
+    });
+    // None of these payments matches the cards' printed or effective level.
+    view.decisionCards = [{ ...card, paymentValue: 1 }, { ...card, instanceId: "second", paymentValue: 2 }, { ...card, instanceId: "third", paymentValue: 1 }];
+    const t = translator(locale);
+    vi.stubGlobal("document", { body: {} });
+    vi.stubGlobal("localStorage", { getItem: (key: string) => key === "hero-rush:locale" ? locale : null });
+    const render = (...ids: string[]) => renderToStaticMarkup(createElement(LocaleProvider, {
+      children: createElement(ActionPanelV2, {
+        view, narrow: true, selectedCardIds: new Set(ids), cardByDefinitionId: new Map(),
+        onToggleCard: vi.fn(), onClear: vi.fn(), onSubmit: vi.fn(),
+      }),
+    }));
+    try {
+      expect(render("cost")).toContain(short);
+      expect(render("cost")).toContain('disabled=""');
+      expect(render("cost", "second")).toContain(exact);
+      expect(render("cost", "second")).not.toContain('disabled=""');
+      expect(render("cost", "second", "third")).toContain(over);
+      expect(render("cost", "second", "stale")).toContain('disabled=""');
+      expect(unavailableHint(view, "other", new Set(), t)).toContain(unavailable);
+      expect(unavailableHint(view, "cost", new Set(["cost"]), t)).toBeUndefined();
+      view.pendingDecision = null;
+      view.decisionCards = [];
+      view.flow = { kind: "TURN_RESPONSE", actor: 1, priority: 1 };
+      expect(unavailableHint(view, "cost", new Set(), t)).toContain(waiting);
+      view.flow = { kind: "TURN_RESPONSE", actor: 0, priority: 0 };
+      expect(render()).toBe("");
+      view.availableActions = ["PASS_PRIORITY"];
+      expect(render()).toContain(pass);
+      view.legalActions = [{ type: "ACTIVATE_EFFECT", sourceCardId: "cost", effectIds: ["ability"] }];
+      expect(render()).toContain(counter);
+      expect(render()).not.toContain(pass);
+      view.pendingDecision = { ...decision, choiceKind: "card", choices: ["cost", "other"] };
+      view.decisionCards = [{ ...card, partnerChoices: ["other"] }, { ...card, instanceId: "other", partnerChoices: ["cost"] }];
+      view.players[0].void = view.decisionCards;
+      const paired = render("cost");
+      expect(paired).toContain(next);
+      expect(paired.match(/data-companion="true"/g)).toHaveLength(1);
+      expect(render("cost", "other")).not.toContain(next);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([["en", "Pay 2", "Counter"], ["zh", "支付 2", "应对"], ["th", "จ่าย 2", "โต้กลับ"]] as const)(
+    "marks only visible payment and response cards in %s", (locale, pay, counter) => {
+      const player = effectView(null).players[0];
+      player.baseCovered = [card];
+      player.baseCoveredCount = 1;
+      player.hand = [{ ...card, instanceId: "answer" }];
+      player.handCount = 1;
+      const render = (viewerOwnsBoard: boolean) => renderToStaticMarkup(createElement(LocaleProvider, {
+        children: createElement(PlayerBoardV2, {
+          db: { total_cards: 0, total_variants: 0, packages: [], attributes: {}, rarities: {}, cards: [], card_groups: {} },
+          player, playerSeat: 0, perspective: "self", viewerOwnsBoard, activeTurn: true, narrow: true,
+          cardByDefinitionId: new Map(), selectedCardIds: new Set(["cost"]), selectableCardIds: new Set(["cost", "answer"]),
+          cardEmphasis: new Map<string, { paymentValue: number } | "response">([["cost", { paymentValue: 2 }], ["answer", "response"]]),
+        }),
+      }));
+      vi.stubGlobal("localStorage", { getItem: (key: string) => key === "hero-rush:locale" ? locale : null });
+      try {
+        const own = render(true);
+        expect(own).toContain(pay);
+        expect(own).toContain('aria-description="' + counter + '"');
+        expect(own).toMatch(/data-card-id="cost"[^>]*aria-pressed="true"[^>]*data-emphasis="payment"/);
+        const hidden = render(false);
+        expect(hidden).not.toContain(pay);
+        expect(hidden).not.toContain('data-emphasis=');
+        expect(hidden).not.toContain('data-card-id=');
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
   it("replaces an incompatible partner and blocks a same-side answer", () => {
     const view = {
       pendingDecision: { ...decision, choices: ["a", "b", "c"], min: 2, max: 2, choiceKind: "card" as const },
@@ -386,10 +488,37 @@ describe("authoritative effect presentation", () => {
         ...card, instanceId, partnerChoices: instanceId === "c" ? ["a", "b"] : ["c"],
       })),
     };
+    expect(companionChoices(view, new Set(["a"]))).toEqual(new Set(["c"]));
+    expect(companionChoices(view, new Set(["c"]))).toEqual(new Set(["a", "b"]));
+    expect(companionChoices({ ...view, decisionCards: [{ ...card, instanceId: "a", partnerChoices: [] }] }, new Set(["a"]))).toEqual(new Set());
+    expect(companionChoices(view, new Set(["a", "b"]))).toBeUndefined();
     expect(effectSelectionAnswer(view, new Set(["a", "b"]))).toBeNull();
     const changed = toggleEffectSelection(view, new Set(["a"]), "b");
     expect([...changed]).toEqual(["b"]);
     expect(effectSelectionAnswer(view, toggleEffectSelection(view, changed, "c"))?.cardIds).toEqual(["b", "c"]);
+  });
+
+  it("only offers the post-payment slot with the matching follow-up when applicable", () => {
+    const view = {
+      pendingDecision: { ...decision, min: 2, max: 3, choices: ["cost", "other", "target", "zone:rear", "zone:vanguard"] },
+      decisionCards: [
+        { ...card, instanceId: "cost", placementOptions: [["cost", "target", "zone:rear"]] },
+        { ...card, instanceId: "other", placementOptions: [["other", "zone:vanguard"]] },
+        { ...card, instanceId: "target", placementOptions: [] },
+      ],
+    };
+    expect(effectDestinations(view, new Set(["cost"]))).toEqual([]);
+    expect(companionChoices(view, new Set(["cost"]))).toEqual(new Set(["target"]));
+    expect(companionChoices(view, new Set(["target"]))).toEqual(new Set(["cost"]));
+    expect(companionChoices(view, new Set(["other"]))).toBeUndefined();
+    const pair = toggleEffectSelection(view, new Set(["target"]), "cost");
+    expect(effectDestinations(view, pair)).toEqual(["rear"]);
+    expect(effectSelectionReady(view, pair)).toBe(false);
+    const complete = toggleEffectSelection(view, pair, "zone:rear");
+    expect(effectSelectionReady(view, complete)).toBe(true);
+    const change = toggleEffectSelection(view, complete, "other");
+    expect([...change]).toEqual(["other"]);
+    expect(effectSelectionReady(view, toggleEffectSelection(view, change, "zone:vanguard"))).toBe(true);
   });
 
   it("uses the server's exact card and position pairs, including an empty result", () => {
@@ -576,7 +705,8 @@ describe("authoritative effect presentation", () => {
   it.each(["zh", "en", "th"] as const)("describes both retreat placement costs in %s", locale => {
     const prompt = (text: string) => battlePrompt({ ...decision, prompt: text }, translator(locale));
     expect(prompt("选择我方战区 1 张人类角色撤退，并选择莫比亚斯的放置战区")).toMatch(/人类|Human|มนุษย์/);
-    expect(prompt("选择我方战区 1 张 Lv6 角色撤退，并选择此卡的放置战区")).toContain("Lv6");
+    expect(prompt("选择我方战区 1 张 Lv6 角色撤退，并选择此卡的场上落点")).toContain("Lv6");
+    expect(prompt("舍弃 1 张手牌，随机撤退敌方基地 2 张盖卡")).toMatch(/随机|random|สุ่ม/i);
   });
 
   it("leaves ordinary mixed card selections alone and supports an optional card with a required position", () => {

@@ -13,6 +13,7 @@ export type MatchFinishReasonV2 =
   | "game_rule"
   | "surrender"
   | "disconnect_timeout"
+  | "action_timeout"
   | "recovery_timeout";
 
 export interface MatchFactPlayerV2 {
@@ -178,21 +179,42 @@ const PUBLIC_REPLAY_EVENT_TYPES = new Set<GameEventV2["type"]>([
   "BREACH_HIT",
   "BATTLE_PHASE_ENDED",
   "TURN_ENDED",
+  "CARDS_REVEALED",
   "EFFECT_PRESENTED",
   "GAME_WON",
 ]);
 
 type Deployment = Extract<GameEventV2, { type: "BASE_DEPLOYED" }>;
-type ValueChange = Extract<GameEventV2, { type: "CARD_VALUE_CHANGED" }>;
-export type ReceiverEventV2 = GameEventV2 | Omit<Deployment, "cardId"> | Omit<ValueChange, "sourceCardId">;
+type Reveal = Extract<GameEventV2, { type: "CARDS_REVEALED" }>;
+type Faces = Pick<Reveal, "type" | "presentationOnly"> & { cards: { definitionId: string }[] };
+type WithoutSource<E> = E extends { sourceCardId?: string } ? Omit<E, "sourceCardId"> : never;
+export type ReceiverEventV2 = GameEventV2 | Omit<Deployment, "cardId"> | WithoutSource<GameEventV2> | Faces;
+
+// A reveal grants knowledge of a print, not a handle on its hand, deck or
+// face-down position. Rebuild both levels instead of spreading the payload.
+function facesOnly(event: Reveal): Faces {
+  return {
+    type: event.type, ...(event.presentationOnly ? { presentationOnly: true } : {}),
+    cards: event.cards.map(({ definitionId }) => ({ definitionId })),
+  };
+}
 
 function publicDeployment({ actor, drawnCount }: Deployment): Omit<Deployment, "cardId"> {
   return { type: "BASE_DEPLOYED", actor, drawnCount };
 }
 
 export function publicReplayEventsV2(events: readonly GameEventV2[]): ReceiverEventV2[] {
-  return events.filter(event => PUBLIC_REPLAY_EVENT_TYPES.has(event.type))
-    .map(event => event.type === "BASE_DEPLOYED" ? publicDeployment(event) : structuredClone(event));
+  return events.filter(event => PUBLIC_REPLAY_EVENT_TYPES.has(event.type)).map(event => {
+    if (event.type === "BASE_DEPLOYED") return publicDeployment(event);
+    if (event.type === "CARDS_REVEALED") return facesOnly(event);
+    // Archived batches have no zone snapshot and older hand effects have
+    // no preceding reveal. Do not infer source visibility from the final board.
+    if ("sourceCardId" in event) {
+      const { sourceCardId, ...presentation } = event;
+      return structuredClone(presentation);
+    }
+    return structuredClone(event);
+  });
 }
 
 // Keep authority, persistence and referee records intact. A hidden instance ID
@@ -204,10 +226,12 @@ export function playerEventsV2(events: readonly GameEventV2[], seat: PlayerIndex
     || other.deck.includes(id) || other.rushDeck.includes(id);
   for (const event of events) {
     switch (event.type) {
+      case "CARDS_REVEALED":
+        visible.push(facesOnly(event));
+        break;
       case "CARD_VALUE_CHANGED": {
         if (hidden(event.targetCardId)) break;
-        const { sourceCardId, ...change } = event;
-        visible.push(hidden(sourceCardId) ? change : event);
+        visible.push(event);
         break;
       }
       case "BASE_DEPLOYED":
@@ -235,8 +259,26 @@ export function playerEventsV2(events: readonly GameEventV2[], seat: PlayerIndex
         else visible.push({ type: event.type, actor: event.actor, face: "down", cardIds: event.cardIds.map(() => "") });
         break;
       case "CARDS_COVERED":
+        visible.push({ ...event, cardIds: event.cardIds.map(id => state.players[seat].baseCovered.includes(id) ? id : "") });
+        break;
       case "CARDS_RETURNED_TO_HAND":
         visible.push({ ...event, cardIds: event.cardIds.map(id => state.cards[id]?.owner === seat ? id : "") });
+        break;
+      case "CARD_DETACHED":
+        visible.push(hidden(event.cardId) ? { ...event, cardId: "" } : event);
+        break;
+      // Grant keys embed source/target instance IDs. Clients only display
+      // the resulting keyword or copied effect, never the bookkeeping key.
+      case "KEYWORD_REMOVED":
+        visible.push({ ...event, grantId: "" });
+        break;
+      case "KEYWORD_GRANTED":
+        if (!hidden(event.targetCardId)) visible.push({ ...event, grantId: "" });
+        break;
+      case "CARD_EFFECTS_COPIED":
+        if (!hidden(event.targetCardId)) visible.push({
+          ...event, grantId: "", copiedFromCardId: hidden(event.copiedFromCardId) ? "" : event.copiedFromCardId,
+        });
         break;
       // The presentation event is sufficient for both clients. Keep internal
       // queue IDs and usage bookkeeping in the authoritative record only.
@@ -249,5 +291,11 @@ export function playerEventsV2(events: readonly GameEventV2[], seat: PlayerIndex
         visible.push(event);
     }
   }
-  return visible;
+  // An otherwise public event (including selected targets, draws and movement)
+  // can point back to the same hidden source as the presentation.
+  return visible.map(event => {
+    if (!("sourceCardId" in event) || !event.sourceCardId || !hidden(event.sourceCardId)) return event;
+    const { sourceCardId, ...redacted } = event;
+    return redacted;
+  });
 }

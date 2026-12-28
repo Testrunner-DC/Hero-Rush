@@ -3,6 +3,7 @@ import { getEffectForCardInstanceV2, triggerLookupV2 } from "./registry";
 import { otherPlayerV2 } from "../invariants";
 import { cardControllerV2, effectSourceZoneV2 } from "../control";
 import { isCardEffectSuppressedV2 } from "./suppression";
+import { normalizeEffectTargetsV2 } from "./targeting";
 import type { GameEventV2, GameStateV2, PlayerIndex, QueuedEffectV2 } from "../model";
 
 export function queueActivatedEffectV2(
@@ -16,7 +17,7 @@ export function queueActivatedEffectV2(
   if (!card) return null;
   if (isCardEffectSuppressedV2(state, sourceCardId)) return null;
   const definition = getEffectForCardInstanceV2(state, sourceCardId, effectId);
-  if (!definition) return null;
+  if (!definition?.activation) return null;
   const queued: QueuedEffectV2 = {
     id: `effect:${state.revision + 1}:${state.effects.queue.length}`,
     sourceCardId,
@@ -43,6 +44,15 @@ export function resolveEffectQueueV2(
     const sourceCard = state.cards[effect.sourceCardId];
     const definition = getEffectForCardInstanceV2(state, effect.sourceCardId, effect.effectId);
     if (sourceCard) {
+      // 304.1.g.2/g.4, 304.2.d: only a committed hand effect is shown.
+      // No sourceCardId here: a rules reveal must not resume an effect's
+      // own reveal-and-select operation (e.g. SD01-009).
+      if ((!definition?.sourceZones || definition.sourceZones.includes("hand"))
+        && state.players[effect.controller].hand.includes(effect.sourceCardId)) {
+        events.push({ type: "CARDS_REVEALED", presentationOnly: true, cards: [
+          { instanceId: effect.sourceCardId, definitionId: sourceCard.definitionId },
+        ] });
+      }
       events.push({
         type: "EFFECT_PRESENTED",
         actor: effect.controller,
@@ -79,6 +89,19 @@ export function collectTriggeredEffectsV2(
   return candidates;
 }
 
+// Base-count abilities also see deployments, calls, detachments and moves.
+// Use an identity-free trigger only inside the queue, never a second public event.
+function baseIncrease(state: GameStateV2, event: GameEventV2): GameEventV2 | undefined {
+  let actor: PlayerIndex | undefined;
+  if (event.type === "BASE_DEPLOYED") actor = event.actor;
+  if (event.type === "CHARACTER_SUMMONED" && event.destination === "base") actor = event.actor;
+  if (event.type === "BATTLE_BASE_MOVED" && event.destination === "base" && !event.swap) actor = event.actor;
+  if (event.type === "CARD_DETACHED" && event.destination === "base" && !event.swap) {
+    actor = ([0, 1] as const).find(seat => state.players[seat].baseCards.includes(event.cardId));
+  }
+  if (actor !== undefined) return { type: "CARDS_PLACED_IN_BASE", actor, face: event.type === "BASE_DEPLOYED" ? "down" : "up", cardIds: [] };
+}
+
 function appendTriggers(
   state: GameStateV2,
   events: readonly GameEventV2[],
@@ -87,7 +110,16 @@ function appendTriggers(
   sources?: GameStateV2["cards"][string][],
 ): void {
   let cards = sources;
-  for (const [eventIndex, triggerEvent] of events.entries()) {
+  let eventIndex = -1;
+  for (const event of events) {
+    // Display-only notices create neither trigger timings nor gaps in
+    // deterministic trigger IDs used by saved decisions and replays.
+    if (event.type === "CARDS_REVEALED" && event.presentationOnly) continue;
+    eventIndex++;
+    const increase = baseIncrease(state, event);
+    if (increase) appendTriggers(state, [increase], candidates, pending, cards);
+    const triggerEvent = event;
+    if (event.type === "CARDS_PLACED_IN_BASE" && event.swap) continue;
     const lookup = triggerLookupV2(state, triggerEvent.type);
     if (!lookup) continue;
     cards ??= Object.values(state.cards);
@@ -108,13 +140,11 @@ function appendTriggers(
             if (pending?.some(sameEffect) || candidates.some(sameEffect)) continue;
           }
           const requestedTargeting = definition.targeting?.(state, controller, card.instanceId, context);
-          const normalizedChoices = requestedTargeting
-            ? [...new Set(requestedTargeting.choices)].filter((id) => requestedTargeting.choiceKind && requestedTargeting.choiceKind !== "card" ? true : Boolean(state.cards[id]))
-            : [];
-          if (requestedTargeting && (requestedTargeting.min < 0 || requestedTargeting.max < requestedTargeting.min || requestedTargeting.max > normalizedChoices.length)) continue;
-          const targeting = requestedTargeting && requestedTargeting.max > 0
-            ? { ...requestedTargeting, choices: normalizedChoices }
+          const normalized = requestedTargeting
+            ? normalizeEffectTargetsV2(state, controller, card.instanceId, definition, requestedTargeting, context)
             : undefined;
+          if (normalized === null) continue;
+          const targeting = normalized && normalized.max > 0 ? normalized : undefined;
           // A nested timing is uniquely identified by the resolution that
           // produced it. No need to scan historical IDs or renumber siblings.
           const serial = pending
@@ -129,7 +159,8 @@ function appendTriggers(
             optional: definition.optional ?? false,
             targetingActor: definition.targetingActor === "opponent" ? otherPlayerV2(controller) : controller,
             triggerEvent,
-            operations: targeting ? [] : definition.buildOperations(state, controller, card.instanceId, [], context),
+            ...(!targeting && definition.mandatoryHandCheck && !definition.optional ? { recheckHand: true as const } : {}),
+            operations: targeting || definition.mandatoryHandCheck ? [] : definition.buildOperations(state, controller, card.instanceId, [], context),
             ...(targeting ? { targeting: {
               choices: targeting.choices,
               min: targeting.min,
@@ -265,22 +296,21 @@ function resolveOneTrigger(
     && !state.players[controller].hand.includes(sourceCardId)) return { state, events: [] };
   if (effect.optional && !effect.targeting && definition?.condition
     && !definition.condition(state, controller, sourceCardId, { triggerEvent })) return { state, events: [] };
-  if (queuedEffect.targeting) {
+  // A hand may change between scheduling and resolution (304.1.k/l).
+  if (queuedEffect.targeting || queuedEffect.recheckHand) {
     if (cardControllerV2(state, sourceCardId) !== controller) return { state, events: [] };
     const context = { triggerEvent: queuedEffect.triggerEvent };
     // Earlier effects may remove a whole group of targets while leaving enough
     // individual choices to pass the min/max check (e.g. two allies, no enemy).
-    const checkAvailability = definition?.validateTargets || definition?.targetingActor === "opponent"
-      || queuedEffect.targeting.choiceKind === "mixed" || queuedEffect.targeting.choiceKind === "field_location";
+    const checkAvailability = definition?.mandatoryHandCheck || definition?.validateTargets || definition?.targetingActor === "opponent"
+      || queuedEffect.targeting?.choiceKind === "mixed" || queuedEffect.targeting?.choiceKind === "field_location";
     if (!definition?.targeting || (checkAvailability && definition.condition
       && !definition.condition(state, queuedEffect.controller, queuedEffect.sourceCardId, context))) {
       return { state, events: [] };
     }
-    const refreshed = definition.targeting(state, queuedEffect.controller, queuedEffect.sourceCardId, context);
-    const choices = [...new Set(refreshed.choices)].filter((id) => refreshed.choiceKind && refreshed.choiceKind !== "card" ? true : Boolean(state.cards[id]));
-    if (refreshed.min < 0 || refreshed.max < refreshed.min || refreshed.max > choices.length) {
-      return { state, events: [] };
-    }
+    const refreshed = normalizeEffectTargetsV2(state, controller, sourceCardId, definition,
+      definition.targeting(state, controller, sourceCardId, context), context);
+    if (!refreshed) return { state, events: [] };
     if (refreshed.max === 0) {
       const { targeting: _staleTargeting, ...withoutTargeting } = queuedEffect;
       effect = {
@@ -288,7 +318,8 @@ function resolveOneTrigger(
         operations: definition.buildOperations(state, queuedEffect.controller, queuedEffect.sourceCardId, [], { triggerEvent: queuedEffect.triggerEvent }),
       };
     } else {
-      effect = { ...queuedEffect, targeting: { ...refreshed, choices } };
+      const { recheckHand: _rechecked, ...rest } = queuedEffect;
+      effect = { ...rest, targeting: refreshed };
     }
   }
   if (effect.optional) {

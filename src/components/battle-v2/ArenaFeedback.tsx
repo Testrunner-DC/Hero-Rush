@@ -29,10 +29,10 @@ export function SoundToggle() {
   </button>;
 }
 
-export default function ArenaFeedback({ view, events, bottomSeat, neutral }: {
-  view: BattleViewV2; events: readonly unknown[]; bottomSeat: PlayerIndex; neutral: boolean;
+export default function ArenaFeedback({ view, events, bottomSeat, neutral, motion }: {
+  view: BattleViewV2; events: readonly unknown[]; bottomSeat: PlayerIndex; neutral: boolean; motion: boolean;
 }) {
-  const { sound, volume, motion } = useBattleFeedback();
+  const { sound, volume } = useBattleFeedback();
   const layer = useRef<HTMLDivElement>(null);
   const previous = useRef({ view, events });
   const [pulse, setPulse] = useState<{ id: number; mark: StageMark }>();
@@ -74,26 +74,26 @@ export default function ArenaFeedback({ view, events, bottomSeat, neutral }: {
     previous.current = { view, events };
     if (before.view.matchId !== view.matchId || before.view.revision > view.revision) {
       tileAnimation.current?.cancel();
+      stopSound();
       setPulse(undefined);
       return;
     }
     if (before.view.revision === view.revision || document.hidden) return;
+    tileAnimation.current?.cancel();
+    setPulse(undefined);
+    if (!sound && !motion) return;
     const cue = battleCue(newBattleEvents(before.events, events), before.view, view, neutral);
     if (!cue) return;
     if (sound) void playSound(cue.kind, volume);
     const board = layer.current?.parentElement;
     if (!board || !motion || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    tileAnimation.current?.cancel();
     const self = cue.seat === bottomSeat;
     const position = locateMotion(board, cue, self);
-    if (!position) {
-      setPulse(undefined);
-      return;
-    }
-    const { tile, mark } = position;
+    if (!position) return;
+    const { face, mark } = position;
     const frames = cardFrames(mark, self);
-    if (tile?.animate && frames) {
-      tileAnimation.current = tile.animate(frames, { duration: durationMs[mark.kind] });
+    if (face?.animate && frames) {
+      tileAnimation.current = face.animate(frames, { duration: durationMs[mark.kind] });
     }
     setPulse({ id: view.revision, mark });
   }, [events, view, bottomSeat, neutral, sound, volume, motion]);

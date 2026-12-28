@@ -28,7 +28,7 @@ describe("minimal administrator API", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(expect.objectContaining({
       battleV2Enabled: true,
-      rulesetVersion: "1.02",
+      rulesetVersion: "1.04",
       adminConfigured: true,
       release: expect.objectContaining({
         schemaVersion: 1,

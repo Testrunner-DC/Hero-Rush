@@ -32,9 +32,9 @@ export default function HelpPage() {
     {
       title: t("Practice", "自由练习", "ฝึกเล่น"),
       body: t(
-        "Enable the guide in Practice or GM to see who plays next and which cards to try. Play both sides or face an easy or standard bot. Pause and step through its moves. Take over in GM to reveal both hands and finish manually. Undo up to 16 moves. Save up to three positions in GM to try different lines. A new move or a restore clears redo. Replay the same opening or shuffle again. Both options clear all positions. Practice games stay out of match history.",
-        "在自由练习或 GM 面板开启新手引导，可查看当前操作方和可选卡牌。可以操作双方，也可选入门或标准陪练。陪练行动时能暂停或单步推进，在 GM 面板接管后可查看双方手牌并手动完成本局。支持撤销或重做最近 16 步。在 GM 面板最多保存三个局面，就能回到同一步尝试不同打法。改走其他路线或读档会清空重做记录。你可以重试同一开局或随机重开，两者都会清除存点。练习不计入战绩。",
-        "เปิดคำแนะนำในโหมดฝึกหรือแผง GM เพื่อดูฝ่ายที่เล่นและการ์ดที่เลือกได้ เล่นเองทั้งสองฝ่ายหรือเลือกบอตง่ายหรือมาตรฐาน หยุดบอตและเดินทีละขั้นได้ เลือกเล่นแทนในแผง GM เพื่อเปิดมือและเล่นเองจนจบเกม ย้อนกลับหรือทำซ้ำได้สูงสุด 16 ขั้น บันทึกได้สามจุดในแผง GM เพื่อทดลองวิธีเล่นอื่น การเดินใหม่หรือโหลดจุดบันทึกจะล้างรายการทำซ้ำ เลือกเล่นซ้ำด้วยมือเดิมหรือสับไพ่ใหม่ได้ ทั้งสองแบบจะล้างจุดบันทึก เกมฝึกไม่บันทึกในประวัติ",
+        "Enable the guide in Practice or GM to see who plays next and which cards to try. Play both sides or choose Easy, Standard or Advanced. Advanced plans its opening hand, calls and responses using only the cards it can see. Pause and step through its moves. Take over in GM to reveal both hands and finish manually. Undo up to 16 moves. Save up to three positions in GM to try different lines. A new move or a restore clears redo. Replay the same opening or shuffle again. Both options clear all positions. Practice games stay out of match history.",
+        "在自由练习或 GM 面板开启新手引导，可查看当前操作方和可选卡牌。可以操作双方，也可选入门、标准或进阶陪练。进阶陪练会根据可见信息规划起手、号召和应对。陪练行动时能暂停或单步推进，在 GM 面板接管后可查看双方手牌并手动完成本局。支持撤销或重做最近 16 步。在 GM 面板最多保存三个局面，就能回到同一步尝试不同打法。改走其他路线或读档会清空重做记录。你可以重试同一开局或随机重开，两者都会清除存点。练习不计入战绩。",
+        "เปิดคำแนะนำในโหมดฝึกหรือแผง GM เพื่อดูฝ่ายที่เล่นและการ์ดที่เลือกได้ เล่นเองทั้งสองฝ่ายหรือเลือกบอตระดับง่าย มาตรฐาน หรือขั้นสูง บอตขั้นสูงวางแผนมือเริ่มต้น การเรียก และการตอบโต้จากข้อมูลที่มองเห็นเท่านั้น หยุดบอตและเดินทีละขั้นได้ เลือกเล่นแทนในแผง GM เพื่อเปิดมือและเล่นเองจนจบเกม ย้อนกลับหรือทำซ้ำได้สูงสุด 16 ขั้น บันทึกได้สามจุดในแผง GM เพื่อทดลองวิธีเล่นอื่น การเดินใหม่หรือโหลดจุดบันทึกจะล้างรายการทำซ้ำ เลือกเล่นซ้ำด้วยมือเดิมหรือสับไพ่ใหม่ได้ ทั้งสองแบบจะล้างจุดบันทึก เกมฝึกไม่บันทึกในประวัติ",
       ),
     },
   ];
@@ -107,9 +107,9 @@ export default function HelpPage() {
           <h2 className="text-lg font-bold">{t("Card text and rulings", "卡效与规则判定", "ข้อความการ์ดและการตัดสิน")}</h2>
           <p className="mt-2 text-sm leading-6 text-slate-600">
             {t(
-              "Use the latest official rules and card text. Where the same version is available in English, use English. The simulator still runs 1.02 while we check the 1.04 update. Changing language or card art never changes a ruling.",
-              "以最新官方规则和卡效为准，同版有英文时优先英文。模拟器当前执行 1.02，正在核对 1.04 的变化。切换语言和卡图不影响判定。",
-              "ยึดกฎและข้อความการ์ดทางการล่าสุด หากมีภาษาอังกฤษในรุ่นเดียวกันให้ใช้ภาษาอังกฤษ ระบบยังใช้กฎ 1.02 ระหว่างตรวจสอบรุ่น 1.04 การเปลี่ยนภาษาหรือภาพการ์ดไม่มีผลต่อการตัดสิน",
+              "Use the latest official rules and card text. Where the same version is available in English, use English. Rules engine baseline: 1.04. Changing language or card art never changes a ruling.",
+              "以最新官方规则和卡效为准，同版有英文时优先英文。模拟器以综合规则 1.04 为基准。切换语言和卡图不影响判定。",
+              "ยึดกฎและข้อความการ์ดทางการล่าสุด หากมีภาษาอังกฤษในรุ่นเดียวกันให้ใช้ภาษาอังกฤษ ระบบใช้กฎฉบับ 1.04 เป็นหลัก การเปลี่ยนภาษาหรือภาพการ์ดไม่มีผลต่อการตัดสิน",
             )}
           </p>
           <div className="mt-3 flex flex-wrap gap-x-6 gap-y-3">

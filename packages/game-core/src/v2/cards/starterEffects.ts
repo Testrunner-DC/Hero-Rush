@@ -1,7 +1,9 @@
+import { battleControllerV2 } from "../control";
 import { battleRoles, eventOf, faceUpRoles, fieldZones, hasFeature, opponentOf, useKey } from "../effects/selectors";
 import { turnModifier } from "../effects/combinations";
 import type { AtomicOperationV2, FieldZoneV2, GameStateV2, PlayerIndex } from "../model";
 import { effectiveValueV2 } from "../effects/atomicOps";
+import { effectTargetFilter } from "../effects/targeting";
 import { registerEffectV2, type EffectContextV2, type EffectDefinitionV2 } from "../effects/registry";
 
 function baseCards(state: GameStateV2, actor: PlayerIndex): string[] {
@@ -79,6 +81,7 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SD01-001",
     effectId: "attachment-self-destruct",
+    allowNoTargets: true,
     contract: {
       cost: "resolution-first:retreat-all-source-attachments", target: "one-enemy-face-up-character-up-to-total-attachment-level-if-available",
       resolution: "prune-after-attachments-retreat", duration: "instant",
@@ -143,6 +146,7 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SD01-003",
     effectId: "coordinated-fire",
+    allowNoTargets: true,
     contract: {
       cost: "none", target: "one-enemy-battle-zone-character-if-available",
       resolution: "reduce-power-by-1000-mark-use-even-without-target", duration: "turn",
@@ -154,7 +158,7 @@ const definitions: EffectDefinitionV2[] = [
     ruleRefs: ["301.40", "304.1"],
     eventFilter: (state, actor, _source, context) => {
       const event = eventOf(context, "CARD_VALUE_CHANGED");
-      return Boolean(event && event.delta > 0 && (event.valueType === "power" || event.valueType === "range") && state.cards[event.targetCardId]?.owner === actor);
+      return Boolean(event && event.delta > 0 && (event.valueType === "power" || event.valueType === "range") && faceUpRoles(state, actor).includes(event.targetCardId));
     },
     condition: (state, _actor, source) => unusedThisTurn(state, source, "coordinated-fire"),
     targeting: (state, actor) => {
@@ -223,19 +227,19 @@ const definitions: EffectDefinitionV2[] = [
     condition: (state, actor, source) => state.players[actor].hand.some((id) => id !== source),
     targeting: (state, actor, source) => {
       const hand = state.players[actor].hand.filter((id) => id !== source);
-      const enemies = battleRoles(state, opponentOf(actor)).filter((id) => effectiveValueV2(state, id, "level") <= 5);
+      const enemies = battleRoles(state, opponentOf(actor)).filter(effectTargetFilter(state, source)).filter((id) => effectiveValueV2(state, id, "level") <= 5);
       return { choices: [...hand, ...enemies], min: 1, max: enemies.length > 0 ? 2 : 1, prompt: "选择 1 张其他手牌舍弃；若存在合法敌方角色，再选择其一战力 -2000" };
     },
     validateTargets: (state, actor, source, selected) => {
       const hand = state.players[actor].hand.filter((id) => id !== source);
-      const enemies = battleRoles(state, opponentOf(actor)).filter((id) => effectiveValueV2(state, id, "level") <= 5);
+      const enemies = battleRoles(state, opponentOf(actor)).filter(effectTargetFilter(state, source)).filter((id) => effectiveValueV2(state, id, "level") <= 5);
       const valid = exactlyOneFrom(selected, hand) && (enemies.length === 0 ? selected.length === 1 : exactlyOneFrom(selected, enemies) && selected.length === 2);
       return valid ? null : "必须选择 1 张其他手牌；有合法敌方目标时还必须选择 1 张敌方角色";
     },
     buildOperations: (state, actor, source, selected) => {
       const hand = state.players[actor].hand.filter((id) => id !== source);
       const discarded = selected.find((id) => hand.includes(id))!;
-      const target = selected.find((id) => state.cards[id]?.owner === opponentOf(actor));
+      const target = selected.find((id) => battleRoles(state, opponentOf(actor)).includes(id));
       return [
         { kind: "DISCARD", cardIds: [discarded] },
         ...(target ? [{ ...modifier(source, target, "power", -2000, "fire-support"), requiresPreviousSuccess: true }] : []),
@@ -321,6 +325,7 @@ const definitions: EffectDefinitionV2[] = [
   {
     cardNo: "SD01-014",
     effectId: "equal-strike",
+    allowNoTargets: true,
     contract: {
       cost: "none", target: "one-enemy-battle-character-lv3-or-less-if-available",
       resolution: "reduce-power-by-2000", duration: "turn",
@@ -404,13 +409,13 @@ const definitions: EffectDefinitionV2[] = [
     ruleRefs: ["301.20", "303.2.a.4", "304.1"],
     eventFilter: (state, actor, _source, context) => {
       const event = eventOf(context, "CHARACTER_BATTLE_RESOLVED");
-      return Boolean(event && event.defeatedCardIds.some((id) => state.cards[id]?.owner === actor && hasFeature(state, id, "机械")));
+      return Boolean(event && event.defeatedCardIds.some((id) => battleControllerV2(state, event, id) === actor && hasFeature(state, id, "机械")));
     },
     condition: (state, actor) => baseCards(state, actor).length < 6,
     buildOperations: (state, actor, _source, _targets, context) => {
       const event = eventOf(context, "CHARACTER_BATTLE_RESOLVED");
-      const defeated = event?.defeatedCardIds.find((id) => state.cards[id]?.owner === actor && hasFeature(state, id, "机械"));
-      return defeated ? [{ kind: "MOVE_TO_BASE", cardId: defeated, face: "down" }] : [];
+      const defeated = event?.defeatedCardIds.find((id) => battleControllerV2(state, event, id) === actor && hasFeature(state, id, "机械"));
+      return defeated ? [{ kind: "MOVE_TO_BASE", cardId: defeated, face: "down", controller: actor }] : [];
     },
   },
   {
@@ -517,13 +522,13 @@ const definitions: EffectDefinitionV2[] = [
     ruleRefs: ["301.20", "301.23", "301.27", "301.32", "303.2.a.4", "304.1"],
     eventFilter: (state, actor, _source, context) => {
       const event = eventOf(context, "CHARACTER_BATTLE_RESOLVED");
-      return Boolean(event && event.defeatedCardIds.some((id) => state.cards[id]?.owner === actor && state.cards[id]?.level <= 3));
+      return Boolean(event && event.defeatedCardIds.some((id) => battleControllerV2(state, event, id) === actor && state.cards[id]?.level <= 3));
     },
     condition: (state, actor, source) => unusedThisTurn(state, source, "thunder-resonance") && state.players[actor].field.rear.includes(source) && state.players[actor].baseCovered.length > 0,
     targeting: (state, actor) => ({ choices: state.players[actor].baseCovered, min: 1, max: 1, prompt: "选择己方基地 1 张盖卡展示；Lv 相同时翻开" }),
     buildOperations: (state, actor, source, targets, context) => {
       const event = eventOf(context, "CHARACTER_BATTLE_RESOLVED");
-      const defeated = event?.defeatedCardIds.find((id) => state.cards[id]?.owner === actor && state.cards[id]?.level <= 3);
+      const defeated = event?.defeatedCardIds.find((id) => battleControllerV2(state, event, id) === actor && state.cards[id]?.level <= 3);
       const sameLevel = Boolean(defeated && effectiveValueV2(state, targets[0], "level") === state.cards[defeated].level);
       return [{ kind: "REVEAL", cardIds: [targets[0]] }, ...(sameLevel ? [{ kind: "FLIP_BASE_FACE_UP" as const, cardId: targets[0], requiresPreviousSuccess: true }] : []), markUsed(source, "thunder-resonance")];
     },

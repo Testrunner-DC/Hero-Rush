@@ -23,7 +23,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
     "TURN_ENDED": 18,
     "TURN_RESPONSE_STARTED": 18,
   },
-  "finalHash": "078d5913a25f1761",
+  "finalHash": "e48ad179923f437b",
   "finalState": {
     "activePlayer": 1,
     "attachments": {},
@@ -1935,7 +1935,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       "cardDataVersion": "long-flow-fixture-v1",
       "engineVersion": "2.0.0-framework-rc1",
       "matchId": "long-flow-golden",
-      "rulesetVersion": "1.02",
+      "rulesetVersion": "1.04",
     },
     "modifiers": [],
     "players": [
@@ -2154,7 +2154,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-1",
       "expectedRevision": 0,
-      "stateHash": "b64a58615d7ca716",
+      "stateHash": "63bb8123df6ec474",
     },
     {
       "actor": 0,
@@ -2164,7 +2164,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-2",
       "expectedRevision": 1,
-      "stateHash": "f53d91b83b944a7a",
+      "stateHash": "9fe4298265219a14",
     },
     {
       "actor": 1,
@@ -2175,7 +2175,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-3",
       "expectedRevision": 3,
-      "stateHash": "9d8f959b17275d3f",
+      "stateHash": "c2074b758235807d",
     },
     {
       "actor": 1,
@@ -2184,7 +2184,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-4",
       "expectedRevision": 4,
-      "stateHash": "6c23808e0f124bfb",
+      "stateHash": "9277888421221f85",
     },
     {
       "actor": 0,
@@ -2193,7 +2193,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-5",
       "expectedRevision": 6,
-      "stateHash": "7d04d602e410c30f",
+      "stateHash": "868057005fbc8261",
     },
     {
       "actor": 1,
@@ -2202,7 +2202,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-6",
       "expectedRevision": 7,
-      "stateHash": "842c329748873b85",
+      "stateHash": "b2d8a0e1d90fab17",
     },
     {
       "actor": 0,
@@ -2211,7 +2211,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-7",
       "expectedRevision": 12,
-      "stateHash": "d890950a7dbbeb95",
+      "stateHash": "14f4fe382ac8b827",
     },
     {
       "actor": 0,
@@ -2230,7 +2230,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-8",
       "expectedRevision": 14,
-      "stateHash": "278f50736cd0d668",
+      "stateHash": "3796e94579d4b66a",
     },
     {
       "actor": 1,
@@ -2239,7 +2239,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-9",
       "expectedRevision": 17,
-      "stateHash": "cd4d6503d90d9d82",
+      "stateHash": "3adbedd10c467a04",
     },
     {
       "actor": 0,
@@ -2248,7 +2248,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-10",
       "expectedRevision": 18,
-      "stateHash": "e7f3e87a4ae4b3d6",
+      "stateHash": "8459165c1cc549fc",
     },
     {
       "actor": 1,
@@ -2257,7 +2257,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-11",
       "expectedRevision": 23,
-      "stateHash": "73664c0bfe562884",
+      "stateHash": "977cfb697d6aa33e",
     },
     {
       "actor": 1,
@@ -2276,7 +2276,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-12",
       "expectedRevision": 25,
-      "stateHash": "76466c372c255f7f",
+      "stateHash": "767197cd2e43d0bd",
     },
     {
       "actor": 1,
@@ -2290,7 +2290,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-13",
       "expectedRevision": 27,
-      "stateHash": "e85fd91768c72c07",
+      "stateHash": "6c1ce4957bb05819",
     },
     {
       "actor": 0,
@@ -2299,7 +2299,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-14",
       "expectedRevision": 28,
-      "stateHash": "10a5e827ac7c55cb",
+      "stateHash": "c4036b5559ad9fb5",
     },
     {
       "actor": 1,
@@ -2308,7 +2308,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-15",
       "expectedRevision": 29,
-      "stateHash": "9bbf90a231cc994f",
+      "stateHash": "9de76ab87c68cbe9",
     },
     {
       "actor": 0,
@@ -2317,7 +2317,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-16",
       "expectedRevision": 32,
-      "stateHash": "2c402072a04af9bb",
+      "stateHash": "76a568c029784f5d",
     },
     {
       "actor": 1,
@@ -2326,7 +2326,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-17",
       "expectedRevision": 33,
-      "stateHash": "090c904076ebf654",
+      "stateHash": "2356489acc6397e2",
     },
     {
       "actor": 0,
@@ -2335,7 +2335,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-18",
       "expectedRevision": 38,
-      "stateHash": "57718e7e857921f9",
+      "stateHash": "a472d13c34fa1083",
     },
     {
       "actor": 0,
@@ -2354,7 +2354,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-19",
       "expectedRevision": 40,
-      "stateHash": "b6c53e09013a49b0",
+      "stateHash": "58b51553b8531bae",
     },
     {
       "actor": 1,
@@ -2363,7 +2363,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-20",
       "expectedRevision": 43,
-      "stateHash": "0d2d791723a70dd2",
+      "stateHash": "f04e09650f478c34",
     },
     {
       "actor": 0,
@@ -2372,7 +2372,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-21",
       "expectedRevision": 44,
-      "stateHash": "fb95f42a0eb5a236",
+      "stateHash": "20da90e445c7015c",
     },
     {
       "actor": 0,
@@ -2385,7 +2385,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-22",
       "expectedRevision": 47,
-      "stateHash": "74ea00e2767d2ea7",
+      "stateHash": "931094e095d545f5",
     },
     {
       "actor": 1,
@@ -2394,7 +2394,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-23",
       "expectedRevision": 50,
-      "stateHash": "a75520c371ac8c11",
+      "stateHash": "ec0051cd9b4b63d7",
     },
     {
       "actor": 1,
@@ -2413,7 +2413,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-24",
       "expectedRevision": 52,
-      "stateHash": "daa751978697d512",
+      "stateHash": "64031da13d37fbb4",
     },
     {
       "actor": 1,
@@ -2427,7 +2427,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-25",
       "expectedRevision": 54,
-      "stateHash": "762f57b1dc392e60",
+      "stateHash": "99988777f68fc8d2",
     },
     {
       "actor": 0,
@@ -2436,7 +2436,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-26",
       "expectedRevision": 55,
-      "stateHash": "6aeab763ef455fba",
+      "stateHash": "cdc6c7353d023180",
     },
     {
       "actor": 1,
@@ -2445,7 +2445,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-27",
       "expectedRevision": 56,
-      "stateHash": "86e8f5b1eb344624",
+      "stateHash": "86ca4f2f84c70022",
     },
     {
       "actor": 0,
@@ -2454,7 +2454,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-28",
       "expectedRevision": 59,
-      "stateHash": "90e20a1029bcfcf7",
+      "stateHash": "ab92996a5200e94d",
     },
     {
       "actor": 1,
@@ -2463,7 +2463,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-29",
       "expectedRevision": 60,
-      "stateHash": "08963767517b40ab",
+      "stateHash": "d99490fdf78d4cf1",
     },
     {
       "actor": 1,
@@ -2477,7 +2477,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-30",
       "expectedRevision": 63,
-      "stateHash": "bf27b055498d390a",
+      "stateHash": "41bb242f3ec38960",
     },
     {
       "actor": 0,
@@ -2486,7 +2486,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-31",
       "expectedRevision": 66,
-      "stateHash": "37e79760bd63ff8e",
+      "stateHash": "b015d14ef5f7b5f8",
     },
     {
       "actor": 0,
@@ -2505,7 +2505,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-32",
       "expectedRevision": 68,
-      "stateHash": "1048c0a0c7f289b6",
+      "stateHash": "5ac4899e84cdd45c",
     },
     {
       "actor": 1,
@@ -2514,7 +2514,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-33",
       "expectedRevision": 71,
-      "stateHash": "98cf30ee1c549b4c",
+      "stateHash": "83360a6066fbd886",
     },
     {
       "actor": 0,
@@ -2523,7 +2523,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-34",
       "expectedRevision": 72,
-      "stateHash": "ee28158b9e9c760b",
+      "stateHash": "73273b2dbd8b7d75",
     },
     {
       "actor": 0,
@@ -2537,7 +2537,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-35",
       "expectedRevision": 75,
-      "stateHash": "181d023ae3c644a0",
+      "stateHash": "81189a8c9c7aa132",
     },
     {
       "actor": 1,
@@ -2546,7 +2546,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-36",
       "expectedRevision": 78,
-      "stateHash": "a4d52014bbec6d7e",
+      "stateHash": "c876e11a4cb38268",
     },
     {
       "actor": 1,
@@ -2565,7 +2565,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-37",
       "expectedRevision": 80,
-      "stateHash": "a5bb2ac86bd69efd",
+      "stateHash": "c581d7c63ee83337",
     },
     {
       "actor": 1,
@@ -2579,7 +2579,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-38",
       "expectedRevision": 82,
-      "stateHash": "f385ab6ce0e11af7",
+      "stateHash": "9390197e684c1a9d",
     },
     {
       "actor": 0,
@@ -2588,7 +2588,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-39",
       "expectedRevision": 83,
-      "stateHash": "a895cdd0ef6731a5",
+      "stateHash": "3c1ec9b678a9841b",
     },
     {
       "actor": 1,
@@ -2597,7 +2597,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-40",
       "expectedRevision": 84,
-      "stateHash": "692f7732acb10716",
+      "stateHash": "432320d48f985254",
     },
     {
       "actor": 0,
@@ -2606,7 +2606,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-41",
       "expectedRevision": 87,
-      "stateHash": "d6b75ea02b4c67c0",
+      "stateHash": "7ca9a5e6068243b2",
     },
     {
       "actor": 1,
@@ -2615,7 +2615,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-42",
       "expectedRevision": 88,
-      "stateHash": "ea5698c2f1354e76",
+      "stateHash": "1d57fa78f4e0fec4",
     },
     {
       "actor": 1,
@@ -2629,7 +2629,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-43",
       "expectedRevision": 91,
-      "stateHash": "81d1edd0a984635d",
+      "stateHash": "343c5976858b878b",
     },
     {
       "actor": 0,
@@ -2638,7 +2638,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-44",
       "expectedRevision": 94,
-      "stateHash": "f6b16b9995ec6e87",
+      "stateHash": "cc5913bb23db7135",
     },
     {
       "actor": 0,
@@ -2657,7 +2657,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-45",
       "expectedRevision": 96,
-      "stateHash": "eb258dbce5053fe6",
+      "stateHash": "7021edca9cf2a8cc",
     },
     {
       "actor": 1,
@@ -2666,7 +2666,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-46",
       "expectedRevision": 99,
-      "stateHash": "771f9942b3069579",
+      "stateHash": "2c2bbf347ed9fb1f",
     },
     {
       "actor": 0,
@@ -2675,7 +2675,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-47",
       "expectedRevision": 100,
-      "stateHash": "03fe532928b49796",
+      "stateHash": "9d9f559b2f3f0cc0",
     },
     {
       "actor": 0,
@@ -2689,7 +2689,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-48",
       "expectedRevision": 103,
-      "stateHash": "9d981ebc32b09285",
+      "stateHash": "e052026efd713657",
     },
     {
       "actor": 1,
@@ -2698,7 +2698,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-49",
       "expectedRevision": 106,
-      "stateHash": "e5875d45298a0523",
+      "stateHash": "a321a5b3bfddb19d",
     },
     {
       "actor": 1,
@@ -2717,7 +2717,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-50",
       "expectedRevision": 108,
-      "stateHash": "61bfe17ad54faf7d",
+      "stateHash": "f737dfcc5d3e0563",
     },
     {
       "actor": 1,
@@ -2731,7 +2731,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-51",
       "expectedRevision": 110,
-      "stateHash": "66fe4b02a2b1d5bb",
+      "stateHash": "c03eed30b8e31e1d",
     },
     {
       "actor": 0,
@@ -2740,7 +2740,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-52",
       "expectedRevision": 111,
-      "stateHash": "84e06394e522b021",
+      "stateHash": "1138424e8e4f3f47",
     },
     {
       "actor": 1,
@@ -2749,7 +2749,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-53",
       "expectedRevision": 112,
-      "stateHash": "42a937a68b7b29cd",
+      "stateHash": "99484eec58629a7f",
     },
     {
       "actor": 0,
@@ -2758,7 +2758,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-54",
       "expectedRevision": 115,
-      "stateHash": "ea4b7876ec010e73",
+      "stateHash": "94f6a168ca114abd",
     },
     {
       "actor": 1,
@@ -2767,7 +2767,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-55",
       "expectedRevision": 116,
-      "stateHash": "c8af6440174bdf3b",
+      "stateHash": "aabc2c868aad0471",
     },
     {
       "actor": 1,
@@ -2781,7 +2781,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-56",
       "expectedRevision": 119,
-      "stateHash": "d59222a38184bb23",
+      "stateHash": "3ca78b816609331d",
     },
     {
       "actor": 0,
@@ -2790,7 +2790,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-57",
       "expectedRevision": 122,
-      "stateHash": "5dcd872a55cdbd13",
+      "stateHash": "c96f72143dfdea3d",
     },
     {
       "actor": 0,
@@ -2809,7 +2809,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-58",
       "expectedRevision": 124,
-      "stateHash": "ea8e1a1bdfe510d2",
+      "stateHash": "b239e48169437b6c",
     },
     {
       "actor": 1,
@@ -2818,7 +2818,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-59",
       "expectedRevision": 127,
-      "stateHash": "6985ed7b37dd2d24",
+      "stateHash": "ecacdb6de1320146",
     },
     {
       "actor": 0,
@@ -2827,7 +2827,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-60",
       "expectedRevision": 128,
-      "stateHash": "06e2d0b046cc048b",
+      "stateHash": "85bb65aaece8fad1",
     },
     {
       "actor": 0,
@@ -2841,7 +2841,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-61",
       "expectedRevision": 131,
-      "stateHash": "c5bb16ded1139169",
+      "stateHash": "64d7d954b3ceb26f",
     },
     {
       "actor": 1,
@@ -2850,7 +2850,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-62",
       "expectedRevision": 134,
-      "stateHash": "3a668df17b266ade",
+      "stateHash": "4d895f4bab709c38",
     },
     {
       "actor": 1,
@@ -2869,7 +2869,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-63",
       "expectedRevision": 136,
-      "stateHash": "fac7e159cd6ada61",
+      "stateHash": "105d5493a4cc3ccb",
     },
     {
       "actor": 1,
@@ -2883,7 +2883,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-64",
       "expectedRevision": 138,
-      "stateHash": "6dd48aed44ada0ef",
+      "stateHash": "c91469a3551a04cd",
     },
     {
       "actor": 0,
@@ -2892,7 +2892,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-65",
       "expectedRevision": 139,
-      "stateHash": "456d5316ac9f91d8",
+      "stateHash": "fd4c5620f1c16062",
     },
     {
       "actor": 1,
@@ -2901,7 +2901,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-66",
       "expectedRevision": 140,
-      "stateHash": "c580a850578e1703",
+      "stateHash": "b6cb1dce16ec23e9",
     },
     {
       "actor": 0,
@@ -2910,7 +2910,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-67",
       "expectedRevision": 143,
-      "stateHash": "b0112d04bc80b529",
+      "stateHash": "253ee7e6d763df8f",
     },
     {
       "actor": 1,
@@ -2919,7 +2919,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-68",
       "expectedRevision": 144,
-      "stateHash": "26c98235dd7de88c",
+      "stateHash": "1067551bf80c2792",
     },
     {
       "actor": 1,
@@ -2933,7 +2933,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-69",
       "expectedRevision": 147,
-      "stateHash": "b51a57f2f3980c30",
+      "stateHash": "c8c257cc58e4e262",
     },
     {
       "actor": 0,
@@ -2942,7 +2942,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-70",
       "expectedRevision": 150,
-      "stateHash": "8d80ed2376d9c05e",
+      "stateHash": "330ac6d1d0bd23c4",
     },
     {
       "actor": 0,
@@ -2961,7 +2961,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-71",
       "expectedRevision": 152,
-      "stateHash": "db7303f8374a4d63",
+      "stateHash": "1988037af563e17d",
     },
     {
       "actor": 1,
@@ -2970,7 +2970,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-72",
       "expectedRevision": 155,
-      "stateHash": "055ab894427d4d29",
+      "stateHash": "503bdcd26017059b",
     },
     {
       "actor": 0,
@@ -2979,7 +2979,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-73",
       "expectedRevision": 156,
-      "stateHash": "b3ba7c803f7b82d3",
+      "stateHash": "2f74f8e63b12daed",
     },
     {
       "actor": 0,
@@ -2993,7 +2993,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-74",
       "expectedRevision": 159,
-      "stateHash": "5bc390dfec748afa",
+      "stateHash": "8166991de1b6c914",
     },
     {
       "actor": 1,
@@ -3002,7 +3002,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-75",
       "expectedRevision": 162,
-      "stateHash": "c44759e8d2d383cb",
+      "stateHash": "4287459a8544fecd",
     },
     {
       "actor": 1,
@@ -3021,7 +3021,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-76",
       "expectedRevision": 164,
-      "stateHash": "9d9b5e94f70f7294",
+      "stateHash": "3326c44e4a98394e",
     },
     {
       "actor": 1,
@@ -3035,7 +3035,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-77",
       "expectedRevision": 166,
-      "stateHash": "e3b43f9e47d2b20a",
+      "stateHash": "8522d74c9007b93c",
     },
     {
       "actor": 0,
@@ -3044,7 +3044,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-78",
       "expectedRevision": 167,
-      "stateHash": "42bca0b8f22f6e04",
+      "stateHash": "f76ccfd2ef30b372",
     },
     {
       "actor": 1,
@@ -3053,7 +3053,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-79",
       "expectedRevision": 168,
-      "stateHash": "9946c7d34396ef06",
+      "stateHash": "af38905da5b16414",
     },
     {
       "actor": 0,
@@ -3062,7 +3062,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-80",
       "expectedRevision": 171,
-      "stateHash": "51d05d27c6a3ab2c",
+      "stateHash": "ffdf69fd8326d91a",
     },
     {
       "actor": 1,
@@ -3071,7 +3071,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-81",
       "expectedRevision": 172,
-      "stateHash": "2178d30aa327d5ed",
+      "stateHash": "896cecc89574c8d7",
     },
     {
       "actor": 1,
@@ -3085,7 +3085,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-82",
       "expectedRevision": 175,
-      "stateHash": "cbe5b5c40e520124",
+      "stateHash": "db65d6bea5ca8aaa",
     },
     {
       "actor": 0,
@@ -3094,7 +3094,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-83",
       "expectedRevision": 178,
-      "stateHash": "f2b8f8a0908c3d0d",
+      "stateHash": "39d61caeca3ccb0b",
     },
     {
       "actor": 0,
@@ -3113,7 +3113,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-84",
       "expectedRevision": 180,
-      "stateHash": "439c0d1148afee30",
+      "stateHash": "c7705283fd55282e",
     },
     {
       "actor": 1,
@@ -3122,7 +3122,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-85",
       "expectedRevision": 183,
-      "stateHash": "fc1108e1484a2c8e",
+      "stateHash": "54d01517f7988814",
     },
     {
       "actor": 0,
@@ -3131,7 +3131,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-86",
       "expectedRevision": 184,
-      "stateHash": "b33085b712f34470",
+      "stateHash": "3fe9634dc4c84d82",
     },
     {
       "actor": 0,
@@ -3145,7 +3145,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-87",
       "expectedRevision": 187,
-      "stateHash": "5417b3ccad5891b7",
+      "stateHash": "d1e6df96fa9ead91",
     },
     {
       "actor": 1,
@@ -3154,7 +3154,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-88",
       "expectedRevision": 190,
-      "stateHash": "d3f3e56f7cd56a34",
+      "stateHash": "ac8a71a58d3f5432",
     },
     {
       "actor": 1,
@@ -3173,7 +3173,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-89",
       "expectedRevision": 192,
-      "stateHash": "99044037bfb11b03",
+      "stateHash": "f3cb5b5d585e3b41",
     },
     {
       "actor": 1,
@@ -3187,7 +3187,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-90",
       "expectedRevision": 194,
-      "stateHash": "221a65e799519fc1",
+      "stateHash": "930e7029b1010263",
     },
     {
       "actor": 0,
@@ -3196,7 +3196,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-91",
       "expectedRevision": 195,
-      "stateHash": "4a13954d62f797df",
+      "stateHash": "0ef1c04356caba55",
     },
     {
       "actor": 1,
@@ -3205,7 +3205,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-92",
       "expectedRevision": 196,
-      "stateHash": "897f14358c08aea6",
+      "stateHash": "6e85ec478e7e4138",
     },
     {
       "actor": 0,
@@ -3214,7 +3214,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-93",
       "expectedRevision": 199,
-      "stateHash": "30be693fe761f8ec",
+      "stateHash": "b437f9fd00f11132",
     },
     {
       "actor": 1,
@@ -3223,7 +3223,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-94",
       "expectedRevision": 200,
-      "stateHash": "0bc4c1c582f8e576",
+      "stateHash": "e2c53f2b65148d28",
     },
     {
       "actor": 1,
@@ -3237,7 +3237,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-95",
       "expectedRevision": 203,
-      "stateHash": "be4b76ec25f408b8",
+      "stateHash": "ef33a58e2456b3d6",
     },
     {
       "actor": 0,
@@ -3246,7 +3246,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-96",
       "expectedRevision": 206,
-      "stateHash": "0d74d509adfc60e2",
+      "stateHash": "3c07e8ef34f99b14",
     },
     {
       "actor": 0,
@@ -3265,7 +3265,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-97",
       "expectedRevision": 208,
-      "stateHash": "acd3143b92d2c46a",
+      "stateHash": "fedefe71432a8594",
     },
     {
       "actor": 1,
@@ -3274,7 +3274,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-98",
       "expectedRevision": 211,
-      "stateHash": "2a17d367d8aafee4",
+      "stateHash": "4cdf8bc1b8cece56",
     },
     {
       "actor": 0,
@@ -3283,7 +3283,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-99",
       "expectedRevision": 212,
-      "stateHash": "fb662c2b79885c4a",
+      "stateHash": "e509f009fb702578",
     },
     {
       "actor": 0,
@@ -3297,7 +3297,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-100",
       "expectedRevision": 215,
-      "stateHash": "53db65b18c8ca208",
+      "stateHash": "61bcce2b2664c84e",
     },
     {
       "actor": 1,
@@ -3306,7 +3306,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-101",
       "expectedRevision": 218,
-      "stateHash": "ec6a9a1188946678",
+      "stateHash": "0e2a9d3f85738e0a",
     },
     {
       "actor": 1,
@@ -3325,7 +3325,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-102",
       "expectedRevision": 220,
-      "stateHash": "75382501c7e5987b",
+      "stateHash": "9ebccb0f7be91125",
     },
     {
       "actor": 1,
@@ -3339,7 +3339,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-103",
       "expectedRevision": 222,
-      "stateHash": "063babddac8212c1",
+      "stateHash": "0ba6ad87cdfce56f",
     },
     {
       "actor": 0,
@@ -3348,7 +3348,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-104",
       "expectedRevision": 223,
-      "stateHash": "f8a4c2b79993f86f",
+      "stateHash": "1c7da6256064e8c1",
     },
     {
       "actor": 1,
@@ -3357,7 +3357,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-105",
       "expectedRevision": 224,
-      "stateHash": "a42d6ec7d3843e92",
+      "stateHash": "2f809f39d9bf2e28",
     },
     {
       "actor": 0,
@@ -3366,7 +3366,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-106",
       "expectedRevision": 227,
-      "stateHash": "6ea6ded7c39a5238",
+      "stateHash": "a30e83053b202f06",
     },
     {
       "actor": 1,
@@ -3375,7 +3375,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-107",
       "expectedRevision": 228,
-      "stateHash": "3630f097ada6bb06",
+      "stateHash": "b1e94a6db3b85464",
     },
     {
       "actor": 1,
@@ -3389,7 +3389,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-108",
       "expectedRevision": 231,
-      "stateHash": "975aa72d4d87f9bf",
+      "stateHash": "08aaef0b8fbee46d",
     },
     {
       "actor": 0,
@@ -3398,7 +3398,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-109",
       "expectedRevision": 234,
-      "stateHash": "36b575c81055261f",
+      "stateHash": "76013eba52d47d3d",
     },
     {
       "actor": 0,
@@ -3417,7 +3417,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-110",
       "expectedRevision": 236,
-      "stateHash": "384aab85c27c05ee",
+      "stateHash": "1190f5cbe38cad1c",
     },
     {
       "actor": 1,
@@ -3426,7 +3426,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-111",
       "expectedRevision": 239,
-      "stateHash": "d646d7161060096b",
+      "stateHash": "42c912f8f2826741",
     },
     {
       "actor": 0,
@@ -3435,7 +3435,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-112",
       "expectedRevision": 240,
-      "stateHash": "3f0740a9358c14be",
+      "stateHash": "aa6f4d1ba1da1df4",
     },
     {
       "actor": 0,
@@ -3449,7 +3449,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-113",
       "expectedRevision": 243,
-      "stateHash": "e457279864b24c4b",
+      "stateHash": "37f54f3a2d08dd3d",
     },
     {
       "actor": 1,
@@ -3458,7 +3458,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-114",
       "expectedRevision": 246,
-      "stateHash": "02ac6fe7edde7cec",
+      "stateHash": "8d9d212da94329ea",
     },
     {
       "actor": 1,
@@ -3477,7 +3477,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-115",
       "expectedRevision": 248,
-      "stateHash": "27ac50d6e75e45e8",
+      "stateHash": "fda67ea08c3c5e06",
     },
     {
       "actor": 1,
@@ -3491,7 +3491,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-116",
       "expectedRevision": 250,
-      "stateHash": "9fe8591c95d3c6ae",
+      "stateHash": "161380ba915895ec",
     },
     {
       "actor": 0,
@@ -3500,7 +3500,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-117",
       "expectedRevision": 251,
-      "stateHash": "78c3815ec0a3fd8c",
+      "stateHash": "e432d888b2fc1b06",
     },
     {
       "actor": 1,
@@ -3509,7 +3509,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       },
       "commandId": "long-flow-118",
       "expectedRevision": 252,
-      "stateHash": "078d5913a25f1761",
+      "stateHash": "e48ad179923f437b",
     },
   ],
   "projections": [
@@ -4215,8 +4215,8 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
         },
       ],
       "revision": 253,
-      "rulesetVersion": "1.02",
-      "stateHash": "078d5913a25f1761",
+      "rulesetVersion": "1.04",
+      "stateHash": "e48ad179923f437b",
       "status": "finished",
       "turnNumber": 19,
       "turnResponse": null,
@@ -4951,8 +4951,8 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
         },
       ],
       "revision": 253,
-      "rulesetVersion": "1.02",
-      "stateHash": "078d5913a25f1761",
+      "rulesetVersion": "1.04",
+      "stateHash": "e48ad179923f437b",
       "status": "finished",
       "turnNumber": 19,
       "turnResponse": null,
@@ -4960,7 +4960,7 @@ exports[`P1 完整对局长流程黄金夹具 > 从创建、调度推进到九�
       "winner": 1,
     },
   ],
-  "replayHash": "078d5913a25f1761",
+  "replayHash": "e48ad179923f437b",
   "schemaVersion": 1,
   "seenFlows": [
     "ACTION",

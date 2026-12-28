@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { checkEffectBaseline, countEmbeddedDimensions, structureHash } from "./effect_contract_baseline.mjs";
 import {
   CARD_IMPLEMENTATIONS_V2,
-  OFFICIAL_KEYWORD_CATALOG_V2,
+  OFFICIAL_KEYWORD_CATALOG_V2, RULESET_VERSION_V2,
   effectRegistrySnapshotV2,
 } from "../packages/game-core/dist/index.js";
 
@@ -102,7 +102,7 @@ const embeddedDimensionCounts = countEmbeddedDimensions(capabilities);
 const baselinePayload = {
   contractVersion: 1,
   changeId,
-  rulesetVersion: "1.02",
+  rulesetVersion: RULESET_VERSION_V2,
   embeddedDimensionCounts,
   capabilities,
 };
@@ -117,7 +117,7 @@ if (writeBaseline && problems.length === 0) {
 }
 const report = {
   schemaVersion: 1,
-  rulesetVersion: "1.02",
+  rulesetVersion: RULESET_VERSION_V2,
   generatedAt: new Date().toISOString(),
   cardRecords: CARD_IMPLEMENTATIONS_V2.length,
   capabilityIdentities: capabilities.length,

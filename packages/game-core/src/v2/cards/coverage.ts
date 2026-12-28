@@ -1,3 +1,4 @@
+import { effectNumberV2 } from "./reprints";
 import type { Card } from "../../types/card";
 import { hasPrintedEffectV2 } from "./abilityMetadata";
 import {
@@ -28,16 +29,16 @@ export function cardCoverageReportV2(
   const complete = implementations.filter(isCompleteCardImplementationV2);
   const implementedByNo = new Map(complete.map((record) => [record.cardNo, record]));
   const implemented = effectNos.flatMap((cardNo) => {
-    const record = implementedByNo.get(cardNo);
-    return record ? [record] : [];
+    const record = implementedByNo.get(effectNumberV2(cardNo));
+    return record ? [{ ...record, cardNo }] : [];
   });
   return {
     totalCharacterCardNos: characterNos.length,
     effectCardNos: effectNos.length,
     totalCardNos: effectNos.length,
     implementedCardNos: implemented.length,
-    missingCardNos: effectNos.filter((cardNo) => !implementedByNo.has(cardNo)),
-    admittedCardNos: characterNos.filter((cardNo) => !effectNos.includes(cardNo) || implementedByNo.has(cardNo)),
+    missingCardNos: effectNos.filter((cardNo) => !implementedByNo.has(effectNumberV2(cardNo))),
+    admittedCardNos: characterNos.filter((cardNo) => !effectNos.includes(cardNo) || implementedByNo.has(effectNumberV2(cardNo))),
     implemented,
     invalidImplementations: implementations.filter((record) => !isCompleteCardImplementationV2(record)),
   };
@@ -52,7 +53,7 @@ export function validateDeckCardPoolV2(
   const allowed = new Set(implementations.filter(isCompleteCardImplementationV2).map((record) => record.cardNo));
   const missing = [...new Set(definitionIds.flatMap((id) => {
     const card = byId.get(id);
-    return card && hasPrintedEffectV2(card) && !allowed.has(card.card_no) ? [card.card_no] : [];
+    return card && hasPrintedEffectV2(card) && !allowed.has(effectNumberV2(card.card_no)) ? [card.card_no] : [];
   }))].sort();
   return missing.length === 0 ? { ok: true } : { ok: false, missingCardNos: missing };
 }

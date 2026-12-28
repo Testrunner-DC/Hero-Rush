@@ -16,8 +16,8 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("localized card text over one shared catalog", () => {
   it("covers all characters and prints without falling back to another language or changing the source", () => {
-    expect(byNumber.size).toBe(290);
-    expect(new Set(characters.map((card) => card.id)).size).toBe(370);
+    expect(byNumber.size).toBe(371);
+    expect(new Set(characters.map((card) => card.id)).size).toBe(451);
     for (const card of characters) {
       const en = cardTextFor("en", card);
       const zh = cardTextFor("zh", card);
@@ -82,7 +82,7 @@ describe("localized card text over one shared catalog", () => {
 
   it("shows a localized Rush Point label with no character effect on all Rush prints", () => {
     const rush = catalog.cards.filter((card) => card.card_type === 2);
-    expect(rush).toHaveLength(86);
+    expect(rush).toHaveLength(144);
     for (const card of rush) {
       const display = locales.map((locale) => cardTextFor(locale, card));
       expect(display.map((row) => row.name)).toEqual(["Rush Point", "冲击卡", "รัชพอยต์"]);

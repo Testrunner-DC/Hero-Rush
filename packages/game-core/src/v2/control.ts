@@ -1,4 +1,14 @@
-import type { CardInstanceIdV2, GameStateV2, PlayerIndex } from "./model";
+import type { CardInstanceIdV2, GameEventV2, GameStateV2, PlayerIndex } from "./model";
+
+/** The losing character may already be in its owner's retreat by trigger collection. */
+export function battleControllerV2(
+  state: GameStateV2, event: Extract<GameEventV2, { type: "CHARACTER_BATTLE_RESOLVED" }>, id: string,
+) {
+  if (event.attackingPlayer === undefined) return cardControllerV2(state, id);
+  if (id === event.attackerId) return event.attackingPlayer;
+  if (id === event.targetId) return event.attackingPlayer === 0 ? 1 : 0;
+  return null;
+}
 
 export type EffectSourceZoneV2 = "hand" | "field" | "base" | "retreat" | "void" | "timeline" | "attachment";
 

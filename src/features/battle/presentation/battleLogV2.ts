@@ -5,7 +5,7 @@ import { battleLabel } from "../../../i18n/battle";
 import { authoritativeEffectNameV2, buildAuthoritativeEffectLabelsV2, type AuthoritativeEffectLabelsV2 } from "./authoritativeEffectPresentationV2";
 
 const zoneNames: Record<BattleBaseLocationV2, string> = { base: "基地区", vanguard: "先锋区", flankLeft: "侧翼区", flankRight: "侧翼区", rear: "后卫区" };
-const keywordNames: Record<OfficialKeywordV2, string> = { counter: "应对", intercept: "拦截", combo: "连击", assault: "强袭", airRaid: "空袭", unique: "唯一" };
+const keywordNames: Record<OfficialKeywordV2, string> = { counter: "应对", intercept: "拦截", combo: "连击", assault: "强袭", airRaid: "空袭", unique: "唯一", quickAttack: "速攻", onslaught: "猛袭" };
 
 function translatedEventText(
   event: GameEventV2,
@@ -40,7 +40,7 @@ function translatedEventText(
     case "ATTACK_TARGET_INVALIDATED": detail = event.canReselect ? t("Choose again", "重选", "เลือกใหม่") : t("Attack over", "攻击结束", "จบการโจมตี"); break;
     case "CARD_ATTACHED": detail = `${card(event.cardId)} → ${card(event.hostCardId)}`; break;
     case "KEYWORD_GRANTED": detail = card(event.targetCardId); break;
-    case "BREACH_HIT": detail = view.players[event.attacker].name; break;
+    case "BREACH_HIT": detail = `${view.players[event.attacker].name} +${event.rushCount ?? 1}`; break;
     case "BASE_DEPLOYED": detail = `${t("Draw", "抽卡", "จั่ว")} × ${event.drawnCount}`; break;
     case "MULLIGAN_SUBMITTED": detail = String(event.replacedCount); break;
     case "CHARACTER_BATTLE_RESOLVED": detail = event.tied ? t("Tie", "平局", "เสมอ") : card(event.winnerCardId ?? event.attackerId); break;
@@ -102,7 +102,7 @@ function battleEventText(input: unknown, view: BattleViewV2, definitions: Readon
     case "PRIORITY_PASSED": return `${actorName(event.actor)}放弃${event.scope === "battle" ? "本次战斗" : "回合结束前"}的应对`;
     case "CHARACTERS_RETREATED_BY_BATTLE": return `${cardList(event.cardIds)}因战斗进入撤退区`;
     case "CHARACTER_BATTLE_RESOLVED": return event.tied ? `${cardName(event.attackerId)}与${cardName(event.targetId)}战力相同，战斗结算完毕` : `${cardName(event.winnerCardId ?? event.attackerId)}赢得本次角色战斗`;
-    case "BREACH_HIT": return `${actorName(event.attacker)}进攻破绽成功，获得 1 张冲击卡`;
+    case "BREACH_HIT": return `${actorName(event.attacker)}进攻破绽成功，获得 ${event.rushCount ?? 1} 张冲击卡`;
     case "BATTLE_PHASE_ENDED": return `${actorName(event.actor)}结束战斗阶段`;
     case "TURN_RESPONSE_STARTED": return `进入${actorName(event.actor)}的回合结束应对，${actorName(event.priority)}先获得应对机会`;
     case "END_TRIGGERS_PROCESSED": return `${actorName(event.actor)}正在处理己方回合结束时效果`;
@@ -144,7 +144,9 @@ export function formatBattleLog(
   const instances = new Map(visible.map(card => [card.instanceId, card.definitionId]));
   const recent = events.slice(-60).reverse().filter((item): item is GameEventV2 =>
     !!item && typeof item === "object" && "type" in item && typeof item.type === "string"
-      && !internalEvents.has(item.type)).slice(0, 30);
+      && !internalEvents.has(item.type)
+      // Committed hand effects already have a localized EFFECT_PRESENTED row.
+      && !(item.type === "CARDS_REVEALED" && "presentationOnly" in item && item.presentationOnly === true)).slice(0, 30);
   if (locale !== "zh") return recent.map(event =>
     translatedEventText(event, view, cardByDefinitionId, instances, cardText, t)).filter(Boolean);
   const labels = buildAuthoritativeEffectLabelsV2(recent.slice().reverse());

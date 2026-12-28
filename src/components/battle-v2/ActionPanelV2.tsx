@@ -1,6 +1,7 @@
 import { useLocale } from "../../i18n/locale";
 import { useCardText } from "../../i18n/cardText";
 import { battleLabel, battlePrompt } from "../../i18n/battle";
+import { companionChoices, paymentHint } from "../../features/battle/presentation/selectionFeedbackV2";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { BattleViewV2, Card } from "@hero-rush/game-core";
@@ -188,8 +189,11 @@ export default function ActionPanelV2({
   if (decision?.kind === "SUMMON_PAYMENT") {
     const selectedLevel = view.decisionCards.reduce((sum, card) =>
       selectedCardIds.has(card.instanceId) ? sum + (card.paymentValue ?? 0) : sum, 0);
+    const valid = selected.every(id => decision.choices.includes(id)
+      && view.decisionCards.some(card => card.instanceId === id && card.paymentValue !== undefined));
+    const remaining = decision.requiredLevel - selectedLevel;
     return (
-      <DecisionModalV2 label="高等级号召支付" boardInteractive>
+      <DecisionModalV2 key={decision.id} label="高等级号召支付" boardInteractive>
         <div className="flex items-start justify-between gap-3">
           <div>
             <strong className="text-[13px] font-semibold">{t("Select cards to retreat for this call", "高等级号召：选择撤退支付", "เลือกการ์ดที่ถอยทัพเพื่อจ่ายค่าร่าย")}</strong>
@@ -197,12 +201,15 @@ export default function ActionPanelV2({
           </div>
           <div className={countLabel}>{selectedLevel} / {decision.requiredLevel}</div>
         </div>
+        <p role="status" className={remaining < 0 || !valid ? countLabel : "text-xs font-semibold leading-5"}>
+          {valid ? paymentHint(remaining, t) : t("Clear and reselect payment cards.", "请清空并重新选择支付卡牌。", "ล้างแล้วเลือกการ์ดที่ใช้จ่ายอีกครั้ง")}
+        </p>
         <div className={modalActions}>
           <button type="button" onClick={() => onSubmit({ type: "CANCEL_SUMMON_PAYMENT", decisionId: decision.id })} className={quietButton}>{t("Cancel call", "取消号召", "ยกเลิกการเรียก")}</button>
           <button type="button" onClick={onClear} className={secondaryButton}>{t("Clear", "清空", "ล้าง")}</button>
           <button
             type="button"
-            disabled={selectedLevel !== decision.requiredLevel}
+            disabled={!valid || remaining !== 0 || selected.length < decision.min || selected.length > decision.max}
             onClick={() => onSubmit({ type: "ANSWER_DECISION", decisionId: decision.id, cardIds: selected })}
             className={primaryButton}
           >
@@ -225,7 +232,7 @@ export default function ActionPanelV2({
   if (decision?.kind === "DISCARD_TO_LIMIT") {
     const ready = selected.length === decision.min;
     return (
-      <DecisionModalV2 label="结束阶段弃牌" boardInteractive>
+      <DecisionModalV2 key={decision.id} label="结束阶段弃牌" boardInteractive>
         <div className="flex items-start justify-between gap-3">
           <div>
             <strong className="text-[13px] font-semibold">{t("Discard down to 9", "结束阶段：弃至 9 张", "ทิ้งจนเหลือ 9 ใบ")}</strong>
@@ -306,11 +313,19 @@ export default function ActionPanelV2({
     const requiredCount = decision.min === decision.max ? decision.min : `${decision.min}–${decision.max}`;
     const destinations = effectDestinations(view, selectedCardIds);
     const chooseDestination = !ready && destinations.length > 0;
+    const partners = companionChoices(view, selectedCardIds);
+    const step = !ready && (chooseDestination
+      ? t("Choose a destination.", "下一步，选择落点。", "เลือกตำแหน่งวาง")
+      : partners?.size === 0 ? t("No match. Choose another card.", "没有可搭配的卡牌，请改选。", "จับคู่ไม่ได้ เลือกการ์ดใบอื่น")
+      : partners ? t("Choose a matching card.", "下一步，选择可搭配的卡牌。", "เลือกการ์ดที่จับคู่กันได้")
+      : selected.length === 0 && decision.choices.some(id => id.startsWith("zone:")) && effectChoiceCards.length > 0
+        ? t("Choose a card first.", "请先选择卡牌。", "เลือกการ์ดก่อน") : null);
+    const stepHint = step && <p role="status" className="mt-1 text-xs font-bold leading-5 text-slate-900">{step}</p>;
     if (useZoneCardPicker) {
       const zones = [...new Set(zonePickerCards.map((item) => item.zone))];
       const zoneLabel = zones.length === 1 ? zones[0] : "指定区域";
       return (
-        <DecisionModalV2 label={zoneLabel} boardInteractive={needsBoardSelection}>
+        <DecisionModalV2 key={decision.id} label={zoneLabel} boardInteractive={needsBoardSelection}>
           <div data-ui-contract="hero-rush-v2-zone-effect-picker" data-choice-zone={zones.join(",")}>
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -318,6 +333,7 @@ export default function ActionPanelV2({
                 <p className="mt-1 text-[13px] font-semibold">{presentation.name}</p>
                 <p className="mt-1 whitespace-pre-wrap text-[13px] leading-5 text-slate-600">{presentation.text}</p>
                 <p className="mt-1 text-[13px] font-medium leading-5 text-slate-900">{battlePrompt(decision, t)}</p>
+                {stepHint}
                 {needsBoardSelection && !(narrow && decision.choices.some(id => id.startsWith("zone:"))) ? <p className="mt-1 text-xs leading-5 text-slate-600">{t("Choose cards from this zone here. For other targets, tap highlighted cards or positions on the board.", "在此选择区域卡牌，其余目标直接点击场上高亮卡牌或位置。", "เลือกการ์ดในโซนนี้จากหน้าต่างนี้ สำหรับเป้าหมายอื่นให้แตะการ์ดหรือตำแหน่งที่ไฮไลต์บนสนาม")}</p> : null}
               </div>
               <span className={countLabel}>{selected.length} / {requiredCount}</span>
@@ -336,6 +352,7 @@ export default function ActionPanelV2({
                     onClick={() => onToggleCard(card.instanceId)}
                     className={`group flex min-w-0 flex-col items-center gap-1 text-left ${chosen ? "text-[#be2c1b]" : "text-slate-900"}`}
                     data-effect-choice-zone={zone}
+                    data-companion={partners?.has(card.instanceId) || undefined}
                   >
                     <span className={`relative block aspect-[746/1041] w-full overflow-hidden rounded-[5%] bg-slate-100 transition group-hover:brightness-105 ${covered ? "brightness-[.7]" : ""}`}>
                       {definition && <LocalizedCardFace card={definition} intent="board" className="h-full w-full object-contain" />}
@@ -381,11 +398,12 @@ export default function ActionPanelV2({
               : hidden.length > 0
               ? t("Choose targets", "选择效果目标", "เลือกเป้าหมาย")
               : chooseDestination
-              ? t("Choose a highlighted destination", "选择高亮落点", "เลือกตำแหน่งที่ไฮไลต์")
+              ? <span role="status">{t("Choose a highlighted destination", "选择高亮落点", "เลือกตำแหน่งที่ไฮไลต์")}</span>
               : <>{t("Tap a target", "直接点选目标", "แตะเป้าหมาย")} · {battleLabel(directZoneLabel, t)}</>}</strong>
             <p className="mt-1 text-xs font-bold text-slate-800">{presentation.name}</p>
             <p className="mt-1 max-h-32 overflow-y-auto whitespace-pre-wrap text-xs leading-5 text-slate-600 scrollbar-thin">{presentation.text}</p>
             {!onlyOptions && <p className="mt-1 text-xs font-medium leading-5 text-slate-800">{battlePrompt(decision, t)}</p>}
+            {!chooseDestination && stepHint}
           </div>
           <span className={countLabel}>{selected.length} / {requiredCount}</span>
         </div>
@@ -420,7 +438,7 @@ export default function ActionPanelV2({
 
   const isAction = view.flow.kind === "ACTION" && view.activePlayer === view.viewer;
   const isResponse = (view.flow.kind === "BATTLE_RESPONSE" || view.flow.kind === "TURN_RESPONSE")
-    && view.flow.priority === view.viewer;
+    && view.flow.priority === view.viewer && view.availableActions.includes("PASS_PRIORITY");
   const isAttackOpportunity = view.flow.kind === "BATTLE_ATTACK" && view.activePlayer === view.viewer;
   if ((!isAction && !isResponse && !isAttackOpportunity) || decision) return null;
 
@@ -434,7 +452,12 @@ export default function ActionPanelV2({
         <span className={narrow ? "sr-only" : "text-[13px] font-semibold leading-5"}>
           {isResponse ? t("Counter window", "应对时机", "ช่วงโต้กลับ") : isAttackOpportunity ? t("Attack", "攻击机会", "โจมตี") : selectedId ? t("1 card selected", "已选 1 张卡", "เลือก 1 ใบ") : t("Choose a card in hand or a character you control", "选择手牌或己方场上角色", "เลือกการ์ดในมือหรือตัวละครฝ่ายคุณ")}
         </span>
-        {!narrow && isResponse && !selectedId && <p className="text-xs leading-5 text-slate-600">{t("Tap a highlighted card to counter, or pass.", "点击高亮的手牌或战区角色进行应对，也可以跳过。", "แตะการ์ดที่ไฮไลต์เพื่อโต้กลับ หรือกดผ่าน")}</p>}
+        {isResponse && !selectedId && <p role="status" className="text-xs leading-5 text-slate-600">
+          {view.legalActions.length === 0
+            ? t("No counter available.", "当前无可用应对。", "ไม่มีการ์ดที่ใช้โต้กลับได้")
+            : narrow ? t("Choose a counter", "选择应对", "เลือกการ์ดโต้กลับ")
+            : t("Tap a highlighted card to counter, or pass.", "点击高亮卡牌进行应对，也可以跳过。", "แตะการ์ดที่ไฮไลต์เพื่อโต้กลับ หรือกดผ่าน")}
+        </p>}
         {!narrow && isResponse && selectedVisibleCard && <p className="max-h-36 overflow-y-auto whitespace-pre-wrap text-xs leading-5 text-slate-600 scrollbar-thin">{(selectedDefinition && cardText(selectedDefinition).effect) || t("Effect text unavailable", "该卡效果文本尚未收录", "ยังไม่มีข้อความเอฟเฟกต์")}</p>}
         {selectedVisibleCard && keywordAction?.keyword === "intercept" && (
           <button

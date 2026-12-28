@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 // Usage: node scripts/smoke_preview_battle.mjs [path/to/playwright] [path/to/chrome]
 // Alternatively set PLAYWRIGHT_PATH and CHROME_PATH. No browser or package downloads.
+import { testBattleSocket } from "./test_battle_socket.mjs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 const origin = "http://127.0.0.1:5177";
 const battle = origin + "/battle";
-const socketOrigin = "ws://127.0.0.1:5177";
+const fixture = await testBattleSocket();
+const socketOrigin = fixture.origin;
 const timeout = 20_000;
 const [playwrightPath = process.env.PLAYWRIGHT_PATH, chrome = process.env.CHROME_PATH] = process.argv.slice(2);
 const button = (page, name) => page.getByRole("button", { name, exact: true });
@@ -25,7 +27,8 @@ async function localContext(browser) {
     return route.continue();
   });
   // Keep local HMR and game sockets native, including the HMR subprotocol.
-  await context.routeWebSocket(url => url.origin !== socketOrigin, ws => ws.close());
+  await fixture.connect(context);
+  await context.routeWebSocket(url => url.origin !== socketOrigin && url.origin !== "ws://127.0.0.1:5177", ws => ws.close());
   return context;
 }
 
@@ -81,7 +84,7 @@ async function checkPrints(browser, available) {
     await page.waitForFunction(({ face, english, available, markerUrl, locale }) => {
       const card = document.querySelector("aside " + face);
       const image = card?.querySelector("img");
-      const active = document.querySelector('aside button[aria-pressed="true"]');
+      const active = document.querySelector('aside .hra-art-switch:not([data-print-language]) button[aria-pressed="true"]');
       const name = document.querySelector("aside h3")?.textContent ?? "";
       const script = { zh: /[\u4e00-\u9fff]/, en: /[A-Za-z]/, th: /[\u0e00-\u0e7f]/ };
       if (!image?.naturalWidth || active?.textContent !== "MR" || !script[locale].test(name)) return false;
@@ -414,4 +417,5 @@ try {
   process.exitCode = 1;
 } finally {
   await browser?.close();
+  await fixture.close();
 }
