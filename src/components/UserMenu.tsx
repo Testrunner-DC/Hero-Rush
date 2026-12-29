@@ -1,20 +1,26 @@
 /**
  * UserMenu — 右上角用户菜单
  *
- * 未登录：显示"登录"按钮 → 点击 navigate('/login')
+ * 未登录：点击登录打开账号弹窗。
  * 已登录：显示头像圆圈 + 昵称 → 点击展开下拉菜单
  *          下拉菜单项：个人资料（→/profile）、登出
  */
 
+import {avatar} from "../utils/outfit";
+import {usePrintAccess} from "../hooks/usePrintAccess";
+import {rewardTrial} from '../transport/http/rewards';
 import { useLocale } from '../i18n/locale';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { useSignInDialog } from '../hooks/useSignInDialog';
 
 export default function UserMenu() {
   const { t } = useLocale();
   const navigate = useNavigate();
   const { user, isAuthenticated, signOut } = useAuth();
+  const portrait=avatar(usePrintAccess().shop?.equipped.avatar,user?.id,user?.avatar_url);
+  const openSignIn = useSignInDialog();
 
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -38,22 +44,15 @@ export default function UserMenu() {
     navigate('/');
   }, [signOut, navigate]);
 
-  const handleLogin = useCallback(() => {
-    navigate('/login');
-  }, [navigate]);
-
   const handleProfile = useCallback(() => {
     setMenuOpen(false);
     navigate('/profile');
   }, [navigate]);
 
-  // Avatar initial: first character of nickname or default
-  const avatarChar = user?.nickname ? user.nickname.charAt(0).toUpperCase() : '?';
-
   if (!isAuthenticated || !user) {
     return (
       <button
-        data-login="" onClick={handleLogin}
+        data-login="" aria-haspopup="dialog" onClick={openSignIn}
         className="px-3 py-1.5 text-xs font-medium rounded-lg bg-[#b71c1c] text-white hover:bg-[#8b0000] transition whitespace-nowrap"
       >
         {t('Sign in', '登录', 'เข้าสู่ระบบ')}
@@ -70,17 +69,7 @@ export default function UserMenu() {
         className="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-stone-100 transition"
       >
         {/* Avatar */}
-        {user.avatar_url ? (
-          <img
-            src={user.avatar_url}
-            alt={user.nickname}
-            className="w-7 h-7 rounded-full object-cover border border-stone-200"
-          />
-        ) : (
-          <div className="w-7 h-7 rounded-full bg-[#b71c1c] text-white text-xs font-bold flex items-center justify-center">
-            {avatarChar}
-          </div>
-        )}
+        <img src={portrait} alt={user.nickname} className="w-7 h-7 rounded-full object-cover border border-stone-200" />
         <span className="hidden sm:block text-xs font-medium text-stone-700 max-w-[80px] truncate">
           {user.nickname}
         </span>
@@ -116,6 +105,9 @@ export default function UserMenu() {
             {t('Profile', '个人资料', 'โปรไฟล์')}
           </button>
 
+          {rewardTrial&&<button className="w-full px-3 py-2 text-left text-sm text-stone-600 hover:bg-stone-50" onClick={()=>{setMenuOpen(false);navigate("/rewards?tab=closet");}}>{t("Collection","我的外观","ของสะสม")}</button>}
+          {rewardTrial&&<button className="w-full text-left px-3 py-2 text-sm text-stone-600 hover:bg-stone-50"
+            onClick={()=>{setMenuOpen(false);navigate('/rewards');}}>{t("Mission log","任务日志","บันทึกภารกิจ")}</button>}
           <button
             onClick={handleSignOut}
             className="w-full text-left px-3 py-2 text-sm text-red-500 hover:bg-red-50 transition flex items-center gap-2 border-t border-stone-100"

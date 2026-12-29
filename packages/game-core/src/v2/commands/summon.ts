@@ -49,6 +49,8 @@ export function completeSummonV2(
     let battle = nextState.battle;
     if (
       actor === nextState.activePlayer
+        // 303.2.a.4.9–10: only revisit the opposite wing within the flank step.
+        && (battle.order[battle.cursor] === "flankLeft" || battle.order[battle.cursor] === "flankRight")
       && (destination === "flankLeft" || destination === "flankRight")
       && battle.attackerId
       && battle.order.indexOf(destination) <= battle.cursor

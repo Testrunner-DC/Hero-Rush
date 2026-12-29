@@ -1,3 +1,4 @@
+import {avatar} from "../../utils/outfit";
 import { CombatSummary } from "./BattleCombatV2";
 import { useLocale } from "../../i18n/locale";
 import { battleLabel } from "../../i18n/battle";
@@ -35,6 +36,7 @@ export function PlayerScore({ player, side, active, timer }: { timer?: React.Rea
     <section className="hra-score px-4 py-3" data-side={side} data-playing={active || undefined}>
       <div className="flex items-center gap-2">
         <span className={`size-2 shrink-0 rounded-full ${tone}`} />
+        {avatar(player.appearance?.avatar)&&<img className="size-6 rounded-full" src={avatar(player.appearance?.avatar)} alt=""/>}
         <strong className="truncate text-base">{player.name}</strong>
         {active && <span className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold text-white ${tone}`}>{t("Active", "行动中", "กำลังเล่น")}</span>}
         <span className="ml-auto flex items-baseline tabular-nums" aria-label={`${t("Rush Points", "冲击点", "รัชพอยต์")} ${score}/9`}><b className="text-xl">{score}</b><span className="text-xs text-slate-500">/9</span></span>

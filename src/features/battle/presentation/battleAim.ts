@@ -74,7 +74,7 @@ export function battleAim(state: AimState, hit: BoardHit | null) {
   if (target.kind === "character" && defender?.instanceId !== target.cardId) return { ...aim, forecast: null };
   const power = attacker.effectivePower;
   const opposingPower = target.kind === "breach" ? null : defender.effectivePower;
-  return { ...aim, forecast: { power, opposingPower, target, enemy, zone,
+  return { ...aim, forecast: { power, opposingPower, target, enemy, zone, timeline: players[seat].timeline?.length, reach: attacker.effectiveRange,
     airRaid: target.kind === "breach" && !!defender,
     ...battleNumbersV2(power, opposingPower, attacker.keywords, players[seat].rushDeckCount) } };
 }

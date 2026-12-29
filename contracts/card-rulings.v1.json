@@ -1,0 +1,143 @@
+[
+  {
+    "id": "A",
+    "cards": [
+      "BP01-066",
+      "EB01-012",
+      "BP02-063",
+      "BP02-073",
+      "PB02-003"
+    ],
+    "status": "已确认",
+    "version": "1.04",
+    "source": "P49.2-A · 2026-12-30 项目经理确认",
+    "zh": "敌方效果使角色战力降至 0 而撤退，算因敌方效果进入撤退区。满足其余条件时可以触发救援。",
+    "en": "A character that retreats because an enemy effect reduced its power to 0 counts as having retreated due to an enemy effect. Rescue can trigger if all other conditions are met.",
+    "th": "หากเอฟเฟกต์ของฝ่ายตรงข้ามทำให้พลังของตัวละครลดเหลือ 0 จนต้องถอย ถือว่าถอยจากเอฟเฟกต์ของฝ่ายตรงข้าม หากตรงตามเงื่อนไขอื่นครบก็ใช้เอฟเฟกต์ช่วยเหลือได้"
+  },
+  {
+    "id": "B",
+    "cards": [
+      "SP01-052",
+      "SP01-013",
+      "BP02-025"
+    ],
+    "status": "暂行",
+    "version": "1.04",
+    "source": "双语复核 · 问 4",
+    "zh": "嚎叫在先锋区、托尼在后卫区，另有一名己方 Lv6 且敌方绯红女巫的应对生效时：减少 500 × 2 + 1000 − 500，合计减少 1500。",
+    "en": "With Scream in front, Tony in rear, one allied Lv6 and the enemy Witch active: 500 × 2 + 1000 − 500 = 1500 loss.",
+    "th": "เมื่อเงื่อนไขทั้งสี่ครบ คิดการลดพลังเป็น 500 × 2 + 1000 − 500 = 1500"
+  },
+  {
+    "id": "C",
+    "cards": [
+      "BP01-101"
+    ],
+    "status": "已确认",
+    "version": "1.04",
+    "source": "P49.2-C · 2026-12-30 项目经理确认",
+    "zh": "X 按效果直接选中的卡牌数量计算。选中 2 张角色，另有 2 张结附卡跟随撤退，X 仍为 2。直接选中的结附卡计入 X。",
+    "en": "X counts cards selected by the effect. Selecting two hosts gives X = 2 even if two attachments follow. An attachment selected directly counts toward X.",
+    "th": "X เท่ากับจำนวนการ์ดที่เอฟเฟกต์เลือกโดยตรง หากเลือกตัวละคร 2 ใบแล้วมีการ์ดแนบถอยตามอีก 2 ใบ X ยังเป็น 2 ให้นับการ์ดแนบที่เลือกโดยตรงด้วย"
+  },
+  {
+    "id": "D",
+    "cards": [
+      "BP01-094",
+      "BP01-091"
+    ],
+    "status": "已确认",
+    "version": "1.04",
+    "source": "P49.2-D · 2026-12-30 项目经理确认",
+    "zh": "盖卡不足时也可以发动，按实际可撤退的数量尽量结算。洛基的 X 为 3 时，只有 2 张就撤退 2 张，X 不变。黑客箭弃牌后，只有 1 张就撤退 1 张。",
+    "en": "Both effects can be used with fewer set cards than required. Retreat as many as possible. With X = 3 and only two set cards, Loki retreats both without changing X. Hacker Arrow retreats the only set card after the discard.",
+    "th": "ใช้เอฟเฟกต์ได้แม้จำนวนการ์ดคว่ำไม่ครบ ให้ถอยเท่าที่ทำได้ หาก X = 3 แต่มีการ์ดคว่ำเพียง 2 ใบ โลกิจะทำให้ทั้ง 2 ใบถอยโดยไม่เปลี่ยนค่า X ส่วนลูกศรเมื่อทิ้งการ์ดแล้ว หากเหลือการ์ดคว่ำเพียง 1 ใบ ให้ถอยใบนั้น"
+  },
+  {
+    "id": "E",
+    "cards": [
+      "PB02-001"
+    ],
+    "status": "已确认",
+    "version": "1.04",
+    "source": "P49.2-E · 2026-12-30 项目经理确认",
+    "zh": "结附前已有至少两张时才可触发，即最早是第三张。弃牌后可以不解除结附。",
+    "en": "At least two attachments must already be present before attaching. Detaching after discard is optional.",
+    "th": "ต้องมีการ์ดแนบอยู่แล้วอย่างน้อยสองใบ หลังทิ้งเลือกไม่ปลดได้"
+  },
+  {
+    "id": "F",
+    "cards": [
+      "SP01-015",
+      "SP01-070"
+    ],
+    "status": "暂行",
+    "version": "1.04",
+    "source": "英文印刷、301.45 · 安妮",
+    "zh": "安妮看效果发动时来源是否为蛛网角色。蛛丝作为结附卡发动，即使后来进入虚空区，也不满足此条件。",
+    "en": "Annie checks for a Web character when the effect starts. Silk acting as an attachment does not qualify.",
+    "th": "แอนนีตรวจว่าเป็นตัวละครใยแมงมุมตอนเริ่มเอฟเฟกต์ ซิลค์ที่เป็นการ์ดแนบไม่เข้าเงื่อนไข"
+  },
+  {
+    "id": "8",
+    "cards": [
+      "BP02-052"
+    ],
+    "status": "已确认",
+    "version": "1.04",
+    "source": "P43 · 转述答复 8",
+    "zh": "盖卡没有可检定的等级。起动前撤退区须已有能合法放回基地的 Lv1 角色，结算时重新选择。",
+    "en": "Covered cards have no testable level. A legal Lv1 must already be in retreat; choose again on resolution.",
+    "th": "การ์ดคว่ำไม่มีระดับให้ตรวจ ต้องมี Lv1 ที่ถูกต้องในเขตถอยก่อนเริ่ม แล้วเลือกใหม่เมื่อแก้ผล"
+  },
+  {
+    "id": "10",
+    "cards": [
+      "BP02-026",
+      "BP02-027"
+    ],
+    "status": "已确认",
+    "version": "1.04",
+    "source": "P43 · 转述答复 10",
+    "zh": "霹雳火在手牌展示时已经触发，随后进入战区不会取消该效果。结算仍需合法目标。",
+    "en": "A hand reveal trigger survives placement into battle. A legal target is still required.",
+    "th": "เอฟเฟกต์ที่เกิดเมื่อเปิดจากมือยังคงอยู่หลังลงสนาม แต่ยังต้องมีเป้าหมายที่ถูกต้อง"
+  },
+  {
+    "id": "5",
+    "cards": [
+      "LP01-056"
+    ],
+    "status": "勘误",
+    "version": "1.04",
+    "source": "P43 · 中文印刷 5",
+    "zh": "集束箭的减值只持续到本回合结束。英文印刷未注明期限。",
+    "en": "The reduction lasts only this turn, as specified on the Chinese print.",
+    "th": "การลดมีผลเฉพาะเทิร์นนี้ตามฉบับภาษาจีน"
+  },
+  {
+    "id": "65",
+    "cards": [
+      "SP01-065"
+    ],
+    "status": "勘误",
+    "version": "1.04",
+    "source": "双语复核 · 英文目录",
+    "zh": "该印次沿用 EB01-014 的效果，英文目录误用了 SP01-064 的文字。",
+    "en": "Use EB01-014. The English listing accidentally used SP01-064.",
+    "th": "ใช้เอฟเฟกต์ EB01-014 รายการอังกฤษใช้ข้อความ SP01-064 ผิด"
+  },
+  {
+    "id": "4",
+    "cards": [
+      "SD03-004"
+    ],
+    "status": "已确认",
+    "version": "1.04",
+    "source": "项目裁定记录 · 号召支付",
+    "zh": "基地正面的新黑豹在自身加成生效时按 Lv4 支付。盖卡只按 1 级支付，不是角色。",
+    "en": "Face-up in base with the bonus active, pay as Lv4. A covered card pays only 1 and is not a character.",
+    "th": "หงายที่ฐานเมื่อโบนัสทำงานจ่ายเป็น Lv4 การ์ดคว่ำจ่ายได้ 1 และไม่ใช่ตัวละคร"
+  }
+]

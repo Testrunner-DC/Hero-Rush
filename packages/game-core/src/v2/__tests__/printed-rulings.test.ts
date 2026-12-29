@@ -92,9 +92,9 @@ it.each([0, 1, 2])("Hacker Arrow consumes its use on discard with %i set cards",
   expect(collectTriggeredEffectsV2(result, [event]).some(t => t.sourceCardId === source)).toBe(false);
 });
 
-it("only direct enemy retreat, not zero power, currently triggers Turn the Tide", () => {
-  const { state, own, foe, put, putPrinted } = fixture();
-  const rescue = putPrinted(own.hand, "BP01-066");
+it.each(["BP01-066", "EB01-012"])("%s rescues an allied Human after an enemy effect reduces power to zero", no => {
+  const { state, actor, own, foe, put, putPrinted } = fixture();
+  const rescue = putPrinted(own.hand, no);
   const id = put(own.field.vanguard);
   const sourceCardId = put(foe.field.vanguard, "enemy", foe);
   const zero = applyAtomicOperationsV2(state, [{ kind: "ADD_MODIFIER", modifier: {
@@ -103,18 +103,30 @@ it("only direct enemy retreat, not zero power, currently triggers Turn the Tide"
   const direct = applyAtomicOperationsV2(state, [{ kind: "RETREAT", cardIds: [id], sourceCardId }], sourceCardId);
   for (const r of [direct, zero]) {
     expect(r.state.players[state.activePlayer].retreat).toContain(id);
-    expect(collectTriggeredEffectsV2(r.state, r.events).some(t => t.sourceCardId === rescue)).toBe(r === direct);
+    const triggers = collectTriggeredEffectsV2(r.state, r.events);
+    expect(triggers.filter(t => t.sourceCardId === rescue)).toHaveLength(1);
+    const pending = prepareTriggerResolutionV2(r.state, triggers).state;
+    const resolved = answer(accept(pending), "zone:base");
+    expect(resolved.players[actor].baseCards).toContain(id);
+    expect(resolved.players[actor].void).toContain(rescue);
+    expect(validateStateInvariantsV2(resolved)).toEqual([]);
   }
+  const friendly = put(own.baseCards);
+  const self = applyAtomicOperationsV2(state, [{ kind: "ADD_MODIFIER", modifier: {
+    id: "own-loss", targetCardId: id, sourceCardId: friendly, type: "power", value: -5000, duration: "turn",
+  } }], friendly);
+  expect(self.state.players[actor].retreat).toContain(id);
+  expect(collectTriggeredEffectsV2(self.state, self.events).some(t => t.sourceCardId === rescue)).toBe(false);
 });
 
-it("Scream doubles the loss before the Witch and one Lv6 Tony mitigation", () => {
+it.each([5, 6])("Scream doubles loss before the Witch; Tony mitigation with Lv%i", level => {
   const { state, own, foe, put, putPrinted, stat } = fixture();
   const id = putPrinted(own.field.vanguard, "SP01-052");
   putPrinted(own.field.rear, "SP01-013");
-  state.cards[put(own.baseCards)].level = 6;
+  state.cards[put(own.baseCards)].level = level;
   const witch = putPrinted(foe.baseCards, "BP02-025", foe);
   state.usage.lossBonuses = [{ targetCardId: id, amount: 1000 }];
   expect(stat(id, "power")).toBe(3000);
   state.modifiers.push({ id: "loss", sourceCardId: witch, targetCardId: id, type: "power", value: -500, duration: "turn" });
-  expect(stat(id, "power")).toBe(1500);
+  expect(stat(id, "power")).toBe(level === 6 ? 1500 : 1000);
 });

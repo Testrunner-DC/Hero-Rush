@@ -18,7 +18,7 @@ vi.mock("../services/deckService", () => ({ deckPublisher: vi.fn() }));
 vi.mock("../hooks/useDecks", () => ({
   useDecks: () => ({
     decks: Array.from({ length: 31 }, (_, i) => ({
-      id: String(i), title: "Public " + i, is_published: true, users: { nickname: "Pilot" },
+      id: String(i), series_id: String(i), revision:1, title: "Public " + i, is_published: true, users: { nickname: "Pilot" },
       created_at: "2026-01-01", cards_json: '[{"card_no":"BP01-002","count":3}]',
     })),
   }),
@@ -26,6 +26,7 @@ vi.mock("../hooks/useDecks", () => ({
 
 const db: CardDatabase = JSON.parse(readFileSync(new URL("../../public/cards.json", import.meta.url), "utf8"));
 const cardMap = new Map(db.cards.map(card => [card.card_no, card]));
+const setOrder = ["BP02", "CB01", "PB02", "SD05", "SD06", "LP01", "SP01", "BP01", "SD01", "SD02", "SD03", "SD04", "EB01", "PB01", "TB01"];
 const render = (child: ReactElement) => renderToStaticMarkup(h(MemoryRouter, {}, h(LocaleProvider, { children: child })));
 const noop = () => {};
 beforeEach(() => {
@@ -48,6 +49,8 @@ describe("Archive, library and editor rendering", () => {
       'aria-label="Pages"', "aspect-[746/1041]"]) expect(html.includes(text), text).toBe(true);
     expect(html.match(/<article\b/g)).toHaveLength(30);
     expect(html.includes("746/759")).toBe(false);
+    const series = html.match(/<select[^>]+aria-label="Set"[^>]*>(.*?)<\/select>/)?.[1] ?? "";
+    expect([...series.matchAll(/<option value="([A-Z]+\d+)"/g)].map(match => match[1])).toEqual(setOrder);
   });
 
   it("applies an incoming card number to the actual results", () => {
@@ -82,5 +85,6 @@ describe("Archive, library and editor rendering", () => {
     expect(/aria-label="Add [^"]+"[^>]*disabled/.test(html)).toBe(true);
     expect(/<button[^>]+disabled[^>]*>Export image</.test(html)).toBe(true);
     expect(/aria-pressed="true"[^>]*>6</.test(html)).toBe(true);
+    expect([...html.matchAll(/<button[^>]+title="([A-Z]+\d+)"[^>]*>\1<\/button>/g)].map(match => match[1])).toEqual(setOrder);
   });
 });

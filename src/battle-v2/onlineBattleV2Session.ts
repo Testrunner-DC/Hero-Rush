@@ -1,6 +1,7 @@
-import { PROTOCOL_VERSION_V2, type ThinkingClockV2, type ClientMessageV2, type GameCommandV2Message, type ServerMessageV2 } from "@hero-rush/protocol";
+import { PROTOCOL_VERSION_V2, type RoomStateV2, type RoomActionV2, type ThinkingClockV2, type ClientMessageV2, type GameCommandV2Message, type ServerMessageV2 } from "@hero-rush/protocol";
 import { buildGameCommandV2, buildMulliganCommandV2, initialOnlineBattleStateV2, parseServerMessageV2, reduceOnlineBattleMessageV2, type OnlineBattleStateV2 } from "./onlineBattleV2State";
 
+const waitingKey = "hero-rush:waiting-room";
 const activeMatchKey = "hero-rush:v2:active-match";
 const identityKey = "hero-rush:v2:resume-token";
 const protocolVersion = PROTOCOL_VERSION_V2;
@@ -16,14 +17,18 @@ export interface OnlineSessionStateV2 {
   reconnectDeadline: number | null;
   status: "connecting" | "connected" | "queuing" | "inGame" | "reconnecting" | "ended" | "replaced" | "error";
   battle: OnlineBattleStateV2;
+  spectators: string[];
+  spectatorAvatars?: (string|null)[];
   opponentConnected: boolean;
-  privateRoomCode: string | null;
+  room: RoomStateV2 | null;
+  queueMode: "casual" | "ranked" | null;
+  tables: Extract<ServerMessageV2,{ type:"LIVE_TABLES_V2" }> | null;
   submitting: boolean;
   rematch: Extract<ServerMessageV2, { type: "REMATCH_STATUS_V2" }>["status"] | null;
 }
 
 export const initialSessionV2: OnlineSessionStateV2 = {
-  clock: null, reconnectDeadline: null, status: "connecting", rematch: null, battle: initialOnlineBattleStateV2, opponentConnected: true, privateRoomCode: null, submitting: false,
+  clock: null, reconnectDeadline: null, status: "connecting", rematch: null, battle: initialOnlineBattleStateV2, spectators:[], opponentConnected: true, room:null, tables:null, queueMode:null, submitting: false,
 };
 
 type LobbyRequest = Extract<ClientMessageV2, { type: "QUEUE_JOIN_V2" | "PRIVATE_ROOM_JOIN_V2" | "PRIVATE_ROOM_CREATE_V2" }>;
@@ -55,6 +60,14 @@ export function startOnlineSessionV2(
   let timeout: ReturnType<typeof setTimeout> | undefined;
   let resumeToken = read(identityKey);
   let activeMatch = read(activeMatchKey);
+  let waiting = read(waitingKey);
+  let retryQueue: Extract<LobbyRequest,{type:"QUEUE_JOIN_V2"}> | undefined;
+  let listRequest: string | undefined;
+  let restoringRoom = false;
+  function rememberRoom(code?:string) {
+    waiting = code;
+    save(waitingKey,code);
+  }
   let resumeRequest: string | undefined;
   let lobbyRequest: string | undefined;
   let commandRequest: string | undefined;
@@ -71,6 +84,7 @@ export function startOnlineSessionV2(
     clearTimeout(retry);
     clearTimeout(timeout);
     ready = false;
+    listRequest = undefined;
     rematchRequest = undefined;
     resumeRequest = lobbyRequest = commandRequest = undefined;
     const previous = socket;
@@ -103,7 +117,7 @@ export function startOnlineSessionV2(
     // The final projection arrives before MATCH_ENDED_V2. It is already
     // authoritative and the room may be gone by the time a retry succeeds.
     if (current.battle.view?.status === "finished") return finish(current.battle);
-    update({ status: "reconnecting", submitting: false, privateRoomCode: null });
+    update({ status: "reconnecting", submitting: false, room:null, tables:null, queueMode:null });
     retry = setTimeout(connect, Math.min(1000 * 2 ** Math.min(attempt++, 4), 15_000));
   }
 
@@ -128,6 +142,7 @@ export function startOnlineSessionV2(
   function replaced() {
     disconnect();
     save(activeMatchKey);
+    rememberRoom();
     update({ ...initialSessionV2, status: "replaced" });
   }
 
@@ -138,9 +153,20 @@ export function startOnlineSessionV2(
       resumeToken = message.resumeToken;
       save(identityKey, resumeToken);
       if (activeMatch) return resume();
+      if (waiting) {
+        restoringRoom = true;
+        lobbyRequest = id();
+        send({type:"PRIVATE_ROOM_ACTION_V2",protocolVersion,requestId:lobbyRequest,roomCode:waiting,epoch:0,action:{kind:"resume"}});
+        return;
+      }
       clearTimeout(timeout);
       attempt = 0;
-      update({ status: "connected", battle: initialOnlineBattleStateV2 });
+      update({ status: "connected", submitting:!!retryQueue, battle: initialOnlineBattleStateV2 });
+      if (retryQueue) enter({...retryQueue,requestId:id()});
+      return;
+    }
+    if (message.type === "LIVE_TABLES_V2") {
+      if (listRequest === message.requestId) { listRequest=undefined; update({tables:message}); }
       return;
     }
     if (message.type === "ERROR_V2" && message.matchId && message.matchId !== activeMatch) return;
@@ -158,6 +184,8 @@ export function startOnlineSessionV2(
     }
     if (message.type === "ERROR_V2") {
       if (message.requestId && ![resumeRequest, lobbyRequest, commandRequest].includes(message.requestId)) return;
+      retryQueue=undefined;
+      if (restoringRoom) { restoringRoom=false; rememberRoom(); }
       if (message.code === "STALE_CONNECTION") return replaced();
       if (message.code === "RESUME_DENIED") {
         if (!resumeRequest || message.requestId !== resumeRequest) return;
@@ -169,10 +197,10 @@ export function startOnlineSessionV2(
       clearTimeout(timeout);
       resumeRequest = lobbyRequest = commandRequest = undefined;
       update({
-        status: activeMatch ? "inGame" : "connected",
+        status: activeMatch ? "inGame" : current.room ? "queuing" : "connected",
         clock: activeMatch ? captureClock(message.clock) ?? current.clock : null,
         battle: reduceOnlineBattleMessageV2(current.battle, message),
-        submitting: false, privateRoomCode: null,
+        submitting: false,
       });
       return;
     }
@@ -189,11 +217,26 @@ export function startOnlineSessionV2(
       update({ rematch: message.status, submitting: leavingResult || (!!rematchRequest && message.status === "invited") });
       return;
     }
-    if (message.type === "PRIVATE_ROOM_CREATED_V2" || message.type === "QUEUE_STATUS_V2") {
-      if (!lobbyRequest || (message.requestId && message.requestId !== lobbyRequest)) return;
+    if (message.type === "PRIVATE_ROOM_STATE_V2") {
+      if (activeMatch || (!current.room && (!lobbyRequest || message.requestId !== lobbyRequest))) return;
+      if (message.requestId && message.requestId !== lobbyRequest) return;
+      const { room,reason } = message;
+      if (message.requestId || !room) {
+        clearTimeout(timeout);
+        lobbyRequest=undefined;
+        restoringRoom=false;
+      }
+      attempt=0;
+      rememberRoom(room?.roomCode);
+      update({room,status:room?"queuing":"connected", submitting:!!lobbyRequest, queueMode:null,
+        battle:reason && reason !== "left" ? {...initialOnlineBattleStateV2,lastError:{code:reason==="removed"?"ROOM_REMOVED":"ROOM_CLOSED",message:reason}} : initialOnlineBattleStateV2});
+      return;
+    }
+    if (message.type === "QUEUE_STATUS_V2") {
+      if (!lobbyRequest || message.requestId !== lobbyRequest) return;
       clearTimeout(timeout);
       lobbyRequest = undefined;
-      update({ status: "queuing", submitting: false, privateRoomCode: message.type === "PRIVATE_ROOM_CREATED_V2" ? message.roomCode : null });
+      update({ status:"queuing", submitting:false, queueMode:message.mode });
       return;
     }
     if (message.type === "MATCH_FOUND_V2" || message.type === "RESUME_OK_V2") {
@@ -210,12 +253,18 @@ export function startOnlineSessionV2(
       clearTimeout(timeout);
       attempt = 0;
       resumeRequest = lobbyRequest = commandRequest = undefined;
+      retryQueue=undefined;
+      rememberRoom();
       activeMatch = message.matchId;
       save(activeMatchKey, activeMatch);
       update({ ...initialSessionV2, battle, clock: captureClock(message.clock), status: "inGame" });
       return;
     }
     if (!activeMatch || !("matchId" in message) || message.matchId !== activeMatch) return;
+    if (message.type === "SPECTATORS_V2") {
+      if (!resumeRequest && current.status==="inGame") update({spectators:message.names,spectatorAvatars:message.avatars});
+      return;
+    }
     if (message.type === "OPPONENT_CONNECTION_V2") {
       update({
         opponentConnected: message.connected,
@@ -253,7 +302,7 @@ export function startOnlineSessionV2(
       try {
         const accessToken = await getAccessToken();
         if (socket === ws) send({ type: "HELLO_V2", protocolVersion, accessToken,
-          resumeToken: activeMatch ? resumeToken : undefined });
+          resumeToken: accessToken ? undefined : resumeToken });
       } catch { if (socket === ws) reconnect(); }
     };
     ws.onmessage = event => {
@@ -272,6 +321,7 @@ export function startOnlineSessionV2(
 
   function enter(request: LobbyRequest) {
     if (current.status !== "connected" || lobbyRequest || !send(request)) return;
+    retryQueue = request.type === "QUEUE_JOIN_V2" ? request : undefined;
     lobbyRequest = request.requestId;
     waitForReply();
     update({ submitting: true, battle: initialOnlineBattleStateV2 });
@@ -307,16 +357,34 @@ export function startOnlineSessionV2(
 
   connect();
   return {
+    feedbackToken: () => resumeToken,
     submit,
-    joinQueue: (deck: string[], rushDeck: string[], playerName: string, mode: "ranked" | "casual" = "casual") =>
-      enter({ type: "QUEUE_JOIN_V2", protocolVersion, requestId: id(), mode, playerName, deckSelection: { deck, rushDeck } }),
-    createPrivateRoom: (deck: string[], rushDeck: string[], playerName: string) =>
-      enter({ type: "PRIVATE_ROOM_CREATE_V2", protocolVersion, requestId: id(), playerName, deckSelection: { deck, rushDeck } }),
-    joinPrivateRoom: (roomCode: string, deck: string[], rushDeck: string[], playerName: string) =>
-      enter({ type: "PRIVATE_ROOM_JOIN_V2", protocolVersion, requestId: id(), roomCode: roomCode.trim().toUpperCase(), playerName, deckSelection: { deck, rushDeck } }),
+    joinQueue: (deck: string[], rushDeck: string[], mode: "ranked" | "casual" = "casual",wardrobeKey?:string,deckArt?:string[]) =>
+      enter({ type: "QUEUE_JOIN_V2", protocolVersion, requestId: id(), mode, deckSelection: { deck, rushDeck,wardrobeKey,deckArt } }),
+    createPrivateRoom: (deck: string[], rushDeck: string[],wardrobeKey?:string,deckArt?:string[]) =>
+      enter({ type: "PRIVATE_ROOM_CREATE_V2", protocolVersion, requestId: id(), deckSelection: { deck, rushDeck,wardrobeKey,deckArt } }),
+    joinPrivateRoom: (roomCode: string, deck: string[], rushDeck: string[],wardrobeKey?:string,deckArt?:string[]) =>
+      enter({ type: "PRIVATE_ROOM_JOIN_V2", protocolVersion, requestId: id(), roomCode: roomCode.trim().toUpperCase(), deckSelection: { deck, rushDeck,wardrobeKey,deckArt } }),
+    roomAction(action:RoomActionV2) {
+      if (!current.room || lobbyRequest || !ready) return;
+      const {roomCode,epoch}=current.room;
+      lobbyRequest=id();
+      if (!send({type:"PRIVATE_ROOM_ACTION_V2",protocolVersion,requestId:lobbyRequest,roomCode,epoch,action})) return reconnect();
+      waitForReply();
+      update({submitting:true});
+    },
+    listTables(offset:number) {
+      if (!ready || current.status !== "connected") return;
+      listRequest=id();
+      send({type:"LIVE_TABLES_REQUEST_V2",protocolVersion,requestId:listRequest,offset});
+    },
     leaveQueue() {
       if (current.status === "queuing" && send({ type: "QUEUE_LEAVE_V2", protocolVersion, requestId: id() })) {
-        update({ status: "connected", privateRoomCode: null });
+        clearTimeout(timeout);
+        lobbyRequest=undefined;
+        retryQueue=undefined;
+        rememberRoom();
+        update({ status:"connected", submitting:false, room:null, queueMode:null });
       }
     },
     requestRematch(matchId: string | null, deckSelection?: { deck: string[]; rushDeck: string[] }) {

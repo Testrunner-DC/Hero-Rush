@@ -1,3 +1,5 @@
+import type { ArchiveFilter } from "@hero-rush/protocol";
+import type { IssueStore } from "./issueStore.js";
 import type {
   AcceptedJournalEntryV2,
   CreateGameInputV2,
@@ -102,6 +104,7 @@ export interface PersistenceOperationalSnapshotV2 {
 }
 
 export interface MatchFactPageQueryV2 {
+  archive?: ArchiveFilter;
   rankedSeason?: { start: string; end: string; after?: { finishedAt: string; matchId: string } };
   userId?: string;
   limit: number;
@@ -109,6 +112,10 @@ export interface MatchFactPageQueryV2 {
 }
 
 export interface MatchPersistencePortV2 {
+  readonly rewards: import("../rewards/store.js").RewardStore;
+  readonly tournaments: import("../tournament/event.js").EventStore;
+  readonly reviews: import("../matchmaking/rankReview.js").RankReviews;
+  readonly issues: IssueStore;
   createMatch(record: MatchCreationRecordV2): Promise<void>;
   appendEvent(record: MatchEventRecordV2): Promise<CommandPersistenceOutcomeV2>;
   recordRejectedCommand(record: RejectedCommandRecordV2): Promise<CommandPersistenceOutcomeV2>;

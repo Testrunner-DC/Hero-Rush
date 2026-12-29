@@ -26,6 +26,9 @@ try {
   await esc();
   await ui("restore-decision").click();
   await button("Replace 1").click();
+  assert.deepEqual(await commands(), [{ type:"SUBMIT_MULLIGAN",cardIds:[id] }]);
+  await hand.first().focus();
+  await page.keyboard.press("Space");
   assert.deepEqual(await commands(), [{ type: "SUBMIT_MULLIGAN", cardIds: [id] }]);
   await show(view);
   assert.equal(await ui("battlefield").locator("article [data-zone]:not([data-zone=base])").count(), 8);
@@ -82,10 +85,13 @@ try {
   assert.deepEqual(await commands(), [deploy]);
 
   // The identical card changes from direct placement to payment solely via
-  // the projected hint. A paid call must not preselect a destination.
+  // the projected hint. A local reservation never sends the destination before payment.
   await show({ ...view, matchId: "payment", legalActions: [{ ...summon, requiresPayment: true }] });
   await card(id).click();
-  assert.equal(await base.count(), 0);
+  await base.click();
+  assert.deepEqual(await commands(), [{ type: "SUMMON_CHARACTER", cardId: id }]);
+  await show({ ...view, matchId: "payment-button", legalActions: [{ ...summon, requiresPayment: true }] });
+  await card(id).click();
   await button("Call").click();
   assert.deepEqual(await commands(), [{ type: "SUMMON_CHARACTER", cardId: id }]);
   await show(view);
@@ -132,6 +138,32 @@ try {
   const strikeTarget = {kind:"character",cardId:enemy};
   await show({...view, revision:101,flow:{kind:"BATTLE_ATTACK",actor,zone:"vanguard",attackerId:front},
     availableActions:["DECLARE_ATTACK"],legalActions:[{type:"DECLARE_ATTACK",attackerId:front,targets:[strikeTarget]}]});
+  await card(front).click();
+  await card(enemy).click();
+  assert.deepEqual(await commands(),[{type:"DECLARE_ATTACK",attackerId:front,target:strikeTarget}]);
+  const moveToBase = { ...view, revision: 104, availableActions: ["ANSWER_DECISION"], legalActions: [],
+    pendingDecision: { id:"scarlet-move", actor, kind:"EFFECT_TARGETS", choiceKind:"mixed", min:2, max:2,
+      choices:[front, "zone:base"], prompt:"Choose a character and destination",
+      continuation:{kind:"RESUME_EFFECT_TARGETS",activationFlow:"action",sourceCardId:rear,effectId:"void-exile-move"} },
+    decisionCards: [{ ...view.players[actor].field.vanguard[0], destinationChoices:["zone:base"] }] };
+  await show(moveToBase);
+  await card(front).click();
+  await button("Confirm targets").click();
+  assert.deepEqual(await commands(), [{ type:"ANSWER_DECISION", decisionId:"scarlet-move", cardIds:[front,"zone:base"] }]);
+  await show({...view, revision:105, activePlayer:1-actor, turnNumber:2, flow:{kind:"ACTION",actor:1-actor}, legalActions:[], availableActions:[]});
+  const turnBanner = page.locator('.hra-turn-notice[data-turn="2"]');
+  await turnBanner.getByText("Opponent's turn", {exact: true}).waitFor();
+  const center = await turnBanner.evaluate(el => {
+    const arena = el.closest(".hra-pitch").getBoundingClientRect();
+    const banner = el.getBoundingClientRect();
+    return Math.hypot(arena.x + arena.width / 2 - banner.x - banner.width / 2, arena.y + arena.height / 2 - banner.y - banner.height / 2);
+  });
+  assert.ok(center < 15, `Turn banner is ${center}px from the battlefield center`);
+  await show({...view, revision:106, activePlayer:actor, turnNumber:3});
+  await page.locator('.hra-turn-notice[data-turn="3"]').getByText("Your turn", {exact: true}).waitFor();
+  await show({...view, revision:107, turnNumber:3, flow:{kind:"BATTLE_ATTACK",actor,zone:"vanguard",attackerId:front},
+    availableActions:["DECLARE_ATTACK"],legalActions:[{type:"DECLARE_ATTACK",attackerId:front,targets:[strikeTarget]}]});
+  await card(front).click();
   await card(enemy).click();
   assert.deepEqual(await commands(),[{type:"DECLARE_ATTACK",attackerId:front,target:strikeTarget}]);
   const priority = {...response,revision:102,flow:{kind:"BATTLE_RESPONSE",actor,priority:actor}};

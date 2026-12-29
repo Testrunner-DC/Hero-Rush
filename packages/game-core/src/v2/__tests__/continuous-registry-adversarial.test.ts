@@ -1,8 +1,9 @@
+import { createScenarioRoster } from "./scenarioRoster";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { Card, CardDatabase } from "../../types/card";
 import {
-  attackOpportunityLimitV2, createGameV2, effectiveKeywordsV2, effectiveValueV2, isCardEffectSuppressedV2,
+  attackOpportunityLimitV2, effectiveKeywordsV2, effectiveValueV2, isCardEffectSuppressedV2,
   validateStateInvariantsV2, type GameStateV2, type OfficialKeywordV2,
 } from "../index";
 
@@ -29,7 +30,7 @@ function fixture(source: Card) {
     if (roster.length === 50) break;
   }
   const player = { name: "probe", mainDeck: roster.map(c => c.id), rushDeck };
-  const state = createGameV2({ matchId: "passives", seed: "control", players: [player, player], cardDefinitions: cards });
+  const state = createScenarioRoster({ matchId: "passives", seed: "control", players: [player, player], cardDefinitions: cards });
   const actor = state.activePlayer;
   state.decision = null;
   state.status = "playing";

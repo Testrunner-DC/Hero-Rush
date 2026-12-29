@@ -14,7 +14,8 @@ import { stackDeckEntries } from "../features/decks/deckStacks";
 
 type DeckSortMode = "cost" | "power" | "distance" | "number";
 
-export default function DeckDetailView({ deck, onShowImage, cardMap, db, onBack, onLoad, onDelete, onCopyCode, publicPath }: {
+export default function DeckDetailView({ deck, onShowImage, cardMap, db, onBack, onLoad, onDelete, onCopyCode, publicPath, versionTools }: {
+  versionTools?: React.ReactNode;
   deck: Deck; onShowImage: () => void; cardMap: Map<string, Card>; db: CardDatabase;
   onBack: () => void; onLoad: () => void; onDelete?: () => void; onCopyCode: () => Promise<boolean>;
   publicPath?: string;
@@ -99,10 +100,12 @@ export default function DeckDetailView({ deck, onShowImage, cardMap, db, onBack,
         </div>
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--muted)] pl-6">
           <span>{author}</span>
+          {deck.author_avatar_url?.startsWith("/assets/outfits/")&&<img src={deck.author_avatar_url} alt="" className="size-6 rounded-full"/>}
           {deck.user_id && <span className="break-all">· ID {deck.user_id}</span>}
           {formattedDate && (<><span>·</span><span>{formattedDate}</span></>)}
         </div>
-        {deck.description && <p className="pl-6 text-sm text-[var(--ink)]">{deck.description}</p>}
+        {deck.description && <p className="max-h-20 overflow-auto whitespace-pre-line break-words pl-6 text-sm text-[var(--ink)]">{deck.description}</p>}
+        {versionTools}
         <div className="flex flex-wrap items-center gap-4 pl-6">
           {stats.attrDistribution.length > 0 && (
             <div className="flex items-center gap-1 flex-shrink-0">
@@ -169,8 +172,8 @@ export default function DeckDetailView({ deck, onShowImage, cardMap, db, onBack,
             ) : (
               <>
                 <div className="grid grid-cols-4 sm:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-10 gap-2">
-                  {cardPagination.items.map(({ card, count }) => (
-                    <button key={card.card_no} type="button" className="flex min-w-0 flex-col items-center cursor-pointer group"
+                  {cardPagination.items.map(({ card, count },stackIndex) => (
+                    <button key={card.card_no+":"+stackIndex} type="button" className="flex min-w-0 flex-col items-center cursor-pointer group"
                       onClick={() => {
                         setSelectedCardDetail(card);
                         if (window.matchMedia("(width < 1024px)").matches) setExpandedPrint(card);

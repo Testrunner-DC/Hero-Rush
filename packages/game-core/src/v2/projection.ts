@@ -10,11 +10,12 @@ import type {
   OfficialKeywordV2,
 } from "./model";
 import { getEffectForCardInstanceV2, implementedEffectIdsForCardInstanceV2 } from "./effects/registry";
-import { effectiveValueV2 } from "./effects/effectiveValues";
-import { attackOpportunityLimitV2, effectiveKeywordsV2 } from "./effects/keywords";
+import type { ModifierStateV2 } from "./model";
+import { traceValueV2, effectiveValueV2 } from "./effects/effectiveValues";
+import { attackOpportunityLimitV2, effectiveKeywordsV2, OFFICIAL_KEYWORD_CATALOG_V2 } from "./effects/keywords";
 import { isCardEffectSuppressedV2 } from "./effects/suppression";
 import { allowedCommandTypesV2 } from "./commandPolicy";
-import { attackDistanceV2, battleFieldZonesV2 as fieldZones } from "./battleTargetRules";
+import { attackBlockedV2, movementBlockedV2, attackDistanceV2, battleFieldZonesV2 as fieldZones } from "./battleTargetRules";
 import { battleBaseRestriction, type BattleBaseRestriction } from "./battleBaseRules";
 import { actionSummonLimitV2, summonPaymentValueV2 } from "./summonRules";
 import { controlledAttachmentsV2 } from "./control";
@@ -37,6 +38,14 @@ export interface VisibleCardV2 {
   gainedKeywords: OfficialKeywordV2[];
   /** Only on a face-up role for the player choosing a battle/base move. */
   moveRestriction?: BattleBaseRestriction;
+  inactiveKeywords?: OfficialKeywordV2[];
+  disabledKeywords?: OfficialKeywordV2[];
+  traits?: {
+    entered?: true; moved?: true; noMove?: true; noAttack?: true; used?: true; suppressed?: true; remaining?: number;
+    copied?: true; extraAttack?: true; extraActivation?: true; noPayment?: true; lossBonus?: number;
+    characterOnlyExtra?: true;
+  };
+  contributions?: { source?: string; type: ModifierStateV2["type"]; mode: "delta" | "replace"; duration: ModifierStateV2["duration"] }[];
   effectIds: string[];
 }
 
@@ -65,6 +74,7 @@ export interface CombatPresentationV2 {
 }
 
 export interface PlayerViewV2 {
+  appearance?:GameStateV2["players"][0]["appearance"];
   name: string;
   deckCount: number;
   rushDeckCount: number;
@@ -106,6 +116,8 @@ export interface BattleViewV2 {
   /** Full card snapshots for hidden-zone choices, exposed only to the decision actor. */
   decisionCards: Array<VisibleCardV2 & {
     paymentValue?: number;
+    /** For a grouped placement cost, choose one card per decision-local group. */
+    costGroup?: number;
     destinationChoices?: string[];
     partnerChoices?: string[];
     /** Exact selections for conditional costs, with the zone always last. */
@@ -128,21 +140,51 @@ export interface ObserverBattleViewV2 extends Omit<BattleViewV2, "viewer" | "flo
   pendingDecision: PendingDecisionV2 | null;
 }
 
-function visibleCard(state: GameStateV2, id: CardInstanceIdV2): VisibleCardV2 {
+function visibleCard(state: GameStateV2, id: CardInstanceIdV2, publicIds?: ReadonlySet<string>): VisibleCardV2 {
   const card = state.cards[id];
   if (!card) throw new Error(`无法投影未知卡牌实体：${id}`);
   const keywords = effectiveKeywordsV2(state, id);
   const printedKeywords = new Set(card.printedKeywords ?? []);
+  const contributions: VisibleCardV2["contributions"] = [];
+  // Show the actual net value, not raw modifier amounts before mitigation.
+  // A continuous source may be paused by an ordered or limited replacement.
+  const valueOf = (type: ModifierStateV2["type"]) => {
+    const value = effectiveValueV2(state, id, type);
+    if (!publicIds || value === card[type]) return value;
+    const note = (id: string, mode: "delta" | "replace", duration: ModifierStateV2["duration"]) => {
+      const source = publicIds.has(id) ? id : undefined;
+      if (!contributions.some(c => c.type === type && c.source === source && c.mode === mode && c.duration === duration))
+        contributions.push({ type, mode, duration, ...(source && {source}) });
+    };
+    const modifiers = state.modifiers.filter(m => m.targetCardId === id && m.type === type);
+    const trace = traceValueV2(state, id, type);
+    const order = state.valueOrders?.[type + "/" + id];
+    const paused = modifiers.find(m => m.pausedValueSources)?.pausedValueSources;
+    const active = trace.replacements.filter(r => !paused?.includes(r.key));
+    const winner = active.find(r => !order?.order.includes(r.key)) ??
+      active.sort((a,b) => order!.order.indexOf(b.key) - order!.order.indexOf(a.key))[0];
+    const direct = modifiers.filter(m => m.duration !== "while_source_present");
+    const set = direct.filter(m => m.mode === "replace").at(-1);
+    if (winner) note(winner.sourceCardId, "replace", "while_source_present");
+    else if (set) note(set.sourceCardId, "replace", set.duration);
+    for (const m of direct) if (m.mode !== "replace" && m.value) note(m.sourceCardId, "delta", m.duration);
+    for (const key of trace.additions) {
+      if (!paused?.includes(key) && !(winner && order?.paused.includes(key)))
+        note(key.slice(0,key.indexOf("/")), "delta", "while_source_present");
+    }
+    return value;
+  };
   return {
     instanceId: id,
-    definitionId: card.definitionId,
+    definitionId: card.artworkId??card.definitionId,
     level: card.level,
     range: card.range,
     power: card.power,
-    effectiveLevel: effectiveValueV2(state, id, "level"),
-    effectiveRange: effectiveValueV2(state, id, "range"),
-    effectivePower: effectiveValueV2(state, id, "power"),
+    effectiveLevel: valueOf("level"),
+    effectiveRange: valueOf("range"),
+    effectivePower: valueOf("power"),
     keywords,
+    ...(contributions.length && { contributions }),
     gainedKeywords: keywords.filter((keyword) => !printedKeywords.has(keyword)),
     effectIds: isCardEffectSuppressedV2(state, id) ? [] : implementedEffectIdsForCardInstanceV2(state, id),
   };
@@ -198,6 +240,44 @@ function projectPlayer(
   const player = state.players[seat];
   const ownView = seat === viewer;
   const map = (ids: CardInstanceIdV2[]) => ids.map((id) => visibleCard(state, id));
+  const publicIds = new Set(state.players.flatMap((p, i) =>
+    [...p.baseCards, ...Object.values(p.field).flat(), ...p.retreat, ...p.void, ...controlledAttachmentsV2(state, i as PlayerIndex)]));
+  const roles = (ids: string[]) => ids.map(id => {
+    const card = visibleCard(state, id, publicIds);
+    const traits: NonNullable<VisibleCardV2["traits"]> = {};
+    const usage = state.usage;
+    if (usage.enteredThisTurn.includes(id)) traits.entered = true;
+    if (usage.movedCardIds.includes(id)) traits.moved = true;
+    if (movementBlockedV2(state, id)) traits.noMove = true;
+    if (attackBlockedV2(state, id)) traits.noAttack = true;
+    if (usage.effectUseKeysThisTurn.some(key => key.startsWith(id + ":"))) traits.used = true;
+    if (isCardEffectSuppressedV2(state, id)) traits.suppressed = true;
+    if (!traits.suppressed && state.effectCopies.some(copy => copy.targetCardId === id)) traits.copied = true;
+    if (usage.extraAttacks?.includes(id)) traits.extraAttack = true;
+    if (usage.activationCredits?.some(key => key.startsWith(id + ":"))) traits.extraActivation = true;
+    if (usage.summonPaymentBlockedCardIds.includes(id)) traits.noPayment = true;
+    if (usage.characterOnlyAdditionalAttackCardIds.includes(id)) traits.characterOnlyExtra = true;
+    const loss = usage.lossBonuses?.reduce((sum, b) => b.targetCardId === id ? sum + b.amount : sum, 0);
+    if (loss) traits.lossBonus = loss;
+    const zone = locateFieldCard(state, seat, id);
+    const inactive = card.keywords.filter(k => {
+      const entry = OFFICIAL_KEYWORD_CATALOG_V2.find(entry => entry.keyword === k);
+      // 302.2.b, 305.3–5: these field abilities only apply to attacks from the battle zone.
+      const attacks = entry?.atom.kind === "SET_ATTACK_OPPORTUNITY_LIMIT"
+        || entry?.atom.kind === "BREACH_AFTER_BATTLE_WIN" || entry?.atom.kind === "PERMIT_OCCUPIED_BREACH";
+      return entry?.activeZone === "hand" || (!zone && (entry?.activeZone === "battle" || attacks));
+    });
+    if (inactive.length) card.inactiveKeywords = inactive;
+    const disabled = (state.cards[id].printedKeywords ?? []).filter(k => !card.keywords.includes(k));
+    if (usage.lostIntercept?.includes(id) && !disabled.includes("intercept")) disabled.push("intercept");
+    if (disabled.length) card.disabledKeywords = disabled;
+    if (state.battle && seat === state.activePlayer && zone && !traits.noAttack) {
+      const limit = attackOpportunityLimitV2(state, id);
+      if (limit > 1) traits.remaining = Math.max(0, limit - state.battle.attackedCardIds.filter(used => used === id).length);
+    }
+    if (Object.keys(traits).length) card.traits = traits;
+    return card;
+  });
   const attackUses = state.usage.attackedCardIdsByPlayer?.[seat] ?? [];
   const battleUses = state.battle?.attackedCardIds ?? [];
   const passed = state.usage.passedAttackCardIdsByPlayer?.[seat];
@@ -208,18 +288,19 @@ function projectPlayer(
       : attackUses.includes(id) || passed?.includes(id));
   return {
     name: player.name,
+    ...(player.appearance&&{appearance:{...player.appearance}}),
     deckCount: player.deck.length,
     rushDeckCount: player.rushDeck.length,
     handCount: player.hand.length,
     hand: ownView ? map(player.hand) : [],
-    baseCards: map(player.baseCards),
+    baseCards: roles(player.baseCards),
     baseCoveredCount: player.baseCovered.length,
     baseCovered: ownView ? map(player.baseCovered) : [],
     field: {
-      vanguard: map(player.field.vanguard),
-      flankLeft: map(player.field.flankLeft),
-      flankRight: map(player.field.flankRight),
-      rear: map(player.field.rear),
+      vanguard: roles(player.field.vanguard),
+      flankLeft: roles(player.field.flankLeft),
+      flankRight: roles(player.field.flankRight),
+      rear: roles(player.field.rear),
     },
     timeline: map(player.timeline),
     retreat: map(player.retreat),
@@ -257,6 +338,15 @@ function projectDecisionCards(state: GameStateV2, decision: PendingDecisionV2): 
     ...card, partnerChoices: decision.choices.filter(id => id !== card.instanceId && accepts([card.instanceId, id])),
   }));
   if (!zones.length) return cards;
+  if (definition.destinationHint === "distinct-names-zone") {
+    // 201.7: match canonical names across printings without enumerating every triple.
+    const groups = new Map<string, number>();
+    return cards.map(card => {
+      const name = state.cards[card.instanceId].name;
+      if (!groups.has(name)) groups.set(name, groups.size);
+      return { ...card, costGroup: groups.get(name)! };
+    });
+  }
   if (definition.destinationHint === "cost-target-zone") {
     // Bounded by four costs, four opposing characters and four zones.
     const options: string[][] = [];

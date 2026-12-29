@@ -1,3 +1,5 @@
+import { playback, voices, cards } from "./battlePlayback";
+export { stopSound, stopCardSounds } from "./battlePlayback";
 import { coinBuffer } from "./coinSound";
 import { ORDER_FLIP_MS } from "@hero-rush/protocol";
 import { impactProfile } from "./impactProfile";
@@ -58,9 +60,9 @@ const effectLayers: Record<Activation, Layer[]> = {
 export async function playEffectSound(activation: Activation, volume: number) {
   const engine = context;
   if (!engine || volume <= 0 || document.hidden) return;
-  const started = performance.now(), epoch = soundEpoch;
+  const started = performance.now(), epoch = playback.soundEpoch;
   if (loading) await loading;
-  if (!buffer || epoch !== soundEpoch || document.hidden || engine.state !== "running" || performance.now() - started > 180) return;
+  if (!buffer || epoch !== playback.soundEpoch || document.hidden || engine.state !== "running" || performance.now() - started > 180) return;
   const now = engine.currentTime;
   for (const [clip, speed, level, delay = 0] of effectLayers[activation]) {
     if (voices.size >= 5) break;
@@ -68,13 +70,10 @@ export async function playEffectSound(activation: Activation, volume: number) {
   }
 }
 
-let soundEpoch = 0;
 let context: AudioContext | undefined;
 let buffer: AudioBuffer | undefined;
 let loading: Promise<void> | undefined;
-let sequence = 0;
 let retryAfter = 0;
-const voices = new Set<AudioBufferSourceNode>();
 
 // Unlock only from a real user gesture. Browsers can refuse or suspend audio independently.
 export function unlockSound() {
@@ -111,29 +110,13 @@ export function playCoinSound(volume: number, elapsedMs: number) {
   return () => { if (voices.delete(source)) source.stop(); };
 }
 
-const cards = new Set<AudioBufferSourceNode>();
-let handSequence = 0;
-export function stopCardSounds() {
-  handSequence++;
-  cards.forEach(node => node.stop());
-  cards.clear();
-}
-
-export function stopSound() {
-  stopCardSounds();
-  soundEpoch++;
-  sequence++;
-  voices.forEach(voice => voice.stop());
-  voices.clear();
-}
-
 export async function playSound(kind: CueKind, volume: number, preview = false, contactMs?: number, power?: number) {
   const engine = context;
   if (!engine || volume <= 0 || document.hidden) return;
-  const request = ++sequence;
+  const request = ++playback.sequence;
   const started = performance.now();
   if (loading) await loading;
-  if (!buffer || request !== sequence || document.hidden || engine.state !== "running"
+  if (!buffer || request !== playback.sequence || document.hidden || engine.state !== "running"
     || performance.now() - started > (preview ? 1200 : 180)) return;
   const now = engine.currentTime;
   const impact = kind === "attack" || kind === "summon" ? impactProfile(power) : undefined;
@@ -170,10 +153,10 @@ function startClip(engine: AudioContext, decoded: AudioBuffer, group: Set<AudioB
 export async function playCardSounds(delays: readonly number[], volume: number, opening = false) {
   const engine = context;
   if (!engine || !delays.length || volume <= 0 || document.hidden) return;
-  const request = handSequence;
+  const request = playback.handSequence;
   const started = performance.now();
   if (loading) await loading;
-  if (!buffer || request !== handSequence || document.hidden || engine.state !== "running") return;
+  if (!buffer || request !== playback.handSequence || document.hidden || engine.state !== "running") return;
   const elapsed = performance.now() - started;
   const now = engine.currentTime;
   const beats = [...new Set(delays)].sort((a,b) => a-b).slice(0,6);

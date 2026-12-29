@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 export interface VerifiedIdentity {
   userId: string;
   authenticated: boolean;
+  displayName?: string;
 }
 
 export interface IdentityVerifierV2 {
@@ -25,12 +26,14 @@ export class SupabaseAuthVerifier implements IdentityVerifierV2 {
   async verify(accessToken: string | undefined, connectionId: string): Promise<VerifiedIdentity> {
     if (accessToken) {
       if (!this.client) throw new Error("服务端尚未配置 Supabase 身份校验");
-      const { data, error } = await this.client.auth.getClaims(accessToken);
-      const subject = data?.claims?.sub;
-      if (error || typeof subject !== "string" || !subject) {
+      const { data, error } = await this.client.auth.getUser(accessToken);
+      const subject = data.user?.id;
+      if (error || !subject || Date.parse(data.user?.banned_until ?? "") > Date.now()) {
         throw new Error("登录凭证无效或已过期");
       }
-      return { userId: subject, authenticated: true };
+      const { data: profile } = await this.client.from("users").select("nickname").eq("id",subject).maybeSingle();
+      const nickname = profile?.nickname ?? data.user.user_metadata?.nickname;
+      return { userId: subject, authenticated: true, displayName: typeof nickname === "string" ? nickname : undefined };
     }
 
     if (!this.allowGuests) throw new Error("当前环境不允许游客进入联机对战");

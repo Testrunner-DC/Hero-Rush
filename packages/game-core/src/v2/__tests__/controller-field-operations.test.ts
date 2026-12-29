@@ -130,6 +130,26 @@ describe.each([0, 1] as const)("场上卡牌由玩家 %i 控制", controller => 
     expect(validateStateInvariantsV2(covered)).toEqual([]);
   });
 
+  it("BP01-101 只选择两个宿主时，随行两张结附不把 X 从 2 提高到 4", () => {
+    const s = game();
+    const [source, second, firstLink, nextLink, lv2, lv4] = s.players[controller].hand;
+    s.cards[source].cardNo = "BP01-101";
+    s.cards[lv2].level = 2;
+    s.cards[lv4].level = 4;
+    const placed = applyAtomicOperationsV2(s, [
+      { kind: "MOVE_TO_BASE", cardId: source, face: "up" },
+      { kind: "MOVE_TO_BASE", cardId: second, face: "up" },
+      { kind: "ATTACH", cardId: firstLink, hostCardId: source },
+      { kind: "ATTACH", cardId: nextLink, hostCardId: second },
+    ]).state;
+    const initial = getEffectV2("BP01-101", "split-arrow-retreat-base")!;
+    const paid = applyAtomicOperationsV2(placed, initial.buildOperations(placed, controller, source, [source, second]), source);
+    expect(paid.state.players[controller].retreat).toHaveLength(4);
+    const follow = collectTriggeredEffectsV2(paid.state, paid.events).find(t => t.effectId === "split-arrow-place");
+    expect(follow?.targeting?.choices).toContain(lv2);
+    expect(follow?.targeting?.choices).not.toContain(lv4);
+  });
+
   it("BP01-101 自身从正面基地撤退后可继续按支付数选择，跟随的结附不计入 X", () => {
     const s = game();
     const [source, attached, lv1, lv2] = s.players[controller].hand;

@@ -65,7 +65,6 @@
   font-size: 14px;
   padding: 3px 5px;
 }
-.hra-squad [data-zone] [data-ui-contract="hero-rush-v2-gained-keywords"] > span,
 .hra-squad [data-zone] [data-emphasis] > span + span { font-size: 11px; line-height: 14px; }
 .hra-squad [data-slot] {
   inset-block: auto;
@@ -164,5 +163,5 @@
 }
 .hra-timeline-stack > span + span { margin-left: -37px; }
 .hra-timeline-stack > span:hover { z-index: 1; }
-.hra-reserves :is(.hra-piles, .hra-decks) :is(img, span[aria-hidden]) { max-width: 64px; }
+.hra-reserves [data-pile] > :is(.hr-full-face, img, span[aria-hidden]) { max-width: 64px; }
 .hra-reserves button > div, .hra-decks section > div { font-size: 12px; }

@@ -36,7 +36,8 @@ export function validateStateInvariantsV2(state: GameStateV2): string[] {
     const owned = Object.values(state.cards).filter((card) => card.owner === actor);
     const main = owned.filter((card) => card.deckKind === "main");
     const rush = owned.filter((card) => card.deckKind === "rush");
-    if (main.length !== 50) errors.push(`玩家 ${actor} 主卡实体数不是 50：${main.length}`);
+    const expected = state.sandboxMainCounts?.[actor] ?? 50;
+    if (expected < 0 || expected > 100 || main.length !== expected) errors.push(`玩家 ${actor} 主卡实体数不是 ${expected}：${main.length}`);
     if (rush.length !== 9) errors.push(`玩家 ${actor} 冲击卡实体数不是 9：${rush.length}`);
   }
 

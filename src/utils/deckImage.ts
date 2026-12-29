@@ -4,6 +4,7 @@ import { translator, type Locale } from "../i18n/locale";
 import { faceLanguageFor, resolveCardAssets, type FaceLanguage } from "../lib/cardAssets";
 import type { Card, Deck, DeckEntry } from "@hero-rush/game-core/card";
 import { stackDeckEntries } from "../features/decks/deckStacks";
+import {entryFace} from "./outfit";
 import { create } from "qrcode";
 
 const cardWidth = 132;
@@ -43,7 +44,7 @@ async function drawPrint(ctx: CanvasRenderingContext2D, card: Card, face: FaceLa
 function deckPalette(cardMap: Map<string, Card>, entries: DeckEntry[]) {
   const colors = new Map<number, Card>();
   for (const entry of entries) {
-    const card = cardMap.get(entry.card_no);
+    const card = entryFace(cardMap,entry);
     if (card) colors.set(card.attribute, card);
   }
   return [...colors.values()];
@@ -188,7 +189,7 @@ export async function createDeckImageBlob(deck: Deck, cardMap: Map<string, Card>
   }
 
   async function drawStack(entry: DeckEntry, index: number, top: number) {
-    const card = cardMap.get(entry.card_no);
+    const card = entryFace(cardMap,entry);
     const x = startX + (index % columns) * (cardWidth + gap);
     const y = top + Math.floor(index / columns) * rowHeight;
     context.fillStyle = "#f7f8ff";

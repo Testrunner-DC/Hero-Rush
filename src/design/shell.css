@@ -14,7 +14,22 @@
   --surface:#1c2237; --raised:#29334f; --brand:#ff4b62;
   --msa-accent-bg:#451e2c; --msa-accent-border:#813344; --msa-red:#ff667a;
 }
+:root[data-theme] :is(input,textarea)::placeholder {color:var(--muted);opacity:1}
+:root[data-theme] .bg-amber-300 {color:var(--edge)}
 .hra-shell {color:var(--ink);background:var(--paper)}
+.hra-login-award.rq-dialog {width:min(360px,92vw);padding:0}
+.hra-login-award section {text-align:center;padding:0 20px 20px}
+.hra-login-award.rq-dialog h2 {
+  background:linear-gradient(115deg,#d51330 6%,#141a32 6.3% 80%,#222d50 80.3%);
+  color:#fff;padding:16px 12px;margin:0 -20px;border-bottom:3px solid var(--gold);
+}
+.hra-login-award p {display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;
+  background:var(--dots);padding:26px 0;font-weight:800;color:var(--ink)}
+.hra-login-award .rq-coin {width:38px;height:38px}
+.hra-login-award strong {font-size:36px;line-height:1.2;font-weight:950;letter-spacing:-1px}
+.hra-login-award button {background:var(--gold);color:var(--edge);border-radius:6px;
+  width:100%;font-weight:900;font-size:17px;min-height:44px}
+.hra-login-award button:hover {background:#ffe86e}
 .hra-mast {
   background:#080a12;color:white;border-bottom:1px solid #393f58;
   box-shadow:0 2px 0 #09091140;
@@ -60,4 +75,4 @@
 .hra-wait::before{content:"";width:56px;height:9px;transform:skew(-25deg);background:linear-gradient(90deg,var(--brand) 65%,transparent 65% 72%,var(--ink) 72% 86%,transparent 86% 92%,var(--ink) 92%)}
 .hra-tools>button[data-login]:hover{background:#fff483;color:var(--edge)}
 
-.hra-shell[data-page="battle"]:has(.hra-match) > .hra-mast {display:none}
+.hra-shell:has(.hra-match) > .hra-mast {display:none}

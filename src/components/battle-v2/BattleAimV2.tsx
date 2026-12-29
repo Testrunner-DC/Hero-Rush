@@ -99,6 +99,7 @@ function AimCaption({ aim }: { aim: Aim }) {
   return <>
     {f.opposingPower !== null && <strong>{f.power} <i>VS</i> {f.opposingPower}</strong>}
     <b>{projectedOutcome(f, t)}</b>
+    <small>R{f.reach}{f.rushCount > 0 && f.timeline !== undefined && " · "+t("Timeline","时间线","ไทม์ไลน์")+" "+f.timeline+" → "+(f.timeline + f.rushCount)}</small>
     <small>{t("Before effects & counters", "未计后续卡效与应对", "ก่อนเอฟเฟกต์และโต้กลับ")}</small>
   </>;
 }

@@ -5,8 +5,6 @@
   background:linear-gradient(transparent,#091026c9 30%,#091026d9 71%,transparent);
   color:#fff;font-size:14px;
 }
-.hra-match:has([data-opening-seat="0"]) article[data-seat="0"] [data-hand-edge],
-.hra-match:has([data-opening-seat="1"]) article[data-seat="1"] [data-hand-edge] {visibility:hidden}
 .hra-opening-layout {
   margin:auto;width:min(100%,1160px);padding:12px clamp(8px,1.3vw,24px);pointer-events:auto;
   text-shadow:0 1px 3px #0a132e;
@@ -29,6 +27,7 @@
 .hra-opening-cards button:is(:focus-visible,:hover) .hra-opening-face {outline:2px solid white}
 .hra-opening-cards button[aria-pressed=true] {translate:0 -9px;color:#ffdf37}
 .hra-opening-cards button[aria-pressed=true] .hra-opening-face {outline:3px solid #ffdf37}
+.hra-opening-cards [data-new-opening-card] .hra-opening-face {outline:3px solid #ffdf37}
 .hra-exchange {position:absolute;inset:auto 0 17%;background:#ffdf37;text-shadow:none;color:#0b1124;transform:skewY(-4deg);font-weight:900;text-align:center;padding:3px}
 @media(max-width:1023px),(max-height:609px) {
   .hra-opening {inset:48px 0 0;font-size:12px;background:linear-gradient(#09102666,#091026e6 13% 88%,#09102666)}

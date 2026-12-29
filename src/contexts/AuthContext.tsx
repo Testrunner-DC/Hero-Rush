@@ -14,6 +14,7 @@ export interface AuthContextValue extends AuthState {
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
 
+let previewStart: Promise<unknown> | undefined;
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>({
     user: null,
@@ -22,9 +23,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isAuthenticated: false,
   });
 
+  const [starting, setStarting] = useState(Boolean(authService.enterPreview));
   const [restoreFailed, setRestoreFailed] = useState(false);
   const observer = useRef<ReturnType<typeof watchAuthSession> | null>(null);
   useEffect(() => {
+    if (starting && authService.enterPreview) {
+      const key = "hra:preview-start:" + import.meta.env.VITE_LOCAL_ACCOUNT;
+      const player = sessionStorage.getItem("hra:preview-user");
+      if (!sessionStorage.getItem(key) && player !== "guest") {
+        sessionStorage.setItem(key, "1");
+        previewStart = authService.enterPreview(player === "rival" ? "rival" : "preview").catch(() => undefined);
+      }
+      void Promise.resolve(previewStart).then(() => setStarting(false));
+      return;
+    }
     const current = watchAuthSession(next => {
       setRestoreFailed(false);
       setState(next);
@@ -34,7 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       observer.current = null;
       current.dispose();
     };
-  }, []);
+  }, [starting]);
 
   /** Sign up a new user */
   const signUp = useCallback(async (identifier: string, password: string, nickname: string) => {

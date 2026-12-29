@@ -8,6 +8,12 @@ import {
   type ServerMessageV2,
 } from "@hero-rush/protocol";
 
+export function publicScores(view: BattleViewV2) {
+  return {
+    turn:view.turnNumber,
+    players:view.players.map(p=>({name:p.name, avatar:p.appearance?.avatar, score:p.timeline?.length})),
+  };
+}
 export interface OnlineBattleStateV2 {
   matchId: string | null;
   seat: 0 | 1 | null;
@@ -16,7 +22,8 @@ export interface OnlineBattleStateV2 {
   stateHash: string | null;
   view: BattleViewV2 | null;
   events: unknown[];
-  result: Pick<Extract<ServerMessageV2, { type: "MATCH_ENDED_V2" }>, "winner" | "reason"> | null;
+  result: (Pick<Extract<ServerMessageV2, { type: "MATCH_ENDED_V2" }>, "winner" | "reason"> &
+    { scores?:ReturnType<typeof publicScores> }) | null;
   lastError: { code: string; message: string } | null;
 }
 
@@ -104,13 +111,14 @@ export function reduceOnlineBattleMessageV2(
       if (current.result || current.matchId !== message.matchId) return current;
       return {
         ...current,
-        result: { winner: message.winner, reason: message.reason },
+        result: { winner: message.winner, reason: message.reason,
+          ...(current.view && current.view.status !== "finished" && {scores:publicScores(current.view)}) },
         lastError: null,
         view: current.view?.status === "finished" ? current.view : null,
       };
     case "READY_V2":
     case "QUEUE_STATUS_V2":
-    case "PRIVATE_ROOM_CREATED_V2":
+    case "PRIVATE_ROOM_STATE_V2":
     case "OPPONENT_CONNECTION_V2":
     case "PONG_V2":
       return current;

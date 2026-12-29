@@ -1,4 +1,5 @@
 import type { BattleBaseLocationV2, BattleViewV2 } from "@hero-rush/game-core";
+import { battleDistanceV2 } from "@hero-rush/game-core/client";
 import type { BoardHit } from "./battleAim";
 import { boardInteraction } from "./boardInteractionV2";
 import { cardPlacement } from "./cardPlacementV2";
@@ -23,6 +24,7 @@ export function dragMode(view: BattleViewV2, board: Interaction, id: string) {
     }
     return;
   }
+  if (view.flow.kind === "BATTLE_FLANK_CHOICE" && board.selectable.has(id)) return "flank";
   if (board.attackAction?.attackerId === id) return "attack";
   if (board.adjustingBattleLayout && board.selectable.has(id)) return "swap";
   if (board.legalSourceIds.has(id) && view.legalActions.some(a => "cardId" in a && a.cardId === id)) return "play";
@@ -37,6 +39,17 @@ export function dropIntent(view: BattleViewV2, board: Interaction, mode: DragMod
     if (hit.seat === view.viewer) return null;
     if (cardId && board.attackTargetCardIds.has(cardId)) return { kind: "card" as const, id: cardId };
     if (hit.breach && zone && zone !== "base" && board.breach(zone)) return { kind: "breach" as const, zone };
+    return null;
+  }
+  if (mode === "flank" && view.flow.kind === "BATTLE_FLANK_CHOICE" && zone && zone !== "base" && hit.seat !== view.viewer) {
+    const flank = view.flow.choices.find(lane => view.players[view.viewer].field[lane].some(card => card.instanceId === id));
+    const attacker = flank && view.players[view.viewer].field[flank].find(card => card.instanceId === id);
+    if (!flank || !attacker || battleDistanceV2(view.viewer, flank, hit.seat, zone) > attacker.effectiveRange) return null;
+    const defender = view.players[hit.seat].field[zone][0];
+    if (defender && cardId === defender.instanceId) return { kind: "flank" as const, flank, target: { kind: "character" as const, cardId } };
+    if (!cardId && (!defender || (hit.breach && attacker.keywords.includes("airRaid")))) {
+      return { kind: "flank" as const, flank, target: { kind: "breach" as const, zone } };
+    }
     return null;
   }
   if (mode === "aim" && cardId && board.selectable.has(cardId)) {

@@ -80,7 +80,12 @@ const report = {};
 const localDrift = [];
 for (const card of cards) {
   if (card.archiveFace) {
-    if ((manifest.cards[card.id]?.sourceHash ?? manifest.cards[card.id]?.contentHash) !== card.archiveFace) localDrift.push(card.id);
+    const entry = manifest.cards[card.id];
+    const english = entry?.localized?.en;
+    const meta = english ? entry.localizedMetadata?.en : entry;
+    const linked = !english || (meta?.contentHash && ["thumbWebp", "boardWebp", "detailWebp"].every(
+      key => english[key]?.split("/").includes(meta.contentHash)));
+    if (!linked || (meta?.sourceHash ?? meta?.contentHash) !== card.archiveFace) localDrift.push(card.id);
     continue;
   }
   const image = new URL("public" + card.image_url, root);
@@ -89,6 +94,9 @@ for (const card of cards) {
   if ((manifest.cards[card.id]?.sourceHash ?? manifest.cards[card.id]?.contentHash) !== digest) localDrift.push(card.id);
 }
 report.localDrift = localDrift;
+report.missingChinese = cards.filter(card => manifest.cards[card.id]?.primaryLanguage === "en"
+  && !manifest.cards[card.id]?.localized?.zh?.detailWebp).map(card => card.id);
+console.log("Missing Chinese prints:", report.missingChinese);
 const noEnglishPrint = cards.filter(card => manifest.cards[card.id]?.primaryLanguage !== "en" && !manifest.cards[card.id]?.localized?.en?.detailWebp);
 report.englishAssets = {
   listed: cards.length - noEnglishPrint.length,

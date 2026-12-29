@@ -8,8 +8,36 @@ import { canSendDecision } from "../../features/battle/presentation/decisionBind
 
 type Reservation = { match: string; seat: number; revision: number; card: string; zone: BattleBaseLocationV2 };
 type Submit = (command: GameCommandV2Message) => void;
+type Attack = Extract<GameCommandV2Message, { type: "DECLARE_ATTACK" }>;
+type FlankChoice = Extract<GameCommandV2Message, { type: "CHOOSE_FLANK_ATTACKER" }>;
 
-// Only a deliberate drop followed by a confirmed cost can continue a call.
+export function useFlankAttack(view: BattleViewV2, busy: boolean, submit: Submit, select: (id: string) => void) {
+  const plan = useRef<{ matchId: string; viewer: number; revision: number; attackerId: string; target?: Attack["target"]; sent: boolean }>();
+  const cancel = () => { plan.current = undefined; };
+  useLayoutEffect(() => {
+    const pending = plan.current;
+    if (!pending) return;
+    if (view.matchId !== pending.matchId || view.viewer !== pending.viewer || view.revision < pending.revision) { cancel(); return; }
+    if (busy) { pending.sent = true; return; }
+    if (view.revision === pending.revision) { if (pending.sent) cancel(); return; }
+    cancel();
+    if (view.pendingDecision || view.flow.kind !== "BATTLE_ATTACK" || view.flow.attackerId !== pending.attackerId) return;
+    const choice = view.legalActions.find(action => action.type === "DECLARE_ATTACK" && action.attackerId === pending.attackerId);
+    if (!choice) return;
+    const { attackerId, target } = pending;
+    if (!target) { select(attackerId); return; }
+    if (choice?.type === "DECLARE_ATTACK" && choice.targets.some(legal => legal.kind === "character" ? target.kind === "character" && legal.cardId === target.cardId
+      : target.kind === "breach" && legal.zone === target.zone)) submit({ type: "DECLARE_ATTACK", attackerId, target });
+  }, [view, busy, submit, select]);
+  function attack(attackerId: string, zone: FlankChoice["zone"], target?: Attack["target"]) {
+    if (busy || view.flow.kind !== "BATTLE_FLANK_CHOICE") return;
+    plan.current = { matchId: view.matchId, viewer: view.viewer, revision: view.revision, attackerId, target, sent: false };
+    submit({ type: "CHOOSE_FLANK_ATTACKER", zone });
+  }
+  return { attack, cancel };
+}
+
+// Only a deliberate tap or drop followed by a confirmed cost can continue a call.
 // No continuation is reconstructed from a reconnect, replay or a later call.
 export function useCallReservation(view: BattleViewV2, busy: boolean, submit: Submit) {
   const [plan, setPlan] = useState<Reservation>();

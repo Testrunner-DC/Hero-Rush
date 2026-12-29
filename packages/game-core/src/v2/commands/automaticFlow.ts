@@ -11,6 +11,31 @@ import {
 
 import { rejectV2, replacePlayerV2, successV2 } from "./commandResult";
 
+export function resetTurnUsageV2(state: GameStateV2, actor: GameStateV2["activePlayer"]): GameStateV2 {
+  const other = otherPlayerV2(actor);
+  const previousPasses = state.usage.passedAttackCardIdsByPlayer?.[other];
+  return {
+    ...state,
+    usage: {
+      summonsThisTurn: [0, 0],
+      baseDeployedThisTurn: false,
+      movedCardIds: [],
+      movementBlockedCardIds: [],
+      enteredThisTurn: [],
+      interceptUsedCardIds: [],
+      attackedCardIdsByPlayer: (state.usage.attackedCardIdsByPlayer ?? [[], []]).map((ids, seat) => seat === actor ? [] : [...ids]) as [string[], string[]],
+      ...(previousPasses?.length && { passedAttackCardIdsByPlayer: { [other]: previousPasses } }),
+      attackedTargetCardIdsThisTurn: [],
+      characterOnlyAdditionalAttackCardIds: [],
+      summonPaymentBlockedCardIds: [],
+      minimumSummonPaymentLevelBlockedThisTurn: [null, null],
+      effectUseKeysThisTurn: [],
+      battlePhaseSkippedThisTurn: false,
+      attackBlockedCardIds: [],
+    },
+  };
+}
+
 /** 服务端自动推进所有不需要外部选择的流程；客户端不能指定下一阶段。 */
 export function advanceAutomaticFlowV2(state: GameStateV2): CommandResultV2 {
   if (state.status !== "playing" || state.decision) return rejectV2(state, "INVALID_FLOW", "当前对局不能自动推进");
@@ -20,28 +45,7 @@ export function advanceAutomaticFlowV2(state: GameStateV2): CommandResultV2 {
     // 303.2.a.1–2: reset usage once, resolve start triggers (including choices),
     // then draw. Keep the one-step path and journal for turns without triggers.
     if (!state.flow.startProcessed) {
-      const other = otherPlayerV2(actor);
-      const previousPasses = state.usage.passedAttackCardIdsByPlayer?.[other];
-      state = {
-        ...state,
-        usage: {
-          summonsThisTurn: [0, 0],
-          baseDeployedThisTurn: false,
-          movedCardIds: [],
-          movementBlockedCardIds: [],
-          enteredThisTurn: [],
-          interceptUsedCardIds: [],
-          attackedCardIdsByPlayer: (state.usage.attackedCardIdsByPlayer ?? [[], []]).map((ids, seat) => seat === actor ? [] : [...ids]) as [string[], string[]],
-          ...(previousPasses?.length && { passedAttackCardIdsByPlayer: { [other]: previousPasses } }),
-          attackedTargetCardIdsThisTurn: [],
-          characterOnlyAdditionalAttackCardIds: [],
-          summonPaymentBlockedCardIds: [],
-          minimumSummonPaymentLevelBlockedThisTurn: [null, null],
-          effectUseKeysThisTurn: [],
-          battlePhaseSkippedThisTurn: false,
-          attackBlockedCardIds: [],
-        },
-      };
+      state = resetTurnUsageV2(state, actor);
       const started = { type: "TURN_STARTED", actor } as const;
       if (collectTriggeredEffectsV2(state, [started]).length) {
         return successV2({ ...state, revision: state.revision + 1, flow: { kind: "TURN_START", actor, startProcessed: true } }, [started]);
@@ -79,7 +83,7 @@ export function advanceAutomaticFlowV2(state: GameStateV2): CommandResultV2 {
         flankOrderChosen: false,
         attackerId: null,
         target: null,
-        attackedCardIds: [],
+        attackedCardIds: [...(state.usage.sandboxSpent ?? [])],
         priorityPlayer: null,
         consecutivePasses: 0,
         responseSummoned: [false, false],

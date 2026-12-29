@@ -37,7 +37,10 @@ try {
         if(!this.loop) window.samples.push(args[1]);
       };
     });
-    await page.mouse.click(1,1);
+    // Let the compact board attach its gesture listeners before unlocking audio.
+    await page.locator(mobile ? '[data-ui-contract$=mobile-controls]' : '[data-ui-contract$=match-controls]').waitFor();
+    await page.keyboard.press("ArrowRight");
+    await page.waitForFunction(() => performance.getEntriesByType("resource").some(r=>r.name.includes("/arena.wav")));
     await page.waitForTimeout(250);
     const board = page.locator('[data-ui-contract$="battlefield"]');
     const banner = page.locator('[data-ui-contract$="effect-presentation"]');

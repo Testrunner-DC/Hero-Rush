@@ -2,6 +2,7 @@ import { isOwnActivation } from "../../features/battle/presentation/effectHistor
 import { travelPlan } from "../../features/battle/presentation/travelPlan";
 import { playTravel } from "../../features/battle/presentation/cardTravel";
 import { playTimelineTravel } from "../../features/battle/presentation/timelineTravel";
+import {back} from "../../utils/outfit";
 import { MAIN_CARD_BACK_URL, RUSH_CARD_BACK_URL } from "./BattleCardV2";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { BattleViewV2, PlayerIndex } from "@hero-rush/game-core";
@@ -36,8 +37,11 @@ export function SoundToggle() {
   </button>;
 }
 
-export default function ArenaFeedback({ view, events, bottomSeat, neutral, motion, lite = false }: {
+export default function ArenaFeedback({ view, events, bottomSeat, neutral, watching = false, motion, lite = false, reviewingSeat, collection }: {
+  watching?: boolean;
   view: BattleViewV2; events: readonly unknown[]; bottomSeat: PlayerIndex; neutral: boolean; motion: boolean; lite?: boolean;
+  reviewingSeat?: PlayerIndex;
+  collection?: { seat: PlayerIndex; cardIds: string[]; turnDraws: number };
 }) {
   const { sound, volume } = useBattleFeedback();
   const layer = useRef<HTMLDivElement>(null);
@@ -45,6 +49,7 @@ export default function ArenaFeedback({ view, events, bottomSeat, neutral, motio
   const [pulse, setPulse] = useState<{ id: number; mark: StageMark; second?: StageMark }>();
   const [outcomes, setOutcomes] = useState<{ id:number; marks:LocatedOutcome[] }>();
   const active = useRef(new Set<() => void>());
+  const collected = useRef(collection);
   const stopTravel = () => {
     active.current.forEach(cancel => cancel());
     active.current.clear();
@@ -71,6 +76,25 @@ export default function ArenaFeedback({ view, events, bottomSeat, neutral, motio
   }, []);
 
   useLayoutEffect(() => {
+    if (collection === collected.current) return;
+    collected.current = collection;
+    if (!collection || !motion || !layer.current || document.hidden) return;
+    const { seat, cardIds, turnDraws } = collection;
+    const hand = view.players[seat].hand;
+    const handIds = new Set(hand.map(card => card.instanceId));
+    const flights = cardIds.filter(id => handIds.has(id)).map((id, index) => ({
+      from: { seat, area: "opening" }, to: { seat, area: "hand", id }, back: false, delay: index * 45,
+    }));
+    if (turnDraws) flights.push(...hand.slice(cardIds.length, cardIds.length + turnDraws).map(({ instanceId }, index) => ({
+      from: { seat, area: "deck" }, to: { seat, area: "hand", id: instanceId }, back: false, delay: 540 + index * 105,
+    })));
+    const travel = playTravel(layer.current, { flights, shuffles: [] }, seat => back(view.players[seat].appearance?.main, "main") ?? MAIN_CARD_BACK_URL, lite);
+    if (!travel) return;
+    active.current.add(travel.cancel);
+    void travel.finished.then(() => active.current.delete(travel.cancel));
+  }, [collection, view, motion, lite]);
+
+  useLayoutEffect(() => {
     if (!motion) {
       stopTravel();
       tileAnimation.current?.cancel();
@@ -94,15 +118,19 @@ export default function ArenaFeedback({ view, events, bottomSeat, neutral, motio
     if (before.view.revision === view.revision || document.hidden) return;
     if (!sound && !motion) return;
     const added = newBattleEvents(before.events, events);
-    const manual = added.find(e => isOwnActivation(e, view.viewer));
+    const manual = !watching && added.find(e => isOwnActivation(e, view.viewer));
     if (manual && sound) void playEffectSound(manual.activation, volume);
     const feedback = manual ? added.filter(e => !isOwnActivation(e, view.viewer)) : added;
     const plan = travelPlan(before.view, view, added, neutral);
+    if (reviewingSeat !== undefined) {
+      plan.flights = plan.flights.filter(flight => flight.to.seat !== reviewingSeat || flight.to.area !== "hand");
+      plan.shuffles = plan.shuffles.filter(seat => seat !== reviewingSeat);
+    }
     const travel = motion && layer.current
-      ? playTravel(layer.current, plan, MAIN_CARD_BACK_URL, lite)
+      ? playTravel(layer.current, plan, seat=>back(view.players[seat].appearance?.main,"main")??MAIN_CARD_BACK_URL, lite)
       : undefined;
     const timeline = motion && layer.current
-      ? playTimelineTravel(layer.current, before.view, view, RUSH_CARD_BACK_URL, lite) : undefined;
+      ? playTimelineTravel(layer.current, before.view, view, seat=>back(view.players[seat].appearance?.rush,"rush")??RUSH_CARD_BACK_URL, lite) : undefined;
     for (const beat of [travel, timeline]) {
       if (!beat) continue;
       active.current.add(beat.cancel);
@@ -133,7 +161,7 @@ export default function ArenaFeedback({ view, events, bottomSeat, neutral, motio
     tileAnimation.current?.cancel();
     tileAnimation.current = played.tile;
     setPulse({ id: view.revision, mark: played.mark, second: played.second });
-  }, [events, view, bottomSeat, neutral, sound, volume, motion, lite]);
+  }, [events, view, bottomSeat, neutral, watching, sound, volume, motion, lite, reviewingSeat]);
 
   return <div ref={layer} aria-hidden="true" className="pointer-events-none absolute inset-0 z-40 overflow-hidden">
     {pulse?.second && motion && <ImpactMark paired key={"pair:" + pulse.id} mark={pulse.second} />}

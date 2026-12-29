@@ -1,13 +1,14 @@
 import { validateDeckCardPoolV2, type CardDatabase } from "@hero-rush/game-core";
 import type { DeckSelection } from "@hero-rush/protocol";
 
-export type ValidatedDeckV2 = { deck: string[]; rushDeck: string[] };
+export type ValidatedDeckV2 = { wardrobeKey?:string; deckArt?:string[]; deck: string[]; rushDeck: string[] };
 export type DeckValidationResultV2 = ValidatedDeckV2 | { error: string };
 
 export function validateDeckSelectionV2(
   selection: DeckSelection,
   catalog: CardDatabase,
   enforceCardPool: boolean,
+  premium=false,
 ): DeckValidationResultV2 {
   if (!selection.deck || !selection.rushDeck) {
     return { error: "V2 当前要求客户端提交已锁定的 50+9 卡组快照" };
@@ -41,5 +42,14 @@ export function validateDeckSelectionV2(
       return { error: `卡组包含尚未完成 V2 效果实现的卡牌：${coverage.missingCardNos.slice(0, 8).join("、")}` };
     }
   }
-  return { deck: [...selection.deck], rushDeck: [...selection.rushDeck] };
+  // A shared print preference does not grant the sender an entitlement.
+  const lowest = new Map<string, (typeof catalog.cards)[number]>();
+  for (const card of catalog.cards) {
+    const base = lowest.get(card.card_no);
+    if (!base || card.rarity < base.rarity || (card.rarity === base.rarity && card.id.localeCompare(base.id)<0)) {
+      lowest.set(card.card_no,card);
+    }
+  }
+  const allowed = (id:string) => premium?id:lowest.get(cards.get(id)!.card_no)!.id;
+  return { ...(selection.deckArt&&{deckArt:selection.deckArt}), ...(selection.wardrobeKey&&{wardrobeKey:selection.wardrobeKey}), deck: selection.deck.map(allowed), rushDeck: selection.rushDeck.map(allowed) };
 }

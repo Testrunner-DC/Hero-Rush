@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-const priority = { log: 1, decision: 2, zone: 3, detail: 4, result: 5 };
+const priority = { log: 1, decision: 2, zone: 3, detail: 4, result: 5, feedback: 6 };
 type Layer = keyof typeof priority;
 type Entry = { layer: Layer; handle: (event: KeyboardEvent) => void };
 const layers: Entry[] = [];

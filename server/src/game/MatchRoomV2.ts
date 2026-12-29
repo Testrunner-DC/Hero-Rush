@@ -1,3 +1,4 @@
+import { feedbackContext } from "@hero-rush/protocol";
 import { rankedActionLimitMs, ThinkingClockV2 } from "./ThinkingClockV2.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -33,6 +34,7 @@ import {
   type FinalizeMatchRecordV2,
   type MatchFinishReasonV2,
 } from "../facts/matchFactsV2.js";
+import {publicBoardV2} from "@hero-rush/protocol";
 import { observerSnapshotV2, observerUpdateV2, playerSnapshotV2, playerUpdateV2 } from "../access/receiverStateV2.js";
 import type { OperationalContextV2, OperationalLevelV2 } from "../operations/telemetryV2.js";
 import type { RankedDeckClassificationV2 } from "../matchmaking/rankedArchetypesV2.js";
@@ -84,7 +86,9 @@ export class MatchRoomV2 {
   private frozenReason: string | null = null;
   private readonly processedCommands = new Map<string, PersistedCommandResultV2>();
   private readonly journal: AcceptedJournalEntryV2[] = [];
-  private readonly observers = new Map<string, { connection: ConnectionBindingV2; viewpoint: "public" | "referee" }>();
+  private disconnected:boolean|undefined=false;
+  private readonly waitMs?:number[];
+  private readonly observers = new Map<string, { connection: ConnectionBindingV2; viewpoint: "public" | "referee"; account: string; name: string; avatar?:string }>();
 
   constructor(options: {
     id: string;
@@ -106,7 +110,10 @@ export class MatchRoomV2 {
     onOperationalEvent?: (level: OperationalLevelV2, event: string, context?: OperationalContextV2) => void;
     recovery?: RecoveredMatchV2;
     recoveryGraceMs?: number;
+    waitMs?:number[];
   }) {
+    this.waitMs=options.waitMs;
+    if(options.recovery)this.disconnected=undefined;
     this.id = options.id;
     this.mode = options.mode;
     this.players = options.players;
@@ -129,8 +136,8 @@ export class MatchRoomV2 {
       cardDataVersion: options.cardDataVersion ?? MATCH_RECOVERY_CONTRACT_V2.cardDataVersion,
       engineVersion: options.engineVersion ?? MATCH_RECOVERY_CONTRACT_V2.engineVersion,
       players: [
-        { name: this.players[0].name, mainDeck: this.players[0].deck, rushDeck: this.players[0].rushDeck },
-        { name: this.players[1].name, mainDeck: this.players[1].deck, rushDeck: this.players[1].rushDeck },
+        { ...(this.players[0].look&&{look:this.players[0].look}), name: this.players[0].name, mainDeck: this.players[0].deck, rushDeck: this.players[0].rushDeck },
+        { ...(this.players[1].look&&{look:this.players[1].look}), name: this.players[1].name, mainDeck: this.players[1].deck, rushDeck: this.players[1].rushDeck },
       ],
     };
     if (options.recovery) {
@@ -186,6 +193,29 @@ export class MatchRoomV2 {
     });
   }
 
+  private judgePause=false;
+
+  broadcastBoard(){
+    return publicBoardV2(this.kernel.projectObserver(this.state,"public",this.kernel.hash(this.state)));
+  }
+
+  judge(paused:boolean,commit:()=>Promise<void>){
+    const op=this.processing.then(async()=>{
+      if(this.ended||this.frozenReason||this.shuttingDown)throw Error("table unavailable");
+      await commit();
+      this.judgePause=paused;
+      if(paused)this.clearRoomTimers();
+      this.syncClock();
+      const hash=this.kernel.hash(this.state);
+      for(const seat of [0,1] as const){
+        if(!paused&&!this.players[seat].connection)this.ensureDisconnectTimer(seat);
+        this.sendState(seat,[],hash);
+      }
+    });
+    this.processing=op.catch(()=>{});
+    return op;
+  }
+
   get currentRevision(): number {
     return this.state.revision;
   }
@@ -199,11 +229,19 @@ export class MatchRoomV2 {
   }
 
   get observerCount(): number {
-    return this.observers.size;
+    return this.spectators().names.length;
   }
 
   get snapshot(): GameStateV2 {
     return this.kernel.checkpoint(this.state);
+  }
+
+  feedbackPoints(userId: string) {
+    if (this.findSeat(userId) === null) return null;
+    // Journal order survives reconnect and excludes failed commands.
+    const batches = this.journal.map(entry =>
+      this.processedCommands.get(persistedCommandKeyV2(entry.actor, entry.commandId))!.events);
+    return feedbackContext(this.state.match, batches);
   }
 
   get journalSnapshot(): AcceptedJournalEntryV2[] {
@@ -234,7 +272,7 @@ export class MatchRoomV2 {
   private syncClock(enabled = true) {
     if (this.actionTimer) clearTimeout(this.actionTimer);
     this.actionTimer = null;
-    this.clock.sync(this.state, enabled && !this.shuttingDown && !this.ended && !this.frozenReason
+    this.clock.sync(this.state, enabled && !this.judgePause && !this.shuttingDown && !this.ended && !this.frozenReason
       && this.players.every(player => player.connection !== null));
     const { running, actionRemainingMs } = this.clock.read();
     if (running === null || actionRemainingMs === undefined) return;
@@ -368,6 +406,7 @@ export class MatchRoomV2 {
       opponentName: this.players[1 - seat].name,
       ...playerSnapshotV2(this.kernel, this.state, stateHash, seat),
     });
+    if (this.observers.size) this.sendTo(seat,this.spectators());
     const opponent = seat === 0 ? 1 : 0;
     if (this.players[opponent].connection) {
       this.sendTo(opponent, {
@@ -393,6 +432,7 @@ export class MatchRoomV2 {
 
   disconnect(seat: PlayerIndex, connection: ConnectionBindingV2): void {
     if (this.shuttingDown || !this.sameConnection(this.players[seat].connection, connection) || this.ended) return;
+    this.disconnected=true;
     // A socket close after the budget is exhausted cannot convert a loss into
     // disconnect grace. A previously queued commit may still change priority.
     const { running, actionRemainingMs } = this.clock.read();
@@ -420,14 +460,15 @@ export class MatchRoomV2 {
 
   surrender(seat: PlayerIndex, connection: ConnectionBindingV2): void {
     this.processing = this.processing.then(async () => {
-      if (this.sameConnection(this.players[seat].connection, connection) && !this.ended) {
+      if (!this.judgePause && this.sameConnection(this.players[seat].connection, connection) && !this.ended) {
         await this.finish(seat === 0 ? 1 : 0, "surrender");
       }
     });
   }
 
-  observe(connection: ConnectionBindingV2, viewpoint: "public" | "referee", requestId: string): void {
-    this.observers.set(connection.connectionId, { connection, viewpoint });
+  observe(connection: ConnectionBindingV2, viewpoint: "public" | "referee", requestId: string,
+      identity: {account:string; name:string; avatar?:string} = {account:connection.connectionId,name:"Viewer"}): void {
+    this.observers.set(connection.connectionId, { connection, viewpoint, ...identity });
     const stateHash = this.kernel.hash(this.state);
     this.sendToConnection(connection, {
       type: "OBSERVE_OK_V2",
@@ -436,10 +477,31 @@ export class MatchRoomV2 {
       matchId: this.id,
       ...observerSnapshotV2(this.kernel, this.state, stateHash, viewpoint),
     });
+    this.notifyViewers();
   }
 
   removeObserver(connectionId: string): void {
-    this.observers.delete(connectionId);
+    if (this.observers.delete(connectionId)) this.notifyViewers();
+  }
+
+  publicAvatars():[string|null,string|null]{
+    return [this.state.players[0].appearance?.avatar??null,this.state.players[1].appearance?.avatar??null];
+  }
+
+  private spectators() {
+    // Deduplicate tabs; never expose the account or collection.
+    const distinct = new Map<string,{name:string;avatar?:string}>();
+    for (const {account,name,avatar} of this.observers.values()) distinct.set(account,{name,avatar});
+    const people=[...distinct.values()];
+    return {type:"SPECTATORS_V2", protocolVersion:PROTOCOL_VERSION_V2, matchId:this.id,
+      names:people.map(p=>p.name), ...(people.some(p=>p.avatar)&&{avatars:people.map(p=>p.avatar??null)})} as const;
+  }
+
+  private notifyViewers() {
+    const message = this.spectators();
+    this.sendTo(0,message);
+    this.sendTo(1,message);
+    for (const {connection} of this.observers.values()) this.sendToConnection(connection,message);
   }
 
   async prepareForShutdown(): Promise<void> {
@@ -470,6 +532,7 @@ export class MatchRoomV2 {
       this.reject(seat, envelope, "PERSISTENCE_FAILED", "对局尚未可靠保存，不能接受命令");
       return;
     }
+    if(this.judgePause)return this.reject(seat,envelope,"MATCH_FROZEN","本桌已由裁判暂停");
     if (this.frozenReason) {
       this.reject(seat, envelope, "MATCH_FROZEN", this.frozenReason);
       return;
@@ -516,7 +579,7 @@ export class MatchRoomV2 {
     this.syncClock(false);
     const nextJournal = [...this.journal, journalEntry];
     const terminal = result.state.status === "finished"
-      ? this.buildFinalization(result.state, result.stateHash, nextJournal, result.state.winner, "game_rule")
+      ? this.buildFinalization(result.state, result.stateHash, nextJournal, result.state.winner, "game_rule",result.events)
       : undefined;
     try {
       this.trace("persistence", envelope.commandId);
@@ -754,6 +817,7 @@ export class MatchRoomV2 {
   }
 
   private ensureDisconnectTimer(seat: PlayerIndex): number {
+    if(this.judgePause)return Date.now()+this.disconnectGraceMs;
     const existing = this.disconnectGrace[seat];
     if (existing) return existing.deadline;
     const deadline = Date.now() + this.disconnectGraceMs;
@@ -809,8 +873,9 @@ export class MatchRoomV2 {
     journal: AcceptedJournalEntryV2[],
     winner: PlayerIndex | null,
     reason: MatchFinishReasonV2,
+    finalEvents:GameEventV2[]=[],
   ): FinalizeMatchRecordV2 {
-    return buildFinalizeMatchRecordV2({
+    const result=buildFinalizeMatchRecordV2({
       matchId: this.id,
       mode: this.mode,
       players: [
@@ -834,6 +899,18 @@ export class MatchRoomV2 {
       reason,
       rankedDecks: this.rankedDecks,
     });
+    const seen=new Map<string,NonNullable<typeof result.fact.observed>[number]>();
+    const batches=this.journal.map(j=>this.processedCommands.get(persistedCommandKeyV2(j.actor,j.commandId))!.events);
+    for(const batch of [...batches,finalEvents])for(const e of batch){
+      if(e.type!=="CHARACTER_PLACED" && e.type!=="EFFECT_PRESENTED")continue;
+      const no=state.cards[e.type==="CHARACTER_PLACED"?e.cardId:e.sourceCardId]?.cardNo;
+      const kind=e.type==="CHARACTER_PLACED"?"placed":"effect";
+      if(no)seen.set(e.actor+":"+no+":"+kind,{seat:e.actor,no,kind});
+    }
+    Object.assign(result.fact,{observed:[...seen.values()]},
+      this.disconnected===undefined?{}:{disconnected:this.disconnected},this.waitMs?{waitMs:this.waitMs}:{});
+    result.outbox.fact=structuredClone(result.fact);
+    return result;
   }
 
   private completeFinalization(record: FinalizeMatchRecordV2): void {

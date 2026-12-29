@@ -19,11 +19,15 @@ import ImportDeckModal from "../components/ImportDeckModal";
 import PaginationControls from "../components/PaginationControls";
 import PublishDeckModal from "../components/PublishDeckModal";
 import { useAuth } from "../hooks/useAuth";
+import { useBattleMotion } from "../hooks/useBattleFeedback";
 import { copyDeckText, encodeDeck } from "../utils/deckCode";
 import DeckImageDialog from "../components/DeckImageDialog";
 import { countDeckCardsWithExactName } from "../utils/deckBuilding";
-import { deckEligibleVariant, groupCardVariants, ORDINARY_CARD_VARIANT_ACCESS } from "../utils/cardVariants";
-import { previewPrint } from "../features/decks/deckPrints";
+import { deckEligibleVariant, groupCardVariants } from "../utils/cardVariants";
+import {availableArt,alternateFace,artKey} from "../utils/outfit";
+import {RewardDialog} from "../components/RewardKit";
+import { usePrintAccess } from "../hooks/usePrintAccess";
+import {previewPrint,type DeckPrintEntry} from "../features/decks/deckPrints";
 import { CARD_PAGE_SIZE, paginateItems } from "../utils/pagination";
 
 import type { DeckStats } from "../features/decks/DeckWorkspaceProvider";
@@ -33,14 +37,14 @@ interface Props {
   cardMap: Map<string, Card>;
   deckName: string;
   setDeckName: (value: string) => void;
-  mainDeck: DeckEntry[];
+  mainDeck: DeckPrintEntry[];
   rushDeck: DeckEntry[];
   resetRush: () => void;
   stats: DeckStats;
   savedDecks: Deck[];
   onAdd: (card: Card, preview?: Card) => void;
   onSelectPrint: (card: Card) => void;
-  onRemove: (cardNo: string) => void;
+  onRemove: (cardNo: string,printId?:string) => void;
   onClear: () => void;
   onSave: () => void;
   onSaveAs: (name: string) => void;
@@ -54,6 +58,7 @@ type DeckSort = "deck_order" | "energy" | "power" | "name";
 
 export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, mainDeck, rushDeck, resetRush, stats, savedDecks, onAdd, onSelectPrint, onRemove, onClear, onSave, onSaveAs, onLoad, onDelete, onShare }: Props) {
   const { locale, t } = useLocale();
+  const { motion } = useBattleMotion();
   const cardText = useCardText();
   const sortLabels: Record<DeckSort, string> = { deck_order: t("Deck order", "构筑顺序", "ลำดับในเด็ค"), energy: t("Level", "等级", "เลเวล"), power: t("Power", "战力", "พลัง"), name: t("Name", "名称", "ชื่อ") };
   const navigate = useNavigate();
@@ -90,25 +95,52 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
   const [showPublish, setShowPublish] = useState(false);
   const [imageDeck, setImageDeck] = useState<Deck | null>(null);
   const { isAuthenticated } = useAuth();
+  const access=usePrintAccess();
   const actionClass = "rounded border border-[var(--msa-border-strong)] bg-[var(--msa-surface)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--msa-text-secondary)] transition hover:border-red-300 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-35";
 
-  const countFor = useCallback((card: Card) => mainDeck.find((entry) => entry.card_no === card.card_no)?.count || 0, [mainDeck]);
   const nameCountFor = useCallback((card: Card) => countDeckCardsWithExactName(mainDeck, cardMap, card.name), [mainDeck, cardMap]);
   const allGroupsByNo = useMemo(() => new Map(groupCardVariants(db.cards).map((group) => [group.cardNo, group])), [db.cards]);
   const preferences = useMemo(() => new Map([...mainDeck, ...rushDeck].map(entry => [entry.card_no, entry])), [mainDeck, rushDeck]);
   const [previews, setPreviews] = useState(() => new Map<string, string>());
-  const deckCard = (no: string) => {
-    const canonical = cardMap.get(no);
-    return canonical && previewPrint(db, canonical, preferences.get(no));
+  const [editing,edit]=useState<DeckPrintEntry>();
+  const artBase=editing?cardMap.get(editing.card_no):undefined;
+  const options=artBase?availableArt(access.shop,artBase.card_no):[];
+  const choose=(id?:string)=>{
+    if(!editing||!artBase||!mainDeck.includes(editing))return;
+    if(id&&!options.some(p=>p.id===id))return;
+    if(editing.printId!==id){
+      const face=id?alternateFace(db,artBase,id):artBase;
+      onRemove(editing.card_no,editing.printId);
+      onAdd(artBase,face);
+      setSelectedCard(face);
+      setHoveredCard(null);
+    }
+    edit(undefined);
+  };
+  const deckCard = (no:string,entry?:DeckPrintEntry) => {
+    const base=cardMap.get(no);
+    if(!base)return;
+    if(entry?.printId&&availableArt(access.shop,no).some(p=>p.id===entry.printId))return alternateFace(db,base,entry.printId);
+    return access.canUsePremiumVariants||base.card_type===2?previewPrint(db,base,entry):base;
   };
   const selectVariant = (card: Card) => {
     setSelectedCard(card);
     setHoveredCard(card);
     setPreviews(current => new Map(current).set(card.card_no, card.id));
-    if (card.card_type === 1 && preferences.has(card.card_no)) onSelectPrint(card);
   };
-  const filteredGroups = useMemo(() => filterCardGroups(db.cards, { ...filters, filterType: pickerTab }, locale, cardText),
-    [db.cards, pickerTab, filters, locale, cardText]);
+  const filteredGroups = useMemo(() => filterCardGroups(db.cards, { ...filters, filterType: pickerTab }, locale, cardText)
+    .flatMap(group=>{
+      const base=cardMap.get(group.cardNo)??group.lowest;
+      const extras=availableArt(access.shop,group.cardNo);
+      const variants=group.variants.filter(c=>!extras.some(p=>p.id===c.id));
+      const original=variants.length?[{...group,variants,lowest:variants[0],artId:""}]:[];
+      return [...original,...extras.flatMap(p=>{
+        const art=alternateFace(db,base,p.id);
+        if(art===base||filters.filterRarity!=="all"&&art.rarity!==filters.filterRarity
+          ||filters.selectedRarities.length&&!filters.selectedRarities.includes(art.rarity))return [];
+        return [{...group,variants:[art],lowest:art,artId:p.id}];
+      })];
+    }),[db,cardMap,access.shop,pickerTab,filters,locale,cardText]);
   const pagination = useMemo(() => paginateItems(filteredGroups, page, CARD_PAGE_SIZE), [filteredGroups, page]);
 
   const deckEntries = useMemo(() => [...mainDeck].sort((left, right) => {
@@ -122,7 +154,7 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
     return values;
   }, [mainDeck, cardMap]);
   const maxCurve = Math.max(1, ...curve);
-  const detailCard = hoveredCard ?? selectedCard ?? (deckEntries[0] ? deckCard(deckEntries[0].card_no) ?? null : null);
+  const detailCard = hoveredCard ?? selectedCard ?? (deckEntries[0] ? deckCard(deckEntries[0].card_no,deckEntries[0]) ?? null : null);
   const overLimit = stats.overThreeNames.map((name) => {
     const namedCard = db.cards.find((card) => card.name === name);
     return namedCard ? cardText(namedCard).name : name;
@@ -141,11 +173,12 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
 
   useEffect(() => { setPage(1); }, [pickerTab, filters, locale]);
   useEffect(() => { poolScroll.current?.scrollTo(0, 0); }, [pickerTab, filters, locale, pagination.page]);
-  const add = (requested: Card) => {
-    const group = allGroupsByNo.get(requested.card_no);
-    const card = group ? deckEligibleVariant(group, ORDINARY_CARD_VARIANT_ACCESS, requested) : requested;
+  const add = (requested:Card,artId?:string) => {
+    const group=allGroupsByNo.get(requested.card_no);
+    const card=group?deckEligibleVariant(group,access,requested):requested;
     setSelectedCard(requested);
-    if (card.card_type === 1 && nameCountFor(card) < 3 && stats.mainCount < 50) onAdd(card, requested);
+    const art=artId&&availableArt(access.shop,requested.card_no).some(a=>a.id===artId);
+    if(card.card_type===1&&nameCountFor(card)<3&&stats.mainCount<50)onAdd(card,art?requested:card);
   };
   const clearDeck = () => {
     if ((mainDeck.length || rushDeck.length) && settings.confirmClearDeck &&
@@ -217,25 +250,27 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
             {filteredGroups.length === 0 && <p className="p-6 text-center text-xs text-[var(--msa-text-muted)]">
               {t("No cards match the current filters.", "当前筛选没有匹配的卡牌。", "ไม่พบการ์ดที่ตรงกับตัวกรอง")}
             </p>}
-            <div className={compact ? "hra-pool-grid grid gap-1" : "hra-pool-grid grid gap-2"} style={{ gridTemplateColumns: `repeat(${columns}, minmax(68px, 1fr))` }}>{pagination.items.map((group) => {
-              const stored = deckCard(group.cardNo);
+            <div className={compact ? "hra-pool-grid grid gap-1" : "hra-pool-grid grid gap-2"} data-arena-motion={motion ? "on" : "off"} style={{ gridTemplateColumns: `repeat(${columns}, minmax(68px, 1fr))` }}>{pagination.items.map((group) => {
+              const stored = deckCard(group.cardNo,preferences.get(group.cardNo));
               const preferred = previews.get(group.cardNo) ?? stored?.id;
               const card = group.variants.find(print => print.id === preferred) ?? group.lowest;
               const isRush = card.card_type === 2;
               const selectedRush = isRush && rushDeck.length === 1 && rushDeck[0].count === 9 && stored?.id === card.id;
-              const count = isRush ? (selectedRush ? 9 : 0) : countFor(card);
+              const printId=group.artId||(access.canUsePremiumVariants&&card.id!==cardMap.get(card.card_no)?.id?card.id:undefined);
+              const stack=mainDeck.find(e=>e.card_no===card.card_no&&e.printId===printId);
+              const count = isRush ? (selectedRush ? 9 : 0) : stack?.count??0;
               const nameCount = nameCountFor(card);
               const addDisabled = card.card_type !== 1 || nameCount >= 3 || stats.mainCount >= 50;
-              return <div className="hra-card-slot" key={group.cardNo} onMouseEnter={() => setHoveredCard(card)} onMouseLeave={() => setHoveredCard(null)}>
-                <article data-selected={selectedCard?.card_no === card.card_no} data-in-deck={!!count} onClick={() => setSelectedCard(card)} className="hra-print">{settings.showCardImages && <div role="button" tabIndex={0}
+              return <div className="hra-card-slot" key={artKey(group.cardNo,group.artId)} data-pool-print={artKey(group.cardNo,group.artId)} onMouseEnter={() => setHoveredCard(card)} onMouseLeave={() => setHoveredCard(null)}>
+                <article data-selected={selectedCard?.card_no === card.card_no&&selectedCard.id===card.id} data-in-deck={!!count} onClick={() => setSelectedCard(card)} className="hra-print">{group.artId&&<b className="pointer-events-none absolute right-1 top-1 z-20 rounded bg-[#ffdc34] px-1 text-[10px] text-black">{t("Alt","异画","พิเศษ")}</b>}{settings.showCardImages && <div role="button" tabIndex={0}
                 onKeyDown={event => { if (event.key === "Enter" && event.currentTarget === event.target) setExpandedPrint(card); }}
-                onDoubleClick={(event) => { event.stopPropagation(); if (!isRush && !(event.target as Element).closest("button")) add(card); }} className="relative block w-full overflow-hidden bg-stone-100 aspect-[746/1041]"><CardVariantImage variants={group.variants} selectedId={card.id} lowestId={cardMap.get(group.cardNo)?.id} lockedToLowest={!ORDINARY_CARD_VARIANT_ACCESS.canUsePremiumVariants} onVariantChange={selectVariant} />{count > 0 && <b className="pointer-events-none absolute left-1/2 top-1 -translate-x-1/2 rounded bg-red-600 px-1.5 py-0.5 text-[10px] text-white">×{count}</b>}</div>}<button type="button" className="hra-expand-print" aria-label={t("View card", "查看卡牌", "ดูการ์ด") + " " + cardText(card).name}
+                onDoubleClick={(event) => { event.stopPropagation(); if (!isRush && !(event.target as Element).closest("button")) add(card,group.artId); }} className="relative block w-full overflow-hidden bg-stone-100 aspect-[746/1041]"><CardVariantImage variants={group.variants} selectedId={card.id} lowestId={cardMap.get(group.cardNo)?.id} lockedToLowest={!access.canUsePremiumVariants&&!access.shop?.owned.includes(card.id)} onVariantChange={selectVariant} />{count > 0 && <b className="pointer-events-none absolute left-1/2 top-1 -translate-x-1/2 rounded bg-red-600 px-1.5 py-0.5 text-[10px] text-white">×{count}</b>}</div>}<button type="button" className="hra-expand-print" aria-label={t("View card", "查看卡牌", "ดูการ์ด") + " " + cardText(card).name}
                 onClick={event => { event.stopPropagation(); setExpandedPrint(card); }}><b className="block truncate text-[10px] text-[var(--msa-text-primary)]">{cardText(card).name}</b><span className="block truncate text-[8px] text-[var(--msa-text-muted)]">{card.card_no}</span></button>
               {isRush ? <button type="button" aria-pressed={selectedRush}
                 onClick={event => { event.stopPropagation(); setSelectedCard(card); onSelectPrint(card); }}
                 className="w-full border-t border-[var(--msa-border)] px-1 py-2 text-[10px] font-bold aria-pressed:bg-red-600 aria-pressed:text-white">
                 {selectedRush ? t("Selected ×9", "已选 ×9", "เลือกแล้ว ×9") : t("Use ×9", "设为冲击卡 ×9", "ใช้ ×9")}
-              </button> : <div className="hra-quantity grid grid-cols-[1fr_28px_1fr] border-t border-[var(--msa-border)]"><button aria-label={`${t("Remove", "减少", "ลด")} ${cardText(card).name}`} disabled={!count} onClick={(event) => { event.stopPropagation(); onRemove(card.card_no); }} className="py-1 text-sm text-[var(--msa-text-secondary)] disabled:opacity-30">−</button><strong className="grid place-items-center border-x border-[var(--msa-border)] text-[10px]">{count}</strong><button aria-label={`${t("Add", "增加", "เพิ่ม")} ${cardText(card).name}`} title={nameCount >= 3 ? limitHint : undefined} disabled={addDisabled} onClick={(event) => { event.stopPropagation(); add(card); }} className="py-1 text-sm text-[var(--msa-text-secondary)] disabled:opacity-30">＋</button></div>}</article>
+              </button> : <div className="hra-quantity grid grid-cols-[1fr_28px_1fr] border-t border-[var(--msa-border)]"><button aria-label={`${t("Remove", "减少", "ลด")} ${cardText(card).name}`} disabled={!count} onClick={(event) => { event.stopPropagation(); onRemove(card.card_no,printId); }} className="py-1 text-sm text-[var(--msa-text-secondary)] disabled:opacity-30">−</button><strong className="grid place-items-center border-x border-[var(--msa-border)] text-[10px]">{count}</strong><button aria-label={`${t("Add", "增加", "เพิ่ม")} ${cardText(card).name}`} title={nameCount >= 3 ? limitHint : undefined} disabled={addDisabled} onClick={(event) => { event.stopPropagation(); add(card,group.artId); }} className="py-1 text-sm text-[var(--msa-text-secondary)] disabled:opacity-30">＋</button></div>}</article>
               </div>; })}</div>
             <PaginationControls page={pagination.page} pageCount={pagination.pageCount} total={pagination.total} pageSize={CARD_PAGE_SIZE} onPageChange={setPage} />
           </div>
@@ -243,27 +278,34 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
 
         <aside className={`hra-deck-list ${panel === "deck" ? "" : "max-[779px]:hidden"} flex min-h-0 flex-col overflow-hidden rounded-xl border border-[var(--msa-border)] bg-[var(--msa-surface)]`}>
           <header className="flex items-end justify-between px-3 py-2"><div><p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[var(--msa-text-muted)]">{t("Deck List", "卡组清单", "รายการการ์ด")}</p><h2 className="text-sm font-bold text-[var(--msa-text-primary)]">{t("Current deck", "当前构筑", "เด็คปัจจุบัน")}</h2></div><b className={`text-2xl ${stats.allValid ? "text-emerald-600" : "text-red-600"}`}>{stats.mainCount}</b></header>
+          {access.shop&&deckName&&<button className={actionClass} onClick={()=>navigate("/rewards?tab=closet&deck="+encodeURIComponent(deckName))}>{t("Deck backs","卡组卡背","หลังการ์ดของเด็ค")}</button>}
           <div className="flex h-[92px] flex-shrink-0 items-end gap-1 border-y border-[var(--msa-border)] bg-[var(--msa-bg-alt)] px-3 py-2">{curve.map((value, index) => <div key={index} className="grid h-full flex-1 content-end justify-items-center"><span className="w-full max-w-5 rounded-t bg-red-400" style={{ height: `${Math.max(3, value / maxCurve * 54)}px` }} /><b className="text-[8px] text-[var(--msa-text-secondary)]">{index === 8 ? "8+" : index}</b><small className="text-[7px] text-[var(--msa-text-muted)]">{value}</small></div>)}</div>
           <div className="flex items-center gap-2 border-b border-[var(--msa-border)] px-3 py-2"><div className="h-1.5 flex-1 overflow-hidden rounded-full bg-stone-200"><div className={`h-full ${stats.allValid ? "bg-emerald-500" : "bg-red-500"}`} style={{ width: `${Math.min(100, stats.mainCount / 50 * 100)}%` }} /></div><select value={deckSort} onChange={(event) => setDeckSort(event.target.value as DeckSort)} className="rounded border border-[var(--msa-border)] bg-white px-1.5 py-0.5 text-[9px]">{(Object.keys(sortLabels) as DeckSort[]).map((key) => <option key={key} value={key}>{sortLabels[key]}</option>)}</select></div>
           <div className="min-h-0 flex-1 overflow-y-auto p-2 scrollbar-thin">{deckEntries.length ? deckEntries.map((entry) => {
-            const card = deckCard(entry.card_no); if (!card) return <div key={entry.card_no} className="flex items-center justify-between p-2 text-xs text-red-700">
+            const card = deckCard(entry.card_no,entry); if (!card) return <div key={artKey(entry.card_no,entry.printId)} data-stack={artKey(entry.card_no,entry.printId)} className="flex items-center justify-between p-2 text-xs text-red-700">
               <span>{entry.card_no} ×{entry.count}</span>
-              <button onClick={() => onRemove(entry.card_no)}>{t("Remove", "移除", "นำออก")}</button>
+              <button onClick={() => onRemove(entry.card_no,entry.printId)}>{t("Remove", "移除", "นำออก")}</button>
             </div>;
-            return <article key={entry.card_no} onClick={() => setSelectedCard(card)} className={`relative isolate mb-1 flex items-center gap-1.5 overflow-hidden rounded-lg border ${compact ? "min-h-8 p-0.5" : "min-h-11 p-1.5"} ${selectedCard?.card_no === card.card_no ? "border-red-400 ring-1 ring-red-300" : "border-[var(--msa-border)]"}`}>
+            return <article key={artKey(entry.card_no,entry.printId)} data-stack={artKey(entry.card_no,entry.printId)} onClick={() => setSelectedCard(card)} className={`relative isolate mb-1 flex items-center gap-1.5 overflow-hidden rounded-lg border ${compact ? "min-h-8 p-0.5" : "min-h-11 p-1.5"} ${selectedCard?.card_no === card.card_no&&selectedCard.id===card.id ? "border-red-400 ring-1 ring-red-300" : "border-[var(--msa-border)]"}`}>
               {settings.showCardImages && <CardImage cardId={card.id} legacyUrl={card.image_url} intent="thumb" alt="" aria-hidden="true" className="absolute inset-0 z-0 h-full w-full object-cover object-[center_28%] opacity-45 saturate-[.9] contrast-110" />}
               <span className="absolute inset-0 z-[1] bg-gradient-to-r from-white/95 via-white/55 to-white/90" />
               <span className="relative z-10 grid h-7 w-7 flex-shrink-0 place-items-center rounded bg-white/90 text-xs font-bold shadow-sm">{card.cost}</span>
-              <div className="relative z-10 min-w-0 flex-1"><b className="block truncate text-[10px] text-[var(--msa-text-primary)]">{cardText(card).name}</b><small className="block text-[8px] text-[var(--msa-text-secondary)]">{card.card_no} · {card.rarity_code}{card.id !== cardMap.get(card.card_no)?.id && t(" · Preview only", " · 仅预览", " · ดูตัวอย่างเท่านั้น")}</small></div>
+              <div className="relative z-10 min-w-0 flex-1"><b className="block truncate text-[10px] text-[var(--msa-text-primary)]">{cardText(card).name}</b><small className="block text-[8px] text-[var(--msa-text-secondary)]">{card.card_no} · {card.rarity_code}{!access.canUsePremiumVariants && !access.shop?.owned.includes(card.id) && card.id !== cardMap.get(card.card_no)?.id && t(" · Preview only", " · 仅预览", " · ดูตัวอย่างเท่านั้น")}</small></div>
+              {!!availableArt(access.shop,card.card_no).length&&<button type="button" data-art-choice={card.card_no}
+                aria-label={t("Choose art","选择异画","เลือกภาพ")+" "+card.card_no}
+                onClick={e=>{e.stopPropagation();edit(entry);}}
+                className="relative z-10 h-7 shrink-0 rounded bg-[#252f53] px-1.5 text-[11px] font-bold text-white hover:bg-[#bf1432]">
+                 {t("Art","异画","ภาพ")}
+              </button>}
               <strong className="relative z-10 text-xs text-red-700">×{entry.count}</strong>
-              <button aria-label={`${t("Add", "增加", "เพิ่ม")} ${cardText(card).name}`} disabled={nameCountFor(card) >= 3 || stats.mainCount >= 50} title={nameCountFor(card) >= 3 ? limitHint : undefined} onClick={(event) => { event.stopPropagation(); add(card); }} className="relative z-10 grid h-7 w-7 place-items-center rounded border border-[var(--msa-border)] bg-white/90 disabled:opacity-30">＋</button>
-              <button aria-label={`${t("Remove", "减少", "ลด")} ${cardText(card).name}`} onClick={(event) => { event.stopPropagation(); onRemove(entry.card_no); }} className="relative z-10 grid h-7 w-7 place-items-center rounded border border-[var(--msa-border)] bg-white/90">−</button>
+              <button aria-label={`${t("Add", "增加", "เพิ่ม")} ${cardText(card).name}`} disabled={nameCountFor(card) >= 3 || stats.mainCount >= 50} title={nameCountFor(card) >= 3 ? limitHint : undefined} onClick={(event) => { event.stopPropagation(); add(card,entry.printId); }} className="relative z-10 grid h-7 w-7 place-items-center rounded border border-[var(--msa-border)] bg-white/90 disabled:opacity-30">＋</button>
+              <button aria-label={`${t("Remove", "减少", "ลด")} ${cardText(card).name}`} onClick={(event) => { event.stopPropagation(); onRemove(entry.card_no,entry.printId); }} className="relative z-10 grid h-7 w-7 place-items-center rounded border border-[var(--msa-border)] bg-white/90">−</button>
             </article>;
           }) : <p className="py-6 text-center text-[10px] text-[var(--msa-text-muted)]">{t("Use + or double-click a card to add it.", "从中间卡池加入卡牌，双击卡面也可快速加入。", "กด + หรือดับเบิลคลิกที่การ์ดเพื่อเพิ่มลงเด็ค")}</p>}</div>
           {detailCard && <section className="flex max-h-[150px] flex-shrink-0 gap-2 border-t border-[var(--msa-border)] bg-[var(--msa-bg-alt)] p-2"><LocalizedCardFace card={detailCard} intent="detail" className="h-[132px] w-[95px] shrink-0 rounded" /><div className="min-w-0 overflow-y-auto"><small className="text-[8px] text-red-500">{detailCard.card_no}</small><h3 className="text-xs font-bold text-[var(--msa-text-primary)]">{cardText(detailCard).name}</h3><div className="mt-1 text-xs text-[var(--msa-text-muted)]"><LocalizedEffect card={detailCard} /></div></div></section>}
           <footer className={`flex-shrink-0 border-t px-3 py-2 text-xs ${stats.allValid ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-amber-200 bg-amber-50 text-amber-700"}`}>
             {validation}
-            {rushDeck.length === 1 && <span className="ml-2">{rushDeck[0].card_no} · {deckCard(rushDeck[0].card_no)?.rarity_code} ×{rushDeck[0].count}</span>}
+            {rushDeck.length === 1 && <span className="ml-2">{rushDeck[0].card_no} · {deckCard(rushDeck[0].card_no,rushDeck[0])?.rarity_code} ×{rushDeck[0].count}</span>}
             {rushDeck.length > 0 && <button type="button" onClick={resetRush} className="ml-2 underline">
               {t("Auto-select Rush cards", "恢复自动配冲击卡", "เลือกการ์ดรัชอัตโนมัติ")}
             </button>}
@@ -271,10 +313,25 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
         </aside>
       </main>
 
+      {artBase&&<RewardDialog title={t("Choose art","选择异画","เลือกภาพ")} close={()=>edit(undefined)}>
+        <div className="rq-copy">
+         <h3>{cardText(artBase).name}</h3>
+         <p>{t("Change one copy. All versions share the same limit.","每次更换 1 张，原画与异画共享同名上限。","เปลี่ยนทีละ 1 ใบ ทุกภาพใช้จำนวนจำกัดร่วมกัน")}</p>
+         <div className="grid grid-cols-2 gap-3">
+          {[artBase,...options.flatMap(p=>db.cards.filter(c=>c.id===p.id))].map(c=>
+           <button type="button" key={c.id} data-art-print={c.id} aria-pressed={deckCard(artBase.card_no,editing)?.id===c.id}
+            className="rounded-lg border-2 border-transparent p-1 text-sm font-bold hover:bg-[var(--raised)] aria-pressed:border-[var(--brand)]"
+            onClick={()=>choose(c===artBase?undefined:c.id)}>
+             <LocalizedCardFace card={c} intent="board" className="mb-2 w-full"/>
+             {c===artBase?t("Original","原画","ภาพเดิม"):c.id}
+           </button>)}
+         </div>
+        </div>
+      </RewardDialog>}
       {expandedPrint && <CardDetailModal card={expandedPrint} db={db} onClose={() => setExpandedPrint(null)} />}
       {imageDeck && <DeckImageDialog deck={imageDeck} db={db} cardMap={cardMap} onClose={() => setImageDeck(null)} />}
       {(showImport || initialCode) && <ImportDeckModal initialCode={initialCode} onImport={handleImport} onClose={closeImport} />}
-      {showPublish && <PublishDeckModal deckName={deckName} cards={mainDeck} onClose={() => setShowPublish(false)} />}
+      {showPublish && <PublishDeckModal cardMap={cardMap} deckName={deckName} cards={mainDeck} rush={rushDeck} onClose={() => setShowPublish(false)} />}
     </div>
   );
 }

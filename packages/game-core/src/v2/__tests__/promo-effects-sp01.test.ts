@@ -383,7 +383,7 @@ describe("多元修复与多元感应的可支付选择", () => {
     event.cardIds.push(low);
     const queued = collectTriggeredEffectsV2(game, [event]);
     expect(queued).toHaveLength(1);
-    expect(queued[0]).toMatchObject({ effectId: senseId, targeting: { min: 2, max: 2, choices: [low, "zone:rear"] } });
+    expect(queued[0]).toMatchObject({ effectId: senseId, targeting: { min: 2, max: 2, choices: [low, "zone:rear", "zone:vanguard"] } });
     const effect = PROMO_EFFECT_DEFINITIONS_SP01_V2.find((item) => item.effectId === senseId)!;
     for (const invalid of [old, high, enemy, stale]) {
       const targets = [invalid, "zone:rear"];
@@ -396,10 +396,13 @@ describe("多元修复与多元感应的可支付选择", () => {
     expect(prepareTriggerResolutionV2(removed, queued).state.decision).toBeNull();
     const extra = place(game, actor, "hand", "EXTRA");
     const mixed = collectTriggeredEffectsV2(game, [event]);
-    expect(mixed[0].targeting).toMatchObject({ min: 2, max: 3, choices: [high, low, "zone:rear", extra] });
+    expect(mixed[0].targeting).toMatchObject({ min: 2, max: 3, choices: [high, low, "zone:rear", "zone:vanguard", extra] });
     place(game, actor, "rear", "BLOCK");
-    expect(prepareTriggerResolutionV2(game, mixed).state.decision).toBeNull();
-    expect(collectTriggeredEffectsV2(game, [event])).toHaveLength(0);
+    expect(prepareTriggerResolutionV2(game, mixed).state.decision?.kind).toBe("OPTIONAL_EFFECT");
+    expect(collectTriggeredEffectsV2(game, [event])[0].targeting?.choices).toEqual([high, low, "zone:vanguard", extra]);
+    const blocked = [low, "zone:rear"];
+    expect(effect.validateTargets?.(game, actor, source, blocked, { triggerEvent: event })).toBeTruthy();
+    expect(effect.buildOperations(game, actor, source, blocked, { triggerEvent: event })).toEqual([]);
   });
 });
 

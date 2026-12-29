@@ -60,6 +60,23 @@ beforeEach(() => {
 afterEach(() => clearEffectRegistryForTestsV2());
 
 describe("SD03/SD04 规则 1.04 卡效", () => {
+  it("折翼风压是必发效果，选定目标后标记已确认，仍保留公开展示和战基移动", () => {
+    const s=state(), actor=s.activePlayer, enemy=actor===0?1:0;
+    const source=place(s,actor,"rear","SD03-002");
+    const target=place(s,enemy,"flankLeft","TARGET",{level:4});
+    const triggers=collectTriggeredEffectsV2(s,[{type:"CHARACTER_PLACED",actor,cardId:source,destination:"rear",placementKind:"summon"}]);
+    const pending=prepareTriggerResolutionV2(s,triggers).state;
+    if(pending.decision?.kind!=="EFFECT_TARGETS")throw Error("缺少猎鹰目标选择");
+    const answer=executeAuthoritativeCommandV2(pending,{
+      actor,commandId:"wing",expectedRevision:pending.revision,
+      command:{type:"ANSWER_DECISION",decisionId:pending.decision.id,cardIds:[target]},
+    });
+    if(!answer.ok)throw Error(answer.message);
+    expect(answer.events.filter(e=>e.type==="EFFECT_PRESENTED")).toMatchObject([
+      {actor,sourceCardId:source,effectId:"wing-pressure",activation:"trigger",confirmed:true},
+    ]);
+    expect(answer.state.players[enemy].baseCards).toContain(target);
+  });
   it("杀身成仁从手牌确认后保留展示来源，实际裁剪并撤退敌方攻击者", () => {
     const s = state();
     const actor = s.activePlayer;
@@ -107,7 +124,7 @@ describe("SD03/SD04 规则 1.04 卡效", () => {
     }
   });
 
-  it.each(["base", "rear"] as const)("SD03-007 仅在裁剪来源后能完整容纳三张盖卡时触发，来源 %s", zone => {
+  it.each(["base", "rear"] as const)("SD03-007 裁剪来源后逐张盖放，达到容量立即停止，来源 %s", zone => {
     const s = state();
     const actor = s.activePlayer;
     const source = place(s, actor, zone, "SD03-007");
@@ -128,7 +145,11 @@ describe("SD03/SD04 规则 1.04 卡效", () => {
     expect(invalid.trace.map(step => step.succeeded)).toEqual([false, false, false, false]);
     expect(invalid.state.players[actor].deck).toEqual(s.players[actor].deck);
     place(s, actor, "covered", "ONE-TOO-MANY");
-    expect(available()).toEqual([]);
+    const remaining = s.players[actor].deck.slice(0, 3);
+    const partial = applyAtomicOperationsV2(s, available()[0].operations, source);
+    expect(partial.state.players[actor].void).toContain(source);
+    expect(partial.state.players[actor].baseCovered.slice(-2)).toEqual(remaining.slice(0, 2));
+    expect(partial.state.players[actor].deck[0]).toBe(remaining[2]);
   });
 
   it("SD04-003 排队后敌方唯一目标离场，即使己方有两张同级角色也不挂起无解的二选决策", () => {

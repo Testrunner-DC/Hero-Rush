@@ -4,6 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import type { Card, CardDatabase, Deck } from "@hero-rush/game-core/card";
 import DeckDetailView from "../components/DeckDetailView";
+import DeckReport from "../components/DeckReport";
+import { useAuth } from "../hooks/useAuth";
+import { recordDeckEvent } from "../services/deckVersions";
 import DeckImageDialog from "../components/DeckImageDialog";
 import { useDeckWorkspace } from "../features/decks/DeckWorkspaceProvider";
 import { publishedItem } from "../features/decks/deckLibrary";
@@ -24,6 +27,8 @@ export default function PublicDeckPage({ legacyImageLink, ...props }: Catalog & 
 function PublicDeck({ db, cardMap, source, deckId }: Catalog & { source: string; deckId: string }) {
   const { t } = useLocale();
   const { loadDeckFromPlaza } = useDeckWorkspace();
+  const { user } = useAuth();
+  const [refresh,bump]=useState(0);
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
   const showImage = search.get("image") === "1";
@@ -66,7 +71,12 @@ function PublicDeck({ db, cardMap, source, deckId }: Catalog & { source: string;
   return <div className="hra-cards hra-public-deck h-full">
     <DeckDetailView deck={deck} db={db} cardMap={cardMap} publicPath={details} onShowImage={() => toggleImage(true)}
       onBack={() => navigate("/plaza")} onLoad={() => loadDeckFromPlaza(deck, "external")}
-      onCopyCode={() => copyDeckText(encodeDeck(deck), t("Copy deck code", "复制卡组码", "คัดลอกรหัส"))} />
+      versionTools={row && <DeckReport key={user?.id??"anon"} id={row.id} owner={user?.id} revision={row.revision} refresh={refresh}/>}
+      onCopyCode={async () => {
+        const copied=await copyDeckText(encodeDeck(deck), t("Copy deck code", "复制卡组码", "คัดลอกรหัส"));
+        if(copied && row && user) void recordDeckEvent(user.id,row.id,row.revision,"copy").then(()=>bump(n=>n+1)).catch(()=>{});
+        return copied;
+      }} />
     {showImage && <DeckImageDialog deck={deck} db={db} cardMap={cardMap} detailPath={details} imagePath={poster} onClose={() => toggleImage(false)} />}
   </div>;
 }

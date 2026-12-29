@@ -5,8 +5,8 @@ import { fileURLToPath } from "node:url";
 const args = process.argv.slice(2);
 const full = args[0] === "--full";
 if (full) args.shift();
-const suites = ["opening_order", "battle_overlays", "battle_aim", "effect_history", "effect_prompt", "battle_gestures", "move_restrictions", "wide_battle", "zone_actions", "mobile_battle", "lobby"];
-if (full) suites.push("battle_motion", "motion_preview", "battle_feedback", "season_catalog", "preview_battle", "training_decks", "practice_opponent");
+const suites = ["opening_order", "battle_overlays", "battle_aim", "effect_history", "card_status", "effect_prompt", "call_trigger", "battle_gestures", "move_restrictions", "wide_battle", "zone_actions", "mobile_battle", "lobby"];
+if (full) suites.push("battle_motion", "motion_preview", "battle_feedback", "season_catalog", "preview_battle", "training_decks", "practice_opponent", "sandbox_editor", "match_feedback", "site_feedback");
 
 for (const name of suites) {
   console.log("Running", name);

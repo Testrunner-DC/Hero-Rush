@@ -24,12 +24,14 @@ async function check(browser, [locale, width, level, practice, start, keep, undo
   });
   context.setDefaultTimeout(10000);
   const page = await context.newPage();
+  await page.addLocatorHandler(page.locator("dialog.hra-login-award[open]"), notice => notice.locator("button").click());
   const button = name => page.getByRole("button", { name, exact: true });
   const press = locator => mobile ? locator.tap() : locator.click();
   const toggle = page.locator("[data-bot-toggle]");
   const step = page.locator("[data-bot-step]");
   const errors = [];
   let moves = 0;
+    const moveTimes = [];
   let current;
   let disconnect;
   let takingOver = false;
@@ -42,7 +44,7 @@ async function check(browser, [locale, width, level, practice, start, keep, undo
       route.onMessage(raw => {
         const msg = JSON.parse(raw);
         if (msg.type === "SANDBOX_CREATE_V2") msg.seed = "demo2";
-        if (msg.payload?.kind === "OPPONENT_STEP") moves++;
+        if (msg.payload?.kind === "OPPONENT_STEP") { moves++; moveTimes.push(performance.now()); }
         if (msg.payload?.kind === "TAKE_OVER") takingOver = true;
         server.send(JSON.stringify(msg));
       });
@@ -102,8 +104,10 @@ async function check(browser, [locale, width, level, practice, start, keep, undo
     const count = moves;
     await delay(820);
     assert.equal(moves, count);
+    const resumedAt = performance.now();
     await press(toggle);
     await page.waitForSelector('[data-counter="deploy"][aria-label$="0/1"]');
+    assert.ok(moveTimes[count] - resumedAt >= 900, "The bot moved before its action could be seen");
     await press(button(gm));
     const takeover = page.locator("[data-take-over]");
     await takeover.waitFor();
@@ -117,6 +121,10 @@ async function check(browser, [locale, width, level, practice, start, keep, undo
     await takeover.waitFor({ state: "hidden" });
     await page.locator('[data-ui-contract="hero-rush-v2-known-base-resource"]').first().waitFor();
     assert.ok(current.state.players[1].hand.length > 0);
+    const covered = current.state.players[1].baseCovered.map(card => card.instanceId);
+    assert.ok(covered.length > 0);
+    assert.equal(current.state.legalActions.some(option =>
+      option.type === "MOVE_BATTLE_BASE" && covered.includes(option.cardId)), false);
     assert.equal(current.sandboxHistory.opponent, undefined);
     assert.equal(await toggle.count(), 0);
     assert.deepEqual(errors, []);

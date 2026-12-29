@@ -45,13 +45,16 @@ export function eventOf<T extends GameEventV2["type"]>(context: EffectContextV2 
   return event?.type === type ? event as Extract<GameEventV2, { type: T }> : null;
 }
 
-// 301.16.a.1 vs a.3: neutral state checks do not count as a direct retreat effect.
+// 301.16.a.1: attribute only the actual power target to the opposing effect.
+// Losing an aura after another character leaves is a separate state check.
 export function combatLosses(s: GameStateV2, a: PlayerIndex, c?: EffectContextV2) {
   const event = eventOf(c, "CARDS_RETREATED");
   if (!event) return [];
   const causedBy = event.effectController ?? (event.sourceCardId ? cardControllerV2(s, event.sourceCardId) : null);
-  if (event.reason !== "battle" && !(event.reason === "effect" && causedBy === opponentOf(a))) return [];
-  return (event.fromFieldCardIds ?? []).filter(card => (event.previousControllers?.[card] ?? s.cards[card].owner) === a);
+  if (event.reason === "summon_payment" || (event.reason !== "battle" && causedBy !== opponentOf(a))) return [];
+  return (event.fromFieldCardIds ?? []).filter(card =>
+    (event.reason !== "state" || event.directTargetId === card) &&
+    (event.previousControllers?.[card] ?? s.cards[card].owner) === a);
 }
 
 export function useKey(source: string, effectId: string, index?: number): string {

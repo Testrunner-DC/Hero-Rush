@@ -184,6 +184,15 @@ const labels: Readonly<Record<string, Copy> & Record<GameEventV2["type"], Copy>>
   "vanguard": ["Vanguard", "先锋区", "แนวหน้า"],
   "base": ["Base", "基地区", "ฐาน"],
   "hand": ["Hand", "手牌", "มือ"],
+  "top": ["Deck top", "主卡组顶", "บนเด็ค"],
+  "bottom": ["Deck bottom", "主卡组底", "ล่างเด็ค"],
+  "baseCards": ["Base · Face up", "基地正面", "ฐานหงาย"],
+  "baseCovered": ["Base · Face down", "基地盖放", "ฐานคว่ำ"],
+  "void": ["Void", "虚空区", "วอยด์"],
+  "attached": ["Attachment", "结附卡", "การ์ดติดตั้ง"],
+  "timeline": ["Timeline", "时间线", "ไทม์ไลน์"],
+  "field": ["Battlefield", "战区", "สนาม"],
+  "deck": ["Main deck", "主卡组", "เด็คหลัก"],
   "retreat": ["Retreat", "撤退区", "กองถอยทัพ"],
   "range": ["Range", "距离", "ระยะ"],
   "level": ["Level", "等级", "ระดับ"],
@@ -201,8 +210,8 @@ const labels: Readonly<Record<string, Copy> & Record<GameEventV2["type"], Copy>>
   "SD01 现实 预组": ["SD01 Reality", "SD01 现实", "SD01 ความจริง"],
   "SD02 心灵 预组": ["SD02 Mind", "SD02 心灵", "SD02 จิตใจ"],
   "SD03 空间 预组": ["SD03 Space", "SD03 空间", "SD03 มิติ"],
-  "SD05 灵魂": ["SD05 Soul", "SD05 灵魂", "SD05 วิญญาณ"],
-  "SD06 力量": ["SD06 Power", "SD06 力量", "SD06 พลัง"],
+  "SD05 灵魂": ["SD05 Soul · Practice", "SD05 灵魂 · 练习构筑", "SD05 วิญญาณ · ฝึกซ้อม"],
+  "SD06 力量": ["SD06 Power · Practice", "SD06 力量 · 练习构筑", "SD06 พลัง · ฝึกซ้อม"],
   "SD04 时间 预组": ["SD04 Time", "SD04 时间", "SD04 เวลา"],
   "选择此卡 1 张【蛛网】结附卡与此卡互相替换": ["Choose 1 Web attachment to swap with this card.", "选择此卡 1 张【蛛网】结附卡与此卡互相替换", "เลือกการ์ดแนบใยแมงมุม 1 ใบเพื่อสลับกับใบนี้"],
   "选择敌方战区 1 张角色，本回合战力 -1000": ["Choose 1 enemy character in a BATTLE ZONE. It loses 1000 Power this turn.", "选择敌方战区 1 张角色，本回合战力 -1000", "เลือกตัวละครศัตรูในสนามรบ 1 ใบ ลดพลัง 1000 ในเทิร์นนี้"],
@@ -380,7 +389,8 @@ const errors: Readonly<Record<string, Copy> & Record<CommandErrorCodeV2, Copy>> 
   MANUAL_ONLY: ["Take over to control both sides.", "接管后可操作双方。", "เลือกเล่นแทนเพื่อควบคุมทั้งสองฝ่าย"],
   HISTORY_UNAVAILABLE: ["No move to restore.", "没有可恢复的练习步骤。", "ไม่มีขั้นตอนให้ย้อนกลับ"],
   REPLAY_FORBIDDEN: ["This account cannot view that match.", "当前账号没有这场对局的回放权限。", "บัญชีนี้ไม่มีสิทธิ์ดูเกมนี้"],
-  REPLAY_NOT_FOUND: ["This replay is no longer available.", "找不到这场对局的录像，可能已过保留期。", "ไม่พบรีเพลย์นี้หรือหมดอายุแล้ว"],
+  REVIEW_UNAVAILABLE: ["Review unavailable. Reopen from the archive.", "复现连接或授权已失效，请从对局档案重新进入。", "ไม่สามารถเปิดได้ โปรดเข้าจากคลังการแข่งขันอีกครั้ง"],
+  REPLAY_NOT_FOUND: ["Match not archived yet or replay expired.", "对局尚未归档或录像已过保留期。", "ยังไม่ได้เก็บรีเพลย์หรือรีเพลย์หมดอายุแล้ว"],
   REPLAY_INTEGRITY_FAILED: ["Replay verification failed.", "录像校验失败，无法播放。", "การตรวจสอบรีเพลย์ล้มเหลว"],
   REPLAY_UNAVAILABLE: ["Couldn’t load match data. Try again.", "对局记录加载失败，请重试。", "โหลดข้อมูลการแข่งขันไม่ได้ โปรดลองอีกครั้ง"],
   GAME_FINISHED: ["The match has ended.", "对局已结束。", "เกมจบแล้ว"],
@@ -406,6 +416,10 @@ const errors: Readonly<Record<string, Copy> & Record<CommandErrorCodeV2, Copy>> 
   EFFECT_NOT_AVAILABLE: ["The effect conditions are not met.", "尚未满足效果条件。", "ยังไม่ครบเงื่อนไขของเอฟเฟกต์"],
   EFFECT_LOOP_LIMIT: ["This effect cannot continue. Try another move.", "本次效果无法继续，请换一种操作。", "ใช้เอฟเฟกต์ต่อไม่ได้ โปรดลองวิธีอื่น"],
   DECK_EMPTY: ["The deck is empty.", "主卡组已用完。", "เด็คหมดแล้ว"],
+  ROOM_REMOVED: ["The host removed you.","房主已将你移出房间。","เจ้าของห้องนำคุณออกแล้ว"],
+  ROOM_CLOSED: ["The host closed this room.","房主已解散房间。","เจ้าของห้องปิดห้องแล้ว"],
+  ROOM_CHANGED: ["Room changed. Check the seats.","房间已变化，请确认当前席位。","ห้องเปลี่ยนแล้ว โปรดตรวจสอบที่นั่ง"],
+  ROOM_OWNER: ["Host only.","仅房主可操作。","สำหรับเจ้าของห้องเท่านั้น"],
   ROOM_NOT_FOUND: ["Room unavailable. Check the code with your friend.", "未找到房间，或对局已开始。请向好友确认房间码。", "เข้าไม่ได้ โปรดตรวจสอบรหัสห้องกับเพื่อน"],
   SELF_MATCH: ["You cannot join your own room.", "不能加入自己创建的房间。", "เข้าร่วมห้องของตัวเองไม่ได้"],
   ALREADY_IN_MATCH: ["You are already in a match.", "你已有一场进行中的对局。", "คุณอยู่ในเกมแล้ว"],
@@ -431,6 +445,16 @@ export function battleError(message: string, t: Translate, code?: string): strin
   const match = /^([A-Z_0-9]+)[：:]\s*(.*)$/u.exec(message);
   const key = code ?? match?.[1];
   const detail = match?.[2] ?? message;
+  if (key === "INVALID_CASE") return t("Check the case version, signing environment or size. No changes made.",
+    "案例版本、签发环境或文件内容不符，或文件过大，原局面已保留。", "ไฟล์ไม่ตรงกับรุ่นหรือใหญ่เกินไป ยังไม่มีการเปลี่ยนแปลง");
+  if (key === "INVALID_GM_EDIT") {
+    if (detail.includes("空战区")) return t("Choose one empty slot.", "请选择一个空战区，每次仅放置一张。", "เลือกช่องว่างหนึ่งช่อง");
+    if (detail.includes("攻击目标")) return t("No legal attack target.", "该角色没有合法攻击目标。", "ไม่มีเป้าหมายที่โจมตีได้");
+    if (detail.includes("100 张")) return t("Limit: 100 cards per side.", "每方最多 100 张主卡。", "สูงสุด 100 ใบต่อฝ่าย");
+    if (detail.includes("6 张")) return t("Base is full.", "基地最多 6 张。", "ฐานเต็ม");
+    if (detail.includes("唯一")) return t("Unique character already present.", "场上已有同名唯一角色。", "มีตัวละครเฉพาะแล้ว");
+    return t("Check the active player, phase and selection.", "请检查行动方、当前阶段和所选卡牌，原局面已保留。", "ตรวจสอบผู้เล่น ช่วง และการ์ดที่เลือก");
+  }
   if (Object.prototype.hasOwnProperty.call(labels, detail)) return battleLabel(detail, t);
   const row = key && Object.prototype.hasOwnProperty.call(errors, key) ? errors[key] : undefined;
   if (row) return t(...row);

@@ -1,0 +1,23 @@
+.hra-payment-stage { background:none; pointer-events:none; z-index:103; }
+.hra-payment { pointer-events:auto; }
+.hra-payment .hra-cast-face { pointer-events:none; }
+.hra-payment .hra-cast-heading button { font-size:22px; }
+.hra-payment .hra-cast-rule p[data-excess] { color:#ff998d; }
+.hra-payment .hra-cast-actions { grid-template-columns: 1fr 2fr; }
+.hra-payment button.hra-pay-confirm {
+  background:linear-gradient(110deg,#d70b36 80%,#fa244c 80% 85%,#d70b36 85%); color:white;
+  font-variant-numeric:tabular-nums; font-size:16px;
+}
+.hra-payment button.hra-pay-confirm:disabled { background:#263256; color:#ffda65; opacity:1; cursor:not-allowed; }
+.hra-payment[data-drop] { outline:3px solid #ffd244; outline-offset:4px; }
+[data-ui-contract$=mobile-controls] .hra-payment {
+  width:min(100%,490px); grid-template-columns:auto minmax(0,1fr); grid-template-rows:auto auto;
+  align-items:center; gap:3px; padding:3px;
+}
+[data-ui-contract$=mobile-controls] .hra-payment .hra-cast-face { width:clamp(56px,11dvh,86px); grid-row:1/3; }
+[data-ui-contract$=mobile-controls] .hra-payment .hra-cast-copy { grid-column:2; padding:0 0 4px; }
+[data-ui-contract$=mobile-controls] .hra-payment .hra-cast-heading button { height:30px; }
+[data-ui-contract$=mobile-controls] .hra-payment .hra-cast-rule strong { display:none; }
+[data-ui-contract$=mobile-controls] .hra-payment .hra-cast-rule p { margin:0; font-size:12px; }
+[data-ui-contract$=mobile-controls] .hra-payment .hra-cast-actions { grid-column:2; }
+[data-ui-contract$=mobile-controls] .hra-payment .hra-cast-actions button { min-height:40px; }

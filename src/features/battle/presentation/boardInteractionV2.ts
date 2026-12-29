@@ -11,6 +11,7 @@ export function boardInteraction(view: BattleViewV2) {
   const actions = pendingDecision ? [] : view.legalActions;
   const attackAction = actions.find(action => action.type === "DECLARE_ATTACK");
   const legalSourceIds = new Set(actions.flatMap(action => {
+    if (action.type === "DECLARE_ATTACK") return [action.attackerId];
     if ("cardId" in action) return [action.cardId];
     if ("sourceCardId" in action) return [action.sourceCardId];
     return [];
@@ -35,7 +36,7 @@ export function boardInteraction(view: BattleViewV2) {
   }
 
   const selectable = selectableCards();
-  function click(instanceId: string): ClickIntent {
+  function click(instanceId: string, attackerSelected = false): ClickIntent {
     if (!selectable.has(instanceId)) return null;
     if (pendingDecision) return "select";
     if (adjustingBattleLayout) return "adjust";
@@ -44,7 +45,7 @@ export function boardInteraction(view: BattleViewV2) {
       return zone ? { type: "CHOOSE_FLANK_ATTACKER", zone } : null;
     }
     const target = attackAction?.targets.find(t => t.kind === "character" && t.cardId === instanceId);
-    return target && attackAction ? { type: "DECLARE_ATTACK", attackerId: attackAction.attackerId, target } : "select";
+    return target && attackAction ? attackerSelected ? { type: "DECLARE_ATTACK", attackerId: attackAction.attackerId, target } : null : "select";
   }
 
   function breach(zone: FieldZoneV2): GameCommandV2Message | null {

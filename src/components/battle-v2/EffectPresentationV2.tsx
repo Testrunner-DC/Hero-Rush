@@ -10,14 +10,14 @@ import { useBattleFeedback, useBattleMotion } from "../../hooks/useBattleFeedbac
 import { effectOrigin, useEffectEntrance } from "./useEffectEntrance";
 import { effectBeats, isOwnActivation, openPrints, pendingEffect, type EffectBeat } from "../../features/battle/presentation/effectHistory";
 import { newBattleEvents } from "../../features/battle/presentation/newBattleEvents";
-import { KEYWORD_LABELS } from "./BattleCardV2";
+import { KEYWORD_LABELS } from "../../features/battle/presentation/cardStatus";
 import "./effectTrace.css";
 
 const activationLabels = { action: "起动效果", response: "应对·起动", trigger: "触发效果" };
 
 // This queue is only a presentation cursor over events already received.
 // Decisions are shown immediately, independently of animation or playback.
-function useEffectPlayback(events: readonly unknown[], view: BattleViewV2) {
+function useEffectPlayback(watching:boolean, events: readonly unknown[], view: BattleViewV2) {
   const cursor = useRef({ events, revision: view.revision });
   const [beats, setBeats] = useState<EffectBeat[]>([]);
   const waiting = useMemo(() => pendingEffect(view), [view]);
@@ -38,7 +38,7 @@ function useEffectPlayback(events: readonly unknown[], view: BattleViewV2) {
       setBeats(current => current.length ? [] : current);
       return;
     }
-    const incoming = effectBeats(newBattleEvents(previous.events, events)).filter(beat => !isOwnActivation(beat, view.viewer));
+    const incoming = effectBeats(newBattleEvents(previous.events, events)).filter(beat => watching || !isOwnActivation(beat, view.viewer));
     if (!incoming.length) return;
     setBeats(current => {
       // Obsolete events already evicted from the rolling log must not extend
@@ -46,7 +46,7 @@ function useEffectPlayback(events: readonly unknown[], view: BattleViewV2) {
       const next = [...current, ...incoming];
       return next.length > events.length ? next.slice(-events.length) : next;
     });
-  }, [events, view.revision, view.status, view.viewer]);
+  }, [watching, events, view.revision, view.status, view.viewer]);
 
   useEffect(() => {
     if (!active || waiting) return;
@@ -71,13 +71,13 @@ function Playback({ children, pitch, origin, fast, compact }: {
   </div>;
 }
 
-export default function EffectPresentationV2({ events, db, view, hidden, pitch, compact = false }: {
+export default function EffectPresentationV2({ watching=false, events, db, view, hidden, pitch, compact = false }: {
   pitch: RefObject<HTMLElement>;
-  events: readonly unknown[]; db: CardDatabase; view: BattleViewV2; compact?: boolean; hidden?: boolean;
+  events: readonly unknown[]; db: CardDatabase; view: BattleViewV2; compact?: boolean; hidden?: boolean; watching?:boolean;
 }) {
   const { t } = useLocale();
   const cardText = useCardText();
-  const { active, duration, waiting, following, sequence } = useEffectPlayback(events, view);
+  const { active, duration, waiting, following, sequence } = useEffectPlayback(watching, events, view);
   const { sound, volume } = useBattleFeedback();
   const heard = useRef<EffectBeat>();
   useEffect(() => {
@@ -91,7 +91,7 @@ export default function EffectPresentationV2({ events, db, view, hidden, pitch, 
   const display = card && cardText(card);
   const excerpt = effectExcerpt(display?.effect ?? "", active.effectId, t);
   const label = waiting
-    ? t("Choose", "选择中", "กำลังเลือก")
+    ? active.activation === "trigger" ? t("Trigger · Choose", "触发 · 选择目标", "ทริกเกอร์ · เลือก") : t("Choose", "选择中", "กำลังเลือก")
     : battleLabel(activationLabels[active.activation], t);
 
   const result = active.results[0];
@@ -114,7 +114,7 @@ export default function EffectPresentationV2({ events, db, view, hidden, pitch, 
       <strong>{display?.name ?? t("Card effect", "卡牌效果", "เอฟเฟกต์การ์ด")}</strong>
       {following.length > 0 && <b>› {following.length}</b>}
     </div>
-    {!waiting && excerpt && <p>{excerpt}</p>}
+    {(!waiting || (!compact && active.activation === "trigger")) && excerpt && <p>{excerpt}</p>}
     {result && <div className="hra-fx-result">
       <span>{target ? cardText(target).name : t("Result", "结算", "ผล")}</span>
       <b>{value}{active.results.length > 1 && " · +" + (active.results.length - 1)}</b>
@@ -123,9 +123,10 @@ export default function EffectPresentationV2({ events, db, view, hidden, pitch, 
       className="hero-effect-presentation-progress absolute inset-x-0 bottom-0 h-[2px]" />}
   </section>;
 
-  // Let the player see all possible targets as soon as a decision is due.
-  if (waiting) return copy;
-  return <Playback key={sequence} pitch={pitch} compact={compact} fast={duration < 900}
+  // Compact layouts keep the short cue so hand and field targets stay visible.
+  // A field choice can keep the trigger on the side without intercepting clicks.
+  if (waiting && (active.activation !== "trigger" || compact)) return copy;
+  return <Playback key={waiting ? view.pendingDecision?.id : sequence} pitch={pitch} compact={compact} fast={duration < 900}
     origin={effectOrigin(view, active.sourceCardId)}>
     {card && <div className="hra-cast-face"><LocalizedCardFace card={card} intent="detail" loading="eager" /></div>}
     {copy}

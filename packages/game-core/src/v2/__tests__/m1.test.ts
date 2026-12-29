@@ -105,6 +105,17 @@ describe("V2 M1 权威开局与调度", () => {
     expect(() => createGameV2(input)).toThrow("名称完全相同的角色卡合计最多投入 3 张：完全同名角色");
   });
 
+  it.each([0, 1] as const)("101.1.c 两色可开局，席位 %i 不能混入第三色，冲击卡不计颜色", seat => {
+    const input = makeInput();
+    const cards = new Map(input.cardDefinitions.map(c => [c.id, c]));
+    const { mainDeck, rushDeck } = input.players[seat];
+    cards.get(rushDeck[0])!.attribute = 4;
+    cards.get(mainDeck[0])!.attribute = 2;
+    expect(() => createGameV2(input)).not.toThrow();
+    cards.get(mainDeck[49])!.attribute = 3;
+    expect(() => createGameV2(input)).toThrow("主卡组最多包含 2 种属性");
+  });
+
   it("不同种子可覆盖两个座位先攻，首个决策始终属于真实先攻", () => {
     const states = Array.from({ length: 80 }, (_, index) => createGameV2(makeInput(`seed-${index}`)));
     expect(new Set(states.map((state) => state.firstPlayer))).toEqual(new Set([0, 1]));

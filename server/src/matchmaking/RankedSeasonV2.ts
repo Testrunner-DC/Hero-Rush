@@ -20,12 +20,12 @@ export class Standings {
   private readonly seen = new Set<string>();
   private lastKey = "";
   private readonly environment: RankedEnvironmentV2;
-  constructor(readonly season: string, prints: RankedPrintMap = new Map()) {
+  constructor(readonly season: string, prints: RankedPrintMap = new Map(), private range?:{start:string;end:string}) {
     this.environment = new RankedEnvironmentV2(prints);
   }
 
   record(fact: MatchFactV2) {
-    if (fact.mode !== "ranked" || fact.finishedAt.slice(0, 7) !== this.season
+    if (fact.mode !== "ranked" || (this.range ? fact.finishedAt<this.range.start || fact.finishedAt>=this.range.end : fact.finishedAt.slice(0, 7) !== this.season)
       || fact.finishReason === "recovery_timeout" || this.seen.has(fact.matchId)) return true;
     const [a, b] = fact.players;
     if (!a.userId || !b.userId || a.userId === b.userId || fact.players.some(p => p.userId.startsWith("guest:"))) return true;
@@ -56,7 +56,11 @@ export class Standings {
   board(id: string) {
     const sorted = [...this.scores.entries()].sort(([a, x], [b, y]) =>
       y.points - x.points || y.wins - x.wins || (a < b ? -1 : a > b ? 1 : 0));
-    const row = (rank: number, score: Score) => ({ rank, ...score });
+    const row = (rank: number, score: Score) => {
+      const remaining=Math.max(0,5-score.wins-score.losses-score.draws);
+      const tier=remaining?"定级中":score.points>=1700?"大师":score.points>=1600?"钻石":score.points>=1500?"黄金":"白银";
+      return {rank,...score,tier,remaining};
+    };
     const mine = sorted.findIndex(([key]) => key === id);
     return {
       season: this.season, players: sorted.length,
@@ -72,7 +76,7 @@ export class RankedSeasonV2 {
   private loading?: Promise<Standings>;
   private generation = 0;
   constructor(
-    private readonly store: Pick<MatchPersistencePortV2, "loadMatchFacts">,
+    private readonly store: Pick<MatchPersistencePortV2, "loadMatchFacts"|"reviews">,
     private readonly prints: RankedPrintMap,
   ) {}
 
@@ -80,6 +84,23 @@ export class RankedSeasonV2 {
     if (fact.mode !== "ranked") return;
     this.generation++;
     if (this.current && !this.current.record(fact)) this.current = undefined;
+  }
+
+  invalidate(){
+    this.current=undefined;
+    this.generation++;
+  }
+
+  async period(period:string,id:string,now=new Date()){
+    const rolling=period==="7" || period==="30";
+    if(!rolling && (!/^20\d\d-(0[1-9]|1[0-2])$/.test(period) || period>seasonBounds(now).season))throw Error("invalid month");
+    const bounds=rolling?{season:period,start:new Date(+now-Number(period)*86400000).toISOString(),end:now.toISOString()}
+      :seasonBounds(new Date(period+"-01T00:00:00Z"));
+    const board=(await this.load(bounds,false)).board(id);
+    // A closed season's honorary badge is a single computed entitlement, never an additive grant.
+    const closed=!rolling && bounds.end<=now.toISOString();
+    return {...board,closed,award:closed && !board.me.remaining?
+      {id:period+":tier",label:period+" · "+board.me.tier}:null};
   }
 
   async standings(): Promise<Standings> {
@@ -90,13 +111,15 @@ export class RankedSeasonV2 {
     return result === this.current && result.season === seasonBounds(new Date()).season ? result : this.standings();
   }
 
-  private async load(bounds: ReturnType<typeof seasonBounds>) {
+  private async load(bounds: ReturnType<typeof seasonBounds>,cache=true) {
     const version = this.generation;
-    const standings = new Standings(bounds.season, this.prints);
+    const standings = new Standings(bounds.season, this.prints,bounds);
     let after: { finishedAt: string; matchId: string } | undefined;
     for (;;) {
       const page = await this.store.loadMatchFacts({ limit: pageSize, rankedSeason: { ...bounds, after } });
+      const decisions=new Map((await this.store.reviews.list(page.map(f=>f.matchId))).reverse().map(d=>[d.match_id,d.state]));
       for (const fact of page) {
+        if((decisions.get(fact.matchId)??"valid")!=="valid") continue;
         if (!standings.record(fact)) throw Error("Unordered ranked facts");
       }
       if (page.length < pageSize) break;
@@ -104,7 +127,7 @@ export class RankedSeasonV2 {
       if (after?.matchId === matchId) throw Error("Ranked pagination stalled");
       after = { finishedAt, matchId };
     }
-    if (version === this.generation) this.current = standings;
+    if (cache && version === this.generation) this.current = standings;
     return standings;
   }
 }

@@ -10,6 +10,7 @@ import { useKey } from "./selectors";
 export function attachmentIssueV2(state: GameStateV2, card: string, host: string): string | null {
   if (!state.cards[card] || !state.cards[host]) return "结附卡或宿主不存在";
   if (card === host) return "卡牌不能结附到自身";
+  if (state.players.some(p => p.baseCovered.includes(card))) return "盖卡不能直接结附";
   if (state.attachments[host]?.includes(card)) return "不能再次结附到原宿主";
   if (movementBlockedV2(state, card)) return "禁止移动的卡牌不能进行结附移动";
   const receiver = cardControllerV2(state, host);

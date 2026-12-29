@@ -37,7 +37,7 @@ export interface EffectDefinitionV2 {
   /** 304.1.l: reconsider a mandatory hand requirement even when initially empty. */
   mandatoryHandCheck?: true;
   /** Select the projection strategy explicitly. Movement and placement can both be card/zone pairs. */
-  destinationHint?: "cost-hand-zone" | "battle-base" | "cost-target-zone";
+  destinationHint?: "cost-hand-zone" | "battle-base" | "cost-target-zone" | "distinct-names-zone";
   usage?: "turn_once";
   /** 可逐项替换默认描述；未声明的维度会在能力报告中标记为 derived/embedded。 */
   contract?: EffectSemanticContractV2;

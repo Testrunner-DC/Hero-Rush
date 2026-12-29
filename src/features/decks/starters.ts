@@ -15,15 +15,19 @@ function loadOfficialPrecons() {
   });
 }
 
+export function practiceStarters(db: CardDatabase) {
+  return practiceLineups(db.cards).map(({ id, name, mainDeck, rushDeck, color }) => ({
+    id, color, precon: { name, cards: mainDeck, card_type: 1, format: "standard", source: "HRA" },
+    series: id.slice("practice:".length), kind: "hra" as const, rushCards: rushDeck,
+  }));
+}
+
 export async function loadStarters(db: CardDatabase) {
   const official = (await loadOfficialPrecons()).map((precon, index) => {
     const series = `SD0${index + 1}`;
     return { precon, series, kind: "official" as const, rushCards: getRushCardIds(db, series) };
   });
-  const presets = practiceLineups(db.cards).map(({ id, name, mainDeck, rushDeck }) => ({
-    precon: { name, cards: mainDeck, card_type: 1, format: "standard", source: "HRA" },
-    series: id.slice("practice:".length), kind: "hra" as const, rushCards: rushDeck,
-  }));
+  const presets = practiceStarters(db);
   const starters = [...official, ...presets];
   const cardTypes = new Map(db.cards.map(card => [card.id, card.card_type]));
   if (presets.length !== 2 || starters.some(({ precon, rushCards }) =>

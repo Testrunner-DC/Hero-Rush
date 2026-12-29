@@ -1,11 +1,12 @@
 import type { Card, Deck } from "@hero-rush/game-core/card";
+import {entryFace} from "../../utils/outfit";
 
 // Start with a high-level signature card, then prefer a second color and
 // different characters. Resolve print and language only when rendering.
 export function deckCover(deck: Pick<Deck, "main_deck">, catalog: ReadonlyMap<string, Card>) {
   const seen = new Set<string>();
   const pool = deck.main_deck.flatMap(entry => {
-    const card = catalog.get(entry.card_no);
+    const card = entryFace(catalog,entry);
     if (!card || seen.has(card.card_no) || entry.count < 1) return [];
     seen.add(card.card_no);
     return [{ card, count: entry.count, hero: card.name.replace(/^「[^」]+」/, "") }];

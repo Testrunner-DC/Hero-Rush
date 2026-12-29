@@ -1,0 +1,1806 @@
+{
+  "BP01-001:antimatter-iron-man-banish": [
+    "BANISH"
+  ],
+  "BP01-002:shadow-agent-widow-response": [
+    "ADD_MODIFIER",
+    "DISCARD"
+  ],
+  "BP01-003:thunder-confidant-end": [
+    "ADD_MODIFIER"
+  ],
+  "BP01-005:red-room-specimen-boost": [
+    "ADD_MODIFIER",
+    "DISCARD"
+  ],
+  "BP01-007:void-reconstruction-vision": [
+    "ADD_MODIFIER",
+    "DISCARD",
+    "PLACE_FIELD"
+  ],
+  "BP01-008:unload-pulse-banish-attachments": [
+    "BANISH"
+  ],
+  "BP01-009:assemble-pulse-iron-man": [
+    "ADD_MODIFIER",
+    "BANISH",
+    "MARK_EFFECT_USED"
+  ],
+  "BP01-010:evolution-load-attach": [
+    "ATTACH"
+  ],
+  "BP01-010:evolution-load-rear-recover": [
+    "MARK_EFFECT_USED",
+    "MOVE_TO_HAND",
+    "REVEAL"
+  ],
+  "BP01-011:gale-thunder-thor": [
+    "DRAW",
+    "GRANT_ADDITIONAL_CHARACTER_ATTACK"
+  ],
+  "BP01-012:thunder-flash-charge": [
+    "MOVE_TO_BASE"
+  ],
+  "BP01-013:wakanda-forever-cover": [
+    "COVER",
+    "MOVE_BATTLE_BASE"
+  ],
+  "BP01-014:defense-program-ultron": [
+    "RETREAT"
+  ],
+  "BP01-015:disintegration-ray-vision": [
+    "BANISH"
+  ],
+  "BP01-016:higher-dimensional-shock": [
+    "MARK_EFFECT_USED",
+    "MOVE_BATTLE_BASE"
+  ],
+  "BP01-017:vengeful-rage-hulk": [
+    "ADD_MODIFIER",
+    "BANISH"
+  ],
+  "BP01-018:equal-strike-iron-man": [
+    "ADD_MODIFIER"
+  ],
+  "BP01-019:vibranium-excavation": [
+    "ADD_MODIFIER",
+    "DISCARD_DECK_TOP",
+    "MARK_EFFECT_USED"
+  ],
+  "BP01-020:tear-everything-hulk": [
+    "BANISH",
+    "DRAW"
+  ],
+  "BP01-021:thunder-call-reveal": [
+    "REVEAL"
+  ],
+  "BP01-021:thunder-call-select": [
+    "DISCARD",
+    "MOVE_TO_HAND"
+  ],
+  "BP01-022:top-agent-widow": [
+    "RETREAT"
+  ],
+  "BP01-023:mk44-melee-attach": [
+    "ATTACH",
+    "MARK_EFFECT_USED",
+    "RETREAT"
+  ],
+  "BP01-026:farewell-gift-surfer": [
+    "MOVE_TO_BASE",
+    "MOVE_TO_DECK_BOTTOM"
+  ],
+  "BP01-028:behind-enemy-lines-infiltrate": [
+    "MOVE_TO_BASE"
+  ],
+  "BP01-028:behind-enemy-lines-retreat": [
+    "RETREAT"
+  ],
+  "BP01-030:add-leverage-attach": [
+    "ATTACH"
+  ],
+  "BP01-032:multiple-strikes-panther": [
+    "ADD_MODIFIER",
+    "PLACE_FIELD"
+  ],
+  "BP01-033:covering-fire-war-machine": [
+    "ADD_MODIFIER"
+  ],
+  "BP01-034:wisdom-curse-reveal": [
+    "REVEAL"
+  ],
+  "BP01-034:wisdom-curse-select": [
+    "DISCARD",
+    "MOVE_TO_HAND"
+  ],
+  "BP01-035:mk44-tactical-attach": [
+    "ATTACH",
+    "MARK_EFFECT_USED",
+    "RETREAT"
+  ],
+  "BP01-035:mk44-tactical-move": [
+    "MOVE_FIELD"
+  ],
+  "BP01-037:kin-summon-ultron": [
+    "PLACE_FIELD"
+  ],
+  "BP01-038:wasp-circuit-swap": [
+    "ADD_MODIFIER",
+    "SWAP_POSITIONS"
+  ],
+  "BP01-039:conductive-surge-thor": [
+    "PLACE_FIELD"
+  ],
+  "BP01-040:death-rebirth-ultron": [
+    "BANISH",
+    "PLACE_FIELD"
+  ],
+  "BP01-041:shadow-dance-discard": [
+    "DISCARD"
+  ],
+  "BP01-041:shadow-dance-draw": [
+    "DRAW"
+  ],
+  "BP01-042:family-oath-widow": [
+    "PLACE_FIELD"
+  ],
+  "BP01-043:unload-rearm-place": [
+    "PLACE_FIELD"
+  ],
+  "BP01-043:unload-rearm-vision": [
+    "DRAW",
+    "RETREAT"
+  ],
+  "BP01-044:leave-cover-retreat": [
+    "RETREAT"
+  ],
+  "BP01-044:leave-cover-swap": [
+    "SWAP_POSITIONS"
+  ],
+  "BP01-045:mind-projection-vision": [
+    "ADD_MODIFIER",
+    "MARK_EFFECT_USED"
+  ],
+  "BP01-047:central-control-hulkbuster": [
+    "ADD_MODIFIER",
+    "DETACH",
+    "MARK_EFFECT_USED"
+  ],
+  "BP01-048:agent-foresight-reorder": [
+    "REORDER_DECK_CARDS"
+  ],
+  "BP01-048:agent-foresight-reveal": [
+    "MARK_EFFECT_USED",
+    "REVEAL"
+  ],
+  "BP01-050:superconductive-shock": [
+    "FORBID_MOVE"
+  ],
+  "BP01-051:support-strike-widow": [
+    "ADD_MODIFIER"
+  ],
+  "BP01-052:tracker-hulkbuster": [
+    "PLACE_FIELD"
+  ],
+  "BP01-053:underdog-hulkbuster": [
+    "ADD_MODIFIER"
+  ],
+  "BP01-054:kin-remodel-ultron": [
+    "DISCARD",
+    "MOVE_TO_HAND"
+  ],
+  "BP01-057:remnant-assembly-vision": [
+    "MOVE_TO_BASE"
+  ],
+  "BP01-059:hunting-instinct-panther": [
+    "GRANT_KEYWORD"
+  ],
+  "BP01-060:anti-tank-war-machine": [
+    "ADD_MODIFIER"
+  ],
+  "BP01-061:shadowing-panther": [
+    "RETREAT",
+    "SWAP_POSITIONS"
+  ],
+  "BP01-062:free-will-captain": [
+    "ADD_MODIFIER",
+    "MARK_EFFECT_USED",
+    "MOVE_BATTLE_BASE"
+  ],
+  "BP01-063:time-abduction-loki": [
+    "BANISH"
+  ],
+  "BP01-065:supply-loading-falcon": [
+    "MOVE_TO_BASE"
+  ],
+  "BP01-066:turn-the-tide-captain": [
+    "BANISH",
+    "PLACE_FIELD"
+  ],
+  "BP01-067:hostility-focus-winter-soldier": [
+    "MARK_EFFECT_USED",
+    "REDIRECT_ATTACK_TARGET"
+  ],
+  "BP01-068:wakanda-forever-panther": [
+    "RETREAT"
+  ],
+  "BP01-069:fantastic-call-torch": [
+    "DRAW",
+    "MARK_EFFECT_USED",
+    "MOVE_TO_DECK_BOTTOM",
+    "SWAP_POSITIONS"
+  ],
+  "BP01-070:time-guidance-loki": [
+    "MARK_EFFECT_USED",
+    "MOVE_TO_BASE"
+  ],
+  "BP01-072:protective-field-invisible-woman": [
+    "ADD_MODIFIER",
+    "BANISH",
+    "MOVE_TO_DECK_BOTTOM"
+  ],
+  "BP01-073:fantastic-infusion-torch": [
+    "ADD_MODIFIER",
+    "MARK_EFFECT_USED"
+  ],
+  "BP01-074:wisdom-curse-mister-fantastic": [
+    "MARK_EFFECT_USED",
+    "MOVE_TO_DECK_BOTTOM"
+  ],
+  "BP01-077:i-need-you-captain": [
+    "DRAW",
+    "MOVE_TO_BASE"
+  ],
+  "BP01-078:desperate-airdrop-falcon": [
+    "DISCARD",
+    "REVEAL"
+  ],
+  "BP01-080:self-sacrifice-captain": [
+    "BANISH",
+    "RETREAT"
+  ],
+  "BP01-081:quantum-entanglement-ant-man": [
+    "ATTACH"
+  ],
+  "BP01-085:void-exile-witch-banish": [
+    "BANISH"
+  ],
+  "BP01-085:void-exile-witch-move": [
+    "MOVE_BATTLE_BASE"
+  ],
+  "BP01-087:flash-arrow-hawkeye": [
+    "ADD_MODIFIER",
+    "DISCARD",
+    "MARK_EFFECT_USED"
+  ],
+  "BP01-090:freedom-judgment-captain": [
+    "ADD_MODIFIER",
+    "BANISH",
+    "SKIP_BATTLE_PHASE"
+  ],
+  "BP01-091:hacker-arrow-hawkeye": [
+    "DISCARD",
+    "MARK_EFFECT_USED",
+    "RETREAT_RANDOM_BASE_COVERED"
+  ],
+  "BP01-092:quantum-superposition-banish": [
+    "BANISH"
+  ],
+  "BP01-092:quantum-superposition-place": [
+    "MOVE_TO_BASE"
+  ],
+  "BP01-093:thunder-confidant-mighty-thor": [
+    "ADD_MODIFIER",
+    "FORBID_ATTACK"
+  ],
+  "BP01-094:god-of-stories-loki": [
+    "RETREAT"
+  ],
+  "BP01-095:sacrifice-for-justice-captain": [
+    "BANISH",
+    "MOVE_BATTLE_BASE"
+  ],
+  "BP01-096:body-as-shield-captain": [
+    "DISCARD",
+    "MARK_EFFECT_USED",
+    "SWAP_POSITIONS"
+  ],
+  "BP01-098:chaos-vision-witch": [
+    "ATTACH",
+    "RETREAT"
+  ],
+  "BP01-099:pym-arrow-hawkeye": [
+    "BANISH",
+    "DISCARD"
+  ],
+  "BP01-100:sound-disarm-daredevil": [
+    "ADD_MODIFIER"
+  ],
+  "BP01-101:split-arrow-place": [
+    "PLACE_FIELD"
+  ],
+  "BP01-101:split-arrow-retreat-base": [
+    "MARK_EFFECT_USED",
+    "RETREAT"
+  ],
+  "BP01-102:quantum-collapse-enemy-base": [
+    "BANISH"
+  ],
+  "BP01-102:quantum-collapse-self": [
+    "BANISH"
+  ],
+  "BP01-103:tactical-intimidation-winter-soldier": [
+    "MOVE_FIELD"
+  ],
+  "BP01-104:rewind-witch-bottom": [
+    "MARK_EFFECT_USED",
+    "MOVE_TO_DECK_BOTTOM"
+  ],
+  "BP01-104:rewind-witch-pair": [
+    "MOVE_TO_DECK_TOP"
+  ],
+  "BP01-105:mind-sync-panther": [
+    "ADD_MODIFIER",
+    "MARK_EFFECT_USED"
+  ],
+  "BP01-106:search-comrade-falcon": [
+    "DISCARD",
+    "DRAW"
+  ],
+  "BP01-107:freedom-glory-cover": [
+    "MOVE_TO_BASE"
+  ],
+  "BP01-108:airbag-arrow-hawkeye": [
+    "DISCARD",
+    "MARK_EFFECT_USED",
+    "MOVE_TO_BASE"
+  ],
+  "BP01-109:sound-location-daredevil": [
+    "MOVE_TO_BASE"
+  ],
+  "BP01-111:quantum-gate-banish": [
+    "BANISH"
+  ],
+  "BP01-111:quantum-gate-move": [
+    "MOVE_BATTLE_BASE"
+  ],
+  "BP01-112:black-shroud-daredevil": [
+    "RETREAT_RANDOM_BASE_COVERED"
+  ],
+  "BP01-113:sudden-falcon": [
+    "MARK_EFFECT_USED",
+    "MOVE_BATTLE_BASE"
+  ],
+  "BP01-114:hit-and-run-winter-soldier": [
+    "ADD_MODIFIER"
+  ],
+  "BP01-116:rear-guard-evacuation-base": [
+    "MOVE_BATTLE_BASE"
+  ],
+  "BP01-116:rear-guard-evacuation-move": [
+    "MOVE_BATTLE_BASE"
+  ],
+  "BP01-118:run-search-discard": [
+    "DISCARD"
+  ],
+  "BP01-118:run-search-draw": [
+    "DRAW"
+  ],
+  "BP01-119:fair-justice-captain": [
+    "SWAP_POSITIONS"
+  ],
+  "BP01-120:quantum-tunneling-banish": [
+    "BANISH"
+  ],
+  "BP01-120:quantum-tunneling-return": [
+    "MOVE_TO_DECK_TOP"
+  ],
+  "BP02-001:storm-purge": [
+    "ADD_MODIFIER",
+    "BANISH",
+    "MARK_EFFECT_USED"
+  ],
+  "BP02-002:asgard-legacy": [
+    "GRANT_COPIED_EFFECTS",
+    "MARK_EFFECT_USED"
+  ],
+  "BP02-003:thunderbolts-command": [
+    "GRANT_ACTIVATION",
+    "MARK_EFFECT_USED"
+  ],
+  "BP02-004:mutant-rescue": [
+    "DISCARD",
+    "PLACE_FIELD"
+  ],
+  "BP02-004:wing-prune": [
+    "BANISH"
+  ],
+  "BP02-005:convert-armor": [
+    "ADD_MODIFIER",
+    "BANISH",
+    "MARK_EFFECT_USED"
+  ],
+  "BP02-006:ability-drain": [
+    "ADD_MODIFIER",
+    "MARK_EFFECT_USED"
+  ],
+  "BP02-007:machine-link": [
+    "ATTACH"
+  ],
+  "BP02-008:dislodge-blocker": [
+    "COVER",
+    "MARK_EFFECT_USED",
+    "MOVE_BATTLE_BASE"
+  ],
+  "BP02-009:wing-support": [
+    "ADD_MODIFIER",
+    "ATTACH",
+    "MARK_EFFECT_USED"
+  ],
+  "BP02-010:victory-base": [
+    "MARK_EFFECT_USED",
+    "MOVE_TO_BASE"
+  ],
+  "BP02-011:victory-capture": [
+    "ATTACH"
+  ],
+  "BP02-012:genesis-awakening": [
+    "DRAW",
+    "FLIP_BASE_FACE_UP"
+  ],
+  "BP02-013:machine-recycle": [
+    "ADD_MODIFIER",
+    "MARK_EFFECT_USED",
+    "MOVE_TO_DECK_BOTTOM"
+  ],
+  "BP02-014:web-counter": [
+    "BANISH",
+    "MOVE_TO_DECK_BOTTOM"
+  ],
+  "BP02-015:hulk-revival": [
+    "PLACE_FIELD",
+    "RETREAT"
+  ],
+  "BP02-015:void-riposte": [
+    "BANISH",
+    "MARK_EFFECT_USED"
+  ],
+  "BP02-016:mutant-recall": [
+    "DISCARD",
+    "MARK_EFFECT_USED",
+    "MOVE_TO_HAND"
+  ],
+  "BP02-017:machine-recruit": [
+    "MARK_EFFECT_USED",
+    "PLACE_FIELD"
+  ],
+  "BP02-017:machine-recruit-retreat": [
+    "RETREAT"
+  ],
+  "BP02-018:hulk-counter": [
+    "DISCARD",
+    "MARK_EFFECT_USED"
+  ],
+  "BP02-018:hulk-counter-draw": [
+    "DRAW"
+  ],
+  "BP02-020:timeline-reinforcement": [
+    "RETREAT"
+  ],
+  "BP02-020:timeline-reinforcement-place": [
+    "PLACE_FIELD"
+  ],
+  "BP02-021:base-conceal": [
+    "COVER"
+  ],
+  "BP02-021:move-reinforcement": [
+    "PLACE_FIELD"
+  ],
+  "BP02-022:level-four-link": [
+    "ATTACH"
+  ],
+  "BP02-023:ambush-discard": [
+    "DISCARD"
+  ],
+  "BP02-023:wing-ambush": [
+    "ADD_MODIFIER",
+    "PLACE_FIELD"
+  ],
+  "BP02-024:fantastic-counter": [
+    "PLACE_FIELD"
+  ],
+  "BP02-024:fantastic-counter-return": [
+    "MOVE_TO_HAND"
+  ],
+  "BP02-024:fantastic-impact": [
+    "ADD_MODIFIER"
+  ],
+  "BP02-025:front-vulnerability": [
+    "AMPLIFY_POWER_LOSS",
+    "BANISH",
+    "MARK_EFFECT_USED"
+  ],
+  "BP02-026:revealed-strike": [
+    "ADD_MODIFIER"
+  ],
+  "BP02-026:shared-loss": [
+    "ADD_MODIFIER",
+    "MARK_EFFECT_USED"
+  ],
+  "BP02-027:four-base-place": [
+    "PLACE_FIELD"
+  ],
+  "BP02-027:four-base-reveal": [
+    "MARK_EFFECT_USED",
+    "REVEAL"
+  ],
+  "BP02-028:quantum-shield": [
+    "ADD_MODIFIER",
+    "MARK_EFFECT_USED"
+  ],
+  "BP02-029:fantastic-redeploy": [
+    "PLACE_FIELD"
+  ],
+  "BP02-029:fantastic-return": [
+    "MARK_EFFECT_USED",
+    "MOVE_TO_HAND"
+  ],
+  "BP02-030:fantastic-attach": [
+    "ATTACH"
+  ],
+  "BP02-030:fantastic-reveal": [
+    "MARK_EFFECT_USED",
+    "REVEAL"
+  ],
+  "BP02-031:asgard-assault": [
+    "BANISH",
+    "GRANT_EXTRA_ATTACK"
+  ],
+  "BP02-031:asgard-fallen": [
+    "ATTACH"
+  ],
+  "BP02-032:sovereign-attach": [
+    "ATTACH",
+    "DRAW",
+    "MARK_EFFECT_USED"
+  ],
+  "BP02-033:end-of-time": [
+    "BANISH",
+    "MARK_EFFECT_USED",
+    "MOVE_TO_DECK_BOTTOM"
+  ],
+  "BP02-033:end-of-time-return": [
+    "RETURN_TO_HAND"
+  ],
+  "BP02-034:ghost-attach": [
+    "ATTACH"
+  ],
+  "BP02-035:grapple-arrow": [
+    "DISCARD_DECK_TOP",
+    "MARK_EFFECT_USED",
+    "MOVE_BATTLE_BASE"
+  ],
+  "BP02-036:cluster-burst": [
+    "ADD_MODIFIER",
+    "MOVE_TO_BASE"
+  ],
+  "BP02-038:base-dismantlement": [
+    "RETREAT_RANDOM_BASE_COVERED"
+  ],
+  "BP02-039:base-evacuation": [
+    "DISCARD",
+    "MARK_EFFECT_USED"
+  ],
+  "BP02-039:base-evacuation-return": [
+    "RETURN_TO_HAND"
+  ],
+  "BP02-040:wakanda-aid": [
+    "ADD_MODIFIER",
+    "ATTACH",
+    "MARK_EFFECT_USED"
+  ],
+  "BP02-041:void-infiltration": [
+    "MOVE_TO_BASE"
+  ],
+  "BP02-041:void-judgment": [
+    "BANISH"
+  ],
+  "BP02-042:long-shot": [
+    "ADD_MODIFIER",
+    "DISCARD_DECK_TOP",
+    "MARK_EFFECT_USED"
+  ],
+  "BP02-043:battle-relay": [
+    "MARK_EFFECT_USED",
+    "MOVE_TO_DECK_BOTTOM",
+    "REVEAL"
+  ],
+  "BP02-043:battle-relay-place": [
+    "PLACE_FIELD"
+  ],
+  "BP02-044:human-assembly": [
+    "DISCARD",
+    "MARK_EFFECT_USED"
+  ],
+  "BP02-044:human-assembly-attach": [
+    "ATTACH"
+  ],
+  "BP02-045:asgard-aid": [
+    "ATTACH",
+    "BANISH"
+  ],
+  "BP02-047:base-discovery": [
+    "FLIP_BASE_FACE_UP",
+    "MARK_EFFECT_USED",
+    "REVEAL"
+  ],
+  "BP02-047:mutant-link": [
+    "ATTACH",
+    "MARK_EFFECT_USED"
+  ],
+  "BP02-049:human-swap": [
+    "DISCARD"
+  ],
+  "BP02-049:human-swap-place": [
+    "SWAP_POSITIONS"
+  ],
+  "BP02-050:asgard-sacrifice": [
+    "BANISH",
+    "MARK_EFFECT_USED"
+  ],
+  "BP02-050:asgard-sacrifice-prune": [
+    "BANISH"
+  ],
+  "BP02-051:bifrost-crossing": [
+    "DISCARD",
+    "MARK_EFFECT_USED"
+  ],
+  "BP02-051:bifrost-place": [
+    "COVER",
+    "MOVE_TO_BASE"
+  ],
+  "BP02-052:awaken-einherjar": [
+    "MARK_EFFECT_USED",
+    "RETREAT"
+  ],
+  "BP02-052:awaken-place": [
+    "MOVE_TO_BASE"
+  ],
+  "BP02-053:mind-takeover": [
+    "ATTACH",
+    "BANISH"
+  ],
+  "BP02-054:veil-of-mind": [
+    "BANISH",
+    "PLACE_FIELD"
+  ],
+  "BP02-055:sneak-card-steal": [
+    "RETURN_TO_HAND"
+  ],
+  "BP02-056:assisted-strike": [
+    "PLACE_FIELD",
+    "RETURN_TO_HAND"
+  ],
+  "BP02-057:hegemony-counter": [
+    "ADD_MODIFIER",
+    "RETREAT"
+  ],
+  "BP02-059:mirror-dimension": [
+    "ADD_MODIFIER",
+    "BANISH",
+    "MARK_EFFECT_USED"
+  ],
+  "BP02-060:sling-ring-escape": [
+    "DISCARD_DECK_TOP",
+    "MOVE_TO_DECK_TOP"
+  ],
+  "BP02-061:sword-of-bone": [
+    "MOVE_TO_DECK_BOTTOM"
+  ],
+  "BP02-061:sword-of-bone-retreat": [
+    "RETREAT"
+  ],
+  "BP02-062:through-the-storm": [
+    "ADD_MODIFIER"
+  ],
+  "BP02-063:undying-blessing": [
+    "BANISH",
+    "MARK_EFFECT_USED",
+    "PLACE_FIELD"
+  ],
+  "BP02-064:causality-control": [
+    "BANISH",
+    "MOVE_TO_DECK_BOTTOM"
+  ],
+  "BP02-065:barrier-annihilation": [
+    "DISCARD_DECK_TOP",
+    "RETREAT"
+  ],
+  "BP02-066:sleight-of-hand": [
+    "MARK_EFFECT_USED",
+    "MOVE_TO_BASE",
+    "RETURN_TO_HAND"
+  ],
+  "BP02-068:combat-mimicry": [
+    "ADD_MODIFIER",
+    "DISCARD"
+  ],
+  "BP02-069:pack-hunt": [
+    "BANISH",
+    "MARK_EFFECT_USED"
+  ],
+  "BP02-070:time-lover": [
+    "BANISH",
+    "RETURN_TO_HAND"
+  ],
+  "BP02-071:genius-burden": [
+    "ATTACH",
+    "MARK_EFFECT_USED"
+  ],
+  "BP02-071:genius-discard": [
+    "DISCARD"
+  ],
+  "BP02-072:hidden-strategist": [
+    "DISCARD",
+    "MARK_EFFECT_USED"
+  ],
+  "BP02-072:strategist-place": [
+    "PLACE_FIELD"
+  ],
+  "BP02-073:binary-form": [
+    "DISCARD"
+  ],
+  "BP02-073:binary-place": [
+    "PLACE_FIELD"
+  ],
+  "BP02-074:legion-commander": [
+    "DRAW",
+    "PLACE_FIELD"
+  ],
+  "BP02-074:legion-recall": [
+    "MARK_EFFECT_USED",
+    "PLACE_FIELD"
+  ],
+  "BP02-075:conqueror-arrival": [
+    "PLACE_FIELD"
+  ],
+  "BP02-076:rend-retreat": [
+    "DISCARD_DECK_TOP",
+    "RETREAT"
+  ],
+  "BP02-076:rend-the-mind": [
+    "SWAP_POSITIONS"
+  ],
+  "BP02-077:wreckage-barrier": [
+    "PLACE_FIELD"
+  ],
+  "BP02-077:wreckage-next": [
+    "PLACE_FIELD"
+  ],
+  "BP02-077:wreckage-recycle": [
+    "BANISH",
+    "MOVE_TO_DECK_BOTTOM"
+  ],
+  "BP02-078:psychic-riposte": [
+    "MOVE_TO_BASE"
+  ],
+  "BP02-079:the-nightsword": [
+    "ADD_MODIFIER"
+  ],
+  "BP02-080:heir-place": [
+    "PLACE_FIELD"
+  ],
+  "BP02-080:heir-to-death": [
+    "DISCARD_DECK_TOP"
+  ],
+  "BP02-081:conversion-draw": [
+    "DRAW",
+    "MARK_EFFECT_USED"
+  ],
+  "BP02-081:conversion-protocol": [
+    "MARK_EFFECT_USED",
+    "MOVE_TO_BASE",
+    "REVEAL"
+  ],
+  "BP02-082:hazareth-blast": [
+    "DISCARD_DECK_TOP",
+    "MARK_EFFECT_USED",
+    "MOVE_FIELD"
+  ],
+  "BP02-083:dimensional-clone": [
+    "BANISH",
+    "GRANT_EXTRA_ATTACK",
+    "MARK_EFFECT_USED"
+  ],
+  "BP02-084:tempest-unleashed": [
+    "DRAW",
+    "RETREAT_RANDOM_BASE_COVERED"
+  ],
+  "BP02-085:tempest-surge": [
+    "ADD_MODIFIER",
+    "PLACE_FIELD",
+    "RETREAT"
+  ],
+  "BP02-086:limit-break": [
+    "MOVE_TO_DECK_TOP"
+  ],
+  "BP02-087:photon-missiles": [
+    "BANISH",
+    "LOSE_KEYWORD",
+    "MARK_EFFECT_USED"
+  ],
+  "BP02-088:flight-in-space": [
+    "BANISH",
+    "MARK_EFFECT_USED"
+  ],
+  "BP02-088:flight-in-space-loss": [
+    "ADD_MODIFIER"
+  ],
+  "BP02-089:photonic-relay": [
+    "ADD_MODIFIER"
+  ],
+  "BP02-090:bot-clone": [
+    "BANISH",
+    "DETACH",
+    "MARK_EFFECT_USED"
+  ],
+  "BP02-091:mystic-absorption": [
+    "MOVE_TO_BASE"
+  ],
+  "BP02-092:clone-transfer": [
+    "DISCARD"
+  ],
+  "BP02-092:clone-transfer-return": [
+    "RETURN_TO_HAND"
+  ],
+  "BP02-094:mutant-recruit": [
+    "COVER",
+    "MOVE_TO_BASE"
+  ],
+  "BP02-096:shadow-prowl": [
+    "BANISH"
+  ],
+  "BP02-096:shadow-prowl-loss": [
+    "ADD_MODIFIER"
+  ],
+  "BP02-097:forbidden-specimen": [
+    "ADD_MODIFIER",
+    "MARK_EFFECT_USED",
+    "MOVE_TO_BASE"
+  ],
+  "BP02-099:dimensional-interference": [
+    "MOVE_TO_BASE"
+  ],
+  "BP02-099:dimensional-return": [
+    "RETURN_TO_HAND"
+  ],
+  "EB01-006:suppressive-strike": [
+    "ADD_MODIFIER"
+  ],
+  "EB01-007:mind-resonance": [
+    "MARK_EFFECT_USED",
+    "PLACE_FIELD",
+    "RETREAT"
+  ],
+  "EB01-008:chaos-origin": [
+    "ADD_MODIFIER",
+    "MARK_EFFECT_USED"
+  ],
+  "EB01-009:one-against-two": [
+    "RETREAT"
+  ],
+  "EB01-014:web-reinforce": [
+    "BANISH"
+  ],
+  "EB01-014:web-reinforce-place": [
+    "PLACE_FIELD"
+  ],
+  "EB01-014:web-reinforce-retreat": [
+    "RETREAT"
+  ],
+  "EB01-014:web-resonance": [
+    "MOVE_TO_HAND"
+  ],
+  "LP01-056:lasting-arrow": [
+    "ADD_MODIFIER",
+    "DISCARD_DECK_TOP"
+  ],
+  "PB01-001:destroyer-victory-range": [
+    "ADD_MODIFIER"
+  ],
+  "PB01-002:warm-bunny-finish": [
+    "RETREAT"
+  ],
+  "PB01-003:galactic-dancer-bottom-deck": [
+    "BANISH",
+    "MOVE_TO_DECK_BOTTOM"
+  ],
+  "PB01-005:dangerous-sisters-gamora-deploy": [
+    "PLACE_FIELD"
+  ],
+  "PB01-007:preemptive-strike": [
+    "ADD_MODIFIER"
+  ],
+  "PB01-009:divine-descent-hulk": [
+    "PLACE_FIELD",
+    "RETREAT"
+  ],
+  "PB01-010:behind-enemy-lines-deploy": [
+    "PLACE_FIELD"
+  ],
+  "PB01-010:behind-enemy-lines-retreat": [
+    "RETREAT"
+  ],
+  "PB01-011:astral-visitor": [
+    "BANISH",
+    "MARK_EFFECT_USED",
+    "PLACE_FIELD"
+  ],
+  "PB02-001:root-detach": [
+    "DETACH"
+  ],
+  "PB02-001:root-link": [
+    "ATTACH",
+    "MARK_EFFECT_USED"
+  ],
+  "PB02-001:root-release": [
+    "DISCARD",
+    "MARK_EFFECT_USED"
+  ],
+  "PB02-002:sweet-capture": [
+    "ATTACH"
+  ],
+  "PB02-003:ace-rescue": [
+    "ATTACH",
+    "PLACE_FIELD"
+  ],
+  "PB02-004:count-me-in": [
+    "PLACE_FIELD"
+  ],
+  "PB02-006:galaxy-scout": [
+    "DISCARD",
+    "MARK_EFFECT_USED",
+    "REVEAL"
+  ],
+  "PB02-008:friend-return": [
+    "MOVE_TO_HAND"
+  ],
+  "PB02-008:lifelong-friend": [
+    "DISCARD_DECK_TOP"
+  ],
+  "PB02-009:soul-ambush": [
+    "ADD_MODIFIER",
+    "BANISH"
+  ],
+  "PB02-011:stone-power": [
+    "BANISH",
+    "MARK_EFFECT_USED"
+  ],
+  "PB02-011:stone-prune": [
+    "BANISH"
+  ],
+  "PB02-012:photon-impact": [
+    "ADD_MODIFIER",
+    "BANISH",
+    "MARK_EFFECT_USED"
+  ],
+  "PB02-013:binary-burst": [
+    "GRANT_COPIED_EFFECTS",
+    "MARK_EFFECT_USED"
+  ],
+  "PB02-015:metabolic-reversal": [
+    "ADD_MODIFIER",
+    "BANISH",
+    "MARK_EFFECT_USED"
+  ],
+  "PB02-016:energy-barrage": [
+    "BANISH",
+    "GRANT_KEYWORD",
+    "MARK_EFFECT_USED"
+  ],
+  "PB02-017:iron-rule": [
+    "ADD_MODIFIER",
+    "BANISH"
+  ],
+  "PB02-018:soul-resonance": [
+    "BANISH",
+    "BANISH_RANDOM_COVERED",
+    "MARK_EFFECT_USED"
+  ],
+  "PB02-019:minion-slayer": [
+    "BANISH",
+    "RETREAT"
+  ],
+  "PB02-020:hesitation": [
+    "ADD_MODIFIER"
+  ],
+  "PB02-021:fleeting-illusion": [
+    "BANISH",
+    "MARK_EFFECT_USED"
+  ],
+  "SD01-001:attachment-self-destruct": [
+    "BANISH",
+    "MARK_EFFECT_USED",
+    "RETREAT"
+  ],
+  "SD01-002:remote-specialization-attach": [
+    "ATTACH",
+    "MARK_EFFECT_USED",
+    "RETREAT"
+  ],
+  "SD01-003:coordinated-fire": [
+    "ADD_MODIFIER",
+    "MARK_EFFECT_USED"
+  ],
+  "SD01-005:full-call": [
+    "DRAW",
+    "RETREAT"
+  ],
+  "SD01-006:widows-bite": [
+    "DISCARD",
+    "RETREAT"
+  ],
+  "SD01-007:fire-support": [
+    "ADD_MODIFIER",
+    "DISCARD"
+  ],
+  "SD01-009:pulse-specialization-attach": [
+    "ATTACH",
+    "DISCARD"
+  ],
+  "SD01-009:pulse-specialization-recover-pair": [
+    "MOVE_TO_BASE"
+  ],
+  "SD01-009:pulse-specialization-recovery": [
+    "REVEAL"
+  ],
+  "SD01-010:red-room-attach": [
+    "ATTACH"
+  ],
+  "SD01-014:equal-strike": [
+    "ADD_MODIFIER"
+  ],
+  "SD01-015:tear-everything": [
+    "BANISH",
+    "DRAW"
+  ],
+  "SD01-016:melee-specialization-attach": [
+    "ATTACH",
+    "MARK_EFFECT_USED",
+    "RETREAT"
+  ],
+  "SD01-018:farewell-gift": [
+    "MOVE_TO_BASE",
+    "MOVE_TO_DECK_BOTTOM"
+  ],
+  "SD02-002:computing-recycle": [
+    "MOVE_TO_BASE"
+  ],
+  "SD02-005:machine-tide": [
+    "COVER",
+    "DISCARD_DECK_TOP",
+    "DRAW",
+    "MARK_EFFECT_USED"
+  ],
+  "SD02-006:equivalent-exchange-attach": [
+    "ATTACH"
+  ],
+  "SD02-006:equivalent-exchange-detach": [
+    "DETACH",
+    "MARK_EFFECT_USED"
+  ],
+  "SD02-007:rage-out-of-control": [
+    "PLACE_FIELD"
+  ],
+  "SD02-008:machine-load": [
+    "ADD_MODIFIER",
+    "COVER",
+    "MARK_EFFECT_USED"
+  ],
+  "SD02-009:machine-detonation": [
+    "ADD_MODIFIER",
+    "COVER",
+    "MARK_EFFECT_USED"
+  ],
+  "SD02-010:machine-recycle": [
+    "MOVE_TO_BASE"
+  ],
+  "SD02-011:thunder-resonance": [
+    "FLIP_BASE_FACE_UP",
+    "MARK_EFFECT_USED",
+    "REVEAL"
+  ],
+  "SD02-014:underdog": [
+    "ADD_MODIFIER"
+  ],
+  "SD02-015:machine-remains-assembly": [
+    "MOVE_TO_BASE"
+  ],
+  "SD02-016:hunting-instinct": [
+    "GRANT_KEYWORD"
+  ],
+  "SD02-017:anti-tank": [
+    "ADD_MODIFIER"
+  ],
+  "SD03-001:supreme-watch-copy-power": [
+    "ADD_MODIFIER"
+  ],
+  "SD03-002:wing-pressure": [
+    "COVER",
+    "MOVE_BATTLE_BASE"
+  ],
+  "SD03-003:emergency-call": [
+    "PLACE_FIELD",
+    "RETREAT"
+  ],
+  "SD03-005:battlefield-recovery": [
+    "MARK_EFFECT_USED",
+    "RETURN_TO_HAND"
+  ],
+  "SD03-006:grappling-arrow": [
+    "DISCARD_DECK_TOP",
+    "DRAW",
+    "MARK_EFFECT_USED"
+  ],
+  "SD03-007:quantum-siphon": [
+    "BANISH",
+    "MOVE_TO_BASE"
+  ],
+  "SD03-008:freedom-inspiration": [
+    "ADD_MODIFIER",
+    "MARK_EFFECT_USED",
+    "RETREAT"
+  ],
+  "SD03-009:covering-fire-swap": [
+    "MARK_EFFECT_USED",
+    "SWAP_POSITIONS"
+  ],
+  "SD03-010:justice-from-above": [
+    "PLACE_FIELD"
+  ],
+  "SD03-015:noble-sacrifice": [
+    "BANISH",
+    "RETREAT"
+  ],
+  "SD03-016:quantum-entanglement": [
+    "ATTACH"
+  ],
+  "SD03-017:flash-arrow": [
+    "ADD_MODIFIER",
+    "DISCARD",
+    "MARK_EFFECT_USED"
+  ],
+  "SD03-018:void-exile-banish": [
+    "BANISH"
+  ],
+  "SD03-018:void-exile-move": [
+    "MOVE_BATTLE_BASE"
+  ],
+  "SD04-001:mischief-attach": [
+    "ATTACH"
+  ],
+  "SD04-002:cluster-arrow": [
+    "ADD_MODIFIER",
+    "DISCARD_DECK_TOP"
+  ],
+  "SD04-003:quantum-rewind": [
+    "BANISH",
+    "RETURN_TO_HAND"
+  ],
+  "SD04-005:quantum-teleport": [
+    "BANISH",
+    "GRANT_KEYWORD"
+  ],
+  "SD04-006:covert-operation": [
+    "DRAW",
+    "MARK_EFFECT_USED",
+    "RETURN_TO_HAND"
+  ],
+  "SD04-007:hydra-commander-move": [
+    "MARK_EFFECT_USED",
+    "MOVE_BATTLE_BASE"
+  ],
+  "SD04-008:strategic-retreat-zemo": [
+    "MOVE_TO_BASE"
+  ],
+  "SD04-009:strategic-retreat-captain": [
+    "MOVE_TO_BASE",
+    "PLACE_FIELD"
+  ],
+  "SD04-011:underground-voice": [
+    "ADD_MODIFIER",
+    "MARK_EFFECT_USED"
+  ],
+  "SD04-014:fair-justice": [
+    "SWAP_POSITIONS"
+  ],
+  "SD04-015:quantum-gate": [
+    "BANISH",
+    "MOVE_BATTLE_BASE"
+  ],
+  "SD04-017:hit-and-run": [
+    "ADD_MODIFIER"
+  ],
+  "SD04-018:run-and-search-discard": [
+    "DISCARD"
+  ],
+  "SD04-018:run-and-search-draw": [
+    "DRAW"
+  ],
+  "SD05-001:nine-realms": [
+    "ADD_MODIFIER"
+  ],
+  "SD05-001:nine-realms-bonus": [
+    "DRAW"
+  ],
+  "SD05-002:guardian-of-cosmos": [
+    "BANISH",
+    "MARK_EFFECT_USED"
+  ],
+  "SD05-003:guardian-of-earth": [
+    "DISCARD",
+    "MARK_EFFECT_USED"
+  ],
+  "SD05-003:guardian-of-earth-place": [
+    "PLACE_FIELD"
+  ],
+  "SD05-004:astral-return": [
+    "DISCARD_DECK_TOP"
+  ],
+  "SD05-004:astral-return-place": [
+    "PLACE_FIELD",
+    "RETREAT"
+  ],
+  "SD05-005:einherjar-rebirth": [
+    "REVEAL"
+  ],
+  "SD05-005:einherjar-rebirth-place": [
+    "DISCARD",
+    "PLACE_FIELD"
+  ],
+  "SD05-006:einherjar-guide": [
+    "DISCARD",
+    "MOVE_TO_HAND"
+  ],
+  "SD05-007:elegant-choice": [
+    "DISCARD",
+    "MARK_EFFECT_USED"
+  ],
+  "SD05-008:sanctum-guardian": [
+    "MARK_EFFECT_USED",
+    "MOVE_TO_DECK_BOTTOM"
+  ],
+  "SD05-009:mystic-reversal": [
+    "DISCARD_DECK_TOP"
+  ],
+  "SD05-009:mystic-reversal-retreat": [
+    "RETREAT"
+  ],
+  "SD05-010:banishing-judgment": [
+    "DISCARD_DECK_TOP",
+    "MOVE_BATTLE_BASE"
+  ],
+  "SD05-011:exile-judgment": [
+    "DISCARD",
+    "MOVE_BATTLE_BASE"
+  ],
+  "SD05-012:shield-of-asgard": [
+    "MOVE_TO_DECK_TOP",
+    "REVEAL"
+  ],
+  "SD05-013:einherjar-blessing": [
+    "ADD_MODIFIER",
+    "DISCARD",
+    "MARK_EFFECT_USED"
+  ],
+  "SD05-014:banishing-bifrost": [
+    "DISCARD",
+    "MARK_EFFECT_USED",
+    "MOVE_BATTLE_BASE"
+  ],
+  "SD05-015:annihilating-bifrost": [
+    "ADD_MODIFIER",
+    "DISCARD",
+    "MARK_EFFECT_USED"
+  ],
+  "SD05-016:executioner-attach": [
+    "ATTACH"
+  ],
+  "SD05-016:nine-realms-executioner": [
+    "DISCARD_DECK_TOP"
+  ],
+  "SD05-017:reborn-from-hell": [
+    "PLACE_FIELD"
+  ],
+  "SD05-018:animate-dead": [
+    "PLACE_FIELD"
+  ],
+  "SD06-001:genius-burden": [
+    "BANISH",
+    "RETREAT"
+  ],
+  "SD06-002:peerless-blade": [
+    "BANISH",
+    "RETREAT"
+  ],
+  "SD06-003:peerless-spear": [
+    "BANISH",
+    "RETREAT"
+  ],
+  "SD06-004:black-tongue": [
+    "ADD_MODIFIER",
+    "BANISH"
+  ],
+  "SD06-005:amass-cosmos": [
+    "ADD_MODIFIER",
+    "BANISH"
+  ],
+  "SD06-006:shaping-axe": [
+    "ADD_MODIFIER",
+    "BANISH"
+  ],
+  "SD06-007:super-hunter": [
+    "BANISH"
+  ],
+  "SD06-008:psychokinesis-spike": [
+    "ADD_MODIFIER",
+    "BANISH",
+    "MARK_EFFECT_USED"
+  ],
+  "SD06-009:drain-cosmos": [
+    "BANISH",
+    "DRAW"
+  ],
+  "SD06-010:red-eyes": [
+    "BANISH",
+    "RETURN_TO_HAND"
+  ],
+  "SD06-011:swarming-assault": [
+    "ADD_MODIFIER",
+    "DISCARD_DECK_TOP"
+  ],
+  "SD06-012:giant-crash": [
+    "DISCARD_DECK_TOP",
+    "MOVE_BATTLE_BASE"
+  ],
+  "SD06-014:to-the-rescue-discard": [
+    "DISCARD"
+  ],
+  "SD06-014:to-the-rescue-draw": [
+    "DRAW"
+  ],
+  "SD06-015:reversal-energy": [
+    "ADD_MODIFIER",
+    "MOVE_TO_DECK_BOTTOM"
+  ],
+  "SD06-016:interstellar-commander": [
+    "PLACE_FIELD"
+  ],
+  "SD06-017:seek-alliances": [
+    "DISCARD_DECK_TOP"
+  ],
+  "SD06-017:seek-alliances-return": [
+    "RETURN_TO_HAND"
+  ],
+  "SD06-018:arcane-explosion": [
+    "DISCARD_DECK_TOP",
+    "RETREAT"
+  ],
+  "SP01-001:spider-nemesis-carnage-pressure": [
+    "ADD_MODIFIER"
+  ],
+  "SP01-001:spider-nemesis-carnage-return": [
+    "ATTACH",
+    "DISCARD"
+  ],
+  "SP01-002:spider-nemesis-mysterio-illusion": [
+    "MARK_EFFECT_USED",
+    "PLACE_FIELD",
+    "REVEAL"
+  ],
+  "SP01-003:phoenix-host-arrival": [
+    "FORBID_SUMMON_PAYMENT",
+    "MOVE_TO_DECK_BOTTOM",
+    "RETREAT"
+  ],
+  "SP01-003:phoenix-host-return": [
+    "PLACE_FIELD",
+    "RETREAT"
+  ],
+  "SP01-004:top-assassin-elektra-arrival": [
+    "BANISH",
+    "PLACE_FIELD"
+  ],
+  "SP01-004:top-assassin-elektra-legacy": [
+    "ADD_MODIFIER"
+  ],
+  "SP01-005:endgame-iron-man-arrival": [
+    "PLACE_FIELD",
+    "RETREAT"
+  ],
+  "SP01-006:spider-nemesis-red-goblin": [
+    "BANISH",
+    "MARK_EFFECT_USED"
+  ],
+  "SP01-007:spider-companion-flower-web-boost": [
+    "ADD_MODIFIER",
+    "MARK_EFFECT_USED",
+    "RETREAT"
+  ],
+  "SP01-008:spider-companion-silver-sable-draw": [
+    "DRAW",
+    "MARK_EFFECT_USED",
+    "RETREAT"
+  ],
+  "SP01-009:spider-ally-black-panther-mill": [
+    "DISCARD_DECK_TOP"
+  ],
+  "SP01-009:spider-ally-black-panther-rebind": [
+    "ATTACH",
+    "MARK_EFFECT_USED"
+  ],
+  "SP01-010:spider-ally-jessica-cover": [
+    "MOVE_TO_BASE"
+  ],
+  "SP01-010:spider-ally-jessica-random-reveal": [
+    "MARK_EFFECT_USED",
+    "REVEAL_RANDOM_HAND"
+  ],
+  "SP01-011:killing-intent-hulk": [
+    "ADD_MODIFIER",
+    "DISCARD",
+    "MARK_EFFECT_USED"
+  ],
+  "SP01-012:spider-ally-magik": [
+    "BANISH",
+    "MARK_EFFECT_USED",
+    "RETREAT"
+  ],
+  "SP01-014:shadow-rescue-covered-return": [
+    "DISCARD",
+    "RETURN_TO_HAND"
+  ],
+  "SP01-014:shadow-rescue-follow-retreat": [
+    "MOVE_TO_BASE"
+  ],
+  "SP01-015:destiny-pull-attack-mill": [
+    "BANISH_DECK_TOP"
+  ],
+  "SP01-015:destiny-pull-web-placement-mill": [
+    "BANISH_DECK_TOP"
+  ],
+  "SP01-016:spider-ally-luke-cage": [
+    "ADD_MODIFIER",
+    "MARK_EFFECT_USED"
+  ],
+  "SP01-019:spider-companion-silver-sable-flank": [
+    "MARK_EFFECT_USED",
+    "RETREAT"
+  ],
+  "SP01-020:spider-nemesis-tarantula-cover": [
+    "COVER",
+    "MARK_EFFECT_USED"
+  ],
+  "SP01-021:web-of-destiny-attach": [
+    "ATTACH",
+    "MARK_EFFECT_USED"
+  ],
+  "SP01-021:web-of-destiny-return": [
+    "MOVE_TO_BASE"
+  ],
+  "SP01-022:phantom-strike-attach-combo": [
+    "GRANT_KEYWORD"
+  ],
+  "SP01-022:phantom-strike-victory-swap": [
+    "GRANT_KEYWORD",
+    "SWAP_POSITIONS"
+  ],
+  "SP01-023:spider-nemesis-venom-boost": [
+    "ADD_MODIFIER",
+    "BANISH",
+    "MARK_EFFECT_USED"
+  ],
+  "SP01-023:spider-nemesis-venom-knull": [
+    "RETREAT"
+  ],
+  "SP01-024:mecha-pilot-penny-attach": [
+    "ATTACH"
+  ],
+  "SP01-024:mecha-pilot-penny-return": [
+    "PLACE_FIELD"
+  ],
+  "SP01-025:gunfire-negotiation-attack-banish": [
+    "BANISH_DECK_TOP"
+  ],
+  "SP01-025:gunfire-negotiation-summon-search": [
+    "BANISH",
+    "MOVE_TO_HAND",
+    "REVEAL"
+  ],
+  "SP01-026:watch-beloved-attachment-swap": [
+    "MARK_EFFECT_USED",
+    "SWAP_POSITIONS"
+  ],
+  "SP01-026:watch-beloved-hand-swap": [
+    "ADD_MODIFIER",
+    "SWAP_POSITIONS"
+  ],
+  "SP01-027:symbiote-suit-detach": [
+    "DETACH"
+  ],
+  "SP01-028:web-warrior-ultimate-return": [
+    "PLACE_FIELD"
+  ],
+  "SP01-029:spider-mecha-attach": [
+    "ADD_MODIFIER",
+    "ATTACH",
+    "MARK_EFFECT_USED"
+  ],
+  "SP01-030:multiverse-invitation-action-draw": [
+    "BANISH",
+    "DRAW",
+    "MARK_EFFECT_USED"
+  ],
+  "SP01-030:multiverse-invitation-attach-draw": [
+    "BANISH",
+    "DRAW"
+  ],
+  "SP01-031:stand-righteous-defeat-banish": [
+    "BANISH_DECK_TOP"
+  ],
+  "SP01-031:stand-righteous-void-return": [
+    "PLACE_FIELD"
+  ],
+  "SP01-032:alliance-leader-void-draw": [
+    "BANISH_DECK_TOP",
+    "DRAW"
+  ],
+  "SP01-034:ultimate-mode-clear-attachments": [
+    "RETREAT"
+  ],
+  "SP01-034:ultimate-mode-response-boost": [
+    "ADD_MODIFIER",
+    "BANISH",
+    "MARK_EFFECT_USED"
+  ],
+  "SP01-035:destiny-mirror-prowler": [
+    "BANISH",
+    "PLACE_FIELD"
+  ],
+  "SP01-036:spider-sense-return-yellow": [
+    "BANISH",
+    "MARK_EFFECT_USED",
+    "RETURN_TO_HAND"
+  ],
+  "SP01-037:spider-mentor-woman-return": [
+    "MOVE_TO_BASE"
+  ],
+  "SP01-038:spider-nemesis-boomerang": [
+    "ADD_MODIFIER",
+    "MARK_EFFECT_USED",
+    "RETREAT"
+  ],
+  "SP01-038:spider-nemesis-boomerang-draw": [
+    "DRAW"
+  ],
+  "SP01-039:consciousness-spore-ultron": [
+    "MOVE_TO_BASE",
+    "PLACE_FIELD"
+  ],
+  "SP01-040:suppression-device-hulk": [
+    "ADD_MODIFIER",
+    "BANISH",
+    "PLACE_FIELD"
+  ],
+  "SP01-041:spider-nemesis-octopus-victory": [
+    "BANISH",
+    "MOVE_BATTLE_BASE"
+  ],
+  "SP01-042:spider-nemesis-green-goblin-bottom-banish": [
+    "BANISH",
+    "MARK_EFFECT_USED"
+  ],
+  "SP01-042:spider-nemesis-green-goblin-infiltrate": [
+    "BANISH_DECK_TOP",
+    "DRAW",
+    "MARK_EFFECT_USED",
+    "MOVE_TO_BASE"
+  ],
+  "SP01-043:spider-nemesis-kingpin": [
+    "DISCARD",
+    "MARK_EFFECT_USED",
+    "PLACE_FIELD"
+  ],
+  "SP01-044:spider-nemesis-electro-arrival": [
+    "ADD_MODIFIER",
+    "COVER"
+  ],
+  "SP01-046:chaos-entropy-arrival": [
+    "ADD_MODIFIER",
+    "BANISH"
+  ],
+  "SP01-047:symbiote-god-knull-arrival": [
+    "ATTACH",
+    "PLACE_FIELD"
+  ],
+  "SP01-047:symbiote-god-knull-copy": [
+    "GRANT_COPIED_EFFECTS",
+    "MARK_EFFECT_USED"
+  ],
+  "SP01-048:spider-ally-daredevil-draw": [
+    "DRAW",
+    "MARK_EFFECT_USED",
+    "RETREAT"
+  ],
+  "SP01-049:spider-ally-harry-balance": [
+    "DISCARD",
+    "DRAW",
+    "MARK_EFFECT_USED"
+  ],
+  "SP01-050:spider-nemesis-devour-summon": [
+    "ATTACH",
+    "PLACE_FIELD"
+  ],
+  "SP01-053:spider-nemesis-riot-attach": [
+    "ATTACH",
+    "DISCARD"
+  ],
+  "SP01-054:spider-nemesis-lash-banish": [
+    "BANISH"
+  ],
+  "SP01-054:spider-nemesis-lash-move": [
+    "ADD_MODIFIER"
+  ],
+  "SP01-055:spider-nemesis-vulture-attach": [
+    "ATTACH"
+  ],
+  "SP01-055:spider-nemesis-vulture-move": [
+    "DISCARD",
+    "MARK_EFFECT_USED"
+  ],
+  "SP01-056:spider-nemesis-rhino-move": [
+    "MARK_EFFECT_USED",
+    "RETREAT_RANDOM_BASE_COVERED"
+  ],
+  "SP01-057:burn-loot-hand": [
+    "DISCARD",
+    "RETREAT"
+  ],
+  "SP01-058:spider-nemesis-tombstone-flanks": [
+    "ADD_MODIFIER",
+    "DISCARD",
+    "MARK_EFFECT_USED"
+  ],
+  "SP01-059:genetic-backlash-attach": [
+    "ADD_MODIFIER",
+    "ATTACH"
+  ],
+  "SP01-059:genetic-backlash-end-banish": [
+    "BANISH"
+  ],
+  "SP01-060:spider-nemesis-lizard-move": [
+    "MARK_EFFECT_USED",
+    "MOVE_TO_BASE",
+    "REVEAL"
+  ],
+  "SP01-061:spider-nemesis-negative-hand-arrival": [
+    "COVER",
+    "FLIP_BASE_FACE_UP",
+    "PLACE_FIELD"
+  ],
+  "SP01-061:spider-nemesis-negative-payment-lock": [
+    "FORBID_HIGH_LEVEL_SUMMON_PAYMENT"
+  ],
+  "SP01-062:hell-lord-mephisto-banish-draw": [
+    "BANISH",
+    "DRAW",
+    "MARK_EFFECT_USED"
+  ],
+  "SP01-062:hell-lord-mephisto-place": [
+    "PLACE_FIELD"
+  ],
+  "SP01-063:spider-companion-black-cat-arrival": [
+    "PLACE_FIELD"
+  ],
+  "SP01-063:spider-companion-black-cat-random-cover": [
+    "COVER_RANDOM_HAND"
+  ],
+  "SP01-064:dual-destiny-action-swap": [
+    "GRANT_KEYWORD",
+    "MARK_EFFECT_USED",
+    "SWAP_POSITIONS"
+  ],
+  "SP01-064:dual-destiny-turn-swap": [
+    "GRANT_KEYWORD",
+    "MARK_EFFECT_USED",
+    "SWAP_POSITIONS"
+  ],
+  "SP01-066:multiverse-repair-strange": [
+    "DISCARD",
+    "MARK_EFFECT_USED",
+    "PLACE_FIELD"
+  ],
+  "SP01-067:spider-ally-anti-venom-attach": [
+    "ATTACH"
+  ],
+  "SP01-068:responsibility-inheritance-attach": [
+    "COVER",
+    "MOVE_BATTLE_BASE"
+  ],
+  "SP01-068:responsibility-inheritance-defeat": [
+    "ATTACH"
+  ],
+  "SP01-069:spider-companion-mary-jane": [
+    "ADD_MODIFIER",
+    "COVER",
+    "MARK_EFFECT_USED"
+  ],
+  "SP01-070:multiverse-sense-attach-mill": [
+    "DISCARD_DECK_TOP"
+  ],
+  "SP01-070:multiverse-sense-void-return": [
+    "BANISH",
+    "PLACE_FIELD"
+  ],
+  "SP01-071:venom-2099-response-attach": [
+    "ADD_MODIFIER",
+    "ATTACH"
+  ],
+  "SP01-071:venom-2099-retaliation": [
+    "ADD_MODIFIER"
+  ],
+  "SP01-072:top-hater-jameson-move": [
+    "DRAW",
+    "MARK_EFFECT_USED",
+    "MOVE_BATTLE_BASE"
+  ],
+  "SP01-074:endgame-blip-action": [
+    "DISCARD",
+    "MARK_EFFECT_USED",
+    "RETREAT_RANDOM_BASE_COVERED"
+  ],
+  "SP01-074:endgame-blip-attach": [
+    "DISCARD_DECK_TOP"
+  ],
+  "SP01-075:spider-nemesis-jackal-banish": [
+    "BANISH",
+    "MARK_EFFECT_USED"
+  ],
+  "SP01-075:spider-nemesis-jackal-place": [
+    "PLACE_FIELD"
+  ],
+  "SP01-076:spider-nemesis-morbius-assault": [
+    "GRANT_KEYWORD"
+  ],
+  "SP01-076:spider-nemesis-morbius-return": [
+    "PLACE_FIELD",
+    "RETREAT"
+  ],
+  "SP01-077:multiverse-reversal-punk": [
+    "BANISH",
+    "DISCARD"
+  ],
+  "SP01-078:mind-harbor-may": [
+    "COVER",
+    "MARK_EFFECT_USED",
+    "MOVE_TO_BASE"
+  ],
+  "SP01-079:spider-companion-gwen-void": [
+    "ADD_MODIFIER"
+  ],
+  "SP01-080:spider-nemesis-shocker-base": [
+    "MOVE_BATTLE_BASE"
+  ],
+  "SP01-080:spider-nemesis-shocker-field": [
+    "MOVE_BATTLE_BASE"
+  ],
+  "TB01-001:battleworld-lord-banish": [
+    "BANISH"
+  ],
+  "TB01-001（金）:battleworld-lord-banish": [
+    "BANISH"
+  ],
+  "TB01-001（银）:battleworld-lord-banish": [
+    "BANISH"
+  ]
+}

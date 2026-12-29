@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { GmEditSchema, sandboxCaseLimit } from "./sandboxGm";
 
 export const PROTOCOL_VERSION_V2 = 2 as const;
 export const STATE_SCHEMA_VERSION_V2 = 1 as const;
@@ -7,6 +8,8 @@ export const EVENT_SCHEMA_VERSION_V2 = 1 as const;
 const IdSchemaV2 = z.string().min(1).max(160);
 export const DeckSelectionSchema = z.object({
   deckId: z.string().uuid().optional(),
+  wardrobeKey:z.string().min(1).max(120).optional(),
+  deckArt:z.array(IdSchemaV2).max(50).optional(),
   deck: z.array(IdSchemaV2).length(50).optional(),
   rushDeck: z.array(IdSchemaV2).length(9).optional(),
 }).refine(
@@ -185,7 +188,11 @@ export const GameCommandEnvelopeV2Schema = z.object({
 export const PRACTICE_LEVELS_V2 = ["easy", "standard", "advanced"] as const;
 export type PracticeLevelV2 = typeof PRACTICE_LEVELS_V2[number];
 const PracticeLevelSchema = z.enum(PRACTICE_LEVELS_V2);
+const practicePlayer = z.object({ name: z.string().min(1).max(24), deck: z.array(IdSchemaV2).length(50), rushDeck: z.array(IdSchemaV2).length(9) });
 const SandboxHistorySchema = z.object({
+  opening: z.object({ players: z.tuple([practicePlayer, practicePlayer]), openingOrder: z.enum(["choice","first","second","random"]).optional() }).optional(),
+  decks: z.array(z.array(z.object({ instanceId: IdSchemaV2, definitionId: IdSchemaV2 })).max(100)).length(2).optional(),
+  caseFile: z.string().max(sandboxCaseLimit).optional(),
   opponent: z.object({ level: PracticeLevelSchema, acting: z.boolean() }).optional(),
   undo: z.number().int().nonnegative(),
   redo: z.number().int().nonnegative(),
@@ -293,12 +300,47 @@ export const QueueStatusV2Schema = z.object({
   mode: z.enum(["casual", "ranked"]),
 });
 
-export const PrivateRoomCreatedV2Schema = z.object({
-  type: z.literal("PRIVATE_ROOM_CREATED_V2"),
-  protocolVersion: z.literal(PROTOCOL_VERSION_V2),
-  requestId: IdSchemaV2,
-  roomCode: z.string().min(4).max(12),
-});
+const RoomCode = z.string().regex(/^[A-F0-9]{6}$/);
+const RoomSettings = z.object({
+  opening: z.enum(["choice","random"]),
+  spectators: z.boolean(),
+}).strict();
+const AvatarId=z.string().max(64).regex(/^[a-zA-Z0-9-]+$/);
+const Member = z.object({ name:z.string(), avatar:AvatarId.optional(), ready:z.boolean(), connected:z.boolean() }).strict();
+const RoomState = z.object({
+  roomCode: RoomCode, seat: PlayerIndexSchemaV2, epoch: z.number().int().nonnegative(),
+  ownDeck:DeckSelectionSchema,
+  members: z.tuple([Member, Member.nullable()]), settings: RoomSettings, watchingEnabled: z.boolean(),
+}).strict();
+export type RoomStateV2 = z.infer<typeof RoomState>;
+export type RoomSettingsV2 = z.infer<typeof RoomSettings>;
+const RoomAction = z.discriminatedUnion("kind", [
+  z.object({ kind:z.literal("ready"), ready:z.boolean() }).strict(),
+  z.object({ kind:z.literal("deck"), deckSelection:DeckSelectionSchema }).strict(),
+  z.object({ kind:z.literal("settings"), settings:RoomSettings }).strict(),
+  z.object({ kind:z.literal("kick") }).strict(),
+  z.object({ kind:z.literal("resume") }).strict(),
+]);
+export type RoomActionV2 = z.infer<typeof RoomAction>;
+const PrivateRoomStateV2Schema = z.object({
+  type: z.literal("PRIVATE_ROOM_STATE_V2"), protocolVersion: z.literal(PROTOCOL_VERSION_V2),
+  requestId: IdSchemaV2.optional(), room: RoomState.nullable(),
+  reason:z.enum(["removed","closed","left"]).optional(),
+}).strict();
+
+const LiveTable = z.object({
+  matchId: IdSchemaV2, names:z.tuple([z.string(),z.string()]), avatars:z.tuple([AvatarId.nullable(),AvatarId.nullable()]).optional(), mode:z.enum(["casual","ranked"]),
+  viewers:z.number().int().nonnegative(),
+}).strict();
+export type LiveTableV2 = z.infer<typeof LiveTable>;
+const TablesV2Schema = z.object({
+  type:z.literal("LIVE_TABLES_V2"), protocolVersion:z.literal(PROTOCOL_VERSION_V2), requestId:IdSchemaV2,
+  tables:z.array(LiveTable).max(32), more:z.boolean(), enabled:z.boolean(),
+}).strict();
+const SpectatorsV2Schema = z.object({
+  type:z.literal("SPECTATORS_V2"), protocolVersion:z.literal(PROTOCOL_VERSION_V2),
+  matchId:IdSchemaV2, names:z.array(z.string()), avatars:z.array(AvatarId.nullable()).optional(),
+}).strict();
 
 export const OpponentConnectionV2Schema = z.object({
   type: z.literal("OPPONENT_CONNECTION_V2"),
@@ -362,9 +404,8 @@ export const PongV2Schema = z.object({
 
 const QueuePayloadV2Schema = z.object({
   requestId: IdSchemaV2,
-  playerName: z.string().trim().min(1).max(24),
   deckSelection: DeckSelectionSchema,
-});
+}).strict();
 
 const SandboxPlayerV2Schema = z.object({
   name: z.string().trim().min(1).max(24),
@@ -372,6 +413,10 @@ const SandboxPlayerV2Schema = z.object({
 });
 
 export const SandboxCommandPayloadV2Schema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("GM"), edit: GmEditSchema }).strict(),
+  z.object({ kind: z.literal("EXPORT_CASE") }).strict(),
+  z.object({ kind: z.literal("RETRY_REVIEW") }).strict(),
+  z.object({ kind: z.literal("IMPORT_CASE"), file: z.string().min(1).max(sandboxCaseLimit) }).strict(),
   z.object({ kind: z.literal("OPPONENT_STEP") }).strict(),
   z.object({ kind: z.literal("TAKE_OVER") }).strict(),
   z.object({ kind: z.literal("GAME"), actor: PlayerIndexSchemaV2, command: GameCommandV2Schema }),
@@ -400,7 +445,7 @@ export const SandboxCreatedV2Schema = z.object({
   journal: z.array(z.object({
     revision: z.number().int().nonnegative(),
     commandId: IdSchemaV2,
-    kind: z.enum(["GAME", "ATOMIC", "FINISH_MULLIGAN"]),
+    kind: z.enum(["GAME", "ATOMIC", "FINISH_MULLIGAN", "GM"]),
     label: z.string().max(160),
     accepted: z.boolean(),
     code: z.string().max(80).optional(),
@@ -434,8 +479,16 @@ export const ClientMessageV2Schema = z.discriminatedUnion("type", [
   QueuePayloadV2Schema.extend({
     type: z.literal("PRIVATE_ROOM_JOIN_V2"),
     protocolVersion: z.literal(PROTOCOL_VERSION_V2),
-    roomCode: z.string().trim().min(4).max(12),
+    roomCode: RoomCode,
   }),
+  z.object({
+    type:z.literal("PRIVATE_ROOM_ACTION_V2"), protocolVersion:z.literal(PROTOCOL_VERSION_V2),
+    requestId:IdSchemaV2, roomCode:RoomCode, epoch:z.number().int().nonnegative(), action:RoomAction,
+  }).strict(),
+  z.object({
+    type:z.literal("LIVE_TABLES_REQUEST_V2"), protocolVersion:z.literal(PROTOCOL_VERSION_V2),
+    requestId:IdSchemaV2, offset:z.number().int().min(0).max(1000000),
+  }).strict(),
   z.object({
     type: z.literal("REMATCH_V2"),
     protocolVersion: z.literal(PROTOCOL_VERSION_V2),
@@ -445,6 +498,12 @@ export const ClientMessageV2Schema = z.discriminatedUnion("type", [
     deckSelection: DeckSelectionSchema.optional(),
   }),
   GameCommandEnvelopeV2Schema.extend({ type: z.literal("GAME_COMMAND_V2") }),
+  z.object({
+    type: z.literal("SANDBOX_REVIEW_V2"),
+    protocolVersion: z.literal(PROTOCOL_VERSION_V2),
+    requestId: IdSchemaV2,
+    grant: z.string().uuid(),
+  }).strict(),
   z.object({
     type: z.literal("SANDBOX_CREATE_V2"),
     opponent: PracticeLevelSchema.optional(),
@@ -494,7 +553,7 @@ export const ClientMessageV2Schema = z.discriminatedUnion("type", [
     protocolVersion: z.literal(PROTOCOL_VERSION_V2),
     requestId: IdSchemaV2,
     matchId: IdSchemaV2,
-  }),
+  }).strict(),
   z.object({
     type: z.literal("OBSERVE_LEAVE_V2"),
     protocolVersion: z.literal(PROTOCOL_VERSION_V2),
@@ -516,7 +575,7 @@ export const ServerMessageV2Schema = z.discriminatedUnion("type", [
   ResumeOkV2Schema,
   ReadyV2Schema,
   QueueStatusV2Schema,
-  PrivateRoomCreatedV2Schema,
+  PrivateRoomStateV2Schema, TablesV2Schema, SpectatorsV2Schema,
   SandboxCreatedV2Schema,
   OpponentConnectionV2Schema,
   MatchEndedV2Schema,

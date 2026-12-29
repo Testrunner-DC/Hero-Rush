@@ -6,7 +6,7 @@ const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true });
 try {
   const players = [];
-  for (const [name, nickname] of [["preview", "Hero"], ["rival", "Rival"]]) {
+  for (const [name, nickname] of [["preview", "Admin"], ["rival", "Rival"]]) {
     const page = await browser.newPage({ locale: "zh-CN", serviceWorkers: "block" });
     page.setDefaultTimeout(10000);
     await page.route("**/*", r => new URL(r.request().url()).origin === origin ? r.continue() : r.abort());
@@ -16,8 +16,8 @@ try {
     page.on("response", r => {
       if (r.status() >= 400 && /\/(api|__preview)\//.test(r.url())) errors.push([r.status(), new URL(r.url()).pathname]);
     });
+    if (name==="rival") await page.addInitScript(()=>sessionStorage.setItem("hra:preview-user","rival"));
     await page.goto(origin + "/profile");
-    await page.locator('[data-preview-login="' + name + '"]').click();
     const menu = page.getByRole("button", { name: "账号菜单" });
     await menu.waitFor();
     await page.goto(origin + "/profile");
@@ -28,6 +28,7 @@ try {
     assert.ok((await response).ok());
     await menu.waitFor();
     await page.goto(origin + "/battle");
+    await page.getByRole("button", { name: "匹配", exact: true }).click();
     await page.getByRole("button", { name: "排位", exact: true }).click();
     await page.getByText("赛季排行榜", { exact: false }).first().waitFor();
     assert.ok(await page.getByRole("button", { name: "开始排位", exact: true }).isEnabled());

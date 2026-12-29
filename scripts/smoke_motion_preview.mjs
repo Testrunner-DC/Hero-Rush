@@ -102,7 +102,7 @@ try {
   assert.equal(await page.evaluate(() => localStorage.getItem("hero-rush:battle-feedback")), null);
   await page.unrouteAll({ behavior: "wait" });
   await page.goto(origin + "/settings");
-  const toggle = page.getByRole("switch", {name:"对战动效"});
+  const toggle = page.getByRole("switch", {name:"卡牌与对战动效"});
   await toggle.waitFor();
   assert.equal(await toggle.isChecked(), false);
   await toggle.click();

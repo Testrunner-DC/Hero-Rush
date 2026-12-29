@@ -247,11 +247,7 @@ describe("V2 M3 战斗主流程", () => {
     checkTargets(layout.state);
     const declared = command(layout.state, actor, { type: "DECLARE_ATTACK", attackerId, target: { kind: "breach", zone: "vanguard" } });
     if (!declared.ok) throw new Error(declared.message);
-    const summoned = command(declared.state, defender, { type: "SUMMON_CHARACTER", cardId: responseSummonId, destination: "vanguard" });
-    if (!summoned.ok) throw new Error(summoned.message);
-    const actorPassed = command(summoned.state, actor, { type: "PASS_PRIORITY" });
-    if (!actorPassed.ok) throw new Error(actorPassed.message);
-    const closed = command(actorPassed.state, defender, { type: "PASS_PRIORITY" }, false);
+    const closed = command(declared.state, defender, { type: "SUMMON_CHARACTER", cardId: responseSummonId, destination: "vanguard" });
 
     expect(closed.ok).toBe(true);
     if (!closed.ok) return;
@@ -349,11 +345,7 @@ describe("V2 M3 战斗主流程", () => {
     if (!layout.ok) throw new Error(layout.message);
     const declared = command(layout.state, actor, { type: "DECLARE_ATTACK", attackerId, target: { kind: "breach", zone: "vanguard" } });
     if (!declared.ok) throw new Error(declared.message);
-    const summoned = command(declared.state, defender, { type: "SUMMON_CHARACTER", cardId: responseSummonId, destination: "vanguard" });
-    if (!summoned.ok) throw new Error(summoned.message);
-    const actorPassed = command(summoned.state, actor, { type: "PASS_PRIORITY" });
-    if (!actorPassed.ok) throw new Error(actorPassed.message);
-    const closed = command(actorPassed.state, defender, { type: "PASS_PRIORITY" }, false);
+    const closed = command(declared.state, defender, { type: "SUMMON_CHARACTER", cardId: responseSummonId, destination: "vanguard" });
     expect(closed.ok).toBe(true);
     if (!closed.ok) return;
     expect(closed.state.flow).toEqual({ kind: "BATTLE_TARGET", actor, attackerId });
@@ -621,15 +613,10 @@ describe("V2 M3 战斗主流程", () => {
     });
     if (!activated.ok) throw new Error(activated.message);
     expect(activated.state.players[defender].field.vanguard).toEqual([]);
-    const pass1 = command(activated.state, actor, { type: "PASS_PRIORITY" });
-    if (!pass1.ok) throw new Error(pass1.message);
-    const pass2 = command(pass1.state, defender, { type: "PASS_PRIORITY" });
-    expect(pass2.ok).toBe(true);
-    if (!pass2.ok) return;
-    expect(pass2.state.flow).toEqual({ kind: "BATTLE_TARGET", actor, attackerId });
-    expect(pass2.events).toContainEqual({ type: "ATTACK_TARGET_INVALIDATED", actor, attackerId, canReselect: true });
-    const restored = JSON.parse(JSON.stringify(pass2.state)) as GameStateV2;
-    expect(hashStateV2(restored)).toBe(hashStateV2(pass2.state));
+    expect(activated.state.flow).toEqual({ kind: "BATTLE_TARGET", actor, attackerId });
+    expect(activated.events).toContainEqual({ type: "ATTACK_TARGET_INVALIDATED", actor, attackerId, canReselect: true });
+    const restored = JSON.parse(JSON.stringify(activated.state)) as GameStateV2;
+    expect(hashStateV2(restored)).toBe(hashStateV2(activated.state));
     const actorView = projectBattleViewV2(restored, actor, hashStateV2(restored));
     const defenderView = projectBattleViewV2(restored, defender, hashStateV2(restored));
     expect(actorView.availableActions).toEqual(["DECLARE_ATTACK"]);
@@ -641,7 +628,7 @@ describe("V2 M3 战斗主流程", () => {
     expect(actorView.players[defender].hand).toEqual([]);
     expect(defenderView.players[actor].hand).toEqual([]);
     expect(validateStateInvariantsV2(restored)).toEqual([]);
-    const reselected = command(pass2.state, actor, {
+    const reselected = command(activated.state, actor, {
       type: "DECLARE_ATTACK",
       attackerId,
       target: { kind: "breach", zone: "vanguard" },
@@ -675,13 +662,8 @@ describe("V2 M3 战斗主流程", () => {
     const activated = command(declared.state, defender, { type: "ACTIVATE_EFFECT", sourceCardId: effectSource, effectId: "move-target-out-of-range" });
     if (!activated.ok) throw new Error(activated.message);
     expect(activated.state.players[defender].field.rear).toEqual([targetId]);
-    const pass1 = command(activated.state, actor, { type: "PASS_PRIORITY" });
-    if (!pass1.ok) throw new Error(pass1.message);
-    const pass2 = command(pass1.state, defender, { type: "PASS_PRIORITY" });
-    expect(pass2.ok).toBe(true);
-    if (!pass2.ok) return;
-    expect(pass2.state.flow).toEqual({ kind: "BATTLE_TARGET", actor, attackerId });
-    expect(pass2.events).toContainEqual({ type: "ATTACK_TARGET_INVALIDATED", actor, attackerId, canReselect: true });
+    expect(activated.state.flow).toEqual({ kind: "BATTLE_TARGET", actor, attackerId });
+    expect(activated.events).toContainEqual({ type: "ATTACK_TARGET_INVALIDATED", actor, attackerId, canReselect: true });
   });
 
   it("应对使攻击者撤退后取消该次攻击且不能重选", () => {
@@ -705,13 +687,8 @@ describe("V2 M3 战斗主流程", () => {
     if (!declared.ok) throw new Error(declared.message);
     const activated = command(declared.state, defender, { type: "ACTIVATE_EFFECT", sourceCardId: effectSource, effectId: "retreat-attacker" });
     if (!activated.ok) throw new Error(activated.message);
-    const pass1 = command(activated.state, actor, { type: "PASS_PRIORITY" });
-    if (!pass1.ok) throw new Error(pass1.message);
-    const pass2 = command(pass1.state, defender, { type: "PASS_PRIORITY" }, false);
-    expect(pass2.ok).toBe(true);
-    if (!pass2.ok) return;
-    expect(pass2.state.flow.kind).toBe("BATTLE_NEXT");
-    expect(pass2.events).toContainEqual({ type: "ATTACK_TARGET_INVALIDATED", actor, attackerId, canReselect: false });
+    expect(activated.state.flow.kind).toBe("TURN_RESPONSE");
+    expect(activated.events).toContainEqual({ type: "ATTACK_TARGET_INVALIDATED", actor, attackerId, canReselect: false });
   });
 
   it("应对把攻击者 R 降为 0 后取消该次攻击且不能重选", () => {
@@ -739,13 +716,8 @@ describe("V2 M3 战斗主流程", () => {
     if (!declared.ok) throw new Error(declared.message);
     const activated = command(declared.state, defender, { type: "ACTIVATE_EFFECT", sourceCardId: effectSource, effectId: "set-attacker-range-zero" });
     if (!activated.ok) throw new Error(activated.message);
-    const pass1 = command(activated.state, actor, { type: "PASS_PRIORITY" });
-    if (!pass1.ok) throw new Error(pass1.message);
-    const pass2 = command(pass1.state, defender, { type: "PASS_PRIORITY" }, false);
-    expect(pass2.ok).toBe(true);
-    if (!pass2.ok) return;
-    expect(pass2.state.flow.kind).toBe("BATTLE_NEXT");
-    expect(pass2.events).toContainEqual({ type: "ATTACK_TARGET_INVALIDATED", actor, attackerId, canReselect: false });
+    expect(activated.state.flow.kind).toBe("TURN_RESPONSE");
+    expect(activated.events).toContainEqual({ type: "ATTACK_TARGET_INVALIDATED", actor, attackerId, canReselect: false });
   });
 
   it("放弃攻击机会同样消耗机会，并进入独立回合应对", () => {

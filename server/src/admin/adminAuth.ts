@@ -2,7 +2,9 @@ import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 
 const SESSION_TTL_MS = 8 * 60 * 60_000;
 
+export type StaffRole = "owner" | "support" | "referee" | "effects" | "operations";
 interface AdminSession {
+  role: StaffRole;
   username: string;
   expiresAt: number;
 }
@@ -22,21 +24,35 @@ function verifyScryptPassword(password: string, encoded: string): boolean {
 }
 
 export class AdminAuthService {
+  private readonly staff = new Map<string,{role:StaffRole; hash:string}>();
   private readonly username = process.env.ADMIN_USERNAME ?? "";
   private readonly passwordScrypt = process.env.ADMIN_PASSWORD_SCRYPT ?? "";
   private readonly sessions = new Map<string, AdminSession>();
 
+  constructor() {
+    for (const role of ["support","referee","effects","operations"] as const) {
+      const prefix = "ADMIN_" + role.toUpperCase();
+      const user = process.env[prefix + "_USERNAME"];
+      const hash = process.env[prefix + "_PASSWORD_SCRYPT"];
+      if (!user && !hash) continue;
+      if (!user || !hash || !/^[a-z0-9_-]{2,48}$/i.test(user) || user === this.username || this.staff.has(user)
+          || !/^[^:]+:[a-f0-9]{64}$/i.test(hash)) throw Error("管理员分角色配置无效或重复：" + role);
+      this.staff.set(user,{role,hash});
+    }
+  }
+
   get configured(): boolean {
-    return Boolean(this.username && this.passwordScrypt);
+    return Boolean((this.username && this.passwordScrypt) || this.staff.size);
   }
 
   login(username: string, password: string): AdminLoginResult | null {
-    if (!this.configured || username !== this.username || !verifyScryptPassword(password, this.passwordScrypt)) return null;
+    const entry = username && username === this.username ? {role:"owner" as const,hash:this.passwordScrypt} : this.staff.get(username);
+    if (!entry || !verifyScryptPassword(password, entry.hash)) return null;
     this.prune();
     const token = randomBytes(32).toString("base64url");
     const expiresAt = Date.now() + SESSION_TTL_MS;
-    this.sessions.set(token, { username: this.username, expiresAt });
-    return { token, username: this.username, expiresAt };
+    this.sessions.set(token, { username, expiresAt, role:entry.role });
+    return { token, username, expiresAt };
   }
 
   authorize(header: string | undefined): AdminSession | null {

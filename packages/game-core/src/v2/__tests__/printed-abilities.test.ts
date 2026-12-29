@@ -1,10 +1,11 @@
+import { createScenarioRoster } from "./scenarioRoster";
 import { effectNumberV2 } from "../cards/reprints";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { Card, CardDatabase } from "../../types/card";
 import {
   applyAtomicOperationsV2, CARD_IMPLEMENTATIONS_V2, collectTriggeredEffectsV2,
-  createGameV2, hashStateV2, printedAbilitiesV2, projectBattleViewV2,
+  hashStateV2, printedAbilitiesV2, projectBattleViewV2,
 } from "../index";
 
 const catalog = JSON.parse(readFileSync(new URL("../../../../../public/cards.json", import.meta.url), "utf8")) as CardDatabase;
@@ -16,7 +17,7 @@ function match(definitions: readonly Card[]) {
     "SP01-065", "SD01-012", "TB01-001", "SD04-004", "SP01-031", "SP01-052"];
   const mainDeck = [...new Set([...samples, ...byNumber.keys()])].slice(0, 50).map((no) => byNumber.get(no)!.id);
   const rushDeck = catalog.cards.filter((card) => card.card_type === 2).slice(0, 9).map((card) => card.id);
-  return createGameV2({
+  return createScenarioRoster({
     matchId: "printed-abilities", seed: "same-seed", cardDefinitions: definitions,
     players: [{ name: "A", mainDeck, rushDeck }, { name: "B", mainDeck, rushDeck }],
   });

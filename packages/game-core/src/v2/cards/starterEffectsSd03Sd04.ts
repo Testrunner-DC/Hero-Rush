@@ -69,7 +69,7 @@ const definitions: EffectDefinitionV2[] = [
     cardNo: "SD03-006", effectId: "grappling-arrow", label: "牵引箭",
     contract: { cost: "resolution-first:discard-top-two", target: "controller", resolution: "draw-one-after-discard", duration: "instant" },
     activation: "action", usage: "turn_once", sourceZones: ["field"], ruleRefs: ["301.13", "301.32", "304.2", "305.6"],
-    canActivate: (s, a, source) => usedCount(s, source, "grappling-arrow") === 0 && s.players[a].deck.length >= 3,
+    canActivate: (s, a, source) => usedCount(s, source, "grappling-arrow") === 0 && s.players[a].deck.length >= 2,
     buildOperations: (s, a, source) => ifSuccessful({ kind: "DISCARD_DECK_TOP", actor: a, count: 2 }, { kind: "DRAW", actor: a, count: 1, sourceCardId: source }, markUse(s, source, "grappling-arrow"))
   },
   {
@@ -77,7 +77,8 @@ const definitions: EffectDefinitionV2[] = [
     contract: { cost: "resolution-first:banish-self-on-field", target: "own-top-three", resolution: "cover-three-in-base-after-banish", duration: "instant" },
     trigger: "BATTLE_BASE_MOVED", sourceZones: ["field", "base"], optional: true, ruleRefs: ["301.14", "301.20", "301.23", "301.32", "304.1"],
     eventFilter: (_s, _a, source, c) => eventOf(c, "BATTLE_BASE_MOVED")?.cardId === source,
-    condition: (s, a, source) => coverableDeckCount(s, a, source) >= 3,
+    // 301.38: only the source must still be a character on our field at resolution.
+    condition: (s, a, source) => faceUpRoles(s, a).includes(source),
     buildOperations: (s, a, source) => banishSelfThen(source, ...coverDeckTop(s, a, 3, { leavingBase: source })),
   },
   {

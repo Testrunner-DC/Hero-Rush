@@ -28,6 +28,15 @@ export type ReceiverEventV2 = GameEventV2 | Omit<Deployment, "cardId"> | Without
 
 // A reveal grants knowledge of a print, not a handle on its hand, deck or
 // face-down position. Rebuild both levels instead of spreading the payload.
+export function dressEvent(event:GameEventV2,state:GameStateV2):GameEventV2{
+  const print=(id:string,base:string)=>{
+    const c=state.cards?.[id];
+    return c?.definitionId===base?c.artworkId??base:base;
+  };
+  if(event.type==="EFFECT_PRESENTED")return {...event,definitionId:print(event.sourceCardId,event.definitionId)};
+  if(event.type==="CARDS_REVEALED")return {...event,cards:event.cards.map(c=>({...c,definitionId:print(c.instanceId,c.definitionId)}))};
+  return event;
+}
 function facesOnly(event: Reveal): Faces {
   return {
     type: event.type, ...(event.presentationOnly ? { presentationOnly: true } : {}),
@@ -99,7 +108,8 @@ function hiddenFromOtherSeat(player: GameStateV2["players"][number]): Hidden {
 export function publicReplayEventsV2(events: readonly GameEventV2[], state?: GameStateV2): ReceiverEventV2[] {
   const hidden = state ? state.players.map(hiddenFromOtherSeat) : [];
   const privateId: Hidden = id => !state || hidden.some(check => check(id));
-  return events.filter(event => PUBLIC_REPLAY_EVENT_TYPES.has(event.type)).map(event => {
+  return events.filter(event => PUBLIC_REPLAY_EVENT_TYPES.has(event.type)).map(raw => {
+    const event=state?dressEvent(raw,state):raw;
     if (event.type === "BASE_DEPLOYED") return publicDeployment(event);
     if (event.type === "CARDS_REVEALED") return facesOnly(event);
     const safe = maskReferences(event, privateId);
@@ -116,7 +126,8 @@ export function publicReplayEventsV2(events: readonly GameEventV2[], state?: Gam
 export function playerEventsV2(events: readonly GameEventV2[], seat: PlayerIndex, state: GameStateV2): ReceiverEventV2[] {
   const visible: ReceiverEventV2[] = [];
   const hidden = hiddenFromOtherSeat(state.players[seat === 0 ? 1 : 0]);
-  for (const event of events) {
+  for (const raw of events) {
+    const event=dressEvent(raw,state);
     switch (event.type) {
       case "CARDS_REVEALED":
         visible.push(facesOnly(event));

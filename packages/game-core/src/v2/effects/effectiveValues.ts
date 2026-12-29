@@ -96,8 +96,8 @@ function resolveValue(
   }
 }
 
-export function traceValueV2(state: GameStateV2, id: string, type: Stat) {
-  const trace: ValueTrace = { replacements: [], additions: [] };
+export function traceValueV2(state: GameStateV2, id: string, type: Stat, onActiveAddition?: ValueTrace["onActiveAddition"]) {
+  const trace: ValueTrace = { replacements: [], additions: [], onActiveAddition };
   resolveValue(state, id, type, trace);
   return trace;
 }

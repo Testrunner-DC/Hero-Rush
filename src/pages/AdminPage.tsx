@@ -1,3 +1,9 @@
+import AccessPanel from "../components/admin/AccessPanel";
+import MatchArchive from "../components/admin/MatchArchive";
+import Analytics from "../components/admin/Analytics";
+import Tournaments from "../components/Tournaments";
+import RankReview from "../components/battle-v2/RankReview";
+import EffectReviewPanel from "../components/review/EffectReviewPanel";
 import "../design/workspace.css";
 import { useCallback, useEffect, useState } from "react";
 import { useLocale } from "../i18n/locale";
@@ -16,7 +22,8 @@ export default function AdminPage() {
   const refresh = useCallback(async () => {
     setLoading(true); setError(null);
     try {
-      const [nextOverview, nextOperations] = await Promise.all([loadAdminOverview(), loadAdminOperations()]);
+      const nextOverview = await loadAdminOverview();
+      const nextOperations = ["owner","operations"].includes(nextOverview.role) ? await loadAdminOperations() : null;
       setOverview(nextOverview); setOperations(nextOperations);
     }
     catch (reason) { setOverview(null); setOperations(null); setError(reason instanceof Error ? reason.message : "后台读取失败"); }
@@ -41,11 +48,13 @@ export default function AdminPage() {
 
           <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><Metric label="V2 服务" value={overview.service.battleV2Enabled ? "运行中" : "未启用"} detail={`规则 ${overview.service.rulesetVersion}`} good={overview.service.battleV2Enabled} /><Metric label="匹配队列" value={String(overview.service.queuedPlayers)} detail="等待玩家" /><Metric label="好友房" value={String(overview.service.privateRooms)} detail="等待加入" /><Metric label="进行中" value={String(overview.service.activeMatches)} detail="权威对局" /></section>
 
-          {operations && <OperationsPanel operations={operations} />}
+          <AccessPanel overview={overview} refresh={refresh}/>
+          {["owner","referee"].includes(overview.role) && <><Tournaments admin/><RankReview/><MatchArchive /></>}
+          {operations && <><OperationsPanel operations={operations} /><Analytics/></>}
 
-          <section className="rounded-xl border border-[var(--msa-border)] bg-[var(--msa-surface)] p-4"><div className="flex flex-wrap items-end justify-between gap-2"><div><p className="text-[9px] font-semibold tracking-[0.16em] text-red-500">ATOMIC EFFECTS</p><h2 className="text-lg font-bold">效果原子目录</h2><p className="mt-1 text-xs text-[var(--msa-text-muted)]">每个原子执行后立即检查状态动作，服务器仅暴露描述，不暴露可执行回调。</p></div><Link to="/battle/sandbox" className="rounded-lg bg-red-600 px-4 py-2 text-xs font-bold text-white">进入规则沙盒</Link></div><div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{overview.effects.atoms.map((atom) => <article key={atom.kind} className="rounded-lg border border-[var(--msa-border)] bg-[var(--msa-bg-alt)] p-3"><span className="text-[9px] text-red-500">{atom.category}</span><h3 className="mt-1 text-sm font-bold">{atom.label}</h3><code className="text-[9px] text-[var(--msa-text-muted)]">{atom.kind}</code><p className="mt-2 text-[10px] leading-5 text-[var(--msa-text-muted)]">{atom.description}</p></article>)}</div></section>
+          {["owner","effects"].includes(overview.role) && <section className="rounded-xl border border-[var(--msa-border)] bg-[var(--msa-surface)] p-4"><div className="flex flex-wrap items-end justify-between gap-2"><div><p className="text-[9px] font-semibold tracking-[0.16em] text-red-500">ATOMIC EFFECTS</p><h2 className="text-lg font-bold">效果原子目录</h2><p className="mt-1 text-xs text-[var(--msa-text-muted)]">每个原子执行后立即检查状态动作，服务器仅暴露描述，不暴露可执行回调。</p></div><Link to="/battle/sandbox" className="rounded-lg bg-red-600 px-4 py-2 text-xs font-bold text-white">进入规则沙盒</Link></div><div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{overview.effects.atoms.map((atom) => <article key={atom.kind} className="rounded-lg border border-[var(--msa-border)] bg-[var(--msa-bg-alt)] p-3"><span className="text-[9px] text-red-500">{atom.category}</span><h3 className="mt-1 text-sm font-bold">{atom.label}</h3><code className="text-[9px] text-[var(--msa-text-muted)]">{atom.kind}</code><p className="mt-2 text-[10px] leading-5 text-[var(--msa-text-muted)]">{atom.description}</p></article>)}</div></section>}
 
-          <section className="grid gap-3 lg:grid-cols-2"><div className="rounded-xl border border-[var(--msa-border)] bg-[var(--msa-surface)] p-4"><h2 className="text-base font-bold">已登记卡效</h2><p className="mt-1 text-xs text-[var(--msa-text-muted)]">{overview.effects.registeredEffects.length} 个可执行效果定义</p>{overview.effects.registeredEffects.length ? <div className="mt-3 space-y-2">{overview.effects.registeredEffects.map((effect) => <article key={`${effect.cardNo}:${effect.effectId}`} className="rounded border border-[var(--msa-border)] p-2 text-xs"><b>{effect.cardNo} · {effect.label}</b><code className="mt-1 block text-[9px] text-[var(--msa-text-muted)]">{effect.effectId}</code></article>)}</div> : <p className="mt-4 rounded bg-amber-50 p-3 text-xs text-amber-700">当前生产卡效登记为 0。原子运行时已建立，但具体卡牌必须逐张按规则书实现和验收。</p>}</div><div className="rounded-xl border border-[var(--msa-border)] bg-[var(--msa-surface)] p-4"><h2 className="text-base font-bold">卡池准入</h2><p className="mt-1 text-xs text-[var(--msa-text-muted)]">只有同时具备规则映射、效果定义和自动化证据的卡号才能进入严格 V2 卡池。</p><strong className="mt-5 block text-4xl text-red-600">{overview.effects.implementedCards.length}</strong><span className="text-xs text-[var(--msa-text-muted)]">张卡已达到严格准入条件</span></div></section>
+          {["owner","effects"].includes(overview.role) && <EffectReviewPanel overview={overview} />}
         </>}
       </div>
     </div>

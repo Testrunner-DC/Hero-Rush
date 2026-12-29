@@ -63,8 +63,10 @@ try {
     if (archivedPrint) {
       assert.equal(info[1], 240, archivedPrint.id + " should use the thumbnail");
       const entry = manifest.cards[archivedPrint.id];
-      assert.equal(entry.sourceHash ?? entry.contentHash, archivedPrint.archiveFace);
-      assert.equal(new URL(info[0]).pathname, manifest.basePath + "/" + entry.variants.thumbWebp, archivedPrint.id + " must use its own face");
+      const meta = entry.localized?.en ? entry.localizedMetadata.en : entry;
+      assert.equal(meta.sourceHash ?? meta.contentHash, archivedPrint.archiveFace);
+      const variants = entry.localized?.[language] ?? entry.variants;
+      assert.equal(new URL(info[0]).pathname, manifest.basePath + "/" + variants.thumbWebp, archivedPrint.id + " must use its own face");
     }
     return info[0];
   };
@@ -88,7 +90,7 @@ try {
   assert.equal(await face(reprint, "en"), english);
   await language.selectOption("zh");
   await button("保存").waitFor();
-  assert.equal(await face(reprint, "en"), english, "LP01 has only the English face");
+  assert.notEqual(await face(reprint, "zh", hawkeye), english, "LP01-042 has a verified Chinese face");
   await card("SD03-002");
   await unrelated.locator(".hra-quantity button").last().click();
   const original = await card("SD03-006");

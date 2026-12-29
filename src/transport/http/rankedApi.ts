@@ -1,6 +1,8 @@
 import { battleV2HttpOrigin } from "./battleV2Http";
 
 export interface Standing {
+  tier?:string;
+  remaining?:number;
   rank: number;
   name: string;
   points: number;
@@ -10,6 +12,7 @@ export interface Standing {
   delta: number;
 }
 export interface RankedTable {
+  award?:{id:string;label:string}|null;
   season: string;
   players: number;
   me: Standing;
@@ -34,8 +37,16 @@ export interface RankedEnvironment {
   }[];
 }
 
-export async function loadRankings(token: string, signal: AbortSignal): Promise<RankedTable> {
-  const response = await fetch(battleV2HttpOrigin() + "/api/ranked", {
+export type ReviewRow={action:"appeal"|"hold"|"restore"|"void"|"confirm";version:number;state:"hold"|"void"|"valid";
+  created_at:string;actor?:string;reason?:string;match_id:string};
+export async function rankAppeal(token:string,input:object):Promise<ReviewRow[]>{
+  const result=await fetch(battleV2HttpOrigin()+"/api/ranked/appeal",{method:"POST",redirect:"error",
+    headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(input)});
+  if(!result.ok)throw Error();
+  return result.json();
+}
+export async function loadRankings(token: string, signal: AbortSignal, period=""): Promise<RankedTable> {
+  const response = await fetch(battleV2HttpOrigin() + "/api/ranked"+(period?"?period="+encodeURIComponent(period):""), {
     signal, redirect: "error", headers: { Authorization: "Bearer " + token, Accept: "application/json" },
   });
   if (!response.ok) throw new Error("RANKED_UNAVAILABLE");

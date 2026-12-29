@@ -1,34 +1,40 @@
-import { ORDER_FLIP_MS } from "@hero-rush/protocol";
 import "../design/workspace.css";
 import { useLocale } from "../i18n/locale";
-import { useCardText } from "../i18n/cardText";
+import { GmLanding } from "../components/battle-v2/GmLanding";
+import { SandboxEditor, type Placement } from "../components/battle-v2/SandboxEditor";
 import { battleError, battleLabel, sandboxLogLabel, operationLabel } from "../i18n/battle";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { ATOMIC_OPERATION_CATALOG_V2 } from "@hero-rush/game-core/client";
 import type { CardDatabase, FieldZoneV2, PlayerIndex } from "@hero-rush/game-core";
 import type { GameCommandV2Message } from "@hero-rush/protocol";
 import BattleScreenV2 from "../components/battle-v2/BattleScreenV2";
 import { practiceGuide, practiceText } from "../features/battle/presentation/practiceGuide";
+import { practiceStepDelay } from "../features/battle/presentation/practicePacing";
 import { isSandboxLaunchStateV2 } from "../battle-v2/sandboxLaunchV2";
 import { useSandboxBattleV2 } from "../hooks/useSandboxBattleV2";
+import { usePuzzle } from "../battle-v2/usePuzzle";
+import { useAuth } from "../hooks/useAuth";
 import { matchMusic } from "../features/music/score";
 import { useMusicScene } from "../features/music/Music";
 
 export default function BattleSandboxPageV2({ db }: { db: CardDatabase }) {
   const { t } = useLocale();
-  const cardText = useCardText();
   const location = useLocation();
+  const reviewId = location.state?.source === "issue-review" && typeof location.state.issueId === "string"
+    ? location.state.issueId as string : undefined;
   const launch = isSandboxLaunchStateV2(location.state) ? location.state : null;
   const [seedDraft, setSeedDraft] = useState<string | null>(null);
   const [guided, setGuided] = useState(launch?.guided ?? false);
   const [paused, setPaused] = useState(false);
   const [gmOpen, setGmOpen] = useState(false);
   const [gmTarget, setGmTarget] = useState<PlayerIndex>(0);
-  const [gmCardId, setGmCardId] = useState("");
-  const [gmDestination, setGmDestination] = useState<FieldZoneV2>("vanguard");
+  const [pick, setPick] = useState<Placement | null>(null);
   const autoCreateRef = useRef(false);
-  const sandbox = useSandboxBattleV2();
+  const sandbox = useSandboxBattleV2(reviewId);
+  const events = useMemo(() => sandbox.logs.flatMap(log => log.events), [sandbox.logs]);
+  const {user}=useAuth();
+  const {puzzle,loading,done,saved}=usePuzzle(launch?.puzzle,sandbox,user?.id??"local");
   useMusicScene(matchMusic("inGame", sandbox.view?.status === "finished", sandbox.view, sandbox.view?.winner, "practice"));
 
   useEffect(() => {
@@ -37,8 +43,8 @@ export default function BattleSandboxPageV2({ db }: { db: CardDatabase }) {
     sandbox.createSandbox(
       launch.seed,
       [
-        { name: launch.players[0].name, deck: launch.players[0].deck, rushDeck: launch.players[0].rushDeck },
-        { name: launch.players[1].name, deck: launch.players[1].deck, rushDeck: launch.players[1].rushDeck },
+        { wardrobeKey:launch.players[0].deckName,deckArt:launch.players[0].deckArt, name: launch.players[0].name, deck: launch.players[0].deck, rushDeck: launch.players[0].rushDeck },
+        { deckArt:launch.players[1].deckArt,name: launch.players[1].name, deck: launch.players[1].deck, rushDeck: launch.players[1].rushDeck },
       ],
       launch.opponent,
       launch.openingOrder,
@@ -61,13 +67,15 @@ export default function BattleSandboxPageV2({ db }: { db: CardDatabase }) {
   const blocked = acting && Boolean(sandbox.lastError);
   const busy = sandbox.status !== "ready" || sandbox.submitting;
   const { stepOpponent } = sandbox;
+  const lastLog = sandbox.logs[sandbox.logs.length - 1];
+  const lastEvents = lastLog?.revision === view?.revision ? lastLog?.events : undefined;
   // A single cancellable request per revision. Never run turns in the background
   // or immediately replay the move the owner just undid.
   useEffect(() => {
     if (!acting || !view || busy || paused || blocked || gmOpen) return;
     const schedule = () => {
       window.clearTimeout(timer);
-      if (!document.hidden) timer = window.setTimeout(() => stepOpponent(view.matchId, view.revision), view.flow.kind === "SETUP_ORDER" ? ORDER_FLIP_MS + 850 : view.flow.kind === "SETUP_MULLIGAN" && view.revision === 1 ? 1750 : 650);
+      if (!document.hidden) timer = window.setTimeout(() => stepOpponent(view.matchId, view.revision), practiceStepDelay(view, lastEvents ?? []));
     };
     let timer: number | undefined;
     schedule();
@@ -76,7 +84,7 @@ export default function BattleSandboxPageV2({ db }: { db: CardDatabase }) {
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", schedule);
     };
-  }, [view, acting, paused, blocked, busy, gmOpen, stepOpponent]);
+  }, [view, acting, paused, blocked, busy, gmOpen, stepOpponent, lastEvents]);
   const takeOver = () => {
     if (!window.confirm(t("Reveal both hands and play both sides for the rest of this game?", "接管后会显示双方手牌，本局剩余操作都由你完成。继续吗？", "เปิดมือทั้งสองฝ่ายและเล่นเองจนจบเกมนี้ไหม?"))) return;
     if (sandbox.takeOver()) setGmOpen(false);
@@ -86,51 +94,47 @@ export default function BattleSandboxPageV2({ db }: { db: CardDatabase }) {
   const savedTurn = turns[slot];
   // The sandbox projection already resolves pending decisions and response priority.
   const actor = view?.viewer ?? 0;
-  const gmFieldCards = view ? Object.values(view.players[gmTarget].field).flat() : [];
-  const gmPublicCards = view ? [
-    ...view.players[gmTarget].baseCards,
-    ...view.players[gmTarget].baseCovered,
-    ...gmFieldCards,
-    ...view.players[gmTarget].timeline,
-    ...view.players[gmTarget].retreat,
-    ...view.players[gmTarget].void,
-    ...view.players[gmTarget].attached,
-  ] : [];
-  const cardName = (definitionId: string) => {
-    const card = db.cards.find((entry) => entry.id === definitionId);
-    return card ? cardText(card).name : definitionId;
+  const land = (zone: FieldZoneV2) => {
+    if (!pick || busy) return;
+    if (sandbox.submitPayload({ kind: "GM", edit: { ...pick, zone } }, "GM · " + zone)) setPick(null);
   };
+  useEffect(() => { setPick(null); }, [view?.revision, view?.matchId]);
+  useEffect(() => { if (gmOpen) setPick(null); }, [gmOpen]);
 
   useEffect(() => {
-    if (!gmPublicCards.some((card) => card.instanceId === gmCardId)) setGmCardId(gmPublicCards[0]?.instanceId ?? "");
-  }, [gmCardId, gmTarget, view?.matchId, view?.revision]);
-
-  useEffect(() => {
+    if(puzzle)return;
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { setPick(null); setGmOpen(false); return; }
       if (event.repeat || event.defaultPrevented || (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.matches("input, textarea, select")))) return;
       if (event.key.toLowerCase() === "t" && !event.ctrlKey && !event.metaKey && !event.altKey) setGmOpen((current) => !current);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [puzzle]);
 
-  if (!launch) return <Navigate to="/battle" replace />;
-  const activeSeed = sandbox.practiceSeed ?? launch.seed;
+  if (!launch && !reviewId) return <Navigate to="/battle" replace />;
+  const activeSeed = sandbox.practiceSeed ?? launch?.seed ?? "";
+  const opening = sandbox.history?.opening;
   const reset = (seed: string) => {
-    if (busy || !seed.trim()) return;
+    if (!launch || busy || !seed.trim()) return;
     if (turns.some(turn => turn != null) && !window.confirm(t(
       "Restart practice and clear all saved positions?",
       "重开练习会清除所有存点，确定继续吗？",
       "เริ่มฝึกใหม่และล้างจุดบันทึกทั้งหมดไหม?",
     ))) return;
-    sandbox.createSandbox(seed, launch.players, launch.opponent, launch.openingOrder);
+    sandbox.createSandbox(seed, opening?.players ?? launch.players, opening ? undefined : launch.opponent,
+      opening ? opening.openingOrder : launch.openingOrder);
     setPaused(false);
     setSlot(0);
     setSeedDraft(null);
     setGmOpen(false);
   };
-  const restartActions = (
-    <div className="grid grid-cols-2 gap-2">
+  const restartActions = reviewId ? <button type="button" disabled={busy}
+    onClick={() => { if (sandbox.submitPayload({ kind: "RETRY_REVIEW" }, "重试工单操作")) setGmOpen(false); }}
+    className="min-h-10 rounded bg-red-700 px-3 text-xs font-bold text-white">
+    {t("Retry reported action","重试争议操作","ลองทำรายการที่แจ้งอีกครั้ง")}
+  </button> : (
+    <div className="hra-restart-pair grid grid-cols-2 gap-2">
       <button type="button" disabled={busy} onClick={() => reset(activeSeed)}
         className="min-h-11 rounded bg-[#d83c30] px-2 text-xs font-bold text-white disabled:opacity-35">
         {t("Replay opening", "重试同一开局", "เล่นซ้ำด้วยมือเดิม")}
@@ -150,29 +154,39 @@ export default function BattleSandboxPageV2({ db }: { db: CardDatabase }) {
       {!view && (
         <main className="grid h-full place-items-center bg-white px-5 text-center" data-ui-contract="hero-rush-v2-sandbox-launching">
           <div>
-            <span className="mx-auto block h-7 w-7 animate-spin rounded-full border-[3px] border-slate-100 border-t-[#d83c30]" />
-            <h1 className="mt-5 text-xl font-bold">{t("Starting practice…", "准备练习中…", "กำลังเริ่มเกมฝึก…")}</h1>
+            {sandbox.status !== "error" && <span className="mx-auto block h-7 w-7 animate-spin rounded-full border-[3px] border-slate-100 border-t-[#d83c30]" />}
+            <h1 className="mt-5 text-xl font-bold">{sandbox.status === "error" ? notice : reviewId ? t("Verifying replay…","正在校验录像…","กำลังตรวจสอบรีเพลย์…") : t("Starting practice…", "准备练习中…", "กำลังเริ่มเกมฝึก…")}</h1>
             <div className="mt-5 flex flex-wrap items-center justify-center gap-4 text-sm">
-              {launch.players.map((player, seat) => (
+              {launch?.players.map((player, seat) => (
                 <div key={seat} className="max-w-48 truncate">
                   <strong>{player.name}</strong>
                   <p className="mt-1 truncate text-xs text-slate-500">{battleLabel(player.deckName, t)}</p>
                 </div>
               ))}
             </div>
+            {reviewId && <Link className="block py-3 font-semibold" to="/admin">{t("Return to archive","返回对局档案","กลับคลังการแข่งขัน")}</Link>}
             <Link to="/battle" className="mt-7 inline-block text-sm font-medium text-red-700 hover:underline">{t("Cancel and return to lobby", "取消并返回大厅", "ยกเลิกและกลับห้องต่อสู้")}</Link>
           </div>
         </main>
       )}
 
-      {view && <BattleScreenV2
+      <GmLanding.Provider value={pick ? { actor: pick.actor, place: land } : null}>
+      <div className="h-full" onClickCapture={e => {
+        if (pick && !(e.target as HTMLElement).closest("[data-gm-land]")) { e.preventDefault(); e.stopPropagation(); }
+      }}>
+      {view && loading && <div className="grid h-full place-content-center text-center text-sm">
+        {notice||"正在准备教学局面…"}
+        {notice && <button onClick={()=>reset(activeSeed)}>重试</button>}
+        <Link className="mt-3 text-red-700" to="/battle">返回大厅</Link>
+      </div>}
+      {view && !loading && <BattleScreenV2
         key={sandbox.positionKey}
         view={view}
         db={db}
         practiceSeat={opponent && !gmOpen && !paused && !blocked ? 0 : undefined}
         omniscient={!opponent}
         submitting={busy || acting}
-        resultActions={restartActions}
+        resultActions={puzzle?<button disabled={busy} onClick={()=>reset(activeSeed)}>{done?"挑战完成 · ":""}重试本题</button>:restartActions}
         orientationSeat={0}
         guide={acting ? () => ({
           cards: [],
@@ -192,7 +206,9 @@ export default function BattleSandboxPageV2({ db }: { db: CardDatabase }) {
               </button>
             </>}
           </div>,
-        }) : guided ? selected => {
+        }) : puzzle ? ()=>({cards:[],content:<div className="bg-teal-50 p-2 text-xs text-teal-900">
+          <strong>{puzzle.label} · </strong>{done?(saved?"挑战完成，已保存进度":"挑战完成，本机存储不可用"):puzzle.goal}
+        </div>}) : guided ? selected => {
           const hint = practiceGuide(view, selected);
           if (!hint) return null;
           const side = view.viewer === 0 ? t("Bottom", "下方", "ล่าง") : t("Top", "上方", "บน");
@@ -208,14 +224,23 @@ export default function BattleSandboxPageV2({ db }: { db: CardDatabase }) {
             </div>,
           };
         } : undefined}
-        events={sandbox.logs.flatMap((log) => log.events)}
+        events={events}
         onSubmitMulligan={(cardIds) => {
           if (view?.pendingDecision?.kind === "MULLIGAN") submit(actor, { type: "SUBMIT_MULLIGAN", cardIds }, `P${actor + 1} · ${t("Mulligan", "调度", "เปลี่ยนมือ")}`);
         }}
         onSubmitGameCommand={(command: GameCommandV2Message) => submit(actor, command)}
       />}
+      </div>
+      </GmLanding.Provider>
+      {pick && <button className="absolute left-2 top-2 z-[82] rounded bg-slate-900 px-2 py-2 text-xs text-white" onClick={() => setPick(null)}>
+        {t("Cancel placement", "取消放置", "ยกเลิกการวาง")} <span aria-hidden>×</span>
+      </button>}
 
-      {view && <div className="absolute right-2 top-2 z-[80] flex h-8 items-center gap-1">
+      {view && !loading && puzzle && <div className="absolute right-2 top-2 z-[80] flex h-8 items-center gap-2 rounded bg-white px-2 text-xs">
+        <button disabled={busy} className="text-red-700" onClick={()=>reset(activeSeed)}>{done?"✓ ":""}重试本题</button>
+        <Link to="/battle">返回大厅</Link>
+      </div>}
+      {view && !puzzle && <div className="absolute right-2 top-2 z-[80] flex h-8 items-center gap-1">
         {(["undo", "redo"] as const).map(direction => {
           const label = direction === "undo" ? t("Undo", "撤销", "ย้อนกลับ") : t("Redo", "重做", "ทำซ้ำ");
           return <button key={direction} type="button" aria-label={label} title={label}
@@ -228,43 +253,14 @@ export default function BattleSandboxPageV2({ db }: { db: CardDatabase }) {
             </svg>
           </button>;
         })}
-        <Link to="/battle" className="inline-flex h-8 items-center rounded-md bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100">{t("Lobby", "返回大厅", "กลับห้องต่อสู้")}</Link>
+        <Link to={reviewId ? "/admin" : "/battle"} className="inline-flex h-8 items-center rounded-md bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100">{reviewId ? t("Archive","对局档案","คลังการแข่งขัน") : t("Lobby", "返回大厅", "กลับห้องต่อสู้")}</Link>
         <button onClick={() => setGmOpen(true)} className="h-8 rounded-md bg-[#d83c30] px-3 text-xs font-semibold text-white hover:bg-[#bd3027]" aria-label={t("GM controls", "GM 面板", "แผง GM")} aria-keyshortcuts="T">GM</button>
       </div>}
 
-      {gmOpen && <aside className="absolute inset-y-0 right-0 z-[90] flex w-full max-w-sm flex-col overflow-hidden bg-white text-slate-900 shadow-xl" aria-label={t("GM controls", "GM 面板", "แผง GM")}>
+      {view && gmOpen && <aside className="absolute inset-y-0 right-0 z-[90] flex w-full max-w-sm flex-col overflow-hidden bg-white text-slate-900 shadow-xl" aria-label={t("GM controls", "GM 面板", "แผง GM")}>
         <header className="flex items-center justify-between border-b border-slate-200 px-4 py-3"><div><p className="text-xs font-bold tracking-[.16em] text-red-600">{t("Practice", "自由练习", "ฝึกเล่น")}</p><h1 className="text-base font-bold">{t("GM controls", "GM 面板", "แผง GM")}</h1></div><button onClick={() => setGmOpen(false)} className="rounded border border-slate-200 px-2 py-1 text-xs">{t("Close · T", "关闭 · T", "ปิด · T")}</button></header>
         <div className="flex-1 space-y-4 overflow-y-auto p-4 scrollbar-thin">
-          <section className="space-y-2"><h2 className="text-xs font-bold">{t("Practice settings", "练习设置", "ตั้งค่าการฝึก")}</h2>
-            <div className="grid grid-cols-2 gap-2 text-xs"><p className="min-w-0 py-1"><span className="block text-slate-500">{launch.players[0].name}</span><b className="mt-1 block truncate text-slate-800">{battleLabel(launch.players[0].deckName, t)}</b></p><p className="min-w-0 py-1"><span className="block text-slate-500">{launch.players[1].name}</span><b className="mt-1 block truncate text-slate-800">{battleLabel(launch.players[1].deckName, t)}</b></p></div>
-            <label className="flex min-h-10 cursor-pointer items-center gap-2 text-xs font-semibold">
-              <input type="checkbox" className="size-4 accent-teal-700" checked={guided} onChange={event => setGuided(event.target.checked)} />
-              {t("Guide me through each move", "开启新手操作引导", "แนะนำการเล่นทีละขั้น")}
-            </label>
-            {opponent && <div className="flex flex-wrap items-center gap-2 text-xs">
-              <b className="flex-1">{opponent.level === "advanced" ? t("Advanced bot", "进阶陪练", "บอตขั้นสูง")
-                : opponent.level === "easy" ? t("Easy bot", "入门陪练", "บอตง่าย") : t("Standard bot", "标准陪练", "บอตมาตรฐาน")}</b>
-              <button type="button" disabled={busy} data-take-over onClick={takeOver} className="min-h-10 rounded bg-slate-100 px-3 font-semibold">
-                {t("Take over both sides", "接管双方", "เล่นแทนทั้งสองฝ่าย")}
-              </button>
-            </div>}
-            {restartActions}
-            {!opponent && view?.pendingDecision?.kind === "MULLIGAN" &&
-              <button type="button" onClick={finishMulligan} disabled={busy} className="min-h-10 w-full rounded bg-slate-100 text-xs font-bold disabled:opacity-35">
-                {t("Keep both hands", "双方跳过调度", "เก็บมือทั้งสองฝ่าย")}
-              </button>}
-            <details className="text-xs">
-              <summary className="cursor-pointer py-1 font-semibold">{t("Random seed", "随机种子", "ค่าเริ่มต้นการสุ่ม")}</summary>
-              <div className="mt-1 flex gap-2">
-                <input value={seedDraft ?? activeSeed} maxLength={160} onChange={event => setSeedDraft(event.target.value)}
-                  onFocus={event => event.target.select()} className="min-w-0 flex-1 rounded border border-slate-200 bg-white px-2 py-2 font-mono"
-                  aria-label={t("Random seed", "随机种子", "ค่าเริ่มต้นการสุ่ม")} />
-                <button type="button" disabled={busy || !seedDraft?.trim()} onClick={() => reset(seedDraft?.trim() ?? "")}
-                  className="min-h-10 rounded bg-slate-800 px-2 font-bold text-white disabled:opacity-35">
-                  {t("Use seed", "用此种子重开", "ใช้ค่านี้")}
-                </button>
-              </div>
-            </details>
+          <section className="space-y-2">
             {turns.length > 1 && <div role="group" aria-label={t("Positions", "练习存点", "จุดบันทึก")} className="grid grid-cols-3 gap-1">
               {([0, 1, 2] as const).map(index => {
                 const turn = turns[index];
@@ -292,25 +288,47 @@ export default function BattleSandboxPageV2({ db }: { db: CardDatabase }) {
                 : t(`Turn ${savedTurn} saved. You can undo a restore.`, `已保存第 ${savedTurn} 回合。回到存点后可撤销。`, `บันทึกเทิร์น ${savedTurn} แล้ว ย้อนกลับได้หลังโหลด`)}
             </p>
           </section>
-
-          {!opponent && <><section className="space-y-2 border-t border-slate-200 pt-4"><h2 className="text-xs font-bold">{t("GM actions", "调整场面", "ปรับสนาม")}</h2>
-            <div className="grid grid-cols-2 gap-2"><button onClick={() => setGmTarget(0)} className={`rounded border px-3 py-2 text-xs ${gmTarget === 0 ? "border-red-500 bg-red-50 text-red-700" : "border-slate-300 bg-white"}`}>{t("Player 1", "玩家 1", "ผู้เล่น 1")}</button><button onClick={() => setGmTarget(1)} className={`rounded border px-3 py-2 text-xs ${gmTarget === 1 ? "border-red-500 bg-red-50 text-red-700" : "border-slate-300 bg-white"}`}>{t("Player 2", "玩家 2", "ผู้เล่น 2")}</button></div>
-            <button onClick={runDrawAtom} disabled={busy || !view || view.status === "finished"} className="w-full rounded bg-slate-800 px-3 py-2 text-xs font-bold text-white disabled:opacity-35">{t("Player draws 1", "目标玩家抽 1 张", "ให้ผู้เล่นจั่ว 1 ใบ")}</button>
-            <label className="block text-xs font-bold text-slate-500">{t("Choose a card", "选择卡牌", "เลือกการ์ด")}
-              <select value={gmCardId} onChange={(event) => setGmCardId(event.target.value)} className="mt-1 w-full rounded border border-slate-200 bg-white px-3 py-2 text-xs font-normal text-slate-800">
-                {gmPublicCards.length === 0 && <option value="">{t("No cards available", "暂无可选卡牌", "ไม่มีการ์ดที่เลือกได้")}</option>}
-                {gmPublicCards.map((card) => <option key={card.instanceId} value={card.instanceId}>{cardName(card.definitionId)} · {card.instanceId.slice(-6)}</option>)}
-              </select>
+          {view && !opponent && <SandboxEditor review={!!reviewId} db={db} view={view} actor={gmTarget} setActor={setGmTarget}
+            busy={busy} decks={sandbox.history?.decks} submit={sandbox.submitPayload} draw={runDrawAtom}
+            pick={edit => { setPick(edit); setGmOpen(false); }} close={() => setGmOpen(false)} />}
+          <section className="space-y-2"><h2 className="text-xs font-bold">{t("Practice settings", "练习设置", "ตั้งค่าการฝึก")}</h2>
+            <div className="grid grid-cols-2 gap-2 text-xs">{launch?.players.map((player, i) =>
+              <p className="min-w-0 py-1" key={i}>
+                <span className="block text-slate-500">{opening?.players[i].name ?? player.name}</span>
+                <b className="mt-1 block truncate text-slate-800">{opening ? t("Imported case", "导入案例", "ไฟล์ที่นำเข้า") : battleLabel(player.deckName, t)}</b>
+              </p>)}</div>
+            <label className="flex min-h-10 cursor-pointer items-center gap-2 text-xs font-semibold">
+              <input type="checkbox" className="size-4 accent-teal-700" checked={guided} onChange={event => setGuided(event.target.checked)} />
+              {t("Guide me through each move", "开启新手操作引导", "แนะนำการเล่นทีละขั้น")}
             </label>
-            <button onClick={() => sandbox.applyAtomicOperations([{ kind: "RETREAT", cardIds: [gmCardId] }], `GM · ${t("Retreat", "撤退", "ถอยทัพ")} ${gmCardId}`)} disabled={!gmCardId || busy || !view || view.status === "finished"} className="w-full rounded bg-red-50 px-3 py-2 text-xs font-bold text-red-700 disabled:opacity-35">{t("Send to Retreat", "将目标卡移至撤退区", "ส่งไปกองถอยทัพ")}</button>
-            <div className="grid grid-cols-[1fr_auto] gap-2">
-              <select value={gmDestination} onChange={(event) => setGmDestination(event.target.value as FieldZoneV2)} className="rounded border border-slate-200 bg-white px-3 py-2 text-xs">
-                <option value="vanguard">{t("Vanguard", "先锋区", "แนวหน้า")}</option><option value="flankLeft">{t("Left flank", "左侧翼区", "ปีกซ้าย")}</option><option value="flankRight">{t("Right flank", "右侧翼区", "ปีกขวา")}</option><option value="rear">{t("Rear", "后卫区", "แนวหลัง")}</option>
-              </select>
-              <button onClick={() => sandbox.applyAtomicOperations([{ kind: "MOVE_FIELD", cardId: gmCardId, destination: gmDestination }], `GM · ${t("Move", "移动", "ย้าย")} ${gmCardId}`)} disabled={!gmFieldCards.some((card) => card.instanceId === gmCardId) || busy || !view || view.status === "finished"} className="rounded border border-slate-200 bg-white px-3 py-2 text-xs font-bold disabled:opacity-35">{t("Move", "移动", "ย้าย")}</button>
-            </div>
-
+            {opponent && <div className="flex flex-wrap items-center gap-2 text-xs">
+              <b className="flex-1">{opponent.level === "advanced" ? t("Advanced bot", "进阶陪练", "บอตขั้นสูง")
+                : opponent.level === "easy" ? t("Easy bot", "入门陪练", "บอตง่าย") : t("Standard bot", "标准陪练", "บอตมาตรฐาน")}</b>
+              <button type="button" disabled={busy} data-take-over onClick={takeOver} className="min-h-10 rounded bg-slate-100 px-3 font-semibold">
+                {t("Take over both sides", "接管双方", "เล่นแทนทั้งสองฝ่าย")}
+              </button>
+            </div>}
+            {reviewId && <p className="break-all text-xs">{t("Before action · private sandbox", "操作前 · 授权复现局", "ก่อนดำเนินการ · ห้องส่วนตัว")} · {reviewId}</p>}
+            {restartActions}
+            {!opponent && view?.pendingDecision?.kind === "MULLIGAN" &&
+              <button type="button" onClick={finishMulligan} disabled={busy} className="min-h-10 w-full rounded bg-slate-100 text-xs font-bold disabled:opacity-35">
+                {t("Keep both hands", "双方跳过调度", "เก็บมือทั้งสองฝ่าย")}
+              </button>}
+            {!reviewId && <details className="text-xs">
+              <summary className="cursor-pointer py-1 font-semibold">{t("Random seed", "随机种子", "ค่าเริ่มต้นการสุ่ม")}</summary>
+              <div className="mt-1 flex gap-2">
+                <input value={seedDraft ?? activeSeed} maxLength={160} onChange={event => setSeedDraft(event.target.value)}
+                  onFocus={event => event.target.select()} className="min-w-0 flex-1 rounded border border-slate-200 bg-white px-2 py-2 font-mono"
+                  aria-label={t("Random seed", "随机种子", "ค่าเริ่มต้นการสุ่ม")} />
+                <button type="button" disabled={busy || !seedDraft?.trim()} onClick={() => reset(seedDraft?.trim() ?? "")}
+                  className="min-h-10 rounded bg-slate-800 px-2 font-bold text-white disabled:opacity-35">
+                  {t("Use seed", "用此种子重开", "ใช้ค่านี้")}
+                </button>
+              </div>
+            </details>}
           </section>
+
+          {!opponent && <>
 
           <details className="border-t border-slate-200 pt-4"><summary className="cursor-pointer text-xs font-bold">{t("Diagnostics", "状态诊断", "ตรวจสอบสถานะ")}</summary><div className="mt-3 grid grid-cols-2 gap-2 text-xs"><div><small className="text-slate-500">{t("Revision", "修订", "ลำดับ")}</small><b className="block">{view?.revision ?? 0}</b></div><div><small className="text-slate-500">{t("Phase", "流程", "ช่วง")}</small><b className="block truncate">{battleLabel(view?.flow.kind ?? "-", t)}</b></div></div><small className="mt-2 block text-xs text-slate-500">{t("Server state hash", "服务端状态哈希", "แฮชสถานะเซิร์ฟเวอร์")}</small><code className="mt-1 block truncate rounded bg-stone-100 p-2 text-[8px]">{view?.stateHash ?? "-"}</code><small className="mt-2 block text-xs text-slate-500">{t("Connection · ", "连接状态：", "การเชื่อมต่อ · ")}{battleLabel(sandbox.status, t)}</small>{sandbox.invariantIssues.length ? <p className="mt-2 rounded bg-red-50 p-2 text-xs text-red-700">{t(`Server state check failed (${sandbox.invariantIssues.length})`, sandbox.invariantIssues.join("；"), `ตรวจสอบสถานะไม่ผ่าน (${sandbox.invariantIssues.length})`)}</p> : <p className="mt-2 rounded bg-emerald-50 p-2 text-xs text-emerald-700">{t("Server state checks passed", "服务端状态不变量通过", "ตรวจสอบสถานะผ่านแล้ว")}</p>}</details>
           <details className="border-t border-slate-200 pt-4"><summary className="cursor-pointer text-xs font-bold">{t("Effect operations", "效果原子目录", "คำสั่งเอฟเฟกต์")}</summary><div className="mt-2 grid grid-cols-2 gap-1">{ATOMIC_OPERATION_CATALOG_V2.map((atom) => <div key={atom.kind} className="border-b border-slate-100 py-2" title={t(atom.kind.replace(/_/g, " "), atom.description, operationLabel(atom, t))}><b className="block text-xs">{operationLabel(atom, t)}</b><code className="text-[8px] text-slate-500">{atom.kind}</code></div>)}</div></details>
@@ -319,7 +337,7 @@ export default function BattleSandboxPageV2({ db }: { db: CardDatabase }) {
         </div>
       </aside>}
 
-      {notice && <p role="status" className="pointer-events-none absolute left-1/2 top-2 z-[100] -translate-x-1/2 rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">{notice}</p>}
+      {notice && (view || sandbox.status !== "error") && <p role="status" className="pointer-events-none absolute left-1/2 top-2 z-[100] -translate-x-1/2 rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">{notice}</p>}
     </div>
   );
 }

@@ -63,11 +63,24 @@ it.each([
   const targetCardId = hand.find(id => start.cards[id].cardNo === cardNo)!;
   const siphon = hand.find(id => start.cards[id].cardNo === "SD03-007")!;
   const answer = (cardIds: string[]) => play(actor, { type: "ANSWER_DECISION", decisionId: room.snapshot.decision!.id, cardIds });
+  await play(actor, { type: "SUMMON_CHARACTER", cardId: siphon, destination: "base" });
+  for (const seat of [actor, opponent] as const) {
+    await play(seat, { type: "END_ACTION_PHASE" });
+    await play(seat, { type: "SUBMIT_BATTLE_LAYOUT", layout: {vanguard:null,flankLeft:null,flankRight:null,rear:null} });
+    await play(seat === actor ? opponent : actor, { type: "PASS_PRIORITY" });
+    await play(seat, { type: "PASS_PRIORITY" });
+    const discard = room.snapshot.decision;
+    if (discard) {
+      expect(discard).toMatchObject({ kind: "DISCARD_TO_LIMIT", actor: opponent });
+      expect(room.snapshot.players[opponent].hand).toHaveLength(10);
+      await play(opponent, { type:"ANSWER_DECISION", decisionId:discard.id, cardIds:[room.snapshot.players[opponent].hand[0]] });
+    }
+  }
+  expect(room.snapshot.players[actor].baseCards).toEqual([siphon]);
   for (const cardId of payment) await play(actor, { type: "SUMMON_CHARACTER", cardId, destination: "base" });
   await play(actor, { type: "SUMMON_CHARACTER", cardId: targetCardId });
   await answer(payment);
   await answer(["zone:vanguard"]);
-  await play(actor, { type: "DEPLOY_BASE", cardId: siphon });
   await play(actor, { type: "MOVE_BATTLE_BASE", cardId: siphon, from: "base", destination: "rear" });
   expect(room.snapshot.decision).toMatchObject({ kind: "OPTIONAL_EFFECT", actor });
   const ownPrompt = latest.get("p" + actor);
@@ -80,7 +93,9 @@ it.each([
   await answer(["resolve"]);
   expect(room.snapshot.players[actor].baseCovered).toEqual(covered);
   const change = { type: "CARD_VALUE_CHANGED", targetCardId, valueType, delta };
-  const fullChanges = covered.map(sourceCardId => ({ ...change, sourceCardId }));
+  // 301.40.c: only the first cover creates the bonus. Further covers scale it.
+  const publicChanges = covered.map((_, i) => i === 0 ? change : { ...change, adjustmentOnly: true });
+  const fullChanges = covered.map((sourceCardId, i) => ({ ...publicChanges[i], sourceCardId }));
   expect(persistence.events.get(room.id)?.at(-1)?.events).toEqual(expect.arrayContaining(fullChanges));
   expect(latest.get("p" + actor)).toMatchObject({ events: expect.arrayContaining(fullChanges) });
 
@@ -89,7 +104,7 @@ it.each([
   const updates = other.events.filter(event => (event as { type: string }).type === change.type);
   expect(JSON.stringify(other)).not.toMatch(/OPTIONAL_EFFECT_CHOSEN|effectInstanceId|remainingEffects/);
   expect(other.events).toContainEqual(expect.objectContaining({ type: "EFFECT_PRESENTED", effectId: "quantum-siphon" }));
-  expect.soft(updates).toEqual(covered.map(() => change));
+  expect.soft(updates).toEqual(publicChanges);
   const observer = latest.get("public");
   if (observer?.type !== "OBSERVED_STATE_UPDATED_V2") throw new Error("观战者没有收到对局更新");
   const initial = start.cards[targetCardId][valueType];

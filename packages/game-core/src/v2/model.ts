@@ -10,6 +10,7 @@ export type OfficialKeywordV2 = "counter" | "intercept" | "combo" | "assault" | 
 export interface CardInstanceV2 {
   instanceId: CardInstanceIdV2;
   definitionId: string;
+  artworkId?:string;
   cardNo: string;
   name: string;
   owner: PlayerIndex;
@@ -159,6 +160,7 @@ export interface EffectRuntimeStateV2 {
 }
 
 export interface PlayerStateV2 {
+  appearance?:{avatar?:string;main?:string;rush?:string};
   name: string;
   deck: CardInstanceIdV2[];
   rushDeck: CardInstanceIdV2[];
@@ -409,6 +411,8 @@ export type FlowStateV2 =
     };
 
 export interface GameStateV2 {
+  /** Only the manual sandbox editor can change the two starting totals. */
+  sandboxMainCounts?: [number, number];
   match: {
     matchId: string;
     rulesetVersion: "1.04";
@@ -452,6 +456,7 @@ export interface GameStateV2 {
     /** 本回合曾成为攻击目标的角色，含重选和拦截；重复项表示多次成为目标。 */
     attackedTargetCardIdsThisTurn: CardInstanceIdV2[];
     extraAttacks?: string[];
+    sandboxSpent?: string[];
     activationCredits?: string[];
     lostIntercept?: string[];
     lossBonuses?: { targetCardId: string; amount: number }[];

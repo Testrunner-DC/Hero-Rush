@@ -189,6 +189,7 @@ npm run clean:generated
 - [架构债务台账](docs/ARCHITECTURE-DEBT-LEDGER.md)
 - [分阶段架构目标](docs/HERO_RUSH_PHASED_ARCHITECTURE_TARGET.md)
 - [当前项目状态](docs/PROJECT_STATUS.md)
+- [对战网站任务台账（P45–P65）](docs/BATTLE_BACKLOG.md)
 - [权威联机架构](docs/AUTHORITATIVE_ONLINE_ARCHITECTURE.md)
 - [V2 对战运行结构](docs/V2_BATTLE_RUNTIME.md)
 - [卡牌数据与资产流程](docs/CARD_DATA_AND_ASSET_WORKFLOW.md)

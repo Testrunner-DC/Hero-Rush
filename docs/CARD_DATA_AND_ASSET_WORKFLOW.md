@@ -10,6 +10,20 @@
 
 分页降低的是浏览器首屏请求数和内存压力，不会缩小既有 Git 历史。外置内容寻址管线已经落地，详见 `docs/CARD_ASSET_PIPELINE.md`；`public/cards/` 从 Git 当前版本移除及历史减重仍是后续独立验收项，不能与普通功能提交混做。
 
+## 系列的简中发售顺序
+
+查卡与组卡器共用 [简中日期表](../src/features/cards/simplifiedChineseSetDates.ts)。按日期从新到旧，同日按系列编号，日期未确认的系列排最后。中英泰界面使用同一顺序。
+
+| 系列 | 简中日期 | 依据 |
+| --- | --- | --- |
+| BP02 | 2026-12-16 | [集卡社开售公告](https://weibo.com/2/detail/5376711454884623) |
+| CB01 | 2026-11-01 | [简中官网商品页](https://www.marvelherorush.com/cn/products) |
+| SD05、SD06、PB02 | 2026-10-17 | [简中官网商品页](https://www.marvelherorush.com/cn/products)列出两套预组的发售日。PB02 随盒供应，按同一天排序。 |
+| LP01 | 2026-10-01 | 商品页未填发售日，按[简中官网开售公告](https://www.marvelherorush.com/cn/news)所显示的日期排序。 |
+| SP01 | 2026-08-12 | [集卡社定档公告](https://www.sina.cn/news/detail/5328610707636542.html) |
+| BP01、SD01–SD04 | 2026-06-18 | [集卡社首发公告](https://www.sina.cn/news/detail/5305426534990708.html) |
+| EB01、PB01、TB01 | 待核实 | 简中商品页未列明确发售日期，其中部分为赛事或活动发放。 |
+
 ## 当前复刻与印次检查
 
 运行 `npm run cards:reprints:check` 核对本机原包和复刻映射，再运行 `npm run cards:catalog:check` 校验共享卡池。下方旧流程仅处理中文数据，单独运行会漏掉英文印次及人工核对结果。更新应先对照差异，再合并至当前目录并运行完整测试。

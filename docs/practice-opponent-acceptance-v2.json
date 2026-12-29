@@ -1,0 +1,1131 @@
+{
+  "accepted": true,
+  "study": "hero-rush-2646829e1ee98bbc",
+  "trial": 2,
+  "target": 0.8,
+  "tuning": [
+    {
+      "mode": "tune-balanced",
+      "salt": 883,
+      "modelSha256": "6e710b5d3b0c39a69479bf4038b65b2abec39ff5a1994c9c13326b24ad1876d3",
+      "weights": {
+        "deployPlayablePenalty": 3500,
+        "paidSummonLevelCost": 200,
+        "reserveShortfallCost": 1200,
+        "removalPowerThreshold": 7000,
+        "freeSummonBeforeDeployPower": 0,
+        "combatTradeValue": 25,
+        "counterDiscipline": 0,
+        "formationTradeValue": 0,
+        "developCoveredPower": 0,
+        "positionAwareness": 150,
+        "conserveSummonCost": 100,
+        "boardInvestment": 0,
+        "boardTempo": 0,
+        "enterEffectValue": 0,
+        "responseTactics": 0,
+        "followupAttack": 75,
+        "firstTurnSetup": 0,
+        "formationCoverage": 0,
+        "developCommitment": 150,
+        "deployReserve": 100,
+        "paidCommitment": 50,
+        "timingPatience": 100,
+        "developmentPosition": 25,
+        "attackProtection": 0,
+        "earlyActivation": 0,
+        "formationChains": 0,
+        "openingCurve": 0,
+        "tacticalPayment": 80,
+        "turnReaction": 60,
+        "materialTargets": 0,
+        "developmentMargin": 15
+      },
+      "wins": 129,
+      "losses": 39,
+      "draws": 0,
+      "failures": 0,
+      "errors": [],
+      "games": 168,
+      "winRate": 0.7678571428571429,
+      "score": 0.7678571428571429,
+      "lower95": 0.7092993418033378,
+      "winLower95": 0.7092993418033378,
+      "advanced": {
+        "games": 112,
+        "winRate": 0.7767857142857143,
+        "score": 0.7767857142857143,
+        "lower95": 0.7022027830188109,
+        "winLower95": 0.7022027830188109
+      },
+      "current": {
+        "games": 56,
+        "winRate": 0.75,
+        "score": 0.75,
+        "lower95": 0.6556994560323611,
+        "winLower95": 0.6556994560323611
+      },
+      "cohorts": {
+        "tuning-advanced": 0.8214285714285714,
+        "tuning-variants": 0.7619047619047619,
+        "tuning-current": 0.75
+      },
+      "cohortWinRates": {
+        "tuning-advanced": 0.8214285714285714,
+        "tuning-variants": 0.7619047619047619,
+        "tuning-current": 0.75
+      },
+      "deckWinRates": {
+        "pool-2-2": {
+          "games": 3,
+          "wins": 1,
+          "winRate": 0.3333333333333333
+        },
+        "pool-3-0": {
+          "games": 3,
+          "wins": 2,
+          "winRate": 0.6666666666666666
+        },
+        "pool-3-2": {
+          "games": 4,
+          "wins": 4,
+          "winRate": 1
+        },
+        "pool-4-0": {
+          "games": 3,
+          "wins": 3,
+          "winRate": 1
+        },
+        "pool-4-2": {
+          "games": 3,
+          "wins": 3,
+          "winRate": 1
+        },
+        "pool-6-0": {
+          "games": 2,
+          "wins": 2,
+          "winRate": 1
+        },
+        "pool-5-0": {
+          "games": 2,
+          "wins": 2,
+          "winRate": 1
+        },
+        "pool-5-1": {
+          "games": 2,
+          "wins": 1,
+          "winRate": 0.5
+        },
+        "pool-1-0": {
+          "games": 2,
+          "wins": 1,
+          "winRate": 0.5
+        },
+        "pool-1-2": {
+          "games": 2,
+          "wins": 2,
+          "winRate": 1
+        },
+        "pool-2-0": {
+          "games": 2,
+          "wins": 2,
+          "winRate": 1
+        },
+        "SD02-variant7": {
+          "games": 7,
+          "wins": 6,
+          "winRate": 0.8571428571428571
+        },
+        "SD03-variant7": {
+          "games": 7,
+          "wins": 5,
+          "winRate": 0.7142857142857143
+        },
+        "SD04-variant7": {
+          "games": 7,
+          "wins": 4,
+          "winRate": 0.5714285714285714
+        },
+        "SD05-variant7": {
+          "games": 7,
+          "wins": 7,
+          "winRate": 1
+        },
+        "SD06-variant7": {
+          "games": 8,
+          "wins": 4,
+          "winRate": 0.5
+        },
+        "SD01-variant": {
+          "games": 8,
+          "wins": 8,
+          "winRate": 1
+        },
+        "SD02-variant": {
+          "games": 7,
+          "wins": 7,
+          "winRate": 1
+        },
+        "SD03-variant": {
+          "games": 7,
+          "wins": 5,
+          "winRate": 0.7142857142857143
+        },
+        "SD04-variant": {
+          "games": 7,
+          "wins": 5,
+          "winRate": 0.7142857142857143
+        },
+        "SD05-variant": {
+          "games": 7,
+          "wins": 5,
+          "winRate": 0.7142857142857143
+        },
+        "SD06-variant": {
+          "games": 6,
+          "wins": 2,
+          "winRate": 0.3333333333333333
+        },
+        "SD01-variant7": {
+          "games": 6,
+          "wins": 6,
+          "winRate": 1
+        }
+      },
+      "scheduledGames": 168,
+      "samples": 17199,
+      "p95MsUpper": 0.05,
+      "baselineLatency": {
+        "samples": 16103,
+        "p95MsUpper": 0.03
+      },
+      "parallelism": {
+        "workers": 2,
+        "available": 24
+      },
+      "elapsedSeconds": 49
+    },
+    {
+      "mode": "tune-balanced",
+      "salt": 1220,
+      "modelSha256": "6e710b5d3b0c39a69479bf4038b65b2abec39ff5a1994c9c13326b24ad1876d3",
+      "weights": {
+        "deployPlayablePenalty": 3500,
+        "paidSummonLevelCost": 200,
+        "reserveShortfallCost": 1200,
+        "removalPowerThreshold": 7000,
+        "freeSummonBeforeDeployPower": 0,
+        "combatTradeValue": 25,
+        "counterDiscipline": 0,
+        "formationTradeValue": 0,
+        "developCoveredPower": 0,
+        "positionAwareness": 150,
+        "conserveSummonCost": 100,
+        "boardInvestment": 0,
+        "boardTempo": 0,
+        "enterEffectValue": 0,
+        "responseTactics": 0,
+        "followupAttack": 75,
+        "firstTurnSetup": 0,
+        "formationCoverage": 0,
+        "developCommitment": 150,
+        "deployReserve": 100,
+        "paidCommitment": 50,
+        "timingPatience": 100,
+        "developmentPosition": 25,
+        "attackProtection": 0,
+        "earlyActivation": 0,
+        "formationChains": 0,
+        "openingCurve": 0,
+        "tacticalPayment": 80,
+        "turnReaction": 60,
+        "materialTargets": 0,
+        "developmentMargin": 15
+      },
+      "wins": 128,
+      "losses": 40,
+      "draws": 0,
+      "failures": 0,
+      "errors": [],
+      "games": 168,
+      "winRate": 0.7619047619047619,
+      "score": 0.7619047619047619,
+      "lower95": 0.705675645597019,
+      "winLower95": 0.705675645597019,
+      "advanced": {
+        "games": 112,
+        "winRate": 0.7946428571428571,
+        "score": 0.7946428571428571,
+        "lower95": 0.7296332424693336,
+        "winLower95": 0.7296332424693336
+      },
+      "current": {
+        "games": 56,
+        "winRate": 0.6964285714285714,
+        "score": 0.6964285714285714,
+        "lower95": 0.5914285714285714,
+        "winLower95": 0.5914285714285714
+      },
+      "cohorts": {
+        "tuning-advanced": 0.8214285714285714,
+        "tuning-variants": 0.7857142857142857,
+        "tuning-current": 0.6964285714285714
+      },
+      "cohortWinRates": {
+        "tuning-advanced": 0.8214285714285714,
+        "tuning-variants": 0.7857142857142857,
+        "tuning-current": 0.6964285714285714
+      },
+      "deckWinRates": {
+        "pool-5-1": {
+          "games": 3,
+          "wins": 0,
+          "winRate": 0
+        },
+        "pool-1-0": {
+          "games": 3,
+          "wins": 3,
+          "winRate": 1
+        },
+        "pool-1-2": {
+          "games": 4,
+          "wins": 4,
+          "winRate": 1
+        },
+        "pool-2-0": {
+          "games": 3,
+          "wins": 2,
+          "winRate": 0.6666666666666666
+        },
+        "pool-2-2": {
+          "games": 3,
+          "wins": 3,
+          "winRate": 1
+        },
+        "pool-3-0": {
+          "games": 2,
+          "wins": 1,
+          "winRate": 0.5
+        },
+        "pool-3-2": {
+          "games": 2,
+          "wins": 2,
+          "winRate": 1
+        },
+        "pool-4-0": {
+          "games": 2,
+          "wins": 2,
+          "winRate": 1
+        },
+        "pool-4-2": {
+          "games": 2,
+          "wins": 2,
+          "winRate": 1
+        },
+        "pool-6-0": {
+          "games": 2,
+          "wins": 2,
+          "winRate": 1
+        },
+        "pool-5-0": {
+          "games": 2,
+          "wins": 2,
+          "winRate": 1
+        },
+        "SD03-variant7": {
+          "games": 7,
+          "wins": 6,
+          "winRate": 0.8571428571428571
+        },
+        "SD04-variant7": {
+          "games": 7,
+          "wins": 5,
+          "winRate": 0.7142857142857143
+        },
+        "SD05-variant7": {
+          "games": 7,
+          "wins": 7,
+          "winRate": 1
+        },
+        "SD06-variant7": {
+          "games": 7,
+          "wins": 3,
+          "winRate": 0.42857142857142855
+        },
+        "SD01-variant": {
+          "games": 8,
+          "wins": 6,
+          "winRate": 0.75
+        },
+        "SD02-variant": {
+          "games": 8,
+          "wins": 6,
+          "winRate": 0.75
+        },
+        "SD03-variant": {
+          "games": 7,
+          "wins": 7,
+          "winRate": 1
+        },
+        "SD04-variant": {
+          "games": 7,
+          "wins": 7,
+          "winRate": 1
+        },
+        "SD05-variant": {
+          "games": 7,
+          "wins": 5,
+          "winRate": 0.7142857142857143
+        },
+        "SD06-variant": {
+          "games": 7,
+          "wins": 3,
+          "winRate": 0.42857142857142855
+        },
+        "SD01-variant7": {
+          "games": 6,
+          "wins": 5,
+          "winRate": 0.8333333333333334
+        },
+        "SD02-variant7": {
+          "games": 6,
+          "wins": 6,
+          "winRate": 1
+        }
+      },
+      "scheduledGames": 168,
+      "samples": 17379,
+      "p95MsUpper": 0.05,
+      "baselineLatency": {
+        "samples": 16385,
+        "p95MsUpper": 0.03
+      },
+      "parallelism": {
+        "workers": 2,
+        "available": 24
+      },
+      "elapsedSeconds": 50
+    }
+  ],
+  "screening": {
+    "mode": "tune-balanced",
+    "salt": 3383,
+    "modelSha256": "6e710b5d3b0c39a69479bf4038b65b2abec39ff5a1994c9c13326b24ad1876d3",
+    "weights": {
+      "deployPlayablePenalty": 3500,
+      "paidSummonLevelCost": 200,
+      "reserveShortfallCost": 1200,
+      "removalPowerThreshold": 7000,
+      "freeSummonBeforeDeployPower": 0,
+      "combatTradeValue": 25,
+      "counterDiscipline": 0,
+      "formationTradeValue": 0,
+      "developCoveredPower": 0,
+      "positionAwareness": 150,
+      "conserveSummonCost": 100,
+      "boardInvestment": 0,
+      "boardTempo": 0,
+      "enterEffectValue": 0,
+      "responseTactics": 0,
+      "followupAttack": 75,
+      "firstTurnSetup": 0,
+      "formationCoverage": 0,
+      "developCommitment": 150,
+      "deployReserve": 100,
+      "paidCommitment": 50,
+      "timingPatience": 100,
+      "developmentPosition": 25,
+      "attackProtection": 0,
+      "earlyActivation": 0,
+      "formationChains": 0,
+      "openingCurve": 0,
+      "tacticalPayment": 80,
+      "turnReaction": 60,
+      "materialTargets": 0,
+      "developmentMargin": 15
+    },
+    "wins": 270,
+    "losses": 90,
+    "draws": 0,
+    "failures": 0,
+    "errors": [],
+    "games": 360,
+    "winRate": 0.75,
+    "score": 0.75,
+    "lower95": 0.7080637769556222,
+    "winLower95": 0.7080637769556222,
+    "advanced": {
+      "games": 240,
+      "winRate": 0.7625,
+      "score": 0.7625,
+      "lower95": 0.7119961174080374,
+      "winLower95": 0.7119961174080374
+    },
+    "current": {
+      "games": 120,
+      "winRate": 0.725,
+      "score": 0.725,
+      "lower95": 0.6497896734461351,
+      "winLower95": 0.6497896734461351
+    },
+    "cohorts": {
+      "tuning-advanced": 0.75,
+      "tuning-variants": 0.7666666666666667,
+      "tuning-current": 0.725
+    },
+    "cohortWinRates": {
+      "tuning-advanced": 0.75,
+      "tuning-variants": 0.7666666666666667,
+      "tuning-current": 0.725
+    },
+    "deckWinRates": {
+      "pool-4-0": {
+        "games": 5,
+        "wins": 3,
+        "winRate": 0.6
+      },
+      "pool-4-2": {
+        "games": 5,
+        "wins": 3,
+        "winRate": 0.6
+      },
+      "pool-5-1": {
+        "games": 6,
+        "wins": 3,
+        "winRate": 0.5
+      },
+      "pool-1-0": {
+        "games": 6,
+        "wins": 6,
+        "winRate": 1
+      },
+      "pool-2-2": {
+        "games": 5,
+        "wins": 4,
+        "winRate": 0.8
+      },
+      "pool-3-0": {
+        "games": 5,
+        "wins": 3,
+        "winRate": 0.6
+      },
+      "pool-5-0": {
+        "games": 6,
+        "wins": 3,
+        "winRate": 0.5
+      },
+      "pool-2-0": {
+        "games": 6,
+        "wins": 6,
+        "winRate": 1
+      },
+      "pool-6-0": {
+        "games": 5,
+        "wins": 5,
+        "winRate": 1
+      },
+      "pool-1-2": {
+        "games": 6,
+        "wins": 6,
+        "winRate": 1
+      },
+      "SD02-variant": {
+        "games": 15,
+        "wins": 13,
+        "winRate": 0.8666666666666667
+      },
+      "SD03-variant": {
+        "games": 15,
+        "wins": 13,
+        "winRate": 0.8666666666666667
+      },
+      "SD06-variant": {
+        "games": 14,
+        "wins": 6,
+        "winRate": 0.42857142857142855
+      },
+      "SD01-variant7": {
+        "games": 14,
+        "wins": 11,
+        "winRate": 0.7857142857142857
+      },
+      "SD04-variant7": {
+        "games": 15,
+        "wins": 12,
+        "winRate": 0.8
+      },
+      "SD05-variant7": {
+        "games": 15,
+        "wins": 13,
+        "winRate": 0.8666666666666667
+      },
+      "SD04-variant": {
+        "games": 15,
+        "wins": 13,
+        "winRate": 0.8666666666666667
+      },
+      "SD02-variant7": {
+        "games": 15,
+        "wins": 12,
+        "winRate": 0.8
+      },
+      "SD06-variant7": {
+        "games": 16,
+        "wins": 6,
+        "winRate": 0.375
+      },
+      "SD05-variant": {
+        "games": 15,
+        "wins": 13,
+        "winRate": 0.8666666666666667
+      },
+      "SD03-variant7": {
+        "games": 15,
+        "wins": 13,
+        "winRate": 0.8666666666666667
+      },
+      "SD01-variant": {
+        "games": 16,
+        "wins": 13,
+        "winRate": 0.8125
+      },
+      "pool-3-2": {
+        "games": 5,
+        "wins": 3,
+        "winRate": 0.6
+      }
+    },
+    "scheduledGames": 360,
+    "samples": 36382,
+    "p95MsUpper": 0.05,
+    "baselineLatency": {
+      "samples": 34528,
+      "p95MsUpper": 0.03
+    },
+    "parallelism": {
+      "workers": 4,
+      "available": 24
+    },
+    "elapsedSeconds": 50,
+    "snapshot": "2646829e1ee98bbc"
+  },
+  "weights": {
+    "removalPowerThreshold": 7000,
+    "combatTradeValue": 25,
+    "positionAwareness": 150,
+    "conserveSummonCost": 100,
+    "followupAttack": 75,
+    "turnReaction": 60,
+    "developCommitment": 150,
+    "paidCommitment": 50,
+    "tacticalPayment": 80,
+    "developmentPosition": 25,
+    "deployReserve": 100,
+    "timingPatience": 100,
+    "developmentMargin": 15,
+    "materialTargets": 0
+  },
+  "holdouts": [
+    {
+      "mode": "accept-a",
+      "salt": 5883,
+      "heldDecks": [
+        "pool-1-1",
+        "pool-3-1",
+        "pool-6-1",
+        "SD01",
+        "SD03",
+        "SD05"
+      ],
+      "modelSha256": "6e710b5d3b0c39a69479bf4038b65b2abec39ff5a1994c9c13326b24ad1876d3",
+      "weights": {
+        "deployPlayablePenalty": 3500,
+        "paidSummonLevelCost": 200,
+        "reserveShortfallCost": 1200,
+        "removalPowerThreshold": 7000,
+        "freeSummonBeforeDeployPower": 0,
+        "combatTradeValue": 25,
+        "counterDiscipline": 0,
+        "formationTradeValue": 0,
+        "developCoveredPower": 0,
+        "positionAwareness": 150,
+        "conserveSummonCost": 100,
+        "boardInvestment": 0,
+        "boardTempo": 0,
+        "enterEffectValue": 0,
+        "responseTactics": 0,
+        "followupAttack": 75,
+        "firstTurnSetup": 0,
+        "formationCoverage": 0,
+        "developCommitment": 150,
+        "deployReserve": 100,
+        "paidCommitment": 50,
+        "timingPatience": 100,
+        "developmentPosition": 25,
+        "attackProtection": 0,
+        "earlyActivation": 0,
+        "formationChains": 0,
+        "openingCurve": 0,
+        "tacticalPayment": 80,
+        "turnReaction": 60,
+        "materialTargets": 0,
+        "developmentMargin": 15
+      },
+      "wins": 1206,
+      "losses": 294,
+      "draws": 0,
+      "failures": 0,
+      "errors": [],
+      "games": 1500,
+      "winRate": 0.804,
+      "score": 0.804,
+      "lower95": 0.7853818249787609,
+      "winLower95": 0.7853818249787609,
+      "advanced": {
+        "games": 1000,
+        "winRate": 0.809,
+        "score": 0.809,
+        "lower95": 0.7859489809388064,
+        "winLower95": 0.7859489809388064
+      },
+      "current": {
+        "games": 500,
+        "winRate": 0.794,
+        "score": 0.794,
+        "lower95": 0.762438937720526,
+        "winLower95": 0.762438937720526
+      },
+      "cohorts": {
+        "held-out-catalog": 0.832,
+        "held-out-starters": 0.786,
+        "held-out-current": 0.794
+      },
+      "cohortWinRates": {
+        "held-out-catalog": 0.832,
+        "held-out-starters": 0.786,
+        "held-out-current": 0.794
+      },
+      "deckWinRates": {
+        "pool-1-1": {
+          "games": 168,
+          "wins": 134,
+          "winRate": 0.7976190476190477
+        },
+        "pool-3-1": {
+          "games": 166,
+          "wins": 139,
+          "winRate": 0.8373493975903614
+        },
+        "pool-6-1": {
+          "games": 166,
+          "wins": 143,
+          "winRate": 0.8614457831325302
+        },
+        "SD05": {
+          "games": 166,
+          "wins": 123,
+          "winRate": 0.7409638554216867
+        },
+        "SD01": {
+          "games": 168,
+          "wins": 129,
+          "winRate": 0.7678571428571429
+        },
+        "SD03": {
+          "games": 166,
+          "wins": 141,
+          "winRate": 0.8493975903614458
+        }
+      },
+      "scheduledGames": 1500,
+      "samples": 145531,
+      "p95MsUpper": 0.04,
+      "baselineLatency": {
+        "samples": 140160,
+        "p95MsUpper": 0.03
+      },
+      "parallelism": {
+        "workers": 4,
+        "available": 24
+      },
+      "elapsedSeconds": 208,
+      "snapshot": "2646829e1ee98bbc",
+      "qualified": true
+    },
+    {
+      "mode": "accept-b",
+      "salt": 8383,
+      "heldDecks": [
+        "pool-2-1",
+        "pool-4-1",
+        "SD02",
+        "SD04",
+        "SD06"
+      ],
+      "modelSha256": "6e710b5d3b0c39a69479bf4038b65b2abec39ff5a1994c9c13326b24ad1876d3",
+      "weights": {
+        "deployPlayablePenalty": 3500,
+        "paidSummonLevelCost": 200,
+        "reserveShortfallCost": 1200,
+        "removalPowerThreshold": 7000,
+        "freeSummonBeforeDeployPower": 0,
+        "combatTradeValue": 25,
+        "counterDiscipline": 0,
+        "formationTradeValue": 0,
+        "developCoveredPower": 0,
+        "positionAwareness": 150,
+        "conserveSummonCost": 100,
+        "boardInvestment": 0,
+        "boardTempo": 0,
+        "enterEffectValue": 0,
+        "responseTactics": 0,
+        "followupAttack": 75,
+        "firstTurnSetup": 0,
+        "formationCoverage": 0,
+        "developCommitment": 150,
+        "deployReserve": 100,
+        "paidCommitment": 50,
+        "timingPatience": 100,
+        "developmentPosition": 25,
+        "attackProtection": 0,
+        "earlyActivation": 0,
+        "formationChains": 0,
+        "openingCurve": 0,
+        "tacticalPayment": 80,
+        "turnReaction": 60,
+        "materialTargets": 0,
+        "developmentMargin": 15
+      },
+      "wins": 1257,
+      "losses": 243,
+      "draws": 0,
+      "failures": 0,
+      "errors": [],
+      "games": 1500,
+      "winRate": 0.838,
+      "score": 0.838,
+      "lower95": 0.8208384369199067,
+      "winLower95": 0.8208384369199067,
+      "advanced": {
+        "games": 1000,
+        "winRate": 0.86,
+        "score": 0.86,
+        "lower95": 0.8401075920062053,
+        "winLower95": 0.8401075920062053
+      },
+      "current": {
+        "games": 500,
+        "winRate": 0.794,
+        "score": 0.794,
+        "lower95": 0.7619538320994782,
+        "winLower95": 0.7619538320994782
+      },
+      "cohorts": {
+        "held-out-catalog": 0.874,
+        "held-out-starters": 0.846,
+        "held-out-current": 0.794
+      },
+      "cohortWinRates": {
+        "held-out-catalog": 0.874,
+        "held-out-starters": 0.846,
+        "held-out-current": 0.794
+      },
+      "deckWinRates": {
+        "pool-4-1": {
+          "games": 250,
+          "wins": 236,
+          "winRate": 0.944
+        },
+        "pool-2-1": {
+          "games": 250,
+          "wins": 201,
+          "winRate": 0.804
+        },
+        "SD02": {
+          "games": 166,
+          "wins": 158,
+          "winRate": 0.9518072289156626
+        },
+        "SD04": {
+          "games": 168,
+          "wins": 155,
+          "winRate": 0.9226190476190477
+        },
+        "SD06": {
+          "games": 166,
+          "wins": 110,
+          "winRate": 0.6626506024096386
+        }
+      },
+      "scheduledGames": 1500,
+      "samples": 148984,
+      "p95MsUpper": 0.04,
+      "baselineLatency": {
+        "samples": 137439,
+        "p95MsUpper": 0.03
+      },
+      "parallelism": {
+        "workers": 4,
+        "available": 24
+      },
+      "elapsedSeconds": 219,
+      "snapshot": "2646829e1ee98bbc",
+      "qualified": true
+    }
+  ],
+  "roomRegression": {
+    "gameCoreSha256": "c0f3e3ddf89a3ff37a56b0ca58e64e7659aa6350e0d3f7f1098cd206525813d6",
+    "holdouts": [
+      {
+        "mode": "accept-a",
+        "salt": 5883,
+        "heldDecks": [
+          "pool-1-1",
+          "pool-3-1",
+          "pool-6-1",
+          "SD01",
+          "SD03",
+          "SD05"
+        ],
+        "modelSha256": "6e710b5d3b0c39a69479bf4038b65b2abec39ff5a1994c9c13326b24ad1876d3",
+        "roomPolicyVerified": true,
+        "weights": {
+          "deployPlayablePenalty": 3500,
+          "paidSummonLevelCost": 200,
+          "reserveShortfallCost": 1200,
+          "removalPowerThreshold": 7000,
+          "freeSummonBeforeDeployPower": 0,
+          "combatTradeValue": 25,
+          "counterDiscipline": 0,
+          "formationTradeValue": 0,
+          "developCoveredPower": 0,
+          "positionAwareness": 150,
+          "conserveSummonCost": 100,
+          "boardInvestment": 0,
+          "boardTempo": 0,
+          "enterEffectValue": 0,
+          "responseTactics": 0,
+          "followupAttack": 75,
+          "firstTurnSetup": 0,
+          "formationCoverage": 0,
+          "developCommitment": 150,
+          "deployReserve": 100,
+          "paidCommitment": 50,
+          "timingPatience": 100,
+          "developmentPosition": 25,
+          "attackProtection": 0,
+          "earlyActivation": 0,
+          "formationChains": 0,
+          "openingCurve": 0,
+          "tacticalPayment": 80,
+          "turnReaction": 60,
+          "materialTargets": 0,
+          "developmentMargin": 15,
+          "paidOpportunityCost": 0,
+          "flankSequence": 0
+        },
+        "wins": 1206,
+        "losses": 294,
+        "draws": 0,
+        "failures": 0,
+        "errors": [],
+        "games": 1500,
+        "winRate": 0.804,
+        "score": 0.804,
+        "lower95": 0.7853818249787609,
+        "winLower95": 0.7853818249787609,
+        "advanced": {
+          "games": 1000,
+          "winRate": 0.809,
+          "score": 0.809,
+          "lower95": 0.7859489809388064,
+          "winLower95": 0.7859489809388064
+        },
+        "current": {
+          "games": 500,
+          "winRate": 0.794,
+          "score": 0.794,
+          "lower95": 0.762438937720526,
+          "winLower95": 0.762438937720526
+        },
+        "cohorts": {
+          "held-out-catalog": 0.832,
+          "held-out-starters": 0.786,
+          "held-out-current": 0.794
+        },
+        "cohortWinRates": {
+          "held-out-catalog": 0.832,
+          "held-out-starters": 0.786,
+          "held-out-current": 0.794
+        },
+        "deckWinRates": {
+          "pool-1-1": {
+            "games": 168,
+            "wins": 134,
+            "winRate": 0.7976190476190477
+          },
+          "pool-3-1": {
+            "games": 166,
+            "wins": 139,
+            "winRate": 0.8373493975903614
+          },
+          "pool-6-1": {
+            "games": 166,
+            "wins": 143,
+            "winRate": 0.8614457831325302
+          },
+          "SD05": {
+            "games": 166,
+            "wins": 123,
+            "winRate": 0.7409638554216867
+          },
+          "SD01": {
+            "games": 168,
+            "wins": 129,
+            "winRate": 0.7678571428571429
+          },
+          "SD03": {
+            "games": 166,
+            "wins": 141,
+            "winRate": 0.8493975903614458
+          }
+        },
+        "scheduledGames": 1500,
+        "samples": 145531,
+        "p95MsUpper": 0.04,
+        "baselineLatency": {
+          "samples": 140160,
+          "p95MsUpper": 0.03
+        },
+        "parallelism": {
+          "workers": 4,
+          "available": 24
+        },
+        "elapsedSeconds": 228,
+        "snapshot": "c0f3e3ddf89a3ff37a56b0ca58e64e7659aa6350e0d3f7f1098cd206525813d6"
+      },
+      {
+        "mode": "accept-b",
+        "salt": 8383,
+        "heldDecks": [
+          "pool-2-1",
+          "pool-4-1",
+          "SD02",
+          "SD04",
+          "SD06"
+        ],
+        "modelSha256": "6e710b5d3b0c39a69479bf4038b65b2abec39ff5a1994c9c13326b24ad1876d3",
+        "roomPolicyVerified": true,
+        "weights": {
+          "deployPlayablePenalty": 3500,
+          "paidSummonLevelCost": 200,
+          "reserveShortfallCost": 1200,
+          "removalPowerThreshold": 7000,
+          "freeSummonBeforeDeployPower": 0,
+          "combatTradeValue": 25,
+          "counterDiscipline": 0,
+          "formationTradeValue": 0,
+          "developCoveredPower": 0,
+          "positionAwareness": 150,
+          "conserveSummonCost": 100,
+          "boardInvestment": 0,
+          "boardTempo": 0,
+          "enterEffectValue": 0,
+          "responseTactics": 0,
+          "followupAttack": 75,
+          "firstTurnSetup": 0,
+          "formationCoverage": 0,
+          "developCommitment": 150,
+          "deployReserve": 100,
+          "paidCommitment": 50,
+          "timingPatience": 100,
+          "developmentPosition": 25,
+          "attackProtection": 0,
+          "earlyActivation": 0,
+          "formationChains": 0,
+          "openingCurve": 0,
+          "tacticalPayment": 80,
+          "turnReaction": 60,
+          "materialTargets": 0,
+          "developmentMargin": 15,
+          "paidOpportunityCost": 0,
+          "flankSequence": 0
+        },
+        "wins": 1257,
+        "losses": 243,
+        "draws": 0,
+        "failures": 0,
+        "errors": [],
+        "games": 1500,
+        "winRate": 0.838,
+        "score": 0.838,
+        "lower95": 0.8208384369199067,
+        "winLower95": 0.8208384369199067,
+        "advanced": {
+          "games": 1000,
+          "winRate": 0.86,
+          "score": 0.86,
+          "lower95": 0.8401075920062053,
+          "winLower95": 0.8401075920062053
+        },
+        "current": {
+          "games": 500,
+          "winRate": 0.794,
+          "score": 0.794,
+          "lower95": 0.7619538320994782,
+          "winLower95": 0.7619538320994782
+        },
+        "cohorts": {
+          "held-out-catalog": 0.874,
+          "held-out-starters": 0.846,
+          "held-out-current": 0.794
+        },
+        "cohortWinRates": {
+          "held-out-catalog": 0.874,
+          "held-out-starters": 0.846,
+          "held-out-current": 0.794
+        },
+        "deckWinRates": {
+          "pool-4-1": {
+            "games": 250,
+            "wins": 236,
+            "winRate": 0.944
+          },
+          "pool-2-1": {
+            "games": 250,
+            "wins": 201,
+            "winRate": 0.804
+          },
+          "SD02": {
+            "games": 166,
+            "wins": 158,
+            "winRate": 0.9518072289156626
+          },
+          "SD04": {
+            "games": 168,
+            "wins": 155,
+            "winRate": 0.9226190476190477
+          },
+          "SD06": {
+            "games": 166,
+            "wins": 110,
+            "winRate": 0.6626506024096386
+          }
+        },
+        "scheduledGames": 1500,
+        "samples": 148984,
+        "p95MsUpper": 0.04,
+        "baselineLatency": {
+          "samples": 137439,
+          "p95MsUpper": 0.03
+        },
+        "parallelism": {
+          "workers": 4,
+          "available": 24
+        },
+        "elapsedSeconds": 232,
+        "snapshot": "c0f3e3ddf89a3ff37a56b0ca58e64e7659aa6350e0d3f7f1098cd206525813d6"
+      }
+    ]
+  }
+}

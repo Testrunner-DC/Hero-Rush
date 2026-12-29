@@ -1,3 +1,5 @@
+import { AccessControls, configuredAccounts, type AccountPort } from "./admin/accountControls.js";
+import { ReplayAccessErrorV2 } from "./replay/ReplayServiceV2.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { createServer, type RequestListener } from "node:http";
 import { fileURLToPath } from "node:url";
@@ -11,6 +13,7 @@ import {
 import type { CardDatabase } from "@hero-rush/game-core";
 import { SupabaseAuthVerifier, type IdentityVerifierV2 } from "./auth/supabaseAuth.js";
 import { ResumeTokenCodecV2 } from "./auth/resumeTokenV2.js";
+import { RewardService } from "./rewards/service.js";
 import { loadCardCatalog } from "./catalog.js";
 import { MatchCoordinatorV2 } from "./matchmaking/MatchCoordinatorV2.js";
 import { InMemoryMatchStoreV2, type MatchStoreV2 } from "./store/matchStoreV2.js";
@@ -24,6 +27,10 @@ import { OperationalTelemetryV2 } from "./operations/telemetryV2.js";
 import { ReceiverAccessPolicyV2 } from "./access/receiverPolicyV2.js";
 
 export interface GameServerOptions {
+  trialArt?:readonly string[];
+  previewCredit?:boolean;
+  rewardEligible?: (userId:string)=>boolean;
+  accountPort?: AccountPort;
   port?: number;
   host?: string;
   catalog?: CardDatabase;
@@ -35,6 +42,7 @@ export interface GameServerOptions {
   telemetry?: OperationalTelemetryV2;
   identityVerifier?: IdentityVerifierV2;
   receiverPolicy?: ReceiverAccessPolicyV2;
+  matchmakingPool?: (userId:string)=>string;
   /** Local preview can serve the web app and its hot reload socket on this listener. */
   webHandler?: RequestListener;
 }
@@ -60,11 +68,18 @@ export async function createGameServer(options: GameServerOptions = {}) {
   }
   const catalog = options.catalog ?? await loadCardCatalog();
   const storeV2 = options.storeV2 ?? createStoreV2FromEnvironment();
+  const rewards = (process.env.HRA_REWARDS_SHADOW==="true" ||
+    (storeV2 instanceof InMemoryMatchStoreV2 && process.env.NODE_ENV!=="production" && process.env.HRA_REWARDS_SHADOW!=="false"))
+    ? new RewardService(storeV2,catalog,options.rewardEligible,undefined,
+      process.env.NODE_ENV==="production"?undefined:options.trialArt,
+      process.env.NODE_ENV!=="production"&&storeV2 instanceof InMemoryMatchStoreV2&&options.previewCredit===true) : undefined;
   const connectionPortV2 = options.connectionPortV2 ?? new WebSocketConnectionPortV2();
   const coordinatorV2 = new MatchCoordinatorV2({
+    onSettled:fact=>rewards?.afterMatch(fact),
     catalog,
     store: storeV2,
     connections: connectionPortV2,
+    matchmakingPool:options.matchmakingPool,
     disconnectGraceMs: options.disconnectGraceMs,
     onOperationalEvent: (level, event, context) => {
       telemetry.event(level, event, context);
@@ -78,15 +93,19 @@ export async function createGameServer(options: GameServerOptions = {}) {
   const recoverySummary = battleV2Enabled
     ? await coordinatorV2.restoreRecoverableMatches()
     : { restored: 0, quarantined: 0 };
+  if(recoverySummary.restored){
+    for(const d of await storeV2.tournaments.list())for(const t of d.tables){
+      if(t.paused&&t.match)await coordinatorV2.getMatch(t.match)?.judge(true,async()=>{});
+    }
+  }
   if (recoverySummary.restored > 0 || recoverySummary.quarantined > 0) {
     telemetry.event(recoverySummary.quarantined > 0 ? "warn" : "info", "recovery.completed", recoverySummary);
   }
   telemetry.increment("recovery.restored", recoverySummary.restored);
   telemetry.increment("recovery.quarantined", recoverySummary.quarantined);
   const auth = options.identityVerifier ?? new SupabaseAuthVerifier();
-  const resumeTokens = new ResumeTokenCodecV2(
-    configuredResumeSecret ?? randomBytes(32).toString("hex"),
-  );
+  const resumeSecret = configuredResumeSecret ?? randomBytes(32).toString("hex");
+  const resumeTokens = new ResumeTokenCodecV2(resumeSecret);
   const port = options.port ?? Number.parseInt(process.env.PORT ?? "8081", 10);
   const host = options.host ?? process.env.HOST ?? "0.0.0.0";
   const allowedOrigins = new Set(
@@ -96,8 +115,35 @@ export async function createGameServer(options: GameServerOptions = {}) {
       .filter(Boolean),
   );
   const releaseIdentity = loadReleaseIdentityV2();
+  const controls = new AccessControls(options.accountPort ?? (options.storeV2 ? undefined : configuredAccounts()));
+  await controls.load();
+  const clients = new Set<ClientSession>();
+  controls.onPrint=(id,premium)=>{
+    for(const player of clients)if(player.userId===id)player.premium=premium;
+  };
+  controls.onChange = id => {
+    for (const player of clients) {
+      if (id) {
+        if (player.userId === id) player.ws.close(1008,"账号状态已变更，请重新登录");
+      } else if (player.helloComplete && !player.matchId && !player.observedMatchId) {
+        coordinatorV2.handleMessage(player,{type:"QUEUE_LEAVE_V2",protocolVersion:PROTOCOL_VERSION_V2,requestId:"maintenance"});
+        sendV2(player.ws,{type:"ERROR_V2",protocolVersion:PROTOCOL_VERSION_V2,code:"MAINTENANCE",message:controls.notice});
+      }
+    }
+  };
 
-  const adminHandler = createAdminRequestHandler({
+  const { handle: adminHandler, reviews } = createAdminRequestHandler({
+    rewards,
+    onWardrobe:(owner,shop)=>{
+      for(const player of clients)if(player.userId===owner){
+        const before=player.wardrobe?.equipped.avatar;
+        player.wardrobe=shop;
+        if(before!==shop.equipped.avatar)coordinatorV2.refreshLook(player);
+      }
+    },
+    controls,
+    resumeTokens,
+    feedbackGuests: new ResumeTokenCodecV2(`site-feedback:${resumeSecret}`),
     coordinatorV2,
     battleV2Enabled,
     allowedOrigins,
@@ -148,6 +194,8 @@ export async function createGameServer(options: GameServerOptions = {}) {
       helloComplete: false,
     };
     connectionPortV2.attach?.(session.connectionId, ws);
+    clients.add(session);
+    ws.once("close",()=>clients.delete(session));
     let authenticating = false;
     let rateWindowStartedAt = Date.now();
     let rateCount = 0;
@@ -216,7 +264,11 @@ export async function createGameServer(options: GameServerOptions = {}) {
               ? recoveredIdentity : await auth.verify(message.accessToken, session.connectionId);
             const resumeToken = resumeTokens.issue(identity);
             session.userId = identity.userId;
+            session.premium=identity.authenticated && (await controls.port?.premium(identity.userId).catch(()=>false)??false);
+            session.wardrobe=identity.authenticated?await rewards?.wardrobe(identity.userId).catch(()=>undefined):undefined;
             session.authenticated = identity.authenticated;
+            session.displayName = ("displayName" in identity && typeof identity.displayName === "string"
+              && identity.displayName.trim().slice(0,24)) || "Player";
             session.helloComplete = true;
             session.protocolVersion = 2;
             telemetry.increment("authentication.succeeded");
@@ -249,6 +301,21 @@ export async function createGameServer(options: GameServerOptions = {}) {
             code: "HELLO_REQUIRED",
             message: "请先完成 HELLO_V2 身份握手",
           });
+          return;
+        }
+        if (message.type === "SANDBOX_REVIEW_V2" || reviews.owns(session)) {
+          try { await reviews.route(session, message); }
+          catch (error) {
+            sendV2(ws, { type: "ERROR_V2", protocolVersion: PROTOCOL_VERSION_V2,
+              code: error instanceof ReplayAccessErrorV2 ? error.code : "REVIEW_UNAVAILABLE",
+              message: error instanceof ReplayAccessErrorV2 ? error.message : "复现授权失效或服务不可用，请返回后台重试" });
+          }
+          return;
+        }
+        if (controls.notice && (message.type === "QUEUE_JOIN_V2" || message.type.startsWith("PRIVATE_ROOM_")
+            || (message.type === "REMATCH_V2" && message.action === "ready"))) {
+          sendV2(ws,{type:"ERROR_V2",protocolVersion:PROTOCOL_VERSION_V2,code:"MAINTENANCE",message:controls.notice,
+            requestId:"requestId" in message ? message.requestId : undefined});
           return;
         }
         coordinatorV2.handleMessage(session, message);

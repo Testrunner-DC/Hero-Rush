@@ -9,8 +9,28 @@ import { reprintNumbers as reprints } from "@hero-rush/game-core/client";
 import expansion from "./cards/expansion";
 import starter from "./cards/starter";
 
-type Summary = readonly [enName: string, en: string, thName: string, th: string];
+type Summary = readonly [name: string, effect: string];
 const summaries: Readonly<Record<string, Summary>> = {...bp01a, ...bp01b, ...sp01a, ...sp01b, ...starter, ...expansion};
+// English is searchable in every locale. Only Thai display needs the second dictionary.
+let thai: typeof summaries | undefined;
+let pending: Promise<void> | undefined;
+let failure: unknown;
+function loadThai() {
+  return pending ??= import("./cards/thai").then(module => { thai = module.default; }, error => {
+    failure = error;
+    throw error;
+  });
+}
+
+// Static server rendering needs synchronous lookups. Browser routes have a Suspense boundary.
+if (import.meta.env.SSR) await loadThai();
+
+function thaiText(key: string) {
+  if (failure) throw failure;
+  if (!thai) throw loadThai();
+  return thai[key];
+}
+
 // Only equivalent display text is shared. A reprint keeps its own rule and print IDs.
 export const summaryRefs: Readonly<Record<string, string>> = {
   "SD01-014": "BP01-018",
@@ -41,13 +61,16 @@ export function cardTextFor(locale: Locale, card: Card) {
     return { name: locale === "th" ? "รัชพอยต์" : locale === "zh" ? "冲击卡" : "Rush Point", effect: "", englishEffect: "", language: locale };
   }
   const original = (reprints as Record<string, string>)[card.card_no] ?? card.card_no;
-  const row = summaries[summaryRefs[original] ?? original];
+  const key = summaryRefs[original] ?? original;
+  const row = summaries[key];
   const englishEffect = row?.[1] ?? "";
   if (locale === "zh" || !row) return {
     language: "zh" as const, name: card.name, effect: card.abilityKinds === "" ? "" : card.effect, englishEffect,
   };
   const englishName = original === "SD03-014" ? "[Freedom Watcher] New Captain America" : row[0];
-  return { language: locale, name: locale === "en" ? englishName : row[2], effect: locale === "en" ? englishEffect : row[3], englishEffect };
+  if (locale === "en") return { language: locale, name: englishName, effect: englishEffect, englishEffect };
+  const [name, effect] = thaiText(key);
+  return { language: locale, name, effect, englishEffect };
 }
 
 export function useCardText() {

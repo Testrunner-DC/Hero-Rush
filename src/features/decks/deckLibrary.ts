@@ -2,6 +2,7 @@ import type { Card, Deck } from "@hero-rush/game-core/card";
 import type { DeckRow } from "../../types/database";
 import type { Locale } from "../../i18n/locale";
 import { deckLabel } from "../../i18n/deck";
+import { validRushSelection } from "../../utils/deckBuilding";
 import { isDeckEntries } from "../../utils/deckCode";
 import { publicDeckPath } from "./deckLinks";
 
@@ -15,7 +16,8 @@ export interface DeckDisplayItem {
   detailPath?: string;
 }
 
-export type PublishedDeck = DeckRow & { users?: { nickname: string; avatar_url: string | null } | null };
+import {avatar} from "../../utils/outfit";
+export type PublishedDeck = DeckRow & { users?: { nickname: string; equipped_avatar?:string; avatar_url: string | null } | null };
 
 export function libraryItem(deck: Deck, category: DeckCategory, cardMap: ReadonlyMap<string, Card>): DeckDisplayItem {
   const first = deck.main_deck.find(e => cardMap.has(e.card_no));
@@ -24,16 +26,25 @@ export function libraryItem(deck: Deck, category: DeckCategory, cardMap: Readonl
 
 // A bad row must not crash the list or turn into a different, partial deck.
 export function publishedItem(row: PublishedDeck, cardMap: ReadonlyMap<string, Card>, unknown: string) {
-  if (!row?.is_published || typeof row.title !== "string" || typeof row.created_at !== "string") return null;
+  if (!row?.is_published) return null;
+  return readDeckRow(row, cardMap, unknown);
+}
+
+export function readDeckRow(row: PublishedDeck, cardMap: ReadonlyMap<string, Card>, unknown: string) {
+  if (typeof row.title !== "string" || typeof row.created_at !== "string") return null;
   let entries: unknown;
   try { entries = JSON.parse(row.cards_json); } catch { return null; }
-  if (!isDeckEntries(entries) || entries.reduce((n, entry) => n + entry.count, 0) > 50) return null;
+  if (!isDeckEntries(entries) || entries.length > 59) return null;
+  const main = entries.filter(e => cardMap.get(e.card_no)?.card_type === 1);
+  const rush = entries.filter(e => cardMap.get(e.card_no)?.card_type === 2);
+  if (main.length + rush.length !== entries.length || !main.length ||
+      main.reduce((n,e) => n + e.count, 0) > 50 || !validRushSelection(rush, cardMap)) return null;
   const item = libraryItem({
     id: row.id, user_id: row.user_id, name: row.title, description: row.description,
-    main_deck: entries, rush_deck: [], created_at: row.created_at, is_published: true,
-    author_nickname: row.users?.nickname || unknown, author_avatar_url: row.users?.avatar_url ?? undefined,
+    main_deck: main, rush_deck: rush, created_at: row.created_at, is_published: row.is_published,
+    author_nickname: row.users?.nickname || unknown, author_avatar_url: avatar(row.users?.equipped_avatar,row.user_id,row.users?.avatar_url),
   }, "cloud", cardMap);
-  return { ...item, detailPath: publicDeckPath("public", row.id) };
+  return { ...item, detailPath: row.is_published ? publicDeckPath("public", row.id) : undefined };
 }
 
 export function indexLibrary(items: DeckDisplayItem[], cardMap: ReadonlyMap<string, Card>,

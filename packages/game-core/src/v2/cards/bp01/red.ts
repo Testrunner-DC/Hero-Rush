@@ -106,7 +106,7 @@ export const redEffects: EffectDefinitionV2[] = [
     cardNo: "BP01-012", effectId: "thunder-flash-charge", label: "雷霆闪充·卡组顶盖放", trigger: "CHARACTER_SUMMONED", sourceZones: ["field"], optional: true, ruleRefs: ["301.12", "301.28", "301.32", "304.1"],
     contract: { cost: "none", target: "own-deck-top-two", duration: "instant" },
     eventFilter: (_state, actor, source, context) => { const event = eventOf(context, "CHARACTER_SUMMONED"); return event?.actor === actor && event.cardId === source && event.destination !== "base"; },
-    condition: (state, actor) => state.players[actor].baseCards.some((id) => state.cards[id]?.attribute === 1) && coverableDeckCount(state, actor) >= 2,
+    condition: (state, actor) => state.players[actor].baseCards.some((id) => state.cards[id]?.attribute === 1) && coverableDeckCount(state, actor) > 0,
     buildOperations: (state, actor, sourceCardId) => coverDeckTop(state, actor, 2, { sourceCardId }),
   },
   {

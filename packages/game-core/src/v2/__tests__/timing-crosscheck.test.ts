@@ -1,8 +1,9 @@
+import { createScenarioRoster } from "./scenarioRoster";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { CardDatabase } from "../../types/card";
 import {
-  applyAtomicOperationsV2, collectTriggeredEffectsV2, createGameV2, getEffectV2, prepareEffectResolutionV2,
+  applyAtomicOperationsV2, collectTriggeredEffectsV2, getEffectV2, prepareEffectResolutionV2,
   type GameEventV2, type PlayerIndex,
 } from "../index";
 
@@ -16,7 +17,7 @@ const deck = {
     !roster.some(entry => entry.name === c.name)).map(c => [c.name, c.id])).values()].slice(0, 50 - roster.length)],
   rushDeck: Array(9).fill("SD03-019-U"),
 };
-const initial = createGameV2({ matchId: "timing", seed: "timing", cardDefinitions: cards,
+const initial = createScenarioRoster({ matchId: "timing", seed: "timing", cardDefinitions: cards,
   players: [{ name: "A", ...deck }, { name: "B", ...deck }] });
 
 function board() {

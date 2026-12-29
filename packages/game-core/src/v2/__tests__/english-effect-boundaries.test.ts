@@ -1,8 +1,9 @@
+import { createScenarioRoster } from "./scenarioRoster";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { CardDatabase } from "../../types/card";
 import {
-  advanceAutomaticFlowV2, applyAtomicOperationsV2, collectTriggeredEffectsV2, createGameV2,
+  advanceAutomaticFlowV2, applyAtomicOperationsV2, collectTriggeredEffectsV2,
   executeAuthoritativeCommandV2, getEffectV2, prepareEffectResolutionV2, projectBattleViewV2,
   type GameStateV2, type PlayerIndex,
 } from "../index";
@@ -16,7 +17,7 @@ const mainDeck = [...sources.map(no => cards.find(c => c.card_no === no)!.id),
 const deck = { mainDeck, rushDeck: Array(9).fill(cards.find(c => c.card_type === 2)!.id) };
 
 function fixture() {
-  const s: GameStateV2 = structuredClone(createGameV2({
+  const s: GameStateV2 = structuredClone(createScenarioRoster({
     matchId: "english-boundary", seed: "printed", cardDefinitions: cards,
     players: [{ ...deck, name: "P1" }, { ...deck, name: "P2" }],
   }));

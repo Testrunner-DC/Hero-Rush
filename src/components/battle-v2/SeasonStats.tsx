@@ -7,18 +7,33 @@ import { loadRankings, type RankedTable, type Standing } from "../../transport/h
 type View = "rankings" | "environment";
 
 export default function SeasonStats({ token, view }: { token: string; view: View }) {
+  const [period,select]=useState("");
+  const month=new Date().toISOString().slice(0,7);
+  return <>
+    <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
+      <button onClick={()=>select("")}>本赛季</button>
+      <button onClick={()=>select("7")}>近 7 天</button>
+      <button onClick={()=>select("30")}>近 30 天</button>
+      <label>历史赛季 <input type="month" min="2020-01" max={month} value={period.length===7?period:""} onChange={e=>select(e.target.value)}/></label>
+      {period.length>0 && period.length<3 && <span>近 {period} 天 · 独立计算，不影响赛季积分</span>}
+    </div>
+    <PeriodStats key={period} token={token} view={view} period={period}/>
+  </>;
+}
+
+function PeriodStats({token,view,period}:{token:string;view:View;period:string}){
   const { t } = useLocale();
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<{ token: string; retry: number; table: RankedTable | null }>();
   useEffect(() => {
     const controller = new AbortController();
-    loadRankings(token, controller.signal).then(table => {
+    loadRankings(token, controller.signal,period).then(table => {
       if (!controller.signal.aborted) setResult({ token, retry, table });
     }, () => {
       if (!controller.signal.aborted) setResult({ token, retry, table: null });
     });
     return () => controller.abort();
-  }, [token, retry]);
+  }, [token, retry, period]);
   const table = result?.token === token && result.retry === retry ? result.table : undefined;
   if (table === undefined) return <p role="status" className="hra-season-status">{t("Loading season data…", "正在读取赛季数据…", "กำลังโหลดข้อมูลฤดูกาล…")}</p>;
   if (!table) return <div className="hra-season-status">
@@ -39,6 +54,8 @@ function Standings({ table }: { table: RankedTable }) {
   const win = t("W", "胜", "ชนะ"), loss = t("L", "负", "แพ้"), draw = t("D", "平", "เสมอ");
   const record = (row: Standing) => `${row.wins}${win} · ${row.losses}${loss} · ${row.draws}${draw}`;
   return <div className="space-y-4">
+    <p className="text-sm">{me.tier} {me.remaining ? "· 还需 "+me.remaining+" 局完成定级":""}
+      {table.award && <b> · 赛季荣誉：{table.award.label}</b>}</p>
     <section aria-label={t("My season", "我的赛季", "ฤดูกาลของฉัน")} className="hra-season-score">
       <div><span>{t("My rank", "我的排名", "อันดับของฉัน")}</span>
         <strong>{me.rank ? "#" + number.format(me.rank) : t("Unranked", "未上榜", "ยังไม่จัดอันดับ")}</strong></div>

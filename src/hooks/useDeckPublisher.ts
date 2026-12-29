@@ -4,8 +4,8 @@ import type { DeckEntry } from "@hero-rush/game-core/card";
 
 // The caller keys the form by account. A delayed response for a previous
 // account must not close a new form or refresh another player's list.
-export function useDeckPublisher(userId: string, cards: DeckEntry[], onSuccess: () => void) {
-  const [publish] = useState(() => deckPublisher(userId, cards));
+export function useDeckPublisher(userId: string, cards: DeckEntry[], rush: DeckEntry[], onSuccess: () => void) {
+  const [publish] = useState(() => deckPublisher(userId, cards, rush));
   const [status, setStatus] = useState<"idle" | "pending" | "failed">("idle");
   const busy = useRef(false);
   const active = useRef(true);

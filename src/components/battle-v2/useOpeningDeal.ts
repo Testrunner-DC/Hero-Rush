@@ -15,7 +15,7 @@ export function useOpeningDeal(ref: RefObject<HTMLElement>, seat: number | undef
     let frame = 0;
     const begin = () => {
       if (document.hidden || played.current) return;
-      const deck = root.closest(".hra-match")?.querySelector<HTMLElement>(`article[data-seat="${seat}"] [data-pile="deck"] img`);
+      const deck = root.closest(".hra-match")?.querySelector<HTMLImageElement>(`article[data-seat="${seat}"] [data-pile="deck"] img`);
       const cards = Array.from(root.querySelectorAll<HTMLElement>(".hra-opening-face"));
       const delays = cards.map((_,i) => (skipCut || !motion ? 0 : 570) + i * CARD_STAGGER_MS);
       if (level.current) void playCardSounds(delays, level.current, true);

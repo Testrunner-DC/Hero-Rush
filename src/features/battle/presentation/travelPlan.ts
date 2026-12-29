@@ -2,17 +2,18 @@ import { publicPower } from "./impactProfile";
 import type { BattleViewV2, GameEventV2, PlayerIndex } from "@hero-rush/game-core";
 
 export const CARD_STAGGER_MS = 105;
-export type Stop = { seat: PlayerIndex; area: string; id?: string };
-export type Flight = { from: Stop; to: Stop; back: boolean; delay: number; power?: number };
+export type Stop = { seat: PlayerIndex; area: string; id?: string; host?: string };
+export type Flight = { from: Stop; to: Stop; back: boolean; delay: number; power?: number; via?: Stop };
 
 function locations(view: BattleViewV2) {
   const result = new Map<string, Stop>();
+  const hosts = new Map(Object.entries(view.attachments ?? {}).flatMap(([host, ids])=>ids.map(id=>[id,host] as const)));
   for (const seat of [0, 1] as const) {
     const player = view.players[seat];
     const areas = { hand: player.hand, base: [...player.baseCards, ...player.baseCovered],
-      retreat: player.retreat, void: player.void, ...player.field };
+      attached: player.attached ?? [], retreat: player.retreat, void: player.void, ...player.field };
     for (const [area, cards] of Object.entries(areas)) {
-      for (const { instanceId: id } of cards) result.set(id, { area, seat, id });
+      for (const { instanceId: id } of cards) result.set(id, { area, seat, id, ...(area==="attached" && {host:hosts.get(id)}) });
     }
   }
   return result;
@@ -43,12 +44,15 @@ export function travelPlan(before: BattleViewV2, after: BattleViewV2, events: re
   let drawDelay = 0;
   for (const [id, to] of next) {
     const from = prior.get(id);
-    if (!from || from.area === to.area && from.seat === to.seat) continue;
+    if (!from || from.area === to.area && from.seat === to.seat && from.host === to.host) continue;
     if (to.area === "retreat" && discarded.has(id)) continue;
     moved.add(id);
     const stack = to.area === "retreat" || to.area === "void" ? after.players[to.seat][to.area] : undefined;
     const buried = !!stack && stack[stack.length - 1]?.instanceId !== id;
-    flights.push({ from, to, back: buried, delay: to.area === "retreat" ? 90 : 0 });
+    const decision = after.pendingDecision;
+    const via = to.area==="retreat" && decision?.kind==="SUMMON_DESTINATION" &&
+      decision.continuation.paymentCardIds?.includes(id) ? next.get(decision.continuation.cardId) : undefined;
+    flights.push({ from, to, back: buried, delay: to.area === "retreat" ? 90 : 0, ...(via && {via}) });
   }
 
   for (const input of events) {
@@ -89,6 +93,20 @@ export function travelPlan(before: BattleViewV2, after: BattleViewV2, events: re
     const hand = { seat, area: "hand" };
     const player = after.players[seat];
     const count = e.type === "TURN_CARDS_DRAWN" ? e.count : e.type === "BASE_DEPLOYED" ? e.drawnCount : e.replacedCount;
+    if (e.type === "MULLIGAN_SUBMITTED" && before.flow.kind === "SETUP_MULLIGAN") {
+      if (count) shuffles.push(seat);
+      const drawnAtStart = events.reduce<number>((total, event) => {
+        const draw = event as GameEventV2 | null;
+        return draw?.type === "TURN_CARDS_DRAWN" && draw.actor === seat ? total + draw.count : total;
+      }, 0);
+      const openingCount = Math.max(0, player.handCount - drawnAtStart);
+      for (let i = 0; i < Math.min(openingCount, 6); i++) {
+        const id = player.hand[i]?.instanceId;
+        if (id) moved.add(id);
+        flights.push({ from: { seat, area: "opening" }, to: id ? { ...hand, id } : hand, back: !id, delay: i * 45 });
+      }
+      continue;
+    }
     if (e.type === "BASE_DEPLOYED" && !flights.some(f => f.from.area === "hand" && f.to.area === "base" && f.to.seat === seat)) {
       flights.push({ from: hand, to: { seat, area: "base" }, back: true, delay: 0 });
     }
@@ -102,7 +120,7 @@ export function travelPlan(before: BattleViewV2, after: BattleViewV2, events: re
       const id = fresh[i]?.instanceId;
       if (id) moved.add(id);
       flights.push({ from: deck, to: id ? { ...hand, id } : hand, back: !id,
-        delay: (exchange ? 300 : e.type === "BASE_DEPLOYED" ? 230 : drawDelay ? drawDelay + 180 : 0) + i * CARD_STAGGER_MS });
+        delay: (exchange ? 300 : e.type === "BASE_DEPLOYED" ? 230 : before.flow.kind === "SETUP_MULLIGAN" ? 540 : drawDelay ? drawDelay + 180 : 0) + i * CARD_STAGGER_MS });
     }
   }
   // Use the destination projection for every public arrival, including the

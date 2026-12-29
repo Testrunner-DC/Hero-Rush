@@ -56,7 +56,7 @@
 [data-arena-motion=on] .hra-link-flare { animation:hra-link-pass .23s ease-out; }
 @keyframes hra-link-pass { from { stroke-dashoffset:16; opacity:.88; } to { stroke-dashoffset:-100; opacity:0; } }
 .hra-match .hra-phase-strip:has(.hra-combat-score) {
-  justify-content:space-between; z-index:36;
+  justify-content:space-between;
 }
 .hra-match .hra-phase-strip .hra-combat-score.bg-slate-900 {
   flex:1; min-width:0; padding:0 12px; margin:0; box-shadow:none; clip-path:none;

@@ -48,7 +48,11 @@ it.each(["BP01-066", "BP02-063", "BP02-073", "PB02-003"])("%s tracks cause, loca
   expect(offered("effect", { previousControllers: {} })).toBe(false);
   expect(offered("effect", { fromFieldZones: {} })).toBe(no === "BP02-063");
   expect(offered("summon_payment")).toBe(false);
-  expect(offered("state")).toBe(false); // Provisional, see P41.
+  expect(offered("state")).toBe(false);
+  expect(offered("state", { directTargetId: fallen })).toBe(true);
+  expect(offered("state", { directTargetId: fallen, effectController: actor })).toBe(false);
+  expect(offered("state", { directTargetId: rescue })).toBe(false);
+  expect(offered("state", { directTargetId: fallen, fromFieldZones: {} })).toBe(no === "BP02-063");
   if (no === "BP01-066") {
     const choice = accept(trigger(state, { ...loss, reason: "effect" }));
     const resolved = answer(choice, "zone:base");

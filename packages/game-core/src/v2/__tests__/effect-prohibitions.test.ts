@@ -1,12 +1,15 @@
+import { createScenarioRoster } from "./scenarioRoster";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { CardDatabase } from "../../types/card";
 import {
-  applyAtomicOperationsV2, collectTriggeredEffectsV2, createGameV2, effectiveKeywordsV2,
+  applyAtomicOperationsV2, collectTriggeredEffectsV2, effectiveKeywordsV2,
   executeAuthoritativeCommandV2, getEffectV2, prepareEffectResolutionV2, projectBattleViewV2,
   type GameCommandV2, type GameEventV2, type GameStateV2, type PlayerIndex,
 } from "../index";
 import { inspectActivationV2 } from "../effects/activation";
+import { settleCommandV2 } from "../kernel";
+import { successV2 } from "../commands/commandResult";
 import { createSummonInspectorV2 } from "../summonRules";
 
 const { cards } = JSON.parse(readFileSync(new URL("../../../../../public/cards.json", import.meta.url), "utf8")) as CardDatabase;
@@ -19,7 +22,7 @@ const deck = {
 };
 
 function fixture() {
-  const s = structuredClone(createGameV2({
+  const s = structuredClone(createScenarioRoster({
     matchId: "prohibitions", seed: "priority", cardDefinitions: cards,
     players: [{ name: "A", ...deck }, { name: "B", ...deck }],
   }));
@@ -91,9 +94,9 @@ describe("301.1 卡牌禁止、免疫与规则动作的优先级", () => {
     expect(submit(blocked, actor, command)).toMatchObject({ ok: false, code: "CARD_CANNOT_ATTACK" });
 
     const declared = accept(attack.state, actor, command).state;
-    const duringResponse = applyAtomicOperationsV2(declared, [{ kind: "FORBID_ATTACK", cardId: hawk }]).state;
-    const pass = accept(duringResponse, other, { type: "PASS_PRIORITY" }).state;
-    const invalidated = accept(pass, actor, { type: "PASS_PRIORITY" });
+    const duringResponse = applyAtomicOperationsV2(declared, [{ kind: "FORBID_ATTACK", cardId: hawk }]);
+    const invalidated = settleCommandV2(declared, successV2(duringResponse.state, duringResponse.events), "GM");
+    if (!invalidated.ok) throw Error(invalidated.message);
     expect(invalidated.events).toContainEqual({ type: "ATTACK_TARGET_INVALIDATED", actor, attackerId: hawk, canReselect: false });
     expect(invalidated.state.players[actor].timeline).toEqual([]);
   });
@@ -264,6 +267,7 @@ describe("301.1 卡牌禁止、免疫与规则动作的优先级", () => {
     ]).state;
     expect(effectiveKeywordsV2(disabled, host)).toEqual(["unique"]);
     const restored = applyAtomicOperationsV2(disabled, [{ kind: "DETACH", cardId: suppress, destination: "retreat" }]).state;
-    expect(effectiveKeywordsV2(restored, host)).toEqual(expect.arrayContaining(["unique", "intercept", "combo", "assault"]));
+    expect(effectiveKeywordsV2(restored, host)).toEqual(expect.arrayContaining(["unique", "intercept", "assault"]));
+    expect(effectiveKeywordsV2(restored, host)).not.toContain("combo");
   });
 });

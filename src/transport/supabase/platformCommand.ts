@@ -1,6 +1,6 @@
 import { loadClient } from "./access";
 
-export type PlatformCommandKindV1 = "deck.create" | "deck.delete" | "favorite.set" | "profile.update" | "avatar.publish";
+export type PlatformCommandKindV1 = "deck.create" | "deck.delete" | "deck.revise" | "deck.engage" | "favorite.set" | "profile.update" | "avatar.publish";
 
 export interface PlatformCommandV1<TPayload> {
   commandId: string;

@@ -27,6 +27,7 @@ export interface ReplayHistoryItemV2 extends ReplaySummaryV2 {
 }
 
 export interface ReplayDocumentV2 {
+  practiceDeck?: { deck:string[]; rushDeck:string[] };
   replaySchemaVersion: 1;
   fact: ReplaySummaryV2;
   events: Array<Array<Record<string, unknown>>>;

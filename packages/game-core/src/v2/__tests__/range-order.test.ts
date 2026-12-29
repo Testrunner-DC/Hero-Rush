@@ -1,8 +1,9 @@
+import { createScenarioRoster } from "./scenarioRoster";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { CardDatabase } from "../../types/card";
 import {
-  applyAtomicOperationsV2, collectTriggeredEffectsV2, createGameV2, effectiveValueV2, executeAuthoritativeCommandV2,
+  applyAtomicOperationsV2, collectTriggeredEffectsV2, effectiveValueV2, executeAuthoritativeCommandV2,
   expireTurnEffectsV2, hashStateV2, projectBattleViewV2, validateStateInvariantsV2,
   prepareEffectResolutionV2, resolveEffectQueueV2, type GameCommandV2, type GameStateV2, type QueuedEffectV2,
 } from "../index";
@@ -21,7 +22,7 @@ const deck = {
 };
 
 function fixture(targetNo = "SD03-004", sourceNo = "SD04-011") {
-  const state = createGameV2({
+  const state = createScenarioRoster({
     matchId: "range", seed: "range", cardDefinitions: cards,
     players: [{ name: "one", ...deck }, { name: "two", ...deck }],
   });

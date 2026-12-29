@@ -1,4 +1,5 @@
 import type { BattleViewV2, GameEventV2, VisibleCardV2 } from "@hero-rush/game-core";
+import { statChanges } from "./cardStatus";
 
 type Presented = Extract<GameEventV2, { type: "EFFECT_PRESENTED" }>;
 export type EffectBeat = Omit<Presented, "sourceCardId"> & { sourceCardId?: string; results: Outcome[] };
@@ -82,12 +83,7 @@ export function statTrace(card: VisibleCardV2, view: BattleViewV2, events: reado
   const id = card.instanceId;
   if (!id || !view.players.some(p => [...Object.values(p.field), p.baseCards].some(cards =>
     cards.some(c => c.instanceId === id)))) return;
-  const stats = [
-    ["power", card.power, card.effectivePower],
-    ["range", card.range, card.effectiveRange],
-    ["level", card.level, card.effectiveLevel],
-  ] as const;
-  const changed = stats.filter(([, before, now]) => before !== now);
+  const changed = statChanges(card);
   const recent: Change[] = [];
   for (let i = events.length - 1; i >= 0 && recent.length < 3; i--) {
     const e = events[i] as GameEventV2;

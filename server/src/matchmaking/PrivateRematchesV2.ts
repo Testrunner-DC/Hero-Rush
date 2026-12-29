@@ -20,7 +20,7 @@ export class PrivateRematchesV2 {
 
   constructor(
     private readonly send: (ws: WebSocket, message: ServerMessageV2) => void,
-    private readonly validate: (selection: DeckSelection) => DeckValidationResultV2,
+    private readonly validate: (selection: DeckSelection,session:ClientSession) => DeckValidationResultV2,
     private readonly start: (first: Player, second: Player, previousMatchId: string) => void,
   ) {}
 
@@ -31,7 +31,7 @@ export class PrivateRematchesV2 {
         && candidate.matchGeneration === participant.connection.generation && candidate.userId === participant.userId
         && candidate.matchId === matchId && candidate.ws.readyState === WebSocket.OPEN);
       if (!session) return;
-      players.push({ session, name: participant.name, deck: participant.deck, rushDeck: participant.rushDeck });
+      players.push({ session, deckArt:participant.deckArt,wardrobeKey:participant.wardrobeKey, name: participant.name, deck: participant.deck, rushDeck: participant.rushDeck });
     }
     const timer = setTimeout(() => this.clear(offer, true), 120_000);
     timer.unref();
@@ -52,11 +52,12 @@ export class PrivateRematchesV2 {
     }
     if (offer.accepted === session) return this.notify(offer);
     const player = offer.players[0].session === session ? offer.players[0] : offer.players[1];
-    const deck = this.validate(message.deckSelection ?? { deck: player.deck, rushDeck: player.rushDeck });
+    const deck = this.validate(message.deckSelection ?? { deck: player.deck, rushDeck: player.rushDeck },session);
     if ("error" in deck) {
       this.send(session.ws, { type: "ERROR_V2", protocolVersion, requestId, code: "INVALID_DECK", message: deck.error });
       return;
     }
+    if(message.deckSelection){player.wardrobeKey=deck.wardrobeKey;player.deckArt=deck.deckArt;}
     player.deck = deck.deck;
     player.rushDeck = deck.rushDeck;
     if (!offer.accepted) {

@@ -1,3 +1,4 @@
+import {RewardService} from "../src/rewards/service.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { readFile } from "node:fs/promises";
@@ -7,6 +8,15 @@ import { loadCardCatalog } from "../src/catalog.js";
 import { InMemoryMatchStoreV2 } from "../src/store/matchStoreV2.js";
 
 type Message = Record<string, any> & { type: string };
+
+async function confirmRoom(host:V2Client,guest:V2Client) {
+  const [left,right] = await Promise.all([host,guest].map(c=>c.waitFor("PRIVATE_ROOM_STATE_V2")));
+  expect(left.room.members).toEqual(right.room.members);
+  expect(left.room.members.map((m:{ready:boolean})=>m.ready)).toEqual([false,false]);
+  const {epoch,roomCode}=left.room;
+  for(const c of [host,guest]) c.send({type:"PRIVATE_ROOM_ACTION_V2",protocolVersion:2,
+    roomCode,epoch,requestId:"confirm",action:{kind:"ready",ready:true}});
+}
 
 async function chooseSecond(players: readonly V2Client[], opening: readonly Message[]) {
   const chooser = opening[0].state.flow.actor;
@@ -120,12 +130,16 @@ describe("V2 WebSocket M1 端到端", () => {
     process.env.ALLOW_GUESTS = "true";
     storeV2 = new InMemoryMatchStoreV2();
     server = await createGameServer({
+      trialArt:[],
       port: 0,
       host: "127.0.0.1",
       storeV2,
       enableBattleV2: true,
       disconnectGraceMs: 1000,
       resumeTokenSecret,
+      identityVerifier: { async verify(token, id) {
+        return {userId: token ?? "guest:"+id, authenticated: !!token, displayName:token};
+      } },
     });
   });
 
@@ -157,6 +171,9 @@ describe("V2 WebSocket M1 端到端", () => {
       enableBattleV2: true,
       disconnectGraceMs: 1000,
       resumeTokenSecret,
+      identityVerifier: { async verify(token, id) {
+        return {userId: token ?? "guest:"+id, authenticated: !!token, displayName:token};
+      } },
     });
     const second = await V2Client.connect(`ws://127.0.0.1:${server.port}`);
     clients.push(second);
@@ -183,8 +200,8 @@ describe("V2 WebSocket M1 端到端", () => {
       return pair;
     };
     const players = await connectPair();
-    players[0].send({ type: "HELLO_V2", protocolVersion: PROTOCOL_VERSION_V2 });
-    players[1].send({ type: "HELLO_V2", protocolVersion: PROTOCOL_VERSION_V2 });
+    players[0].send({ type: "HELLO_V2", protocolVersion: PROTOCOL_VERSION_V2, accessToken:"seat-0" });
+    players[1].send({ type: "HELLO_V2", protocolVersion: PROTOCOL_VERSION_V2, accessToken:"seat-1" });
     const ready = [await players[0].waitFor("READY_V2"), await players[1].waitFor("READY_V2")] as const;
     for (const [seat, player] of players.entries()) {
       player.send({
@@ -192,7 +209,7 @@ describe("V2 WebSocket M1 端到端", () => {
         protocolVersion: PROTOCOL_VERSION_V2,
         requestId: `restart-queue-${seat}`,
         mode: "casual",
-        playerName: `恢复玩家${seat}`,
+
         deckSelection: seat === 0
           ? { deck: precon0.cards, rushDeck: Array(9).fill(rush0.id) }
           : { deck: precon1.cards, rushDeck: Array(9).fill(rush1.id) },
@@ -225,13 +242,16 @@ describe("V2 WebSocket M1 端到端", () => {
       enableBattleV2: true,
       disconnectGraceMs: 1000,
       resumeTokenSecret,
+      identityVerifier: { async verify(token, id) {
+        return {userId: token ?? "guest:"+id, authenticated: !!token, displayName:token};
+      } },
     });
     const recoveredPlayers = await connectPair();
     for (const [seat, player] of recoveredPlayers.entries()) {
       player.send({
         type: "HELLO_V2",
         protocolVersion: PROTOCOL_VERSION_V2,
-        resumeToken: ready[seat].resumeToken,
+        accessToken: ready[seat].userId,
       });
       await player.waitFor("READY_V2");
       player.send({
@@ -268,6 +288,96 @@ describe("V2 WebSocket M1 端到端", () => {
     expect(storeV2.events.get(found[0].matchId)).toHaveLength(3);
   });
 
+  it("requires accounts and keeps private tables out of listings even when invited",async()=>{
+    const previous=process.env.BATTLE_PUBLIC_SPECTATING;
+    const protocolVersion=PROTOCOL_VERSION_V2;
+    const connect=async(accessToken?:string)=>{
+      const client=await V2Client.connect("ws://127.0.0.1:"+server.port);
+      clients.push(client);
+      client.send({type:"HELLO_V2",protocolVersion,accessToken});
+      await client.waitFor("READY_V2");
+      return client;
+    };
+    try {
+      process.env.BATTLE_PUBLIC_SPECTATING="true";
+      const outfits=new RewardService(storeV2,await loadCardCatalog(),undefined,undefined,[],true);
+      const faces:string[]=[];
+      for(const name of ["Alpha","Viewer"]){
+        const wallet=await outfits.sync(name);
+        const face=wallet.shop!.catalog.filter(p=>p.tier==="standard")[faces.length];
+        const purchase=await outfits.sync(name,undefined,0,{action:"buy",id:face.id,version:wallet.version,price:80,requestId:"order-"+name});
+        await outfits.sync(name,undefined,0,{action:"equip",id:face.id,version:purchase.version,slot:"avatar"});
+        faces.push(face.id);
+      }
+      const [a,b,c,guest,twin]=await Promise.all(["Alpha","Bravo","Viewer",undefined,"Alpha"].map(connect));
+      const cards=JSON.parse(await readFile(new URL("../../public/precon_sd01.json",import.meta.url),"utf8")).cards;
+      const rush=(await loadCardCatalog()).cards.find(card=>card.card_type===2 && card.card_no.startsWith("SD01"))!;
+      const base={protocolVersion,requestId:"request"};
+      const create={...base,type:"PRIVATE_ROOM_CREATE_V2",deckSelection:{deck:cards,rushDeck:Array(9).fill(rush.id)}};
+      const list={...base,type:"LIVE_TABLES_REQUEST_V2",offset:0};
+      for(const input of [create,{...create,type:"QUEUE_JOIN_V2",mode:"casual"},list]){
+        guest.send(input);
+        expect((await guest.waitFor("ERROR_V2")).code).toBe("AUTH_REQUIRED");
+      }
+      a.send({...create,playerName:"Spoof"});
+      expect((await a.waitFor("ERROR_V2")).code).toBe("INVALID_MESSAGE");
+      a.send(create);
+      const {room:{roomCode}}=await a.waitFor("PRIVATE_ROOM_STATE_V2");
+      const join={...create,type:"PRIVATE_ROOM_JOIN_V2",roomCode};
+      twin.send(join);
+      expect((await twin.waitFor("ERROR_V2")).code).toBe("SELF_MATCH");
+      b.send(join);
+      const both=async()=>Promise.all([a,b].map(p=>p.waitFor("PRIVATE_ROOM_STATE_V2")));
+      const [{room}]=await both();
+      expect(room.members.map((m:any)=>m.name)).toEqual(["Alpha","Bravo"]);
+      expect(room.members[0].avatar).toEqual(faces[0]);
+      const action={...base,type:"PRIVATE_ROOM_ACTION_V2",roomCode,epoch:room.epoch};
+      const settings={...action,action:{kind:"settings",settings:{opening:"choice",spectators:true}}};
+      b.send(settings);
+      expect((await b.waitFor("ERROR_V2")).code).toBe("ROOM_OWNER");
+      a.send(settings);
+      const [updated]=await both();
+      const ready={...action,action:{kind:"ready",ready:true}};
+      b.send(ready);
+      expect((await b.waitFor("PRIVATE_ROOM_STATE_V2")).room.members[1].ready).toBe(false);
+      for(const client of [a,b])client.send({...ready,epoch:updated.room.epoch});
+      const {matchId}=await a.waitFor("MATCH_FOUND_V2");
+      expect((await b.waitFor("MATCH_FOUND_V2")).matchId).toBe(matchId);
+      c.send(list);
+      expect((await c.waitFor("LIVE_TABLES_V2")).tables).toEqual([]);
+      const watch={...base,type:"OBSERVE_MATCH_V2",matchId:roomCode};
+      c.send({...watch,viewpoint:"referee"});
+      expect((await c.waitFor("ERROR_V2")).code).toBe("INVALID_MESSAGE");
+      for(const [client,id] of [[c,matchId],[twin,roomCode]] as const){
+        client.send({...watch,matchId:id});
+        expect((await client.waitFor("ERROR_V2")).code).toBe("OBSERVE_DENIED");
+      }
+      c.send(watch);
+      const observed=await c.waitFor("OBSERVE_OK_V2");
+      expect(observed).toMatchObject({matchId,viewpoint:"public"});
+      expect(observed.state.players.find((p:any)=>p.name==="Alpha").appearance.avatar).toBe(faces[0]);
+      const roster=async (receivers:V2Client[],names:string[])=>{
+        for (const receiver of receivers) expect(await receiver.waitFor("SPECTATORS_V2")).toEqual({
+          type:"SPECTATORS_V2", protocolVersion, matchId, names, ...(names.length&&{avatars:[faces[1]]}),
+        });
+      };
+      await roster([a,b,c],["Viewer"]);
+      const duplicate = await connect("Viewer");
+      duplicate.send(watch);
+      await duplicate.waitFor("OBSERVE_OK_V2");
+      await roster([a,b,c,duplicate],["Viewer"]);
+      const leave={...base,type:"OBSERVE_LEAVE_V2",matchId};
+      duplicate.send(leave);
+      await roster([a,b,c],["Viewer"]);
+      c.send(leave);
+      await roster([a,b],[]);
+      expect(server.coordinatorV2.getStats().activeMatches).toBe(1);
+    } finally {
+      if(previous===undefined) delete process.env.BATTLE_PUBLIC_SPECTATING;
+      else process.env.BATTLE_PUBLIC_SPECTATING=previous;
+    }
+  });
+
   async function finishedRoom(mode: "private" | "casual" = "private") {
     const protocolVersion = PROTOCOL_VERSION_V2;
     const catalog = await loadCardCatalog();
@@ -279,21 +389,22 @@ describe("V2 WebSocket M1 端到端", () => {
     async function connect() {
       const client = await V2Client.connect("ws://127.0.0.1:" + server.port);
       clients.push(client);
-      client.send({ type: "HELLO_V2", protocolVersion });
+      client.send({ type: "HELLO_V2", protocolVersion, accessToken:"user-"+clients.length });
       await client.waitFor("READY_V2");
       return client;
     }
     const a = await connect();
     const b = await connect();
-    const payload = { protocolVersion, playerName: "A", deckSelection: await selection("SD01") };
+    const payload = { protocolVersion, deckSelection: await selection("SD01") };
     if (mode === "private") {
       a.send({ ...payload, type: "PRIVATE_ROOM_CREATE_V2", requestId: "create" });
-      const { roomCode } = await a.waitFor("PRIVATE_ROOM_CREATED_V2");
-      b.send({ ...payload, playerName: "B", type: "PRIVATE_ROOM_JOIN_V2", roomCode, requestId: "join" });
+      const { room:{ roomCode } } = await a.waitFor("PRIVATE_ROOM_STATE_V2");
+      b.send({ ...payload, type: "PRIVATE_ROOM_JOIN_V2", roomCode, requestId: "join" });
+      await confirmRoom(a,b);
     } else {
       a.send({ ...payload, type: "QUEUE_JOIN_V2", mode, requestId: "queue-a" });
       await a.waitFor("QUEUE_STATUS_V2");
-      b.send({ ...payload, playerName: "B", type: "QUEUE_JOIN_V2", mode, requestId: "queue-b" });
+      b.send({ ...payload, type: "QUEUE_JOIN_V2", mode, requestId: "queue-b" });
     }
     const { matchId } = await a.waitFor("MATCH_FOUND_V2");
     await b.waitFor("MATCH_FOUND_V2");
@@ -308,7 +419,7 @@ describe("V2 WebSocket M1 端到端", () => {
     await server.close();
     server = await createGameServer({ port: 0, host: "127.0.0.1", storeV2, enableBattleV2: true,
       identityVerifier: { async verify(token?: string) {
-        return { userId: token ? "account-" + token : "guest:local", authenticated: Boolean(token) };
+        return { userId: token ? "account-" + token : "guest:local", authenticated: Boolean(token), displayName:token==="one"?"Alice":"Bob" };
       } } });
     const ready = async (accessToken?: string, resumeToken?: string) => {
       const client = await V2Client.connect("ws://127.0.0.1:" + server.port);
@@ -326,7 +437,7 @@ describe("V2 WebSocket M1 端到端", () => {
     await server.close();
     const options = { port: 0, host: "127.0.0.1", storeV2, enableBattleV2: true,
       identityVerifier: { async verify(token?: string) {
-        return { userId: token ? "account-" + token : "guest:local", authenticated: Boolean(token) };
+        return { userId: token ? "account-" + token : "guest:local", authenticated: Boolean(token), displayName:token==="one"?"Alice":"Bob" };
       } } };
     server = await createGameServer(options);
     const standings = (token?: string) => fetch("http://127.0.0.1:" + server.port + "/api/ranked",
@@ -342,7 +453,7 @@ describe("V2 WebSocket M1 端到端", () => {
       client.send({ type: "HELLO_V2", protocolVersion, accessToken });
       await client.waitFor("READY_V2");
       client.send({ type: "QUEUE_JOIN_V2", protocolVersion, mode: "ranked", requestId: "join-" + playerName,
-        playerName, deckSelection: { deck: starter.cards, rushDeck: Array(9).fill(rush.id) } });
+        deckSelection: { deck: starter.cards, rushDeck: Array(9).fill(rush.id) } });
       return client;
     };
     const guest = await join(undefined, "Guest");
@@ -418,7 +529,7 @@ describe("V2 WebSocket M1 端到端", () => {
     expect(server.coordinatorV2.getStats().activeMatches).toBe(0);
     storeV2.createMatch = create;
     a.send({ ...payload, type: "PRIVATE_ROOM_CREATE_V2", requestId: "fresh-room" });
-    expect((await a.waitFor("PRIVATE_ROOM_CREATED_V2")).roomCode).toHaveLength(6);
+    expect((await a.waitFor("PRIVATE_ROOM_STATE_V2")).room.roomCode).toHaveLength(6);
   });
 
   it.each(["leave", "disconnect", "queue"])("私人房再战因 %s 关闭，迟到的确认不会开局", async reason => {
@@ -448,22 +559,23 @@ describe("V2 WebSocket M1 端到端", () => {
     const rush = catalog.cards.find(card => card.card_type === 2 && card.card_no.startsWith("SD01"))!;
     const payload = {
       protocolVersion: PROTOCOL_VERSION_V2,
-      playerName: "私人房玩家",
+
       deckSelection: { deck: precon.cards, rushDeck: Array(9).fill(rush.id) },
     };
-    const connect = async (resumeToken?: string) => {
+    const connect = async (account?: string) => {
       const client = await V2Client.connect(`ws://127.0.0.1:${server.port}`);
       clients.push(client);
-      client.send({ type: "HELLO_V2", protocolVersion: PROTOCOL_VERSION_V2, resumeToken });
+      client.send({ type: "HELLO_V2", protocolVersion: PROTOCOL_VERSION_V2, accessToken:account ?? 'seat-'+clients.length });
       return { client, ready: await client.waitFor("READY_V2") };
     };
     const host = await connect();
     const guest = await connect();
     host.client.send({ ...payload, type: "PRIVATE_ROOM_CREATE_V2", requestId: "create" });
-    const { roomCode } = await host.client.waitFor("PRIVATE_ROOM_CREATED_V2");
+    const { room:{ roomCode } } = await host.client.waitFor("PRIVATE_ROOM_STATE_V2");
     guest.client.send({ ...payload, type: "QUEUE_JOIN_V2", mode: "casual", requestId: "queue-before-join" });
     await guest.client.waitFor("QUEUE_STATUS_V2");
     guest.client.send({ ...payload, type: "PRIVATE_ROOM_JOIN_V2", roomCode, requestId: "join" });
+    await confirmRoom(host.client,guest.client);
     const seats = [host, guest] as const;
     const opening = await Promise.all(seats.map(({ client }) => client.waitFor("MATCH_FOUND_V2")));
     const found = await chooseSecond(seats.map(seat => seat.client), opening);
@@ -485,7 +597,7 @@ describe("V2 WebSocket M1 端到端", () => {
     peer.send({ ...accepted, commandId: "second-mulligan", requestId: "second", expectedRevision: 2, command: { type: "SUBMIT_MULLIGAN", cardIds: [] } });
     const latest = await peer.waitFor("STATE_UPDATED_V2");
 
-    const { client } = await connect(seats[actor].ready.resumeToken);
+    const { client } = await connect(seats[actor].ready.userId);
     client.send({ ...payload, type: "QUEUE_JOIN_V2", mode: "casual", requestId: "queue-before-resume" });
     await client.waitFor("QUEUE_STATUS_V2");
     client.send({ type: "RESUME_MATCH_V2", protocolVersion: PROTOCOL_VERSION_V2, matchId, lastRevision: 1, requestId: "resume" });
@@ -503,10 +615,10 @@ describe("V2 WebSocket M1 端到端", () => {
 
     const waiting = (await connect()).client;
     waiting.send({ ...payload, type: "PRIVATE_ROOM_CREATE_V2", requestId: "other-room" });
-    const other = await waiting.waitFor("PRIVATE_ROOM_CREATED_V2");
+    const other = await waiting.waitFor("PRIVATE_ROOM_STATE_V2");
     client.send({ ...payload, type: "PRIVATE_ROOM_CREATE_V2", requestId: "busy-create" });
     expect((await client.waitFor("ERROR_V2")).code).toBe("ALREADY_IN_MATCH");
-    client.send({ ...payload, type: "PRIVATE_ROOM_JOIN_V2", roomCode: other.roomCode, requestId: "busy-join" });
+    client.send({ ...payload, type: "PRIVATE_ROOM_JOIN_V2", roomCode: other.room.roomCode, requestId: "busy-join" });
     expect((await client.waitFor("ERROR_V2")).code).toBe("ALREADY_IN_MATCH");
     expect(server.coordinatorV2.getStats()).toMatchObject({ activeMatches: 1, queuedPlayers: 0, privateRooms: 1 });
     client.send({ type: "SURRENDER_V2", protocolVersion: PROTOCOL_VERSION_V2, matchId, requestId: "done" });
@@ -523,8 +635,8 @@ describe("V2 WebSocket M1 端到端", () => {
     const players = [await V2Client.connect(url), await V2Client.connect(url)] as const;
     clients.push(...players);
 
-    players[0].send({ type: "HELLO_V2", protocolVersion: PROTOCOL_VERSION_V2 });
-    players[1].send({ type: "HELLO_V2", protocolVersion: PROTOCOL_VERSION_V2 });
+    players[0].send({ type: "HELLO_V2", protocolVersion: PROTOCOL_VERSION_V2, accessToken:"seat-0" });
+    players[1].send({ type: "HELLO_V2", protocolVersion: PROTOCOL_VERSION_V2, accessToken:"seat-1" });
     const ready = [await players[0].waitFor("READY_V2"), await players[1].waitFor("READY_V2")] as const;
 
     players[0].send({
@@ -532,7 +644,7 @@ describe("V2 WebSocket M1 端到端", () => {
       protocolVersion: PROTOCOL_VERSION_V2,
       requestId: "queue-0",
       mode: "casual",
-      playerName: "玩家零",
+
       deckSelection: { deck: precon0.cards, rushDeck: Array(9).fill(rush0.id) },
     });
     await players[0].waitFor("QUEUE_STATUS_V2");
@@ -541,7 +653,7 @@ describe("V2 WebSocket M1 端到端", () => {
       protocolVersion: PROTOCOL_VERSION_V2,
       requestId: "queue-1",
       mode: "casual",
-      playerName: "玩家一",
+
       deckSelection: { deck: precon1.cards, rushDeck: Array(9).fill(rush1.id) },
     });
 
@@ -591,7 +703,7 @@ describe("V2 WebSocket M1 端到端", () => {
     resumed.send({
       type: "HELLO_V2",
       protocolVersion: PROTOCOL_VERSION_V2,
-      resumeToken: ready[secondSeat].resumeToken,
+      accessToken: ready[secondSeat].userId,
     });
     await resumed.waitFor("READY_V2");
     resumed.send({
@@ -643,7 +755,7 @@ describe("V2 WebSocket M1 端到端", () => {
     const rush1 = catalog.cards.find((card) => card.card_type === 2 && card.card_no.startsWith("SD02"))!;
     const client = await V2Client.connect(`ws://127.0.0.1:${server.port}`);
     clients.push(client);
-    client.send({ type: "HELLO_V2", protocolVersion: PROTOCOL_VERSION_V2 });
+    client.send({ type: "HELLO_V2", protocolVersion: PROTOCOL_VERSION_V2, accessToken:"practice" });
     const sandboxReady = await client.waitFor("READY_V2");
 
     client.send({
@@ -697,7 +809,7 @@ describe("V2 WebSocket M1 端到端", () => {
     resumedSandbox.send({
       type: "HELLO_V2",
       protocolVersion: PROTOCOL_VERSION_V2,
-      resumeToken: sandboxReady.resumeToken,
+      accessToken: sandboxReady.userId,
     });
     await resumedSandbox.waitFor("READY_V2");
     resumedSandbox.send({

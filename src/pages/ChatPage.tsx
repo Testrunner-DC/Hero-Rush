@@ -1,3 +1,7 @@
+import {usePrintAccess} from "../hooks/usePrintAccess";
+import {avatar} from "../utils/outfit";
+import {useAuth} from "../hooks/useAuth";
+import Social from "../components/Social";
 import "../design/workspace.css";
 /**
  * ChatPage — 聊天页面 (MSA Light Theme)
@@ -26,10 +30,20 @@ function loadMessages(): ChatMessage[] {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as ChatMessage[];
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed) && !(import.meta.env.DEV && import.meta.env.VITE_LOCAL_ACCOUNT &&
+          parsed.length===1 && parsed[0].systemEvent==="welcome")) return parsed;
     }
   } catch {
     // ignore parse errors
+  }
+  if (import.meta.env.DEV && import.meta.env.VITE_LOCAL_ACCOUNT && location.origin === "http://127.0.0.1:5177") {
+    const now = Date.now();
+    return [
+      {id:"sys-welcome",role:"system",content:"",systemEvent:"welcome",timestamp:now-240000},
+      {id:"local-topic",role:"user",content:"有人想试一下双人预组对战吗？",timestamp:now-180000},
+      {id:"local-invite",role:"system",content:"示例 · Rival 提议先练习一局，再进好友房。",timestamp:now-120000},
+      {id:"local-ready",role:"user",content:"好，我用现实预组，开好房间就发邀请。",timestamp:now-60000},
+    ];
   }
   return [
     {
@@ -44,7 +58,7 @@ function loadMessages(): ChatMessage[] {
 
 function saveMessages(messages: ChatMessage[]): void {
   try {
-    const trimmed = messages.slice(-MAX_MESSAGES);
+    const trimmed = messages.filter(item=>!item.id.startsWith("local-")).slice(-MAX_MESSAGES);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(trimmed));
   } catch {
     // ignore storage errors
@@ -78,6 +92,8 @@ export default function ChatPage() {
       prompt: t("Anyone up for a game?", "有人在线吗？来一把对战！", "มีใครอยากเล่นด้วยกันไหม?"),
     },
   ];
+  const {user}=useAuth();
+  const portrait=avatar(usePrintAccess().shop?.equipped.avatar,user?.id,user?.avatar_url);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -97,7 +113,7 @@ export default function ChatPage() {
 
   // Persist messages
   useEffect(() => {
-    if (messages.length > 0) {
+    if (messages.length > 0 && !messages[messages.length-1].id.startsWith("local-")) {
       saveMessages(messages);
     }
   }, [messages]);
@@ -148,6 +164,7 @@ export default function ChatPage() {
 
   return (
     <div className="flex flex-col h-full bg-[#fcfaf7]">
+      <Social/>
       {/* ── Chat header ─────────────────────────────────────────── */}
       <div className="flex items-center justify-between px-4 py-2.5 bg-white border-b border-stone-200 flex-shrink-0">
         <div className="flex flex-wrap items-center gap-x-2">
@@ -168,7 +185,7 @@ export default function ChatPage() {
         className="flex-1 overflow-y-auto scrollbar-thin px-4 py-3 space-y-3"
       >
         {messages.map((msg) => (
-          <MessageBubble key={msg.id} message={msg} />
+          <MessageBubble key={msg.id} message={msg} portrait={portrait} />
         ))}
       </div>
 
@@ -218,7 +235,7 @@ export default function ChatPage() {
 // Sub-components
 // ─────────────────────────────────────────────────────────────────────────
 
-function MessageBubble({ message }: { message: ChatMessage }) {
+function MessageBubble({ message,portrait }: { message: ChatMessage;portrait?:string }) {
   const { t } = useLocale();
 
   if (message.role === "system") {
@@ -243,7 +260,7 @@ function MessageBubble({ message }: { message: ChatMessage }) {
     <div className="flex items-start gap-2.5">
       {/* Avatar */}
       <div className="flex-shrink-0 w-8 h-8 rounded-full bg-red-100 border border-red-200 flex items-center justify-center">
-        <span className="text-xs font-bold text-red-600">{t("Me", "我", "ฉัน")}</span>
+        {portrait?<img alt="" className="size-8 rounded-full" src={portrait}/>:<span className="text-xs font-bold text-red-600">{t("Me", "我", "ฉัน")}</span>}
       </div>
       {/* Bubble */}
       <div className="flex-1 min-w-0">

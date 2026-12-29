@@ -62,11 +62,15 @@ export async function createDeck(
 
 // One instance per dialog. Retry an unchanged submission with its original
 // command id. A title, description or card change starts a new request.
-export function deckPublisher(userId: string, cards: DeckEntry[]) {
+export function deckPublisher(userId: string, main: DeckEntry[], rush: DeckEntry[] = []) {
+  // One ordered list, split by catalog card type when reading the row.
+  const cards = [...main, ...rush];
+  const count = rush.reduce((n,e) => n + e.count, 0);
   let last: { payload: string; id: string } | undefined;
   let pending: Promise<boolean> | undefined;
   return (title: string, description: string): Promise<boolean> => {
     if (pending) return pending;
+    if (rush.length && (count !== 9 || rush.some(e => !Number.isInteger(e.count) || e.count < 1))) return Promise.resolve(false);
     const payload = JSON.stringify([title, description, cards]);
     if (last?.payload !== payload) last = { payload, id: createPlatformCommandId() };
     pending = createDeck(userId, title, description, cards, true, last.id)

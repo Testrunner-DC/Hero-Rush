@@ -9,6 +9,10 @@ import "../design/workspace.css";
 
 import { useLocale } from '../i18n/locale';
 import { useState, useCallback } from 'react';
+import {Link} from "react-router-dom";
+import {avatar} from "../utils/outfit";
+import {usePrintAccess} from "../hooks/usePrintAccess";
+import { RecoveryForm } from "../components/RecoveryForm";
 import { useAuth } from '../hooks/useAuth';
 import { useProfile } from '../hooks/useProfile';
 import { useDecks } from '../hooks/useDecks';
@@ -21,6 +25,7 @@ type ProfileTab = 'decks' | 'favorites';
 export default function ProfilePage() {
   const { t, locale } = useLocale();
   const { user } = useAuth();
+  const {shop}=usePrintAccess();
   const { profile, isLoading: profileLoading, updateProfile, refresh: refreshProfile } = useProfile();
   const { decks: myDecks, isLoading: decksLoading, deleteDeck } = useDecks("mine");
   const { favoriteDeckIds, isLoading: favsLoading, toggleFavorite } = useFavorites();
@@ -51,7 +56,7 @@ export default function ProfilePage() {
     );
   }
 
-  const avatarChar = profile?.nickname ? profile.nickname.charAt(0).toUpperCase() : '?';
+  const portrait=avatar(shop?.equipped.avatar,user.id,profile?.avatar_url??user.avatar_url);
 
   return (
     <div className="h-full overflow-y-auto scrollbar-thin bg-[#fcfaf7]">
@@ -65,17 +70,7 @@ export default function ProfilePage() {
               className="flex-shrink-0 relative group"
               title={t('Change avatar', '更换头像', 'เปลี่ยนรูปโปรไฟล์')}
             >
-              {profile?.avatar_url ? (
-                <img
-                  src={profile.avatar_url}
-                  alt={profile.nickname}
-                  className="w-20 h-20 rounded-full object-cover border-2 border-stone-200"
-                />
-              ) : (
-                <div className="w-20 h-20 rounded-full bg-[#b71c1c] text-white text-2xl font-bold flex items-center justify-center border-2 border-stone-200">
-                  {avatarChar}
-                </div>
-              )}
+              <img src={portrait} alt={profile?.nickname??""} className="w-20 h-20 rounded-full object-cover border-2 border-stone-200" />
               <div className="absolute inset-0 rounded-full bg-black/0 group-hover:bg-black/20 transition flex items-center justify-center">
                 <svg className="w-5 h-5 text-white opacity-0 group-hover:opacity-100 transition" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
@@ -84,6 +79,7 @@ export default function ProfilePage() {
               </div>
             </button>
 
+            {shop&&<Link className="text-sm font-bold text-red-700" to="/rewards?tab=closet&kind=avatar">{t("Avatars","选择头像","อวตาร")}</Link>}
             {/* Info */}
             <div className="flex-1 min-w-0">
               {isLoading ? (
@@ -111,6 +107,7 @@ export default function ProfilePage() {
           </div>
         </div>
 
+        <RecoveryForm key={user.id} issue />
         {/* ── Tab Switcher ── */}
         <div className="flex items-center gap-1 bg-stone-100 rounded-lg p-1">
           <button

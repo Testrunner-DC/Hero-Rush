@@ -8,12 +8,13 @@ export function delta(start: DOMRect, end: DOMRect) {
     y: start.top - end.top + (start.height - end.height) / 2 };
 }
 
-export function shuffle(deck: HTMLElement, delay = 0) {
+export function shuffle(deck: HTMLImageElement, delay = 0) {
   // Leave a visible bottom packet behind while the top packets interleave.
   const stack = deck.closest<HTMLElement>("[data-pile=deck]");
   if (stack) {
     stack.classList.add("hra-cutting");
     stack.style.setProperty("--cut-delay", delay + "ms");
+    stack.style.setProperty("--cut-back", `url(${JSON.stringify(deck.currentSrc || deck.src)})`);
   }
   const cut = deck.animate([
     { translate: "0 0", rotate: "0deg", easing: "cubic-bezier(.24,0,.14,1)" },
@@ -28,6 +29,7 @@ export function shuffle(deck: HTMLElement, delay = 0) {
   const clear = () => {
     stack?.classList.remove("hra-cutting");
     stack?.style.removeProperty("--cut-delay");
+    stack?.style.removeProperty("--cut-back");
   };
   cut.finished.then(clear, clear);
   return cut;
@@ -48,9 +50,9 @@ type Plan = ReturnType<typeof travelPlan>;
 
 // Only paint into the existing, non-interactive feedback layer. Coordinates
 // are divided by the stage scale once, so the path also works on phones.
-export function playTravel(layer: HTMLElement, plan: Plan, back: string, lite = false) {
+export function playTravel(layer: HTMLElement, plan: Plan, back: string|((seat:0|1)=>string), lite = false) {
   const board = layer.parentElement;
-  if (!board || !layer.animate || !plan.flights.length) return;
+  if (!board || !layer.animate || (!plan.flights.length && !plan.shuffles.length)) return;
   const bounds = layer.getBoundingClientRect();
   if (!bounds.width || !bounds.height) return;
   const layerWidth = layer.clientWidth, layerHeight = layer.clientHeight;
@@ -66,6 +68,7 @@ export function playTravel(layer: HTMLElement, plan: Plan, back: string, lite = 
   const cards = new Map(Array.from(board.querySelectorAll<HTMLElement>("article [data-card-id]"),
     element => [element.dataset.cardId, element] as const));
   function anchor(stop: Stop) {
+    if (stop.area === "opening") return board;
     const side = board?.querySelector<HTMLElement>(`article[data-seat="${stop.seat}"]`);
     const tile = stop.id && cards.get(stop.id);
     if (tile) return tile;
@@ -80,24 +83,26 @@ export function playTravel(layer: HTMLElement, plan: Plan, back: string, lite = 
   const animations: Animation[] = [];
   const sprites: HTMLElement[] = [];
   const batch = document.createDocumentFragment();
-  const flights = lite ? plan.flights.slice(0, 2) : plan.flights;
+  const flights = lite && !plan.flights.some(flight => flight.from.area === "opening") ? plan.flights.slice(0, 2) : plan.flights;
   const baseDuration = lite ? 320 : 360;
   const arrivals: { flight: Plan["flights"][number]; contact: number }[] = [];
   const measured = flights.flatMap(flight => {
     // The instance has already landed in the next React tree. Looking it
     // up by ID here would make the origin identical to the destination.
-    const start = anchor({ seat: flight.from.seat, area: flight.from.area });
+    const start = anchor({ seat: flight.from.seat, area: flight.from.area, id: flight.from.host });
     const end = anchor(flight.to);
+    const via = flight.via && anchor(flight.via);
     if (!start || !end) return [];
-    return [{ flight, end, a: measure(start), b: measure(end) }];
+    return [{ flight, end, waypoint: via && measure(via), a: measure(start), b: measure(end) }];
   });
-  for (const { flight, end, a, b } of measured) {
+  for (const { flight, end, waypoint, a, b } of measured) {
     const { x, y } = delta(a,b);
     if (Math.hypot(x,y) < 5) continue;
     const face = end.querySelector<HTMLElement>("[data-card-face]");
     const publicImage = end instanceof HTMLImageElement ? end : face?.querySelector("img");
     const sprite = document.createElement("span");
     sprite.className = "hra-flight";
+    if (flight.from.area === "opening") sprite.dataset.landing = "opening-hand";
     const width = Math.max(44, Math.min(120, b.width * scale, b.height * scale * .72));
     const center = delta(b,bounds);
     Object.assign(sprite.style, { width: width+"px", left: (layerWidth/2 + center.x*scale)+"px",
@@ -109,7 +114,7 @@ export function playTravel(layer: HTMLElement, plan: Plan, back: string, lite = 
     } else {
       const img = document.createElement("img");
       img.alt = "";
-      img.src = flight.back || !publicImage?.src || publicImage.dataset.cardAssetSource === "placeholder" ? back : publicImage.src;
+      img.src = flight.back || !publicImage?.src || publicImage.dataset.cardAssetSource === "placeholder" ? (typeof back==="string"?back:back(flight.from.seat)) : publicImage.src;
       if (!flight.back && publicImage?.hasAttribute("data-art-only")) img.dataset.artOnly = "true";
       sprite.append(img);
     }
@@ -118,7 +123,7 @@ export function playTravel(layer: HTMLElement, plan: Plan, back: string, lite = 
     const impact = impactProfile(flight.power);
     const discard = flight.to.area === "retreat" && (flight.from.area === "deck" || flight.from.area === "hand");
     if (discard) sprite.dataset.landing = "discard";
-    const duration = discard ? 420 : impact?.flightMs ?? baseDuration;
+    const duration = waypoint ? 480 : flight.to.area==="attached" ? 365 : discard ? 420 : impact?.flightMs ?? baseDuration;
     const timing = { duration, delay: flight.delay };
     const dx = x * scale, dy = y * scale;
     const strike = !["hand","deck","void","retreat"].includes(flight.to.area);
@@ -134,6 +139,9 @@ export function playTravel(layer: HTMLElement, plan: Plan, back: string, lite = 
     sprite.style.setProperty("--flight-delay", flight.delay + "ms");
     if (strike && !lite) sprite.dataset.landing = "field";
     if (flight.to.area === "void" && !lite) sprite.dataset.landing = "void";
+    if (flight.to.area==="attached") sprite.dataset.landing="attached";
+    const bend = waypoint && delta(waypoint,b);
+    if (bend) sprite.dataset.landing="payment";
     const key = (offset: number, progress: number, height: number, zoom: number, turn: number, opacity = 1): Keyframe => ({
       offset, translate: `${dx * (1-progress)}px ${dy * (1-progress)-height}px`,
       rotate: turn*tilt + "deg", scale: String(zoom), opacity,
@@ -149,7 +157,8 @@ export function playTravel(layer: HTMLElement, plan: Plan, back: string, lite = 
     ] : [
       key(0, 0, 0, .84, 2, 0),
       key(.09, .025, lift*.24, 1, 5),
-      { ...key(.32, .18, lift, impact ? 1.05 + .4 * impact.weight : strike ? 1.26 : 1.07, impact ? 12 - 9*impact.weight : 9), easing: "cubic-bezier(.48,0,.85,.55)" },
+      bend ? { ...key(.39,.45,0,.7,0), translate: bend.x*scale+"px "+bend.y*scale+"px", easing:"ease-in" } :
+        { ...key(.32, .18, lift, impact ? 1.05 + .4 * impact.weight : strike ? 1.26 : 1.07, impact ? 12 - 9*impact.weight : 9), easing: "cubic-bezier(.48,0,.85,.55)" },
       key(contact, 1, 0, strike ? .94 : 1, 0),
       key(contact+.08, 1, 0, strike ? .94 : 1, 0),
       key(.96, 1, 0, 1, 0),
@@ -162,7 +171,7 @@ export function playTravel(layer: HTMLElement, plan: Plan, back: string, lite = 
   for (const seat of plan.shuffles) {
     const deck = anchor({seat, area:"deck"});
     const lastDraw = Math.max(0, ...flights.filter(f => f.to.seat === seat && f.to.area === "hand").map(f => f.delay));
-    if (deck) animations.push(shuffle(deck, lastDraw + baseDuration));
+    if (deck instanceof HTMLImageElement) animations.push(shuffle(deck, lastDraw + (flights.length ? baseDuration : 0)));
   }
   const cleanup = trackMotion(animations);
   const remove = () => sprites.forEach(node => node.remove());

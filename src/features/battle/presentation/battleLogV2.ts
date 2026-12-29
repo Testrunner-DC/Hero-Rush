@@ -1,11 +1,11 @@
-import type { BattleBaseLocationV2, BattleViewV2, Card, GameEventV2, OfficialKeywordV2, PlayerIndex, VisibleCardV2 } from "@hero-rush/game-core";
+import type { BattleBaseLocationV2, BattleViewV2, Card, GameEventV2, PlayerIndex, VisibleCardV2 } from "@hero-rush/game-core";
 import type { useLocale } from "../../../i18n/locale";
 import type { useCardText } from "../../../i18n/cardText";
 import { battleLabel } from "../../../i18n/battle";
+import { KEYWORD_LABELS as keywordNames } from "./cardStatus";
 import { authoritativeEffectNameV2, buildAuthoritativeEffectLabelsV2, type AuthoritativeEffectLabelsV2 } from "./authoritativeEffectPresentationV2";
 
 const zoneNames: Record<BattleBaseLocationV2, string> = { base: "基地区", vanguard: "先锋区", flankLeft: "侧翼区", flankRight: "侧翼区", rear: "后卫区" };
-const keywordNames: Record<OfficialKeywordV2, string> = { counter: "应对", intercept: "拦截", combo: "连击", assault: "强袭", airRaid: "空袭", unique: "唯一", quickAttack: "速攻", onslaught: "猛袭" };
 
 function translatedEventText(
   event: GameEventV2,
@@ -26,6 +26,7 @@ function translatedEventText(
   let detail = "";
   switch (event.type) {
     case "ATTACK_DECLARED":
+    case "ATTACK_TARGET_REDIRECTED":
       detail = `${card(event.attackerId)} → ${event.target.kind === "character" ? card(event.target.cardId) : battleLabel(event.target.zone, t)}`;
       break;
     case "CARDS_REVEALED": detail = event.cards.map(c => name(c.definitionId)).join(", "); break;
@@ -35,7 +36,8 @@ function translatedEventText(
     case "CARD_VALUE_CHANGED": detail = `${card(event.targetCardId)} · ${battleLabel(event.valueType, t)} ${event.delta >= 0 ? "+" : ""}${event.delta}`; break;
     case "TURN_CARDS_DRAWN": detail = String(event.count); break;
     case "SUMMON_PAYMENT_REQUESTED": detail = `${card(event.cardId)} · Lv${event.requiredLevel}`; break;
-    case "CARDS_PLACED_IN_BASE": detail = `${event.cardIds.map(card).join(", ")} · ${event.face === "down" ? t("Face down", "背面", "คว่ำ") : t("Face up", "正面", "หงาย")}`; break;
+    case "CARDS_PLACED_IN_BASE": detail = event.face === "down" ? t("Face down", "背面", "คว่ำ") + " ×" + event.cardIds.length : event.cardIds.map(card).join(", "); break;
+    case "CARDS_COVERED": detail = "×" + event.cardIds.length; break;
     case "TURN_RESPONSE_STARTED": detail = `${t("Priority", "优先权", "สิทธิ์เล่น")} · ${view.players[event.priority].name}`; break;
     case "ATTACK_TARGET_INVALIDATED": detail = event.canReselect ? t("Choose again", "重选", "เลือกใหม่") : t("Attack over", "攻击结束", "จบการโจมตี"); break;
     case "CARD_ATTACHED": detail = `${card(event.cardId)} → ${card(event.hostCardId)}`; break;
@@ -77,9 +79,9 @@ function battleEventText(input: unknown, view: BattleViewV2, definitions: Readon
     case "CARDS_RETREATED": return `${cardList(event.cardIds)}进入撤退区`;
     case "CARDS_BANISHED": return `${cardList(event.cardIds)}被裁剪至虚空区`;
     case "CARDS_REVEALED": return `展示了${event.cards.map((item) => definitions.get(item.definitionId)?.name ?? "一张卡牌").join("、")}`;
-    case "CARDS_COVERED": return `${cardList(event.cardIds)}被盖伏`;
+    case "CARDS_COVERED": return `${event.cardIds.length} 张卡牌被盖伏`;
     case "BASE_CARD_FLIPPED": return `${actorName(event.actor)}翻开基地中的${cardName(event.cardId)}`;
-    case "CARDS_PLACED_IN_BASE": return `${actorName(event.actor)}将${cardList(event.cardIds)}${event.face === "down" ? "背面" : "正面"}放入基地区`;
+    case "CARDS_PLACED_IN_BASE": return `${actorName(event.actor)}将${event.face === "down" ? event.cardIds.length+" 张卡牌背面" : cardList(event.cardIds)+"正面"}放入基地区`;
     case "CARD_PLACED_FIELD_BY_EFFECT": return `${actorName(event.actor)}通过效果将${cardName(event.cardId)}放入${zoneNames[event.destination]}`;
     case "CARD_MOVED_TO_DECK_BOTTOM": return `${actorName(event.actor)}将${cardName(event.cardId)}移至主卡组底`;
     case "CARDS_RETURNED_TO_HAND": return `${cardList(event.cardIds)}返回手牌`;
@@ -100,6 +102,7 @@ function battleEventText(input: unknown, view: BattleViewV2, definitions: Readon
     case "FLANK_ATTACKER_CHOSEN": return `${actorName(event.actor)}选择当前侧翼角色先攻击`;
     case "ATTACK_OPPORTUNITY_PASSED": return `${actorName(event.actor)}让${cardName(event.attackerId)}放弃本次攻击机会`;
     case "ATTACK_DECLARED": return `${actorName(event.actor)}令${cardName(event.attackerId)}攻击${event.target.kind === "character" ? cardName(event.target.cardId) : `${zoneNames[event.target.zone]}的破绽`}`;
+    case "ATTACK_TARGET_REDIRECTED": return `${cardName(event.attackerId)}改为攻击${event.target.kind === "character" ? cardName(event.target.cardId) : `${zoneNames[event.target.zone]}的破绽`}`;
     case "ATTACK_TARGET_INVALIDATED": return `${cardName(event.attackerId)}原本的攻击目标已经无效${event.canReselect ? "，请重新选择目标" : "，本次攻击结束"}`;
     case "PRIORITY_PASSED": return `${actorName(event.actor)}放弃${event.scope === "battle" ? "本次战斗" : "回合结束前"}的应对`;
     case "CHARACTERS_RETREATED_BY_BATTLE": return `${cardList(event.cardIds)}因战斗进入撤退区`;
@@ -112,7 +115,7 @@ function battleEventText(input: unknown, view: BattleViewV2, definitions: Readon
     case "DISCARD_TO_LIMIT_REQUESTED": return `${actorName(event.actor)}手牌超过上限，需要舍弃 ${event.count} 张卡牌`;
     case "CARDS_DISCARDED_TO_LIMIT": return `${actorName(event.actor)}将手牌调整至上限，舍弃了${cardList(event.cardIds)}`;
     case "TURN_ENDED": return `${actorName(event.actor)}结束回合，轮到${actorName(event.nextActor)}`;
-    case "EFFECT_PRESENTED": return `${actorName(event.actor)}发动${event.effectLabel}`;
+    case "EFFECT_PRESENTED": return `${actorName(event.actor)}发动「${event.effectLabel}」`;
     case "EFFECT_TARGETS_REQUESTED": return `${actorName(event.actor)}正在为${effectName(event.sourceCardId, event.effectId)}选择目标`;
     case "EFFECT_TARGETS_SELECTED": return `${actorName(event.actor)}为${effectName(event.sourceCardId, event.effectId)}选定目标`;
     case "EFFECT_TARGETS_CANCELLED": return `${actorName(event.actor)}取消发动${effectName(event.sourceCardId, event.effectId)}`;
@@ -134,23 +137,59 @@ function battleEventText(input: unknown, view: BattleViewV2, definitions: Readon
 
 const internalEvents = new Set(["EFFECT_USE_MARKED", "EFFECT_QUEUED", "EFFECT_RESOLVED", "END_TRIGGERS_PROCESSED"]);
 
-export function formatBattleLog(
+export function battleFeed(
   events: readonly unknown[],
   view: BattleViewV2,
   visible: readonly VisibleCardV2[],
   cardByDefinitionId: ReadonlyMap<string, Card>,
   cardText: ReturnType<typeof useCardText>,
   { locale, t }: Pick<ReturnType<typeof useLocale>, "locale" | "t">,
-): string[] {
+){
   // Index this seat's projection once. No hidden cards are added for the log.
-  const instances = new Map(visible.map(card => [card.instanceId, card.definitionId]));
-  const recent = events.slice(-60).reverse().filter((item): item is GameEventV2 =>
+  const privateIds = new Set(view.players.flatMap(p => [...(p.hand ?? []), ...(p.baseCovered ?? [])].map(c => c.instanceId)));
+  const publicCards = visible.filter(c => !privateIds.has(c.instanceId));
+  const instances = new Map(publicCards.map(card => [card.instanceId, card.definitionId]));
+  const recent = events.slice(-80).reverse().filter((item): item is GameEventV2 =>
     !!item && typeof item === "object" && "type" in item && typeof item.type === "string"
       && !internalEvents.has(item.type)
       // Committed hand effects already have a localized EFFECT_PRESENTED row.
-      && !(item.type === "CARDS_REVEALED" && "presentationOnly" in item && item.presentationOnly === true)).slice(0, 30);
-  if (locale !== "zh") return recent.map(event =>
-    translatedEventText(event, view, cardByDefinitionId, instances, cardText, t)).filter(Boolean);
+      && !(item.type === "CARDS_REVEALED" && "presentationOnly" in item && item.presentationOnly === true));
   const labels = buildAuthoritativeEffectLabelsV2(recent.slice().reverse());
-  return recent.map(event => battleEventText(event, view, cardByDefinitionId, instances, labels)).filter(Boolean);
+  const byId = new Map(publicCards.map(card=>[card.instanceId,card]));
+  const name = (id:string) => {
+    const def = cardByDefinitionId.get(instances.get(id) ?? "");
+    return def && cardText(def).name;
+  };
+  return recent.flatMap((event, index) => {
+    const nearby = recent.slice(Math.max(0,index-2),index+3);
+    if (event.type==="CHARACTER_PLACED" && event.placementKind==="summon" &&
+      nearby.some(e=>e.type==="CHARACTER_SUMMONED" && e.cardId===event.cardId && e.destination===event.destination)) return [];
+    const previous = recent[index + 1];
+    if (event.type === "CHARACTER_PLACED" && event.placementKind === "effect" &&
+      ((previous?.type === "CARD_PLACED_FIELD_BY_EFFECT" && previous.cardId === event.cardId && previous.destination === event.destination) ||
+       (previous?.type === "CARDS_PLACED_IN_BASE" && previous.face === "up" && previous.cardIds.includes(event.cardId) && event.destination === "base"))) return [];
+    if (event.type === "CHARACTERS_RETREATED_BY_BATTLE" && !event.cardIds.length) return [];
+    if (event.type === "CARDS_RETREATED" && event.reason === "battle" &&
+        nearby.some(e => e.type === "CHARACTERS_RETREATED_BY_BATTLE" && event.cardIds.every(id => e.cardIds.includes(id)))) return [];
+    if (event.type==="CARDS_RETREATED" && event.reason==="state" &&
+      nearby.some(e=>e.type==="STATE_BASED_RETREAT" && event.cardIds.every(id=>e.cardIds.includes(id)))) return [];
+    const text = locale==="zh" ? battleEventText(event, view, cardByDefinitionId, instances, labels) :
+      translatedEventText(event, view, cardByDefinitionId, instances, cardText, t);
+    if (!text) return [];
+    const concealed = event.type==="BASE_DEPLOYED" || event.type==="CARDS_COVERED" ||
+      (event.type==="CARDS_PLACED_IN_BASE" && event.face==="down");
+    const id = concealed ? undefined : event.type==="BREACH_HIT" ? event.attackerCardId :
+      event.type==="CHARACTER_BATTLE_RESOLVED" ? event.winnerCardId :
+      "attackerId" in event ? event.attackerId : "targetCardId" in event ? event.targetCardId :
+      "cardId" in event ? event.cardId : "cardIds" in event ? (event.cardIds?.length===1 ? event.cardIds[0] : undefined) :
+      "sourceCardId" in event ? event.sourceCardId : undefined;
+    const payment = event.type==="CHARACTER_SUMMONED" ? event.paymentCardIds ?? [] : [];
+    const detail = payment.length ? t("Materials","号召素材","การ์ดที่ใช้")+" ×"+payment.length+" · "+
+      payment.map(id=>name(id) ?? t("Card","卡牌","การ์ด")).join("、") : undefined;
+    return [{event,text,card: id ? byId.get(id) : undefined,detail}];
+  });
+}
+
+export function formatBattleLog(...args: Parameters<typeof battleFeed>) {
+  return battleFeed(...args).map(entry=>entry.text);
 }

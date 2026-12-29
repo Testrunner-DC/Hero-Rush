@@ -8,6 +8,9 @@ import MatchHistoryFilters from "../components/battle-v2/MatchHistoryFilters";
 import SeasonStats from "../components/battle-v2/SeasonStats";
 import { allHistory, matchHistory } from "../features/battle/presentation/matchHistory";
 import ReplayTimeline from "../components/battle-v2/ReplayTimeline";
+import { ReplayStats } from "../components/battle-v2/ReplayTools";
+import RankReview from "../components/battle-v2/RankReview";
+import { maxReplayBytes, readReplay } from "../features/battle/presentation/replayFile";
 import { battleError } from "../i18n/battle";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../hooks/useAuth";
@@ -50,6 +53,10 @@ export default function ReplayPage() {
 }
 
 function AccountHistory({ token }: { token: string }) {
+  const [file,open]=useState<ReturnType<typeof readReplay>>();
+  const [fileError,showError]=useState("");
+  const [appeal,chooseAppeal]=useState("");
+  const sequence=useRef(0);
   const { locale, t } = useLocale();
   const REASON_LABELS: Record<ReplaySummaryV2["finishReason"], string> = {
     game_rule: t("Game complete", "规则终局", "จบตามกฎ"),
@@ -67,6 +74,7 @@ function AccountHistory({ token }: { token: string }) {
   const navigate = useNavigate();
   const { hash } = useLocation();
   const target = useMemo(() => replayLocation(hash), [hash]);
+  useEffect(()=>{sequence.current++;open(undefined);showError("");},[hash]);
   const matchId = target?.match;
   useMusicScene(selected && selected.fact.matchId === matchId ? "duel" : "atelier");
   const [listRetry, setListRetry] = useState(0);
@@ -150,6 +158,27 @@ function AccountHistory({ token }: { token: string }) {
       <section className="min-w-0 rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
         <h2 className="text-lg font-bold text-stone-800">{t("Match history", "我的对局", "ประวัติการแข่งขัน")}</h2>
         <p className="mt-1 text-xs text-stone-500">{t("Review public actions one turn at a time.", "按回合回顾双方的公开操作。", "ดูการเล่นที่เปิดเผยของทั้งสองฝ่ายทีละเทิร์น")}</p>
+        <label className="my-3 block text-xs">读取本地公开录像
+          <input className="block max-w-full" type="file" accept=".json,application/json" onChange={async e=>{
+            const selectedFile=e.target.files?.[0];
+            if(!selectedFile)return;
+            e.target.value="";
+            const id=++sequence.current;
+            showError("");
+            try{
+              if(selectedFile.size>maxReplayBytes)throw Error("录像超过 4 MiB");
+              const result=readReplay(await selectedFile.text());
+              if(id===sequence.current)open(result);
+            }catch(err){if(id===sequence.current)showError(err instanceof SyntaxError?"录像格式无效":(err as Error).message);}
+          }}/>
+        </label>
+        {fileError && <p role="alert" className="text-xs text-red-700">{fileError}</p>}
+        <select className="my-2 w-full rounded border p-2 text-xs" aria-label="选择申诉对局" value={appeal} onChange={e=>chooseAppeal(e.target.value)}>
+          <option value="">申诉与处理记录 · 选择排位对局</option>
+          {items.filter(item=>item.mode==="ranked").map(item=><option key={item.matchId} value={item.matchId}>{new Date(item.finishedAt).toLocaleString()} · {item.matchId}</option>)}
+        </select>
+        {appeal && <RankReview key={appeal} match={appeal} token={token}/>}
+        {file && <button onClick={()=>open(undefined)} className="text-xs text-red-700">关闭本地录像</button>}
         {items.length > 0 && <MatchHistoryFilters history={history} filter={filter} change={setFilter} more={!!nextBefore} />}
         {loading && <p className="py-8 text-center text-sm text-stone-400">{t("Loading…", "加载中…", "กำลังโหลด…")}</p>}
         {!loading && !error && items.length === 0 && <p className="py-8 text-center text-sm text-stone-400">{t("No completed matches yet", "还没有已完成的对局", "ยังไม่มีการแข่งขันที่จบแล้ว")}</p>}
@@ -185,15 +214,18 @@ function AccountHistory({ token }: { token: string }) {
 
       <section ref={detail} className="min-w-0 min-h-[28rem] rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
         {pendingId && <p role="status">{t("Loading…", "加载中…", "กำลังโหลด…")}</p>}
-        {!selected && !pendingId && !detailError && <div className="grid min-h-[24rem] place-items-center text-sm text-stone-400">
+        {file && <><p>本地公开录像 · 非官方战绩</p><ReplayStats doc={file.replay}/>
+          <ReplayTimeline key={sequence.current} file={file} replay={file.replay}/></>}
+        {!file && !selected && !pendingId && !detailError && <div className="grid min-h-[24rem] place-items-center text-sm text-stone-400">
           {t("Select a match to review.", "选择一场对局开始回放。", "เลือกเกมเพื่อดูย้อนหลัง")}
         </div>}
-        {selected && selected.fact.matchId === matchId && <>
+        {!file && selected && selected.fact.matchId === matchId && <>
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
             <h2 className="min-w-0 break-all font-bold text-stone-800">{selected.fact.players.map(player => player.displayName).join(" vs ")}</h2>
             <span className="text-xs text-stone-500">{REASON_LABELS[selected.fact.finishReason]}</span>
           </div>
-          <ReplayTimeline key={hash} target={target} replay={selected} />
+          <ReplayStats doc={selected}/>
+          <ReplayTimeline token={token} key={hash} target={target} replay={selected} />
         </>}
         {detailError && <p role="alert" className="mt-3 rounded bg-red-50 px-3 py-2 text-sm text-red-700">
           {battleError(detailError, t, detailError)}

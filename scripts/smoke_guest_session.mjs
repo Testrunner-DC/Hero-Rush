@@ -51,6 +51,14 @@ try {
   async function enterLobby(token) {
     const count = hellos.length;
     await page.locator('.hra-welcome a[href="/battle"]').first().click();
+    if (!token) {
+      await page.getByRole("dialog",{name:"Account"}).waitFor();
+      assert.equal(await page.locator(".hra-lobby").count(),0);
+      assert.equal(hellos.length,count);
+      await page.keyboard.press("Escape");
+      await page.locator(".hra-welcome").waitFor();
+      return;
+    }
     await page.locator(".hra-lobby").waitFor();
     for (let i = 0; i < 100 && hellos.length === count; i++) await new Promise(resolve => setTimeout(resolve, 50));
     assert.deepEqual(hellos.slice(count), [token]);

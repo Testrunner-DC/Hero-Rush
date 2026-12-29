@@ -2,32 +2,36 @@ import { useLocale } from "../i18n/locale";
 import { useState } from "react";
 import { useAuth } from "../hooks/useAuth";
 import { useDeckPublisher } from "../hooks/useDeckPublisher";
-import type { DeckEntry } from "@hero-rush/game-core/card";
+import type { Card, DeckEntry } from "@hero-rush/game-core/card";
+import { inspectMainDeck, validRushSelection } from "../utils/deckBuilding";
 
 interface PublishDeckModalProps {
+  cardMap: ReadonlyMap<string, Card>;
   deckName: string;
   cards: DeckEntry[];
+  rush: DeckEntry[];
   onPublished?: () => void;
   onClose: () => void;
 }
 
 export default function PublishDeckModal(props: PublishDeckModalProps) {
   const { user } = useAuth();
-  return user ? <PublishForm key={user.id} {...props} userId={user.id} /> : null;
+  return user ? <PublishForm key={user.id} {...props} rush={props.rush ?? []} userId={user.id} /> : null;
 }
 
-function PublishForm({ deckName, cards, userId, onPublished, onClose }: PublishDeckModalProps & { userId: string }) {
+function PublishForm({ deckName, cards, rush, cardMap, userId, onPublished, onClose }: PublishDeckModalProps & { userId: string }) {
+  const valid = inspectMainDeck(cards, cardMap).allValid && validRushSelection(rush, cardMap);
   const { t } = useLocale();
   const [title, setTitle] = useState(deckName);
   const [description, setDescription] = useState("");
-  const { submit, submitting, failed, canClose } = useDeckPublisher(userId, cards, () => {
+  const { submit, submitting, failed, canClose } = useDeckPublisher(userId, cards, rush, () => {
     onPublished?.();
     onClose();
   });
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    void submit(title, description);
+    if (valid) void submit(title, description);
   }
 
   return (
@@ -47,6 +51,7 @@ function PublishForm({ deckName, cards, userId, onPublished, onClose }: PublishD
         </div>
 
         <form aria-busy={submitting} onSubmit={handleSubmit} className="p-5 space-y-4">
+          <p className="text-xs text-stone-600">{t("Main","主卡组","เด็คหลัก")} {cards.reduce((n,e)=>n+e.count,0)} · {t("Rush","冲击卡组","เด็ครัช")} {rush.length ? rush.reduce((n,e)=>n+e.count,0) : t("Auto","自动","อัตโนมัติ")}</p>
           <div>
             <label className="block text-xs font-medium text-stone-500 mb-1">{t("Deck title", "卡组标题", "ชื่อเด็ค")}</label>
             <input
@@ -74,7 +79,12 @@ function PublishForm({ deckName, cards, userId, onPublished, onClose }: PublishD
           {failed && <p role="alert" className="text-sm text-red-600">{t(
             "Publishing failed. Your deck is unchanged. Try again.", "发布失败，卡组未改动，请重试。", "เผยแพร่ไม่สำเร็จ เด็คของคุณยังคงเดิม โปรดลองอีกครั้ง"
           )}</p>}
-          <button type="submit" disabled={submitting || !title.trim()} className="auth-btn">
+          {!valid && <p role="alert" className="text-sm text-red-600">{t(
+            "Check the main and rush decks in the builder before publishing.",
+            "主卡组或冲击卡组不符合构筑条件，请先在组卡器中检查。",
+            "กรุณาตรวจเด็คหลักและเด็ครัชก่อนเผยแพร่"
+          )}</p>}
+          <button type="submit" disabled={!valid || submitting || !title.trim()} className="auth-btn">
             {submitting ? t("Publishing…", "发布中...", "กำลังเผยแพร่…") : t("Publish", "发布", "เผยแพร่")}
           </button>
         </form>

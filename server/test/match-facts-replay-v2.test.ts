@@ -1,3 +1,9 @@
+import { ReviewSandboxes } from "../src/admin/reviewSandbox.js";
+import { AdminAuthService } from "../src/admin/adminAuth.js";
+import type { ClientSession } from "../src/types.js";
+import { randomUUID, scryptSync } from "node:crypto";
+import { createGameServer } from "../src/index.js";
+import { ResumeTokenCodecV2 } from "../src/auth/resumeTokenV2.js";
 import { stableDeckHash } from "../src/facts/matchFactsV2.js";
 import { describe, expect, it, vi } from "vitest";
 import type { Card, CardDatabase } from "@hero-rush/game-core";
@@ -30,7 +36,7 @@ function card(id: string, type: 1 | 2): Card {
   };
 }
 
-function fixture(engineVersion?: string) {
+function fixture(engineVersion?: string, id = "fact-match") {
   const main0 = Array.from({ length: 50 }, (_, index) => `FACT-P0-M-${index}`);
   const main1 = Array.from({ length: 50 }, (_, index) => `FACT-P1-M-${index}`);
   const rush0 = Array.from({ length: 9 }, (_, index) => `FACT-P0-R-${index}`);
@@ -51,14 +57,14 @@ function fixture(engineVersion?: string) {
   ];
   const store = new InMemoryMatchStoreV2();
   const room = new MatchRoomV2({
-    id: "fact-match", mode: "ranked", catalog, players, persistence: store, connections,
+    id, mode: "ranked", catalog, players, persistence: store, connections,
     seed: "fact-seed", engineVersion,
   });
   return { catalog, connections, players, room, store };
 }
 
-async function recordedMatch(engineVersion?: string) {
-  const { room, players, store, catalog } = fixture(engineVersion);
+async function recordedMatch(engineVersion?: string, id?: string) {
+  const { room, players, store, catalog } = fixture(engineVersion, id);
   await room.sendInitial();
   const first = room.snapshot.firstPlayer;
   for (const actor of [first, first === 0 ? 1 : 0] as const) {
@@ -76,7 +82,7 @@ async function recordedMatch(engineVersion?: string) {
   expect(results.filter(entry => entry.accepted)).toHaveLength(2);
   const kernel = new GameCoreKernelPortV2();
   return {
-    room, results, kernel, fact: store.facts.get(room.id)!,
+    room, results, kernel, store, catalog, fact: store.facts.get(room.id)!,
     replay: new ReplayServiceV2(store, catalog, kernel),
   };
 }
@@ -124,6 +130,9 @@ describe("P4 match facts, outbox and replay", () => {
 
     const playerView = await replay.load(room.id, { kind: "player", userId: "fact-user-0" });
     expect(playerView.viewpoint).toBe("player");
+    expect(playerView.practiceDeck).toEqual({deck:players[0].deck,rushDeck:players[0].rushDeck});
+    expect(publicView.practiceDeck).toBeUndefined();
+    expect((await replay.load(room.id,{kind:"player",userId:"fact-user-0"},"feedback")).practiceDeck).toBeUndefined();
     expect(playerView.finalView).toMatchObject({ viewer: 0, matchId: room.id });
 
     const refereeView = await replay.load(room.id, { kind: "referee" });
@@ -222,5 +231,161 @@ describe("P4 match facts, outbox and replay", () => {
     const projection = rebuildStatisticsProjectionV2(await store.loadMatchFacts());
     expect(projection.get("fact-user-0")).toMatchObject({ games: 1, wins: 1, losses: 0 });
     expect(projection.get("fact-user-1")).toMatchObject({ games: 1, wins: 0, losses: 1 });
+  });
+});
+
+describe("P46.1 / P47.1 feedback and reviewed archives", () => {
+  it("keeps public coordinates, deduplicates retries and audits privileged reads before returning data", async () => {
+    const id = randomUUID();
+    const { room, store, catalog, fact } = await recordedMatch(undefined, id);
+    const live = room.feedbackPoints("fact-user-0")!;
+    expect(room.feedbackPoints("outsider")).toBeNull();
+    expect(live.points).toHaveLength(3);
+    expect(JSON.stringify(live)).not.toContain("FACT-P");
+    const secret = randomUUID();
+    const password = randomUUID();
+    vi.stubEnv("ADMIN_USERNAME", "review");
+    vi.stubEnv("ADMIN_PASSWORD_SCRYPT", "salt:" + scryptSync(password, "salt", 32).toString("hex"));
+    vi.stubEnv("BATTLE_REFEREE_USER_IDS", "judge");
+    const server = await createGameServer({ host: "127.0.0.1", port: 0, catalog,
+      enableBattleV2: true, storeV2: store, resumeTokenSecret: secret,
+      identityVerifier: { async verify(token) { return { userId: token!, authenticated: true }; } },
+    });
+    try {
+      const call = (path: string, auth: string, data?: object) => fetch("http://127.0.0.1:" + server.port + "/api/" + path, {
+        method: data ? "POST" : "GET", headers: { Authorization: auth, "Content-Type": "application/json" },
+        body: data && JSON.stringify(data),
+      });
+      const path = "feedback/" + id;
+      const player = "Bearer fact-user-0";
+      const resume = "Resume " + new ResumeTokenCodecV2(secret).issue({ userId: "fact-user-0", authenticated: false });
+      expect((await call(path, "Resume invalid")).status).toBe(401);
+      expect((await call(path, "Bearer outsider")).status).toBe(403);
+      expect(await (await call(path, player)).json()).toEqual(live);
+      const body = { step: 2, event: 1, expected: "first", actual: "second", cardNo: "", requestId: randomUUID() };
+      for (const change of [{ step: 3 }, { event: 0 }, { actual: " " }, { cardNo: "bad" }, { cards: [] }, { turn: 7 }]) {
+        expect((await call(path, player, { ...body, ...change })).status).toBe(400);
+      }
+      const [a, b] = await Promise.all([call(path, resume, body), call(path, player, body)]);
+      expect([a.status, b.status]).toEqual([200, 200]);
+      const ticket = await a.json();
+      expect(ticket).toEqual({ id: expect.any(String) });
+      expect(await b.json()).toEqual(ticket);
+      expect((await call(path, player, { ...body, expected: "other" })).status).toBe(409);
+      expect((await call("admin/issues", player)).status).toBe(401);
+      expect((await call("admin/replays", "Bearer judge")).status).toBe(401);
+      const login = await call("admin/login", "", { username: "review", password });
+      const admin = "Bearer " + (await login.json() as { token: string }).token;
+      const issues = await (await call("admin/issues?matchId=" + id, admin)).json();
+      expect(issues).toEqual([expect.objectContaining({ ...live.points[2], matchId: id, engineVersion: fact.engineVersion })]);
+      expect(JSON.stringify(issues)).not.toContain("fact-user");
+      const [primary] = await store.issues.search({});
+      if (!("matchId" in primary)) throw new Error("Expected a match ticket");
+      const replayService = new ReplayServiceV2(store, catalog);
+      const snapshot = await replayService.retryPosition(primary);
+      expect(snapshot.state.revision).toBe(1);
+      await expect(replayService.retryPosition({ ...primary, event: 999 })).rejects.toMatchObject({ code: "REPLAY_INTEGRITY_FAILED" });
+      await expect(replayService.retryPosition({ ...primary, matchId: randomUUID() })).rejects.toMatchObject({ code: "REPLAY_NOT_FOUND" });
+      const second = "Bearer fact-user-1";
+      const duplicate = await (await call(path, second, { ...body, expected: "private details", requestId: randomUUID() })).json() as { id: string };
+      const resource = "admin/issues/" + primary.id;
+      const change = (action: string, version: number, value: string) => call(resource, admin, { action, version, value });
+      expect((await call(resource + "/review", player, { connection: randomUUID() })).status).toBe(401);
+      expect((await call("my-issues", "")).status).toBe(401);
+      expect(await (await call("my-issues", "Bearer outsider")).json()).toEqual([]);
+      expect((await change("assign", 0, "staff")).status).toBe(200);
+      expect((await change("assign", 0, "late")).status).toBe(409);
+      expect((await change("fix", 1, "invalid")).status).toBe(400);
+      expect((await change("fix", 1, "abcdef0")).status).toBe(200);
+      expect((await change("fail", 2, "internal reason")).status).toBe(200);
+      expect(await (await call("admin/issues?status=assigned&id=" + primary.id, admin)).json()).toMatchObject([{ id: primary.id }]);
+      expect(await (await call("admin/issues?cardNo=BP01-123", admin)).json()).toEqual([]);
+      expect((await call("admin/issues/" + duplicate.id, admin, { action: "merge", version: 0, value: primary.id })).status).toBe(200);
+      expect((await change("merge", 3, duplicate.id)).status).toBe(409);
+      const mine = async (auth: string) => (await call("my-issues", auth)).json();
+      expect(await mine(second)).toMatchObject([{ id: duplicate.id, merged: true, status: "assigned" }]);
+      expect(JSON.stringify(await mine(second))).not.toContain("internal reason");
+      expect((await change("fix", 3, "1234567")).status).toBe(200);
+      expect((await change("pass", 4, "public result")).status).toBe(200);
+      for (const [auth, ownId, merged] of [[resume, primary.id, false], [second, duplicate.id, true]] as const) {
+        const own = await mine(auth);
+        expect(own).toMatchObject([{ id: ownId, merged, result: "public result", status: "closed" }]);
+        expect(JSON.stringify(own)).not.toMatch(/staff|1234567|expected|actual|mergedInto|private details/);
+      }
+      expect((await change("reopen", 5, "check again")).status).toBe(200);
+      expect(await mine(second)).toMatchObject([{ status: "assigned" }]);
+      expect(JSON.stringify(await mine(second))).not.toContain("public result");
+      const query = new URLSearchParams({ player: "Fact P1", mode: "ranked", engineVersion: fact.engineVersion,
+        matchId: id, from: fact.finishedAt, to: new Date(Date.parse(fact.finishedAt) + 1).toISOString() });
+      const search = (params: string) => call("admin/replays?" + params, admin);
+      expect(await (await search(query.toString())).json()).toMatchObject({ items: [{ matchId: id, replayStatus: "available" }] });
+      for (const mismatch of ["player=Nobody", "mode=private", "engineVersion=wrong", "matchId=" + randomUUID(), "to=" + fact.finishedAt]) {
+        expect(await (await search(mismatch)).json()).toMatchObject({ items: [] });
+      }
+      expect((await search("from=bad")).status).toBe(400);
+      expect((await call("admin/replays/" + id, player)).status).toBe(401);
+      expect(store.issues.reads).toHaveLength(0);
+      const review = await call("admin/replays/" + id + "?view=timeline", admin);
+      expect(await review.json()).toMatchObject({ frames: [{ step: 0 }, { step: 1 }, { step: 2 }], finalView: { matchId: id } });
+      expect((await call("replays/" + id, "Bearer judge")).status).toBe(200);
+      expect(store.issues.reads.map(read => [read.matchId, read.role, read.viewer])).toEqual([
+        [id, "admin", "review"], [id, "referee", "judge"],
+      ]);
+      vi.spyOn(store.issues, "recordRead").mockRejectedValueOnce(new Error("audit offline"));
+      const failed = await call("admin/replays/" + id, admin);
+      expect(failed.status).toBeGreaterThanOrEqual(500);
+      expect(await failed.text()).not.toContain("finalView");
+    } finally {
+      await server.close();
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe("P47.2 private review capability", () => {
+  it("binds one use to one connection, fails closed on audit failure and revokes control on logout", async () => {
+    const { room, store, replay, catalog } = await recordedMatch(undefined, randomUUID());
+    const { points, ...context } = room.feedbackPoints("fact-user-0")!;
+    const id = randomUUID();
+    await store.issues.submit("reporter", randomUUID(), { ...context, ...points[0], id, cardNo: "",
+      expected: "expected", actual: "actual", createdAt: new Date().toISOString() });
+    const password = randomUUID();
+    vi.stubEnv("ADMIN_USERNAME", "review");
+    vi.stubEnv("ADMIN_PASSWORD_SCRYPT", "salt:" + scryptSync(password, "salt", 32).toString("hex"));
+    const auth = new AdminAuthService();
+    vi.unstubAllEnvs();
+    const admin = "Bearer " + auth.login("review", password)!.token;
+    const reviews = new ReviewSandboxes(auth, store.issues, replay, catalog);
+    const out: ServerMessageV2[] = [];
+    const client: ClientSession = { connectionId: randomUUID(), userId: "visitor", authenticated: false, helloComplete: true,
+      ws: { readyState: 1, send: (data: string) => out.push(JSON.parse(data)), close: vi.fn() } as unknown as ClientSession["ws"] };
+    const request = { protocolVersion: PROTOCOL_VERSION_V2, requestId: randomUUID() } as const;
+    const open = (grant: string, session = client) => reviews.route(session, { ...request, type: "SANDBOX_REVIEW_V2", grant });
+    const issue = async () => (await reviews.issue(admin, id, client.connectionId)).grant;
+    const expired = await issue();
+    const now = Date.now();
+    const time = vi.spyOn(Date, "now").mockReturnValue(now + 31000);
+    try { await expect(open(expired)).rejects.toMatchObject({status:403}); }
+    finally { time.mockRestore(); }
+    const failed = await issue();
+    vi.spyOn(store.issues, "recordRead").mockRejectedValueOnce(new Error("offline"));
+    await expect(open(failed)).rejects.toThrow("offline");
+    await expect(open(failed)).rejects.toMatchObject({status:403});
+    const grant = await issue();
+    await expect(open(grant,{...client, connectionId:randomUUID()})).rejects.toMatchObject({status:403});
+    expect(out).toEqual([]);
+    await open(grant);
+    expect(out).toMatchObject([{type:"SANDBOX_CREATED_V2", revision:0}]);
+    const start = out[0];
+    if (start.type !== "SANDBOX_CREATED_V2") throw new Error("No copy");
+    expect(start.matchId).not.toBe(room.id);
+    expect(store.issues.reads).toMatchObject([{role:"admin", copy:{issueId:id, step:0, event:0}}]);
+    const command = { ...request, type:"SANDBOX_COMMAND_V2", matchId:start.matchId, commandId:randomUUID(),
+      expectedRevision:start.revision, payload:{kind:"EXPORT_CASE"} } as const;
+    await reviews.route(client,command);
+    expect(out.at(-1)).toMatchObject({type:"COMMAND_REJECTED_V2",code:"REVIEW_PRIVATE"});
+    auth.logout(admin);
+    await expect(reviews.route(client,{...command, payload:{kind:"RETRY_REVIEW"}})).rejects.toMatchObject({status:403});
+    expect(out).toHaveLength(2);
   });
 });

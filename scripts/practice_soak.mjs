@@ -1,19 +1,16 @@
 // Run after building game-core. No network, full game snapshots or traces retained.
-import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { effectRegistrySnapshotV2 } from "@hero-rush/game-core";
 import { createSandboxGameV2, executeAuthoritativeCommandV2, allowedCommandTypesV2,
   projectBattleViewV2, hashStateV2, validateStateInvariantsV2 } from "@hero-rush/game-core";
-import { practiceLineups } from "../src/features/decks/practiceLineups.ts";
-import { createChallengePolicy, decisionLabel } from "./practice_challenge.mjs";
+import { assertActionRules, createChallengePolicy, decisionLabel } from "./practice_challenge.mjs";
+import { cards, practiceDecks } from "./practice_decks.mjs";
 import { choosePracticeCommand } from "../server/src/game/practiceOpponentV2.ts";
 
 const rounds = Number(process.argv[2] ?? 4);
 const offset = Number(process.argv[3] ?? 0);
 if (!Number.isSafeInteger(offset) || offset < 0 || offset > 10000) throw Error("Invalid seed offset");
 if (!Number.isSafeInteger(rounds) || rounds < 1 || rounds > 100) throw Error("Expected 1 to 100 rounds");
-const read = file => JSON.parse(readFileSync(new URL("../public/" + file + ".json", import.meta.url)));
-const { cards } = read("cards");
 const expanded = process.argv.includes("--catalog");
 const challenge = process.argv.includes("--challenge");
 const shard = process.argv.find(arg => arg.startsWith("--shard="))?.slice(8) ?? "0/1";
@@ -32,41 +29,9 @@ const presentedNumbers = new Set();
 const presentedEffects = new Set();
 let presentations = 0;
 const byId = new Map(cards.map(c => [c.id, c]));
-// Rotate the full catalog. A small colour pool may use one other colour for filler.
-// Select a different name for each spare slot. Never bypass deck validation.
-function catalogDecks() {
-  const unique = Array.from(new Map(cards.map(c => [c.card_no, c])).values());
-  const impacts = unique.filter(c => c.card_type === 2);
-  const result = [];
-  for (const color of new Set(unique.filter(c => c.card_type === 1).map(c => c.attribute))) {
-    const pool = unique.filter(c => c.card_type === 1 && c.attribute === color);
-    const count = Math.ceil(pool.length / 50);
-    for (let j = 0; j < count; j++) {
-      const batch = pool.filter((_, i) => i % count === j);
-      const names = new Set(batch.map(c => c.name));
-      const filler = pool.length < 50 ? unique.filter(c => c.card_type === 1 && c.attribute === (color === 2 ? 1 : 2)) : pool;
-      for (const candidate of filler) {
-        if (batch.length === 50) break;
-        if (!names.has(candidate.name)) {
-          batch.push(candidate);
-          names.add(candidate.name);
-        }
-      }
-      if (batch.length !== 50 || new Set(batch.map(c => c.attribute)).size > 2) throw Error("Invalid test deck");
-      result.push({ name: "pool-" + color + "-" + j, mainDeck: batch.map(c => c.id),
-        rushDeck: Array.from({length: 9}, (_, k) => impacts[(result.length * 9 + k) % impacts.length].id) });
-    }
-  }
-  return result;
-}
 const newStarters = process.argv.includes("--training");
 if (expanded && newStarters) throw Error("Choose either --catalog or --training");
-const decks = newStarters ? practiceLineups(cards).map(({ id, mainDeck, rushDeck }) => ({name: id.slice(9), mainDeck, rushDeck}))
-  : expanded ? catalogDecks() : ["SD01", "SD02", "SD03", "SD04"].map(name => ({
-  name, mainDeck: read("precon_" + name.toLowerCase()).cards,
-  rushDeck: Array(9).fill(cards.find(c => c.card_type === 2 && c.card_no.startsWith(name)).id),
-}));
-if (newStarters && decks.length !== 2) throw Error("Incomplete HRA training deck");
+const decks = practiceDecks(newStarters ? "training" : expanded ? "catalog" : "precons");
 const matchups = [
   ["advanced", "advanced"], ["advanced", "standard"], ["standard", "advanced"],
   ["easy", "advanced"], ["advanced", "easy"], ["standard", "standard"],
@@ -91,6 +56,7 @@ for (let round = offset; round < offset + rounds; round++) {
         if (++step > 600) throw Error("move limit");
         const actor = allowedCommandTypesV2(state, 0).length ? 0 : 1;
         const view = projectBattleViewV2(state, actor, hash);
+        assertActionRules(state, view);
         if (expanded) for (const card of view.players[actor].hand) seenCards.add(byId.get(card.definitionId).card_no);
         const start = performance.now();
         const command = policy(view, levels[actor]);

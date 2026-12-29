@@ -1,7 +1,7 @@
 import { bpEvents, setupBpFixture } from "./adversarialBpFixture";
 import { pbEvents, setupPbFixture } from "./adversarialPbFixture";
-import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { readFileSync, writeFileSync } from "node:fs";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import type { CardDatabase } from "../../types/card";
 import {
   collectTriggeredEffectsV2, createGameV2, executeAuthoritativeCommandV2, implementedEffectDefinitionsV2,
@@ -117,6 +117,8 @@ function fixture(def: EffectDefinitionV2, zone: string, variant = 0) {
     game.cards[foe.field.vanguard[0]].level = 3;
   }
   if (zone !== "covered") switch (def.cardNo) {
+    // Keep the full three-card branch under the conditional-operation contract.
+    case "SD03-007": side.deck.push(side.baseCovered.pop()!); break;
     case "SD02-007":
       add(actor, side.retreat, 1);
       add(actor, side.retreat, 1);
@@ -576,6 +578,16 @@ describe("V2 impact card cross-check", () => {
 });
 
 describe("V2 registry adversarial", () => {
+  const path = new URL("../../../../../contracts/observed-atoms.v1.json", import.meta.url);
+  const generate = process.env.HRA_WRITE_ATOMS === "1";
+  const observed: Record<string, string[]> = {};
+  const baseline = generate ? null : JSON.parse(readFileSync(path, "utf8"));
+  afterEach(() => { vi.restoreAllMocks(); });
+  afterAll(() => {
+    if (generate && Object.keys(observed).length === definitions.length) {
+      writeFileSync(path, JSON.stringify(Object.fromEntries(Object.entries(observed).sort()), null, 2) + "\n");
+    }
+  });
   it("covers the entire registered set", () => {
     const identities = new Set(definitions.map(def => def.cardNo + ":" + def.effectId));
     // The two former SP01-065 swaps belonged only to SP01-064.
@@ -588,6 +600,7 @@ describe("V2 registry adversarial", () => {
   });
 
   it.each(definitions)("$cardNo $effectId rejects invalid access and resolves from a legal prompt", def => {
+    const operations = vi.spyOn(def, "buildOperations");
     const blocked = fixture(def, "covered");
     expect(inspectActivationV2(blocked.game, blocked.actor, blocked.source, def.effectId).ok).toBe(false);
     if (def.trigger) expect(collectTriggeredEffectsV2(blocked.game, events(blocked, def.trigger))).toEqual([]);
@@ -596,6 +609,11 @@ describe("V2 registry adversarial", () => {
         const context = fixture(def, zone, variant);
         expect(validateStateInvariantsV2(context.game)).toEqual([]);
         if (probe(def, context)) {
+          const key = def.cardNo + ":" + def.effectId;
+          const kinds = operations.mock.results.flatMap(result =>
+            result.type === "return" ? result.value.map(op => op.kind) : []);
+          observed[key] = [...new Set(kinds)].sort();
+          if (!generate) expect(observed[key]).toEqual(baseline[key]);
           if (def.validateTargets) checkBoundaries(def, context);
           return;
         }

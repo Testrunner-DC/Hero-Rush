@@ -1,6 +1,7 @@
 import { conflictsWithUniqueV2 } from "../../effects/keywords";
 import { sourcePlaced } from "../../effects/sourceEvents";
 import { movableToBase } from "../../effects/battleBaseTargets";
+import { occupiedBaseSlots } from "../../effects/baseCards";
 import {
   battleRoles,
   eventOf,
@@ -31,6 +32,18 @@ function boostSelfAfterSuccess(source: string, amount: number, prefix: "electro"
 function devourTargets(state: GameStateV2, actor: PlayerIndex) {
   return state.players[opponentOf(actor)].retreat.filter(id =>
     effectiveValueV2(state, id, "level") === 3 && hasFeature(state, id, "人类") && !conflictsWithUniqueV2(state, actor, id));
+}
+
+// 301.28 / 304.1.d: the reveal is mandatory even when the second clause cannot resolve.
+// Only Lizard's explicit reveal compares the printed Lv. A set card stays face down.
+function lizardChoices(state: GameStateV2, actor: PlayerIndex) {
+  const { baseCovered, retreat } = state.players[actor];
+  const printedLevel = (id: string) => state.cards[id].level;
+  const levels = new Set(baseCovered.map(printedLevel));
+  const matches = occupiedBaseSlots(state, actor) < 6
+    ? retreat.filter(id => levels.has(printedLevel(id))) : [];
+  const available = new Set(matches.map(printedLevel));
+  return { baseCovered, matches, requiresMatch: (id: string) => available.has(printedLevel(id)) };
 }
 
 export const blueEffects: EffectDefinitionV2[] = [
@@ -65,7 +78,8 @@ export const blueEffects: EffectDefinitionV2[] = [
     usage: "turn_once",
     sourceZones: ["field"],
     ruleRefs: ["301.12", "301.15", "301.23", "301.32", "304.2"],
-    canActivate: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-nemesis-green-goblin-infiltrate")) && state.players[actor].deck.length >= 3 && state.players[opponentOf(actor)].baseCards.length + state.players[opponentOf(actor)].baseCovered.length < 6,
+    canActivate: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-nemesis-green-goblin-infiltrate"))
+      && state.players[actor].deck.length > 0 && occupiedBaseSlots(state, opponentOf(actor)) < 6,
     buildOperations: (_state, actor, source) => [{ kind: "BANISH_DECK_TOP", actor, count: 1, sourceCardId: source }, { kind: "DRAW", actor, count: 2, sourceCardId: source, requiresPreviousSuccess: true }, { kind: "MOVE_TO_BASE", cardId: source, face: "up", controller: opponentOf(actor), sourceCardId: source, requiresPreviousSuccess: true }, { kind: "MARK_EFFECT_USED", key: useKey(source, "spider-nemesis-green-goblin-infiltrate"), requiresPreviousSuccess: true }],
   },
   {
@@ -440,17 +454,32 @@ export const blueEffects: EffectDefinitionV2[] = [
     usage: "turn_once",
     ruleRefs: ["301.12", "301.28", "301.32", "304.1"],
     eventFilter: sourceMoved,
-    condition: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-nemesis-lizard-move")) && state.players[actor].baseCovered.some((covered) => state.players[actor].retreat.some((id) => effectiveValueV2(state, id, "level") === effectiveValueV2(state, covered, "level"))) && state.players[actor].baseCards.length + state.players[actor].baseCovered.length < 6,
-    targeting: (state, actor) => ({ choices: [...state.players[actor].baseCovered, ...state.players[actor].retreat], min: 2, max: 2, prompt: "选择我方基地 1 张盖卡展示，并选择撤退区 1 张同 Lv 角色盖放基地", choiceKind: "mixed" as const }),
+    condition: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-nemesis-lizard-move"))
+      && state.players[actor].baseCovered.length > 0,
+    targeting: (state, actor) => {
+      const { baseCovered, matches, requiresMatch } = lizardChoices(state, actor);
+      return {
+        choices: [...baseCovered, ...matches], min: baseCovered.every(requiresMatch) ? 2 : 1, max: matches.length ? 2 : 1,
+        prompt: "展示我方基地 1 张盖卡，能盖放时再选撤退区 1 张同 Lv 角色盖放基地", choiceKind: "mixed",
+      };
+    },
     validateTargets: (state, actor, _source, selected) => {
-      const covered = selected.filter((id) => state.players[actor].baseCovered.includes(id));
-      const retreat = selected.filter((id) => state.players[actor].retreat.includes(id));
-      return covered.length === 1 && retreat.length === 1 && effectiveValueV2(state, covered[0], "level") === effectiveValueV2(state, retreat[0], "level") ? null : "必须选择 1 张盖卡和 1 张同 Lv 撤退区角色";
+      const { baseCovered, matches, requiresMatch } = lizardChoices(state, actor);
+      const covered = selected.find(id => baseCovered.includes(id));
+      if (!covered) return "必须展示 1 张我方基地盖卡";
+      if (!requiresMatch(covered)) return selected.length === 1 ? null : "此时只能展示 1 张盖卡";
+      return selected.length === 2 && selected.some(id => matches.includes(id) && state.cards[id].level === state.cards[covered].level)
+        ? null : "还须选择撤退区 1 张同 Lv 角色";
     },
     buildOperations: (state, actor, source, selected) => {
       const covered = selected.find((id) => state.players[actor].baseCovered.includes(id))!;
-      const retreat = selected.find((id) => state.players[actor].retreat.includes(id))!;
-      return [{ kind: "REVEAL", cardIds: [covered], sourceCardId: source }, { kind: "MOVE_TO_BASE", cardId: retreat, face: "down", sourceCardId: source, requiresPreviousSuccess: true }, { kind: "MARK_EFFECT_USED", key: useKey(source, "spider-nemesis-lizard-move"), requiresPreviousSuccess: true }];
+      const retreat = selected.find((id) => state.players[actor].retreat.includes(id));
+      const operations: AtomicOperationV2[] = [
+        { kind: "REVEAL", cardIds: [covered], sourceCardId: source },
+        { kind: "MARK_EFFECT_USED", key: useKey(source, "spider-nemesis-lizard-move"), requiresPreviousSuccess: true },
+      ];
+      if (retreat) operations.push({ kind: "MOVE_TO_BASE", cardId: retreat, face: "down", sourceCardId: source, requiresPreviousSuccess: true });
+      return operations;
     },
   },
 ];

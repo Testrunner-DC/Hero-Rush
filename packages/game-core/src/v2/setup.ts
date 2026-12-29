@@ -13,6 +13,7 @@ import type {
 } from "./model";
 
 export interface CreateGamePlayerInputV2 {
+  look?:PlayerStateV2["appearance"] & {art?:Record<number,{id:string;numbers:string[]}>};
   name: string;
   mainDeck: string[];
   rushDeck: string[];
@@ -47,12 +48,15 @@ function validateDeckV2(
     if (card.card_type !== 1) throw new Error(`玩家 ${seat} 主卡组包含非角色卡：${definitionId}`);
   }
   const exactNameCounts = new Map<string, number>();
+  const colors = new Set<number>();
   for (const definitionId of player.mainDeck) {
-    const name = definitions.get(definitionId)!.name;
+    const { name, attribute } = definitions.get(definitionId)!;
+    colors.add(attribute);
     exactNameCounts.set(name, (exactNameCounts.get(name) ?? 0) + 1);
   }
   const overLimitName = [...exactNameCounts.entries()].find(([, count]) => count > 3)?.[0];
   if (overLimitName) throw new Error(`玩家 ${seat} 名称完全相同的角色卡合计最多投入 3 张：${overLimitName}`);
+  if (colors.size > 2) throw new Error(`玩家 ${seat} 主卡组最多包含 2 种属性`);
   for (const definitionId of player.rushDeck) {
     const card = definitions.get(definitionId);
     if (!card) throw new Error(`玩家 ${seat} 使用了未知卡牌定义：${definitionId}`);
@@ -60,7 +64,7 @@ function validateDeckV2(
   }
 }
 
-function instantiateDeckV2(
+export function instantiateDeckV2(
   definitionIds: readonly string[],
   owner: PlayerIndex,
   deckKind: "main" | "rush",
@@ -176,6 +180,16 @@ function createGameWithRandomSeedV2(input: CreateGameInputV2, randomSeed: string
     createPlayerStateV2(input.players[1].name, shuffledMain1.items, shuffledRush1.items, !choose),
   ];
 
+  for(const seat of [0,1] as const){
+    const look=input.players[seat].look;
+    if(!look)continue;
+    const {art,...appearance}=look;
+    if(Object.keys(appearance).length)players[seat].appearance=appearance;
+    if(art)for(const [index,instance] of (seat===0?main0:main1).entries()){
+      const card=cards[instance],choice=art[index];
+      if(choice?.numbers.includes(card.cardNo))card.artworkId=choice.id;
+    }
+  }
   const state: GameStateV2 = {
     match: {
       matchId: input.matchId,

@@ -51,6 +51,9 @@ async function checkPackagePurity(label, sourceRoot, allowedBareImports) {
 async function checkApplicationDirection() {
   const webRoot = resolve(root, "src");
   const serverRoot = resolve(root, "server/src");
+  const protocolPackage = JSON.parse(await readFile(resolve(root, "packages/protocol/package.json"), "utf8"));
+  const protocolExports = new Set(Object.keys(protocolPackage.exports).map(key => "@hero-rush/protocol" + key.slice(1)));
+  const isPrivateProtocolImport = specifier => specifier.startsWith("@hero-rush/protocol/") && !protocolExports.has(specifier);
   const forbiddenAuthoritySymbols = [
     "advanceAutomaticFlowV2",
     "applyAtomicOperationsV2",
@@ -72,7 +75,7 @@ async function checkApplicationDirection() {
       if (specifier.startsWith("@hero-rush/game-core/") && !["@hero-rush/game-core/card", "@hero-rush/game-core/client"].includes(specifier)) {
         problems.push(`Web 只能使用 game-core 公共出口：${relative(root, file)} -> ${specifier}`);
       }
-      if (specifier.startsWith("@hero-rush/protocol/")) {
+      if (isPrivateProtocolImport(specifier)) {
         problems.push(`Web 只能使用 protocol 公共出口：${relative(root, file)} -> ${specifier}`);
       }
     }
@@ -94,7 +97,7 @@ async function checkApplicationDirection() {
       if (specifier.startsWith("@hero-rush/game-core/") && specifier !== "@hero-rush/game-core/card") {
         problems.push(`Server 只能使用 game-core 公共出口：${relative(root, file)} -> ${specifier}`);
       }
-      if (specifier.startsWith("@hero-rush/protocol/")) {
+      if (isPrivateProtocolImport(specifier)) {
         problems.push(`Server 只能使用 protocol 公共出口：${relative(root, file)} -> ${specifier}`);
       }
     }

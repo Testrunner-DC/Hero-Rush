@@ -19,8 +19,10 @@ vi.mock("../transport/supabase/platformCommand", () => {
 
 const db: CardDatabase = JSON.parse(readFileSync(new URL("../../public/cards.json", import.meta.url), "utf8"));
 const map = new Map(groupCardVariants(db.cards).map(g => [g.cardNo, g.lowest]));
+import { latestVersions, versionDiff } from "../features/decks/versions";
 const sample = map.get("SD01-001")!;
 const row: PublishedDeck = {
+  series_id:"cloud",revision:1,
   id: "cloud", user_id: "other", title: "Fusion", description: "Team", version: 1, is_published: true,
   created_at: "2026-02-02", updated_at: "", users: { nickname: "Pilot", avatar_url: null },
   cards_json: JSON.stringify([{ card_no: sample.card_no, count: 2 }]),
@@ -29,6 +31,14 @@ const publicDeck = publishedItem(row, map, "unknown")!;
 const deck = publicDeck.deck;
 
 describe("Deck sources, filters and sharing", () => {
+  it("keeps one latest card per series and compares both sections including artwork",()=>{
+    const newer={...row,id:"second",revision:2};
+    const other={...row,id:"other",series_id:"other"};
+    expect(latestVersions([newer,other,row])).toEqual([newer,other]);
+    expect(versionDiff(deck,deck)).toEqual([]);
+    const rush=[{card_no:"SD01-019",count:9,printId:"SD01-019-U"}];
+    expect(versionDiff(deck,{...deck,main_deck:[],rush_deck:rush})).toEqual(["主 SD01-001 -2","冲击 SD01-019-U +9"]);
+  });
   it.each(["{", "null", "{}", "[null]", '[{"card_no":"X","count":0}]', '[{"card_no":"X","count":1.5}]',
     '[{"card_no":"X","count":1e9}]', '[{"card_no":"X","count":50},{"card_no":"Y","count":1}]'])(
     "does not display partial or malformed lists %s", cards_json => {

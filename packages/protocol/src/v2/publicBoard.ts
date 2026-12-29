@@ -9,6 +9,7 @@ interface BoardSource {
   turnNumber: number;
   activePlayer: 0 | 1;
   players: readonly {
+    appearance?:{avatar?:string;main?:string;rush?:string};
     deckCount: number;
     handCount: number;
     baseCoveredCount: number;
@@ -26,6 +27,7 @@ export function publicBoardV2(source: BoardSource) {
     ...(source.flow?.kind === "SETUP_MULLIGAN" && { first: source.firstPlayer }),
     turn: source.turnNumber, active: source.activePlayer,
     sides: source.players.map(p => ({
+      ...(p.appearance&&{appearance:p.appearance}),
       deck: p.deckCount, hand: p.handCount, covered: p.baseCoveredCount,
       rush: p.timeline.length, retreat: p.retreat.length,
       base: cards(p.baseCards), vanguard: cards(p.field.vanguard), rear: cards(p.field.rear),

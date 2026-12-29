@@ -18,9 +18,9 @@ export default function HelpPage() {
     {
       title: t("Casual", "休闲匹配", "จับคู่"),
       body: t(
-        "Choose Find a match and wait for another player. You can queue as a guest.",
-        "点「进入休闲匹配」，等待另一位玩家。游客也能排队。",
-        "เลือกค้นหาคู่แข่งแล้วรอผู้เล่นอีกคน คุณเข้าคิวได้โดยไม่ต้องลงชื่อเข้าใช้",
+        "Sign in, select your deck and choose Find a match.",
+        "登录后选择卡组，点「进入休闲匹配」，等待另一位玩家。",
+        "ลงชื่อเข้าใช้ เลือกเด็คแล้วกดค้นหาคู่แข่ง",
       ),
     },
     {
@@ -59,9 +59,9 @@ export default function HelpPage() {
           <h1 className="text-3xl font-black tracking-tight">{t("Your first match", "开始第一局", "เริ่มเกมแรก")}</h1>
           <p className="max-w-2xl text-sm leading-6 text-slate-600">
             {t(
-              "Open the lobby, choose a mode, then pick a starter deck and enter a display name. All modes need a connection to the battle server.",
-              "打开对战大厅，选择模式，再选一套预组卡组并填写对战名称。所有模式都需要连接对战服务器。",
-              "เปิดล็อบบี้ เลือกโหมดและเด็คเริ่มต้น แล้วกรอกชื่อในเกม ทุกโหมดต้องเชื่อมต่อกับเซิร์ฟเวอร์ต่อสู้",
+              "Sign in and choose a mode. Click the deck cover to select one of your decks. Both players must ready up in a friend room.",
+              "登录后选择模式，点卡组封面从「我的卡组」里选一副。好友房双方都准备后开局。",
+              "ลงชื่อเข้าใช้ เลือกโหมดแล้วแตะปกเพื่อเลือกเด็คของฉัน ห้องเพื่อนเริ่มเมื่อทั้งคู่พร้อม",
             )}
           </p>
           <Link to="/battle" className="inline-flex items-center gap-3 rounded-lg bg-red-700 px-5 py-3 text-sm font-bold text-white hover:bg-red-800">

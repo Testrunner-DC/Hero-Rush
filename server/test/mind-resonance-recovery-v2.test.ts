@@ -23,7 +23,7 @@ class Messages implements ConnectionPortV2 {
   send(binding: ConnectionBindingV2, message: ServerMessageV2) {
     const parsed = ServerMessageV2Schema.parse(JSON.parse(JSON.stringify(message)));
     // A resume can immediately be followed by a peer connectivity notice.
-    if (parsed.type !== "OPPONENT_CONNECTION_V2") this.latest.set(binding.connectionId, parsed);
+    if (parsed.type !== "OPPONENT_CONNECTION_V2" && parsed.type !== "SPECTATORS_V2") this.latest.set(binding.connectionId, parsed);
   }
   view(id: string, type: string) {
     const message = this.latest.get(id);
@@ -62,8 +62,8 @@ it("304.1.h 战基移动触发抽弃，检查点恢复后先盖放再处理对�
   const connections = new Messages();
   const persistence = new InMemoryMatchStoreV2();
   const options = { id: "run-and-search-recovery", mode: "private" as const, catalog, players, persistence, connections };
-  // The tenth accepted command moves SD04-018 and draws SD04-008 with SP01-054 already in play.
-  const room = new MatchRoomV2({ ...options, seed: "nested-138" });
+  // The twentieth command moves the face-up SD04-018 summoned on the previous friendly turn.
+  const room = new MatchRoomV2({ ...options, seed: "nested-169" });
   await room.sendInitial();
   const opponent = room.snapshot.firstPlayer;
   const actor = opponent === 0 ? 1 : 0;
@@ -87,10 +87,23 @@ it("304.1.h 战基移动触发抽弃，检查点恢复后先盖放再处理对�
   await play(opponent, { type: "END_ACTION_PHASE" });
   await play(actor, { type: "PASS_PRIORITY" });
   await play(opponent, { type: "PASS_PRIORITY" });
-  await play(actor, { type: "SUMMON_CHARACTER", cardId: handCard(actor, "SD04-004"), destination: "rear" });
-  await play(actor, { type: "SUMMON_CHARACTER", cardId: handCard(actor, "SD04-005"), destination: "flankLeft" });
   const source = handCard(actor, "SD04-018");
-  await play(actor, { type: "DEPLOY_BASE", cardId: source });
+  const rear = handCard(actor, "SD04-004");
+  const flankLeft = handCard(actor, "SD04-005");
+  await play(actor, { type: "SUMMON_CHARACTER", cardId: rear, destination: "rear" });
+  await play(actor, { type: "SUMMON_CHARACTER", cardId: flankLeft, destination: "flankLeft" });
+  await play(actor, { type: "SUMMON_CHARACTER", cardId: source, destination: "base" });
+  await play(actor, { type: "END_ACTION_PHASE" });
+  await play(actor, { type: "SUBMIT_BATTLE_LAYOUT", layout: { vanguard:null, flankLeft, flankRight:null, rear } });
+  await play(actor, { type: "PASS_ATTACK_OPPORTUNITY", attackerId: flankLeft });
+  await play(opponent, { type: "PASS_PRIORITY" });
+  await play(actor, { type: "PASS_PRIORITY" });
+  await play(opponent, { type: "END_ACTION_PHASE" });
+  await play(opponent, { type: "SUBMIT_BATTLE_LAYOUT", layout: { vanguard:null, flankLeft:null, flankRight:null, rear:lash } });
+  await play(opponent, { type: "PASS_ATTACK_OPPORTUNITY", attackerId: lash });
+  await play(actor, { type: "PASS_PRIORITY" });
+  await play(opponent, { type: "PASS_PRIORITY" });
+  expect(room.snapshot.players[actor].baseCards).toEqual([source]);
   room.observe(observer, "public", "watch");
   const before = room.snapshot.players[actor];
   const [drawn, ...covers] = before.deck.slice(0, 3);
@@ -160,7 +173,7 @@ it("304.1.h 战基移动触发抽弃，检查点恢复后先盖放再处理对�
     const payload = JSON.stringify(connections.latest.get(id));
     for (const cardId of [...before.hand, ...covers]) expect(payload).not.toContain(cardId);
   }
-  expect(restarted.journalSnapshot).toHaveLength(11);
+  expect(restarted.journalSnapshot).toHaveLength(21);
   expect(rebuildGameV2(restarted.replayInput, restarted.journalSnapshot)).toEqual(resolved);
   const [updated] = await persistence.loadRecoverableMatches();
   expect(recoverMatchV2(updated, catalog, kernel).state).toEqual(resolved);

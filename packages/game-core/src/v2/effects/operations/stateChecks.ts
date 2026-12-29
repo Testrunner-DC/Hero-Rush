@@ -1,11 +1,11 @@
 import { requestValueOrderV2 } from "../valueOrder";
 import { otherPlayerV2 } from "../../invariants";
-import { replacementChangedV2, refreshValueSourcesV2, settleValueTransitionV2 } from "../valueLifecycle";
+import { gainedAdjustmentV2, refreshValueSourcesV2, settleValueTransitionV2 } from "../valueLifecycle";
 import { effectiveValueV2 } from "../effectiveValues";
 import { retreatClosureCardIdsV2 } from "../attachmentClosure";
 import type { GameEventV2, GameStateV2 } from "../../model";
 
-import { followedAttachmentCardIdsV2, retreatControllers, retreatCardsV2 } from "./zones";
+import { fieldLocationV2, followedAttachmentCardIdsV2, pruneOrigin, retreatControllers, retreatCardsV2 } from "./zones";
 
 function faceUpCardIdsV2(state: GameStateV2): string[] {
   const cards = state.players.flatMap(player => [...player.baseCards, ...Object.values(player.field).flat()]);
@@ -27,16 +27,12 @@ export function valueChangeEventsV2(previousState: GameStateV2, state: GameState
     const current = after.get(targetCardId);
     if (!current) continue;
     const source = sourceCardId ?? targetCardId;
-    if (current.power !== previous.power) {
-      const only = adjustmentOnly || (previousState.modifiers !== state.modifiers
-        && replacementChangedV2(previousState, state, targetCardId, "power"));
+    for (const valueType of ["power", "range"] as const) {
+      const delta = current[valueType] - previous[valueType];
+      if (!delta) continue;
+      const only = adjustmentOnly || !gainedAdjustmentV2(previousState, state, targetCardId, valueType, delta);
       events.push({ type: "CARD_VALUE_CHANGED", ...(only ? { adjustmentOnly: true as const } : {}),
-        sourceCardId: source, targetCardId, valueType: "power", delta: current.power - previous.power });
-    }
-    if (current.range !== previous.range) {
-      const only = adjustmentOnly || replacementChangedV2(previousState, state, targetCardId, "range");
-      events.push({ type: "CARD_VALUE_CHANGED", ...(only ? { adjustmentOnly: true as const } : {}),
-        sourceCardId: source, targetCardId, valueType: "range", delta: current.range - previous.range });
+        sourceCardId: source, targetCardId, valueType, delta });
     }
   }
   return events;
@@ -97,8 +93,11 @@ export function applyStateBasedActionsV2(
     const followedAttachmentCardIds = followedAttachmentCardIdsV2(state, zeroPower);
     state = refreshValueSourcesV2(settleValueTransitionV2(before, dropAbsentSources(retreatCardsV2(state, zeroPower))));
     const directTargetId = powerTargetId && zeroPower.includes(powerTargetId) ? powerTargetId : undefined;
+    const zone = directTargetId && fieldLocationV2(before, directTargetId)?.zone;
     events.push({ type: "CARDS_RETREATED", cardIds: retreated, reason: "state", fromFieldCardIds: zeroPower, fromFieldLevels: Object.fromEntries(zeroPower.map(id => [id, effectiveValueV2(before, id, "level")])), ...retreatControllers(before, zeroPower),
-      ...(directTargetId ? { directTargetId } : {}), ...(followedAttachmentCardIds.length ? { followedAttachmentCardIds } : {}), ...(sourceCardId ? { sourceCardId } : {}) });
+      ...(directTargetId ? { directTargetId, ...(zone ? { fromFieldZones: { [directTargetId]: zone } } : {}) } : {}),
+      ...(followedAttachmentCardIds.length ? { followedAttachmentCardIds } : {}),
+      ...(sourceCardId ? pruneOrigin(before, sourceCardId) : {}) });
     events.push({ type: "STATE_BASED_RETREAT", cardIds: retreated });
     events.push(...detectValueChangeEventsV2(before, state, sourceCardId));
   }

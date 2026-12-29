@@ -95,6 +95,17 @@ try {
     await show(next);
     await expectSent({type:"ANSWER_DECISION",decisionId:"dest",cardIds:["zone:vanguard"]});
     await show(paid);
+    await card(id).click();
+    await card(front).click();
+    await expectSent({type:"SUMMON_CHARACTER",cardId:id});
+    await show(payment);
+    assert.equal(await card(front).getAttribute("data-exact-cost"),"true");
+    await card(front).click();
+    await page.keyboard.press("Space");
+    await expectSent({type:"ANSWER_DECISION",decisionId:"pay",cardIds:[front]});
+    await show(next);
+    await expectSent({type:"ANSWER_DECISION",decisionId:"dest",cardIds:["zone:vanguard"]});
+    await show(paid);
     await drag(card(id),slot("vanguard"));
     await show(payment);
     await page.keyboard.press("Space");
@@ -108,7 +119,32 @@ try {
     const attack = {...view,revision:5,flow:{kind:"BATTLE_ATTACK",actor,zone:"vanguard",attackerId:front},
       availableActions:["DECLARE_ATTACK"],legalActions:[{type:"DECLARE_ATTACK",attackerId:front,targets:[target]}]};
     await show(attack);
+    await card(enemy).click();
+    await expectSent();
+    await card(front).click();
+    await card(enemy).click();
+    await expectSent({type:"DECLARE_ATTACK",attackerId:front,target});
     await drag(card(front),card(enemy));
+    await expectSent({type:"DECLARE_ATTACK",attackerId:front,target});
+    const flankView = structuredClone(attack);
+    flankView.revision = 25;
+    flankView.players[actor].field.flankLeft = flankView.players[actor].field.vanguard.splice(0);
+    flankView.players[actor].field.flankLeft[0].effectiveRange = 6;
+    flankView.flow = {kind:"BATTLE_FLANK_CHOICE",actor,choices:["flankLeft","flankRight"]};
+    flankView.availableActions = ["CHOOSE_FLANK_ATTACKER"];
+    flankView.legalActions = [];
+    await show(flankView);
+    await drag(card(front),card(enemy));
+    await expectSent({type:"CHOOSE_FLANK_ATTACKER",zone:"flankLeft"});
+    await show({...flankView, revision: 27, flow:{kind:"BATTLE_ATTACK",actor,zone:"flankLeft",attackerId:front},
+      availableActions:attack.availableActions, legalActions:attack.legalActions});
+    await expectSent({type:"DECLARE_ATTACK",attackerId:front,target});
+    await show({...flankView,revision:28});
+    await card(front).click();
+    await expectSent({type:"CHOOSE_FLANK_ATTACKER",zone:"flankLeft"});
+    await show({...flankView, revision: 30, flow:{kind:"BATTLE_ATTACK",actor,zone:"flankLeft",attackerId:front},
+      availableActions:attack.availableActions, legalActions:attack.legalActions});
+    await card(enemy).click();
     await expectSent({type:"DECLARE_ATTACK",attackerId:front,target});
     await show({...view,revision:6,availableActions:["ANSWER_DECISION"],pendingDecision:{
       id:"aim",actor,kind:"EFFECT_TARGETS",min:1,max:1,choices:[enemy],prompt:"Target",

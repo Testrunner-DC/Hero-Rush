@@ -65,7 +65,7 @@ export function useBoardDrag(input: Input) {
         const el = document.elementFromPoint(x,y);
         const hit = hitAt(pitch, el);
         if (hit && mode === "attack" && !hit.cardId && !el?.closest("[data-breach-hit]")) hit.zone = undefined;
-        const tray = el?.closest<HTMLElement>(".hra-decision-dock:has([data-payment-tray])");
+        const tray = el?.closest<HTMLElement>("[data-payment-tray]");
         aim = dropIntent(now.view, now.board, mode, id, hit && { ...hit, breach: !!el?.closest("[data-breach-hit]") }, now.selected, !!tray);
         const next = aim ? tray ?? el?.closest<HTMLElement>("[data-card-id], [data-zone]") ?? null : null;
         if (target !== next) {
@@ -102,7 +102,7 @@ export function useBoardDrag(input: Input) {
           pitch.dataset.dragCard = id;
           pitch.dataset.dragMode = mode;
           origin!.dataset.lifted = mode;
-          if (mode !== "attack" && mode !== "aim") {
+          if (mode !== "attack" && mode !== "flank" && mode !== "aim") {
             const face = origin!.querySelector<HTMLElement>("[data-card-face]");
             if (face) {
               ghost = document.createElement("div");

@@ -1,7 +1,12 @@
+import type { ArchiveFilter, IssueFilter, ManagedIssue, IssueChange } from "@hero-rush/protocol";
+import type { ReplayDocumentV2, ReplayListPageV2 } from "./replayApi";
 import { battleV2HttpOrigin } from "./battleV2Http";
 
 const tokenKey = "hero-rush:admin-session";
 export interface AdminOverview {
+  role: "owner"|"support"|"operations"|"effects"|"referee";
+  notice: string;
+  persistent: boolean;
   username: string;
   service: { battleV2Enabled: boolean; rulesetVersion: string; engineVersion: string; queuedPlayers: number; privateRooms: number; activeMatches: number; observers: number };
   effects: {
@@ -42,3 +47,32 @@ export function hasAdminSession(): boolean { return Boolean(sessionStorage.getIt
 export async function loadAdminOverview(): Promise<AdminOverview> { return request<AdminOverview>("/api/admin/overview"); }
 export async function loadAdminOperations(): Promise<AdminOperations> { return request<AdminOperations>("/api/admin/operations"); }
 export async function logoutAdmin(): Promise<void> { try { await request("/api/admin/logout", { method: "POST" }); } finally { sessionStorage.removeItem(tokenKey); } }
+
+export function accessRequest<T>(path:"audit"|"accounts"|"maintenance"|"ranked"|"analytics"|"tournaments",body?:object) {
+  return request<T>("/api/admin/"+path,body ? {method:"POST",body:JSON.stringify(body)} : {});
+}
+export function searchArchive(filter: ArchiveFilter, before?: string) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(filter)) if (value) query.set(key, value);
+  if (before) query.set("before", before);
+  return request<ReplayListPageV2>("/api/admin/replays?" + query);
+}
+
+export function recentIssues(filter: IssueFilter = {}) {
+  const params = new URLSearchParams();
+  for (const [key,value] of Object.entries(filter)) if (value) params.set(key, String(value));
+  return request<ManagedIssue[]>("/api/admin/issues?" + params);
+}
+
+export function changeTicket(id: string, input: IssueChange) {
+  return request<ManagedIssue>("/api/admin/issues/" + encodeURIComponent(id), { method: "POST", body: JSON.stringify(input) });
+}
+
+export function authorizeReview(id: string, connection: string) {
+  return request<{ grant: string }>("/api/admin/issues/" + encodeURIComponent(id) + "/review",
+    { method: "POST", body: JSON.stringify({ connection }) });
+}
+
+export function reviewMatch(matchId: string) {
+  return request<ReplayDocumentV2>("/api/admin/replays/" + encodeURIComponent(matchId) + "?view=timeline");
+}

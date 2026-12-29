@@ -41,7 +41,7 @@ function transferState(state: GameStateV2, resolve: (id: string) => string | nul
       attackedCardIds: ids(battle.attackedCardIds),
       target: lostAttacker ? null : target?.kind !== "character" ? target
         : defender ? { kind: "character", cardId: defender } : null,
-      // Keep only the event reference until both players pass. A new card
+      // Keep only the event reference until pending effects settle. A new card
       // returning with the same instance ID cannot resume this battle.
       ...(lostAttacker && flow.kind === "BATTLE_RESPONSE" ? { departedAttackerId: lostAttacker } : {}),
     };
@@ -64,6 +64,7 @@ function transferState(state: GameStateV2, resolve: (id: string) => string | nul
       ...usage,
       ...(usage.suppressedCardIds ? { suppressedCardIds: ids(usage.suppressedCardIds) } : {}),
       ...(usage.extraAttacks && { extraAttacks: ids(usage.extraAttacks) }),
+      ...(usage.sandboxSpent && { sandboxSpent: ids(usage.sandboxSpent) }),
       ...(usage.lostIntercept && { lostIntercept: ids(usage.lostIntercept) }),
       ...(usage.lossBonuses && { lossBonuses: usage.lossBonuses.flatMap(b => {
         const id = resolve(b.targetCardId);
@@ -95,7 +96,8 @@ export function swapFieldStateV2(state: GameStateV2, a: string, b: string, enter
   const next = transferState(state, id => id === entering ? null : swap(id), id => id === leaving);
   const attachments: GameStateV2["attachments"] = {};
   for (const [host, cards] of Object.entries(state.attachments)) attachments[swap(host)] = cards.map(swap);
-  if (entering && !next.usage.enteredThisTurn.includes(entering)) {
+  if (entering && !Object.values(attachments).some(ids => ids.includes(entering))
+      && !next.usage.enteredThisTurn.includes(entering)) {
     next.usage.enteredThisTurn = [...next.usage.enteredThisTurn, entering];
   }
   return { ...next, attachments };

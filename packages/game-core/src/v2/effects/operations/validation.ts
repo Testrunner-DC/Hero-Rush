@@ -3,7 +3,7 @@ import { effectiveValueV2 } from "../effectiveValues";
 import { effectiveKeywordsV2, samePrintedNameV2 } from "../keywords";
 import { isCardProtectedFromCharacterEffectV2 } from "../suppression";
 import { legalAttackTargetsV2 } from "../../battleTargetRules";
-import { cardControllerV2, controlledFaceUpCardsV2 } from "../../control";
+import { cardControllerV2, controlledFaceUpCardsV2, isAttachmentV2 } from "../../control";
 import type { AtomicOperationV2, CardInstanceIdV2, GameStateV2, PlayerStateV2 } from "../../model";
 
 import { attachmentIssueV2 } from "../attachmentRules";
@@ -37,6 +37,10 @@ export function validateAtomicOperationV2(state: GameStateV2, operation: AtomicO
     })) issues.push("指定卡牌已不在虚空区");
   } else if (operation.kind === "MOVE_FIELD" || operation.kind === "MOVE_BATTLE_BASE" || operation.kind === "MOVE_TO_BASE" || operation.kind === "PLACE_FIELD" || operation.kind === "COVER" || operation.kind === "FLIP_BASE_FACE_UP" || operation.kind === "MOVE_TO_DECK_BOTTOM" || operation.kind === "MOVE_TO_DECK_TOP") {
     if (!state.cards[operation.cardId]) issues.push("移动目标不存在");
+    if (operation.kind === "PLACE_FIELD" || (operation.kind === "MOVE_TO_BASE" && operation.face === "up")) {
+      if (state.players.some(p => p.baseCovered.includes(operation.cardId))) issues.push("盖卡必须先由效果翻开");
+      if (isAttachmentV2(state, operation.cardId)) issues.push("结附卡必须先解除结附");
+    }
     if (operation.kind === "PLACE_FIELD" && operation.controller !== undefined && operation.controller !== 0 && operation.controller !== 1) issues.push("放置控制者非法");
     if (operation.kind === "MOVE_TO_BASE" && operation.controller !== undefined && operation.controller !== 0 && operation.controller !== 1) issues.push("基地放置控制者非法");
   } else if (operation.kind === "RETURN_TO_HAND" || operation.kind === "MOVE_TO_HAND") {

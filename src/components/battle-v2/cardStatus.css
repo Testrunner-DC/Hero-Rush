@@ -1,0 +1,31 @@
+/* Logical card coordinates also work inside the scaled mobile board. */
+.hra-card-status {
+  position:absolute; inset:0; pointer-events:none; z-index:2; text-align:left;
+  display:flex; flex-direction:column; align-items:flex-start; justify-content:flex-end; gap:2px;
+  --mark-size:18px; --word-size:11px; --word-base:20%;
+  font-weight:850; color:#fff; line-height:1.15; letter-spacing:0;
+}
+.hra-card-status[data-small] { --mark-size:14px; --word-size:9px; --word-base:25% }
+[data-short] .hra-card-status[data-small] { --word-base:17% }
+.hra-card-marks,.hra-card-words { position:relative; bottom:var(--word-base); left:1px; display:flex; gap:1px; align-items:center; max-width:calc(100% - 2px) }
+.hra-card-marks > span {
+  flex:none; display:flex; align-items:center; justify-content:center; min-width:var(--mark-size); height:var(--mark-size);
+  border-radius:4px 1px; background:#22264a; color:#e6ddff; font-size:var(--word-size);
+  box-shadow:inset 0 0 0 1px #ffffff8c,0 1px 2px #030719bc;
+}
+.hra-card-marks svg { width:calc(var(--mark-size) - 2px); height:calc(var(--mark-size) - 2px) }
+.hra-card-marks b { padding-right:2px; font-variant-numeric:tabular-nums }
+.hra-card-marks [data-tone=good] { background:#003f39; color:#78ffcf }
+.hra-card-marks [data-tone=bad] { background:#7b0b2a; color:#fff0de }
+.hra-card-words { align-items:flex-start; font-size:var(--word-size) }
+.hra-card-status[data-has-attachments] > span { max-width:calc(100% - 21px) }
+.hra-card-words b {
+  background:#111833f7; color:#ffe075; padding:2px 3px; font-weight:850; white-space:nowrap;
+  box-shadow:0 1px 2px #030719ad; border-left:2px solid currentColor; border-radius:1px;
+}
+.hra-card-words [data-state=gained] { color:#76ffe5; background:#083740 }
+.hra-card-words [data-state=inactive] { color:#e5e8ee; background:#414857 }
+.hra-card-words [data-state=disabled] { color:white; background:#840e2f; text-decoration:line-through 2px }
+.hra-card-words b[data-keyword] { min-width:1.55em; text-align:center }
+.hra-card-status[data-small] .hra-card-words b { padding-inline:2px }
+.hra-card-words b:not([data-keyword]) { flex:none; padding-inline:2px; border:0; color:white }

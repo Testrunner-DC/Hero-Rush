@@ -20,11 +20,98 @@ try {
   }
   const { rows: [check] } = await db.query(`SELECT
     (hero_rush_schema_preflight_v2()->>'ready')::boolean AS ready,
+    (hero_rush_schema_preflight_v2()->'tables'->>'issueProtection')::boolean AS protected,
+    (hero_rush_schema_preflight_v2()->'tables'->>'generalFeedback')::boolean AS general,
     has_function_privilege('anon','run_match_replay_retention_v2(boolean,integer)','EXECUTE') AS anon,
     has_function_privilege('authenticated','run_match_replay_retention_v2(boolean,integer)','EXECUTE') AS player,
     has_function_privilege('service_role','run_match_replay_retention_v2(boolean,integer)','EXECUTE') AS service,
     has_function_privilege('service_role','prune_match_replay_v2(uuid)','EXECUTE') AS bypass`);
-  assert.deepEqual(check, { ready: true, anon: false, player: false, service: true, bypass: false });
+  assert.deepEqual(check, { ready: true, protected: true, general: true, anon: false, player: false, service: true, bypass: false });
+
+  await db.exec("BEGIN");
+  await game(61, 200, "private");
+  await game(62, 200, "private");
+  const ticket = { id: ids(60), matchId: ids(61), step: 1, event: 1 };
+  const insertIssue = () => db.query("INSERT INTO match_issues_v2(id, reporter, request_id, issue) VALUES ($1,'guest:local',$2,$3)",
+    [ticket.id, ids(62), ticket]);
+  for (const role of ["anon", "authenticated"]) {
+    await db.exec("SET ROLE " + role);
+    await db.exec("SAVEPOINT denied");
+    await assert.rejects(insertIssue(), /permission denied/);
+    await db.exec("ROLLBACK TO denied");
+    await db.exec("SAVEPOINT denied");
+    await assert.rejects(db.query("SELECT * FROM replay_reads_v2"), /permission denied/);
+    await db.exec("ROLLBACK TO denied");
+    await db.exec("RESET ROLE");
+  }
+  await db.exec("SET ROLE service_role");
+  await insertIssue();
+  await db.exec("SAVEPOINT cas");
+  const advance = () => db.query("UPDATE match_issues_v2 SET progress=$2 WHERE id=$1 AND progress->>'version'='0' RETURNING id",
+    [ticket.id,{ version: 1, status: "assigned", assignee: "test" }]);
+  assert.equal((await advance()).rows.length, 1);
+  assert.equal((await advance()).rows.length, 0);
+  await db.exec("ROLLBACK TO cas");
+  await db.exec("SAVEPOINT duplicate");
+  await assert.rejects(db.query("INSERT INTO match_issues_v2(id, reporter, request_id, issue) VALUES ($1,'guest:local',$2,$3)",
+    [ids(63), ids(62), { ...ticket, id: ids(63) }]), /duplicate key/);
+  await db.exec("ROLLBACK TO duplicate");
+  assert.deepEqual((await db.query("SELECT issue FROM match_issues_v2 WHERE issue->>'matchId'=$1", [ticket.matchId])).rows, [{ issue: ticket }]);
+  await db.query("INSERT INTO replay_reads_v2(match_id, role, viewer, read_at) VALUES ($1,'admin','reviewer',now())", [ticket.matchId]);
+  await db.exec("SAVEPOINT denied");
+  await assert.rejects(db.query("DELETE FROM replay_reads_v2"), /permission denied/);
+  await db.exec("ROLLBACK TO denied");
+  await db.exec("RESET ROLE");
+  assert.equal((await db.query("SELECT viewer FROM replay_reads_v2")).rows[0].viewer, "reviewer");
+  const progress = async (id, version, status, mergedInto) => db.query(
+    "UPDATE match_issues_v2 SET progress=$2 WHERE id=$1", [ids(id), { version, status, mergedInto }]);
+  const eligible = async () => (await db.query("SELECT match_id FROM run_match_replay_retention_v2() ORDER BY match_id")).rows.map(r => r.match_id);
+  const age = days => db.query("UPDATE match_replay_holds_v2 SET released_at=now()-make_interval(days=>$1) WHERE released_at IS NOT NULL", [days]);
+  const submit = (id, match) => db.query("INSERT INTO match_issues_v2(id, reporter, request_id, issue) VALUES ($1,'guest:b',$1,$2)",
+    [ids(id),{ id: ids(id), matchId: ids(match) }]);
+  const siteTicket = { id: ids(66), category: "decks", page: "/builder", description: "Card picker is clipped" };
+  const submitSite = issue => db.query("INSERT INTO match_issues_v2(id, reporter, request_id, issue) VALUES ($1,'guest:b',$1,$2)", [issue.id, issue]);
+  await db.exec("SAVEPOINT invalid_site");
+  await assert.rejects(submitSite({ ...siteTicket, matchId: null }), /issue_context_v2/);
+  await db.exec("ROLLBACK TO invalid_site");
+  await submitSite(siteTicket);
+  await progress(66, 1, "closed");
+  assert.deepEqual((await db.query("SELECT * FROM match_replay_holds_v2 WHERE reference=$1", ["issue/" + siteTicket.id])).rows, []);
+  await submit(64,62);
+  await submit(65,61);
+  await db.exec("SAVEPOINT mixed_feedback");
+  await progress(64, 1, "merged", siteTicket.id);
+  const replayHold = async () => (await db.query(
+    "SELECT released_at FROM match_replay_holds_v2 WHERE reference=$1", ["issue/" + ids(64)],
+  )).rows[0].released_at;
+  assert.ok(await replayHold());
+  await progress(66, 2, "assigned");
+  assert.equal(await replayHold(), null);
+  await db.exec("ROLLBACK TO mixed_feedback");
+  assert.deepEqual(await eligible(), []);
+  await progress(64,1,"merged",ids(60));
+  await db.exec("SAVEPOINT cyclic");
+  await assert.rejects(progress(60,1,"merged",ids(64)), /INVALID_ISSUE_MERGE/);
+  await db.exec("ROLLBACK TO cyclic");
+  await progress(60,1,"closed");
+  await age(13);
+  assert.deepEqual(await eligible(), []);
+  await age(14);
+  assert.deepEqual(await eligible(), [ids(62)]);
+  await progress(60,2,"assigned");
+  assert.deepEqual(await eligible(), []);
+  await progress(60,3,"closed");
+  await progress(65,1,"closed");
+  await age(15);
+  await db.query("INSERT INTO match_replay_holds_v2(match_id,kind,reference) VALUES ($1,'fixture','other')",[ids(62)]);
+  assert.deepEqual(await eligible(), [ids(61)]);
+  assert.deepEqual((await db.query("SELECT match_id FROM run_match_replay_retention_v2(true)")).rows.map(r => r.match_id), [ids(61)]);
+  await db.exec("SAVEPOINT pruned");
+  await assert.rejects(progress(60,4,"assigned"), /REPLAY_HOLD_ARCHIVE_UNAVAILABLE/);
+  await db.exec("ROLLBACK TO pruned");
+  assert.equal((await db.query("SELECT progress->>'status' AS status FROM match_issues_v2 WHERE id=$1",[ticket.id])).rows[0].status,"closed");
+  await db.exec("ROLLBACK");
+  console.log("Feedback SQL passed: role isolation, duplicate request, lookup, audit, 14-day grace, merged and independent holds, reopen.");
 
   async function game(id, hours, mode = "ranked", players = ["guest:a", "guest:b"], status = "finished", hasFact = true) {
     const archived = ids(id);

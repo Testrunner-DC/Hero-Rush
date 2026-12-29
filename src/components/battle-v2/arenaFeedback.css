@@ -120,45 +120,10 @@
   to { transform: translateY(34%) scale(1.3,.76); opacity: 0 }
 }
 
-/* A hard stop and a strip of light replace the spring on the results panel. */
-.hra-result-sheet { animation: hra-cut-in 300ms cubic-bezier(.17,.76,.24,1) both; }
-.hra-result-heading {
-  position: relative;
-  overflow: hidden;
-  background: linear-gradient(115deg,#111c34,#233c68);
-  border-bottom: 4px solid #dd4233;
-}
-.hra-result-heading::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(116deg, transparent 0 5px, #ffffff21 6px, transparent 8px 12px),
-    linear-gradient(116deg, #080c1990 22%, transparent 22% 74%, #050c1b80 74% 78%, transparent 78%);
-}
-.hra-result-heading h1 { text-shadow: 2px 3px 0 #101729bb; }
-[data-result="win"] .hra-result-heading { background: linear-gradient(110deg,#7f1022 10%,#c7251c 58%,#7b1022); border-color: #ffcc4e; }
-[data-result="loss"] .hra-result-heading { background: linear-gradient(110deg,#091124,#394b60); border-color: #7c91ad; }
-.hra-result-heading::after {
-  content: "";
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(115deg, transparent 40%, #d6edff33 44%, #d6edff10 45% 49%, transparent 49%);
-  animation: hra-rake 700ms ease-out both;
-}
-[data-result="win"] .hra-result-heading::after {
-  background: linear-gradient(115deg, transparent 29%, #ffd96830 38% 43%, transparent 43% 44%, #fff5b875 44% 46%, transparent 46%);
-}
-[data-result="loss"] .hra-result-heading::after { animation-direction: reverse; }
-@keyframes hra-cut-in { from { transform: translateY(14px); opacity: 0 } to { transform: none; opacity: 1 } }
-@keyframes hra-rake { from { transform: translateX(-80%) } to { transform: translateX(80%) } }
-
 [data-arena-motion="off"] .hra-pulse { display: none; }
 [data-arena-motion="off"].hero-game-result,
-[data-arena-motion="off"] :is(.hra-result-sheet,.hero-effect-presentation,.hero-effect-presentation-progress),
-[data-arena-motion="off"] .hra-result-heading::after { animation: none; }
-[data-arena-motion="off"] .hero-effect-presentation-progress,
-[data-arena-motion="off"] .hra-result-heading::after { display: none; }
+[data-arena-motion="off"] :is(.hero-effect-presentation,.hero-effect-presentation-progress) { animation: none; }
+[data-arena-motion="off"] .hero-effect-presentation-progress { display: none; }
 [data-arena-motion="off"] :is([data-card-id],[data-hand-edge] .transition-transform) { transition: none; }
 
 /* Attack declaration indicates direction. The fracture belongs to resolution. */
@@ -196,7 +161,7 @@
 [data-pile=deck].hra-cutting > img {position:relative;z-index:1}
 [data-pile=deck].hra-cutting::before {
   content:"";position:absolute;width:min(100%,74px);aspect-ratio:746/1041;
-  background:#111628 url('/assets/battle/card-back-main.png') center/cover;border-radius:5%;
+  background:#111628 var(--cut-back) center/cover;border-radius:5%;
   box-shadow:2px 3px #e0e6f5,3px 5px #273351;pointer-events:none;
   animation:hra-split 640ms var(--cut-delay) ease-out both;
 }

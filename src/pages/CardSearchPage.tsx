@@ -1,6 +1,7 @@
 import "../design/workspace.css";
 import "../design/cards.css";
 import { loadSettings } from "../lib/displaySettings";
+import { useBattleMotion } from "../hooks/useBattleFeedback";
 import CardDetailModal from "../components/CardDetailModal";
 import { useLocale } from "../i18n/locale";
 import { useCardText } from "../i18n/cardText";
@@ -25,6 +26,7 @@ const selectClass = "min-w-0 rounded-lg border border-[var(--msa-border-strong)]
 
 export default function CardSearchPage({ db, cardMap }: Props) {
   const { locale, t } = useLocale();
+  const { motion } = useBattleMotion();
   const cardText = useCardText();
   const [settings] = useState(loadSettings);
   const grid = {
@@ -94,7 +96,7 @@ export default function CardSearchPage({ db, cardMap }: Props) {
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <main className="min-w-0 flex-1 overflow-y-auto p-3 scrollbar-thin">
-          {pagination.items.length ? <><div className={"grid grid-cols-3 gap-2 " + grid} role="list" aria-label={t("Card search results", "卡牌搜索结果", "ผลการค้นหาการ์ด")}>
+          {pagination.items.length ? <><div className={"grid grid-cols-3 gap-2 " + grid} data-arena-motion={motion ? "on" : "off"} role="list" aria-label={t("Card search results", "卡牌搜索结果", "ผลการค้นหาการ์ด")}>
             {pagination.items.map((group) => { const card = displayedVariant(group, selectedCard); return <div key={group.cardNo} className="hra-card-slot" role="listitem">
               <article data-selected={detailCard?.card_no === group.cardNo} className="hra-print" tabIndex={0}
               onKeyDown={event => { if (event.currentTarget === event.target && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); event.currentTarget.click(); } }}

@@ -1,10 +1,15 @@
-import { useId, useState } from 'react';
+import { RecoveryForm } from "./RecoveryForm";
+import "../design/workspace.css";
+import { useEffect, useId, useRef, useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { useLocale } from '../i18n/locale';
+import { Link } from 'react-router-dom';
 
 interface AuthModalProps {
   open: boolean;
   onClose: () => void;
+  onSuccess?: () => void;
+  recovery?: boolean;
 }
 
 type Translate = ReturnType<typeof useLocale>['t'];
@@ -41,8 +46,7 @@ function authError(message: string, t: Translate) {
   return message;
 }
 
-// Keep validation, translation and submission identical on /login and in the deck plaza.
-export function AuthForm({ onSuccess, onClose }: { onSuccess: () => void; onClose?: () => void }) {
+function AuthForm({ onSuccess, onClose, recovery }: { onSuccess: () => void; onClose: () => void; recovery: boolean }) {
   const { signIn, signUp, enterPreview } = useAuth();
   const { t } = useLocale();
   const id = useId();
@@ -52,6 +56,7 @@ export function AuthForm({ onSuccess, onClose }: { onSuccess: () => void; onClos
   const [nickname, setNickname] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [recoveryLink] = useState(recovery);
 
   const action = register ? t('Sign up', '注册', 'สมัครสมาชิก') : t('Sign in', '登录', 'เข้าสู่ระบบ');
 
@@ -80,8 +85,9 @@ export function AuthForm({ onSuccess, onClose }: { onSuccess: () => void; onClos
     }
   }
 
-  if (import.meta.env.DEV && enterPreview) {
+  if (import.meta.env.DEV && enterPreview && !recoveryLink) {
     const enter = async (player: "preview" | "rival") => {
+      setError(null);
       setSubmitting(true);
       try {
         const result = await enterPreview(player);
@@ -97,16 +103,18 @@ export function AuthForm({ onSuccess, onClose }: { onSuccess: () => void; onClos
       {(["preview", "rival"] as const).map((player, i) => <button key={player} type="button" data-preview-login={player}
         disabled={submitting} className="rounded bg-slate-900 px-4 py-3 font-bold text-white" onClick={() => void enter(player)}>
         {i ? t("Play as Rival", "以对手身份体验 · Rival", "เล่นเป็นคู่แข่ง · Rival")
-          : t("Play as Hero", "进入体验账号 · Hero", "เล่นเป็นฮีโร่ · Hero")}
+          : t("Enter as a player", "进入玩家体验账号", "เข้าสู่บัญชีผู้เล่นทดลอง")}
       </button>)}
-      {error && <p role="alert">{error}</p>}
-      {onClose && <button type="button" onClick={onClose}>{t("Close", "关闭", "ปิด")}</button>}
+      {error && <p role="alert">{authError(error,t)}</p>}
+      <Link className="rounded border border-slate-400 px-4 py-3 text-center font-bold" to="/admin" replace>
+        {t("Local admin sign-in", "登录本地管理后台", "เข้าสู่ระบบผู้ดูแลในเครื่อง")}
+      </Link>
+      <button type="button" onClick={onClose}>{t("Close", "关闭", "ปิด")}</button>
     </div>;
   }
 
   return (
     <>
-      {onClose ? (
         <div className="flex items-center justify-between px-5 py-4 border-b border-stone-100">
           <h2 className="text-base font-bold text-stone-800">{action}</h2>
           <button
@@ -117,13 +125,6 @@ export function AuthForm({ onSuccess, onClose }: { onSuccess: () => void; onClos
             ×
           </button>
         </div>
-      ) : (
-        <h2 className="pt-5 text-center font-semibold text-stone-700">
-          {register
-            ? t('Create an account', '创建新账号', 'สร้างบัญชีใหม่')
-            : t('Sign in to your account', '登录你的账号', 'เข้าสู่ระบบบัญชีของคุณ')}
-        </h2>
-      )}
       <div className="p-5">
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
@@ -184,6 +185,7 @@ export function AuthForm({ onSuccess, onClose }: { onSuccess: () => void; onClos
             {submitting ? t('Please wait…', '处理中…', 'โปรดรอสักครู่…') : action}
           </button>
         </form>
+        {!register && <RecoveryForm />}
 
         <div className="mt-4 text-center">
           <button
@@ -200,18 +202,21 @@ export function AuthForm({ onSuccess, onClose }: { onSuccess: () => void; onClos
   );
 }
 
-export default function AuthModal({ open, onClose }: AuthModalProps) {
+export default function AuthModal({ open, onClose, onSuccess = onClose, recovery = false }: AuthModalProps) {
   const { t } = useLocale();
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const element = dialog.current;
+    if (open) element?.showModal();
+    return () => element?.close();
+  }, [open]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-      <div
-        role="dialog" aria-modal="true" aria-label={t('Account', '账号', 'บัญชี')}
-        className="relative z-10 w-full max-w-sm max-h-[95dvh] overflow-y-auto mx-4 bg-white rounded-xl border border-stone-200 shadow-xl animate-slideUp"
-      >
-        <AuthForm onSuccess={onClose} onClose={onClose} />
-      </div>
-    </div>
+    <dialog ref={dialog} aria-label={t('Account', '账号', 'บัญชี')}
+      className="m-auto w-[min(92vw,24rem)] max-h-[92dvh] overflow-y-auto rounded-xl border border-stone-200 bg-white text-stone-900 shadow-xl backdrop:bg-black/50"
+      onCancel={event => { event.preventDefault(); onClose(); }}
+      onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+      <div><AuthForm onSuccess={onSuccess} onClose={onClose} recovery={recovery} /></div>
+    </dialog>
   );
 }

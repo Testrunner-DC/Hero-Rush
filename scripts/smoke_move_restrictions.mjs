@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { battlePage, openBrowser } from "./battle_browser.mjs";
 import { readFileSync } from "node:fs";
-import { createGameV2, collectTriggeredEffectsV2, prepareEffectResolutionV2,
+import { createGameV2, instantiateDeckV2, collectTriggeredEffectsV2, prepareEffectResolutionV2,
   executeAuthoritativeCommandV2, projectBattleViewV2, effectiveValueV2 } from "../packages/game-core/dist/index.js";
 
 const data = name => JSON.parse(readFileSync(new URL("../public/" + name + ".json", import.meta.url), "utf8"));
@@ -49,11 +49,12 @@ function fixture(restricted) {
 // 301.41.o/p. Enter the vanguard under two range changes and a simultaneous +1.
 function orderedRange() {
   const numbers = ["BP01-097", "SP01-045", "SD06-013", "SD03-004"];
-  const rules = { ...deck, mainDeck: [...numbers.map(no => cardDefinitions.find(c => c.card_no === no).id),
-    ...deck.mainDeck.filter(id => !id.startsWith("SD03-004"))].slice(0, 50) };
   const state = createGameV2({ matchId: "order", seed: "order", cardDefinitions,
-    players: [{ ...rules, name: "A" }, { ...rules, name: "B" }] });
+    players: [{ ...deck, name: "A" }, { ...deck, name: "B" }] });
   const actor = state.activePlayer;
+  // This three-colour interaction is a synthetic board, never a legal starting deck.
+  instantiateDeckV2(numbers.map(no => cardDefinitions.find(c => c.card_no === no).id),
+    actor, "main", state.cards, new Map(cardDefinitions.map(c => [c.id, c])));
   Object.assign(state, { status: "playing", turnNumber: 2, flow: { kind: "ACTION", actor }, decision: null });
   const own = state.players[actor];
   own.deck.push(...own.hand.splice(0));
@@ -100,7 +101,10 @@ try {
     const legal = fixture(false);
     await page.evaluate(v => window.show(v, "legal"), legal.view);
     await page.locator('[data-card-id="' + legal.hawk + '"][aria-disabled="false"]').click();
-    await page.locator('[data-ui-contract="hero-rush-v2-base-destination-hit-layer"]').click();
+    // A sole base destination is preselected. Only confirmation may submit the pair.
+    assert.deepEqual(legal.view.decisionCards.find(c => c.instanceId === legal.hawk).destinationChoices, ["zone:base"]);
+    assert.equal(await page.locator('[data-ui-contract="hero-rush-v2-base-destination-hit-layer"]').count(), 0);
+    assert.deepEqual(await page.evaluate(() => window.commands), []);
     await page.getByRole("button", { name: /确认目标|Confirm targets|ยืนยันเป้าหมาย/ }).click();
     const commands = await page.evaluate(() => window.commands.splice(0));
     assert.equal(commands.length, 1);

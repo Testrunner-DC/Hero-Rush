@@ -3,6 +3,7 @@ import type { Locale } from "../../i18n/locale";
 import { matchesCardSearch } from "../../i18n/deck";
 import { groupCardVariants } from "../../utils/cardVariants";
 import { compareCardsByDefaultDeckOrder } from "../../utils/deckBuilding";
+import { simplifiedChineseSetDates } from "./simplifiedChineseSetDates";
 
 export type SortBy = "deck_order" | "card_no" | "cost" | "power" | "name";
 
@@ -53,7 +54,8 @@ export function getPackageOptions(db: CardDatabase): PackageOption[] {
   const fullNames = db.packages || [];
   const codes = [...new Set(db.cards.map((card) => card.package_short))]
     .filter((code): code is string => typeof code === "string" && code.length > 0)
-    .sort((left, right) => left.localeCompare(right));
+    .sort((left, right) => (simplifiedChineseSetDates[right] ?? "").localeCompare(simplifiedChineseSetDates[left] ?? "")
+      || left.localeCompare(right, "en"));
 
   return codes.map((code) => {
     const fullName = fullNames.find((name) => name === code || name.startsWith(`${code} `));

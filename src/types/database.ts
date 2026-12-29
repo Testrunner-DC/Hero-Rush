@@ -12,6 +12,8 @@ export interface UserRow {
 }
 
 export interface DeckRow {
+  series_id: string;
+  revision: number;
   id: string;
   user_id: string;
   title: string;

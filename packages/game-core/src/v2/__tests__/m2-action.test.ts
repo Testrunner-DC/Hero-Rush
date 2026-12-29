@@ -108,6 +108,64 @@ function cloneState(state: GameStateV2): GameStateV2 {
 }
 
 describe("V2 M2 行动阶段", () => {
+  it("场上区分失去和区域不生效的关键词，盖放后不保留公开标识", () => {
+    const state = createActionState();
+    const actor = state.activePlayer;
+    const player = state.players[actor];
+    const [front, base, covered] = player.hand.splice(0, 3);
+    player.field.vanguard.push(front);
+    player.baseCards.push(base);
+    player.baseCovered.push(covered);
+    state.cards[front].printedKeywords = ["unique", "intercept", "combo"];
+    const baseAbilities = ["counter", "intercept", "combo", "assault", "airRaid", "quickAttack", "onslaught"] as const;
+    state.cards[base].printedKeywords = [...baseAbilities, "unique"];
+    state.usage.suppressedCardIds = [front];
+    state.usage.lossBonuses = [{ targetCardId: base, amount: 500 }, { targetCardId: base, amount: 300 }];
+    state.usage.activationCredits = [base + ":test"];
+    state.usage.extraAttacks = [base];
+    state.usage.summonPaymentBlockedCardIds.push(base);
+    const opponent = () => projectBattleViewV2(state, actor === 0 ? 1 : 0, "test").players[actor];
+    const view = opponent();
+    expect(view.field.vanguard[0]).toMatchObject({
+      keywords: ["unique"], disabledKeywords: ["intercept", "combo"], traits: { suppressed: true },
+    });
+    expect(view.baseCards[0]).toMatchObject({
+      inactiveKeywords: baseAbilities,
+      traits: { lossBonus: 800, extraActivation: true, extraAttack: true, noPayment: true },
+    });
+    expect(JSON.stringify(view)).not.toContain(covered);
+    state.usage.suppressedCardIds = [];
+    player.baseCovered.push(...player.baseCards.splice(0));
+    expect(opponent().field.vanguard[0].disabledKeywords).toBeUndefined();
+    expect(JSON.stringify(opponent())).not.toContain(base);
+    const own = projectBattleViewV2(state, actor, "test").players[actor];
+    expect(own.baseCovered[1].traits).toBeUndefined();
+    expect(own.baseCovered[1].inactiveKeywords).toBeUndefined();
+  });
+
+  it("公开数值来源不反查已盖放的卡，状态标记不会改变权威状态", () => {
+    const state = createActionState();
+    const actor = state.activePlayer;
+    const p = state.players[actor];
+    const [front, covered, support] = p.hand.splice(0,3);
+    p.field.vanguard.push(front);
+    p.baseCovered.push(covered);
+    p.baseCards.push(support);
+    state.usage.enteredThisTurn.push(front);
+    state.usage.movementBlockedCardIds.push(front);
+    state.modifiers.push(
+      { id:"a", targetCardId:front, sourceCardId:covered, type:"power", value:500, duration:"turn" },
+      { id:"b", targetCardId:front, sourceCardId:support, type:"power", value:300, duration:"permanent" });
+    const hash=hashStateV2(state);
+    const view=projectBattleViewV2(state,actor===0?1:0,hash);
+    const role=view.players[actor].field.vanguard[0];
+    expect(role.traits).toMatchObject({entered:true,noMove:true});
+    expect(role.contributions).toContainEqual({mode:"delta",type:"power",duration:"turn"});
+    expect(role.contributions).toContainEqual({mode:"delta",type:"power",duration:"permanent",source:support});
+    expect(JSON.stringify(role)).not.toContain(covered);
+    expect(hashStateV2(state)).toBe(hash);
+  });
+
   it("逐格比较移动候选与实际命令，覆盖盖卡、禁止移动、已移动和本回合入场", () => {
     const state = createActionState();
     const actor = state.activePlayer;
@@ -117,7 +175,12 @@ describe("V2 M2 行动阶段", () => {
     player.baseCovered.push(covered);
     player.field.vanguard.push(front);
     player.field.rear.push(rear);
-    for (const blocked of [[], [base, front], [covered, rear]]) {
+    // Independent expectations prevent projection and command validation agreeing on an illegal move.
+    for (const { blocked, allowed } of [
+      { blocked: [], allowed: [base, front, rear] },
+      { blocked: [base, front], allowed: [] },
+      { blocked: [covered, rear], allowed: [front] },
+    ]) {
       state.usage.movementBlockedCardIds = blocked;
       state.usage.enteredThisTurn = blocked.length ? [base] : [];
       state.usage.movedCardIds = blocked.length ? [rear] : [];
@@ -127,7 +190,11 @@ describe("V2 M2 行动阶段", () => {
         const move = moves.find(m => m.cardId === cardId && m.from === from);
         for (const destination of ["base", "vanguard", "flankLeft", "flankRight", "rear"] as const) {
           const result = execute(state, actor, { type: "MOVE_BATTLE_BASE", cardId, from, destination });
-          expect(result.ok).toBe(move?.destinations.includes(destination) ?? false);
+          const valid = allowed.includes(cardId) && (from === "base"
+            ? destination === "flankLeft" || destination === "flankRight"
+            : destination === "base");
+          expect(move?.destinations.includes(destination) ?? false).toBe(valid);
+          expect(result.ok).toBe(valid);
         }
       }
       expect(hashStateV2(state)).toBe(hash);
@@ -522,7 +589,7 @@ describe("V2 M2 行动阶段", () => {
     expect(validateStateInvariantsV2(placed.state)).toEqual([]);
   });
 
-  it("战基移动每张每回合一次；战区进基地保持正面；盖卡仅在合法移动时翻开并恢复为角色", () => {
+  it("战基移动每张每回合一次，战区进基地保持正面", () => {
     const state = cloneState(createActionState());
     const actor = state.activePlayer;
     const movingId = state.players[actor].hand[0];
@@ -549,21 +616,32 @@ describe("V2 M2 行动阶段", () => {
     expect(repeated.ok).toBe(false);
     if (!repeated.ok) expect(repeated.code).toBe("CARD_ALREADY_MOVED");
 
-    const coveredState = cloneState(createActionState());
-    const coveredActor = coveredState.activePlayer;
-    const coveredId = coveredState.players[coveredActor].hand[0];
-    coveredState.players[coveredActor].hand = coveredState.players[coveredActor].hand.filter((id) => id !== coveredId);
-    coveredState.players[coveredActor].baseCovered = [coveredId];
-    const flipped = execute(coveredState, coveredActor, {
-      type: "MOVE_BATTLE_BASE",
-      cardId: coveredId,
-      from: "base",
-      destination: "rear",
-    });
-    expect(flipped.ok).toBe(true);
-    if (flipped.ok) expect(flipped.state.players[coveredActor].field.rear).toEqual([coveredId]);
-    const projected = projectBattleViewV2(coveredState, coveredActor, hashStateV2(coveredState));
-    expect(projected.legalActions.some((action) => action.type === "MOVE_BATTLE_BASE" && action.cardId === coveredId)).toBe(true);
+  });
+
+  it("先攻盖放 Lv6 后号召 Lv3，不能通过战基移动把盖卡直接翻进战区", () => {
+    const state = createActionState();
+    const actor = state.firstPlayer;
+    const [iron, surfer] = state.players[actor].hand;
+    Object.assign(state.cards[iron], { cardNo: "SD01-012", level: 6, power: 6000 });
+    Object.assign(state.cards[surfer], { cardNo: "SD01-018", level: 3, power: 2500 });
+    const deployed = execute(state, actor, { type: "DEPLOY_BASE", cardId: iron });
+    if (!deployed.ok) throw Error(deployed.message);
+    const called = execute(deployed.state, actor, { type: "SUMMON_CHARACTER", cardId: surfer, destination: "flankLeft" });
+    if (!called.ok) throw Error(called.message);
+    const hash = hashStateV2(called.state);
+    const view = projectBattleViewV2(called.state, actor, hash);
+    expect(view.actionUsage.summonsUsed).toBe(1);
+    expect(view.players[actor].field.flankLeft[0].instanceId).toBe(surfer);
+    expect(view.legalActions.filter(a => a.type === "MOVE_BATTLE_BASE")).toEqual([]);
+    for (const destination of ["vanguard", "flankLeft", "flankRight", "rear"] as const) {
+      expect(execute(called.state, actor, { type: "MOVE_BATTLE_BASE", cardId: iron, from: "base", destination }))
+        .toMatchObject({ ok: false, code: "INVALID_SOURCE" });
+    }
+    expect(called.state.players[actor].baseCovered).toEqual([iron]);
+    expect(hashStateV2(called.state)).toBe(hash);
+    const other = projectBattleViewV2(called.state, actor === 0 ? 1 : 0, hash);
+    expect(other.players[actor].baseCovered).toEqual([]);
+    expect(other.players[actor].baseCoveredCount).toBe(1);
   });
 
   it("本回合正面进场的角色不能战基移动", () => {
@@ -582,6 +660,21 @@ describe("V2 M2 行动阶段", () => {
     });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.code).toBe("CARD_ENTERED_THIS_TURN");
+  });
+
+  it("盖卡不能作为移动源，不因其正面信息与唯一角色同名改变拒绝原因", () => {
+    const state = cloneState(createActionState());
+    const actor = state.activePlayer;
+    const [visible, covered] = state.players[actor].hand.splice(0, 2);
+    state.cards[visible] = { ...state.cards[visible], printedKeywords: ["unique"] };
+    state.cards[covered] = { ...state.cards[covered], name: state.cards[visible].name };
+    state.players[actor].field.vanguard = [visible];
+    state.players[actor].baseCovered = [covered];
+    const view = projectBattleViewV2(state, actor, hashStateV2(state));
+    expect(view.legalActions.some(action => action.type === "MOVE_BATTLE_BASE" && action.cardId === covered)).toBe(false);
+    expect(execute(state, actor, { type: "MOVE_BATTLE_BASE", cardId: covered, from: "base", destination: "rear" }))
+      .toMatchObject({ ok: false, code: "INVALID_SOURCE" });
+    expect(state.players[actor].baseCovered).toEqual([covered]);
   });
 
   it("先攻首回合结束行动时跳过战斗，之后回合进入战斗开始", () => {

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { stopSound } from "../features/battle/presentation/battleSound";
+import { stopSound } from "../features/battle/presentation/battlePlayback";
 
 const key = "hero-rush:battle-feedback";
 export const feedbackDefaults = { sound: true, volume: 55, motion: true };

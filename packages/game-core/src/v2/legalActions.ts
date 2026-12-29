@@ -52,7 +52,6 @@ export function projectLegalActions(
   if (available.has("MOVE_BATTLE_BASE")) {
     const sources: Array<{ cardId: string; from: BattleBaseLocationV2 }> = [
       ...player.baseCards.map((cardId) => ({ cardId, from: "base" as const })),
-      ...player.baseCovered.map((cardId) => ({ cardId, from: "base" as const })),
       ...fieldZones.flatMap((from) => player.field[from].map((cardId) => ({ cardId, from }))),
     ];
     for (const source of sources) {

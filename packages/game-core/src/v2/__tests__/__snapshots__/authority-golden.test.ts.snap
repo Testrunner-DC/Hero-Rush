@@ -2581,17 +2581,6 @@ exports[`P1 权威内核黄金夹具 > 固定种子、固定预组和固定命�
           ],
           "type": "SUMMON_CHARACTER",
         },
-        {
-          "cardId": "p0-main-037",
-          "destinations": [
-            "vanguard",
-            "flankLeft",
-            "flankRight",
-            "rear",
-          ],
-          "from": "base",
-          "type": "MOVE_BATTLE_BASE",
-        },
       ],
       "matchId": "golden-sd01-vs-sd02",
       "pendingDecision": null,

@@ -78,6 +78,7 @@ export const yellowEffects: EffectDefinitionV2[] = [
   {
     cardNo: "BP01-040", effectId: "death-rebirth-ultron", label: "死与新生·机械献祭", activation: "action", sourceZones: ["hand"], ruleRefs: ["301.12", "301.15", "301.32", "304.2"],
     contract: { cost: "resolution-first:banish-three-different-named-machines-from-own-retreat", duration: "instant" },
+    destinationHint: "distinct-names-zone",
     canActivate: (state, actor) => new Set(state.players[actor].retreat.filter((id) => state.cards[id]?.features.some((feature) => feature.includes("机械"))).map((id) => state.cards[id]?.name)).size >= 3 && boardPlacementChoices(state, actor).length > 0,
     targeting: (state, actor) => ({ choices: [...state.players[actor].retreat.filter((id) => state.cards[id]?.features.some((feature) => feature.includes("机械"))), ...boardPlacementChoices(state, actor)], min: 4, max: 4, prompt: "选择 3 张不同名【机械】角色裁剪，再选择此卡放置进战区或基地", choiceKind: "mixed" as const }),
     validateTargets: (state, actor, _source, selected) => { const costs = selected.filter((id) => state.players[actor].retreat.includes(id) && state.cards[id]?.features.some((feature) => feature.includes("机械"))); const zones = selected.filter((id) => boardPlacementChoices(state, actor).includes(id)); return costs.length === 3 && new Set(costs.map((id) => state.cards[id]?.name)).size === 3 && zones.length === 1 ? null : "必须选择 3 张不同名机械和 1 个可用场上位置"; },

@@ -5,11 +5,21 @@ import { InMemoryMatchStoreV2 } from "../server/dist/store/matchStoreV2.js";
 import { RULESET_VERSION_V2, ENGINE_VERSION_V2 } from "../packages/game-core/dist/index.js";
 import assert from "node:assert/strict";
 
-export async function testBattleSocket() {
+export async function testBattleSocket(identityVerifier,observer) {
   process.env.ALLOWED_ORIGINS = "http://127.0.0.1:5177";
   process.env.BATTLE_V2_ENFORCE_CARD_POOL = "true";
+  const storeV2 = new InMemoryMatchStoreV2();
   const server = await createGameServer({
-    host: "127.0.0.1", port: 0, enableBattleV2: true, storeV2: new InMemoryMatchStoreV2(),
+    host: "127.0.0.1", port: 0, enableBattleV2: true, storeV2,
+    identityVerifier: identityVerifier ?? {async verify(token,connection) {
+      if(!token) return {userId:"guest:"+connection,authenticated:false};
+      if(observer && token===observer.token) return {userId:"fixture:spectator",authenticated:true,displayName:observer.name};
+      const response=await fetch("http://127.0.0.1:5177/__preview/auth/v1/user",
+        {headers:{Authorization:"Bearer "+token},redirect:"error"});
+      if (!response.ok) throw Error("Unknown local player");
+      const user=await response.json();
+      return {userId:user.id,authenticated:true,displayName:user.user_metadata.nickname};
+    }},
   });
   const base = "127.0.0.1:" + server.port;
   try {
@@ -22,6 +32,7 @@ export async function testBattleSocket() {
     throw error;
   }
   return {
+    storeV2,
     origin: "ws://" + base,
     close: () => server.close(),
     async connect(context, { routed = true } = {}) {

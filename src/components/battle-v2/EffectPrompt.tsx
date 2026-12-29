@@ -72,7 +72,7 @@ export default function EffectPrompt({ prompt, card, submit, pitch }: {
   const [chosen, choose] = useState(branch);
   const entry = choices.length === 1 ? choices[0] : choices.find(c =>
     c.type === "ACTIVATE_KEYWORD" ? chosen === "intercept" : chosen === c.effectId);
-  const title = optional ? t("Trigger", "触发", "ทริกเกอร์") : response
+  const title = optional ? t("Trigger · Activate?", "触发效果 · 是否发动？", "ทริกเกอร์ · ใช้หรือไม่") : response
     ? t("Counter", "应对", "โต้กลับ") : t("Activate", "起动", "ใช้งาน");
   const copy = card && cardText(card);
   const label = (item: Activate) => item.type === "ACTIVATE_KEYWORD" ? t("Block", "拦截", "สกัด")
@@ -110,7 +110,7 @@ export default function EffectPrompt({ prompt, card, submit, pitch }: {
       <div className="hra-cast-actions">
         <button type="button" disabled={busy} data-decline-effect onClick={() => optional
           ? submit(decisionAnswer(optional, ["skip"])) : close()}>
-          {optional ? t("Skip", "跳过", "ข้าม") : t("Cancel", "取消", "ยกเลิก")}
+          {optional ? t("Skip", "不发动", "ข้าม") : t("Cancel", "取消", "ยกเลิก")}
         </button>
         <button type="button" data-confirm-effect disabled={busy || (!optional && !entry)} onClick={activate}>
           {entry?.type === "ACTIVATE_KEYWORD" ? label(entry) : t("Activate effect", "发动效果", "ใช้เอฟเฟกต์")}

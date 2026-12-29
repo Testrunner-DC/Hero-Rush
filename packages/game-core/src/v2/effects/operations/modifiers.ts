@@ -1,4 +1,5 @@
 import { addModifierV2 } from "../valueLifecycle";
+import { isCardEffectSuppressedV2 } from "../suppression";
 
 import type { OperationHandlers } from "./types";
 
@@ -12,6 +13,11 @@ export const modifiersOperations = {
     return { state, operationSucceeded: true };
   },
   GRANT_KEYWORD({ state, events }, operation) {
+    const { targetCardId, keyword } = operation.grant;
+    if (isCardEffectSuppressedV2(state, targetCardId)
+      || (keyword === "intercept" && state.usage.lostIntercept?.includes(targetCardId))) {
+      return { state, operationSucceeded: false };
+    }
     state = {
       ...state,
       keywordGrants: [...(state.keywordGrants ?? []).filter((item) => item.id !== operation.grant.id), operation.grant],
@@ -29,6 +35,7 @@ export const modifiersOperations = {
     return { state, operationSucceeded };
   },
   GRANT_COPIED_EFFECTS({ state, events }, operation) {
+    if (isCardEffectSuppressedV2(state, operation.grant.targetCardId)) return { state, operationSucceeded: false };
     state = { ...state, effectCopies: [...(state.effectCopies ?? []).filter((item) => item.id !== operation.grant.id), operation.grant] };
     events.push({ type: "CARD_EFFECTS_COPIED", sourceCardId: operation.grant.sourceCardId, targetCardId: operation.grant.targetCardId, copiedFromCardId: operation.grant.copiedFromCardId, copiedCardNo: operation.grant.copiedCardNo, grantId: operation.grant.id });
     return { state, operationSucceeded: true };

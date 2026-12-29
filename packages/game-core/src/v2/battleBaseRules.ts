@@ -14,12 +14,12 @@ export function battleBaseMoveIssue(
   const player = state.players[actor];
   const fromBase = from === "base";
   if (fromBase === (destination === "base")) return { code: "INVALID_TARGET", message: "战基移动必须发生在战区与基地之间" };
+  // 301.21–22, 303.2.a.3.1.3: only a role can move. Flipping is a separate effect.
+  const source = from === "base" ? player.baseCards : player.field[from];
+  if (!source.includes(cardId)) return { code: "INVALID_SOURCE", message: "角色不在声明的来源区域" };
   if (movementBlockedV2(state, cardId)) return { code: "CARD_MOVE_FORBIDDEN", message: "该角色本回合不能战基移动" };
   if (origin === "action" && state.usage.movedCardIds.includes(cardId)) return { code: "CARD_ALREADY_MOVED", message: "该角色本回合已经战基移动" };
-  const covered = origin === "action" && fromBase && player.baseCovered.includes(cardId);
-  const present = from === "base" ? player.baseCards.includes(cardId) || covered : player.field[from].includes(cardId);
-  if (!present) return { code: "INVALID_SOURCE", message: "角色不在声明的来源区域" };
-  if (origin === "action" && !covered && state.usage.enteredThisTurn.includes(cardId)) return { code: "CARD_ENTERED_THIS_TURN", message: "本回合放置进场的角色不能战基移动" };
+  if (origin === "action" && state.usage.enteredThisTurn.includes(cardId)) return { code: "CARD_ENTERED_THIS_TURN", message: "本回合放置进场的角色不能战基移动" };
   if (destination === "base") {
     if (player.baseCards.length + player.baseCovered.length >= 6) return { code: "INVALID_TARGET", message: "基地区已满" };
   } else if (player.field[destination].length) return { code: "INVALID_TARGET", message: "目标战区已有角色" };
@@ -62,7 +62,7 @@ export function movedBattleBasePlayer(player: PlayerStateV2, { from, destination
   const except = (id: string) => id !== cardId;
   if (from === "base") {
     return {
-      ...player, baseCovered: player.baseCovered.filter(except), baseCards: player.baseCards.filter(except),
+      ...player, baseCards: player.baseCards.filter(except),
       field: { ...player.field, [destination]: [cardId] },
     };
   }

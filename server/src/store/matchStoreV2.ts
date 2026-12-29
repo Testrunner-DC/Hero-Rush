@@ -1,3 +1,4 @@
+import { MemoryIssues } from "./issueStore.js";
 import { isDeepStrictEqual } from "node:util";
 import { MATCH_RECOVERY_CONTRACT_V2 } from "../recovery/recoveryContractV2.js";
 import type {
@@ -34,7 +35,20 @@ export type {
 /** @deprecated Use MatchPersistencePortV2. */
 export type MatchStoreV2 = MatchPersistencePortV2;
 
+import {memoryWallets} from "../rewards/store.js";
+import {memoryEvents} from "../tournament/event.js";
 export class InMemoryMatchStoreV2 implements MatchPersistencePortV2 {
+  readonly rewards=memoryWallets();
+  readonly tournaments=memoryEvents();
+  private readonly decisions:import("../matchmaking/rankReview.js").Decision[]=[];
+  readonly reviews:import("../matchmaking/rankReview.js").RankReviews={
+    list:async ids=>structuredClone(ids?this.decisions.filter(d=>ids.includes(d.match_id)):this.decisions.slice(0,60)),
+    append:async row=>{
+      if(this.decisions.some(d=>d.match_id===row.match_id && d.version===row.version))throw Error("stale review");
+      this.decisions.unshift(structuredClone(row));
+    }
+  };
+  readonly issues = new MemoryIssues();
   readonly matches = new Map<string, MatchCreationRecordV2>();
   readonly events = new Map<string, MatchEventRecordV2[]>();
   readonly commandResults = new Map<string, PersistedCommandResultV2[]>();
@@ -155,9 +169,14 @@ export class InMemoryMatchStoreV2 implements MatchPersistencePortV2 {
 
   async loadMatchFacts(page?: MatchFactPageQueryV2): Promise<MatchFactV2[]> {
     if (!page) return structuredClone([...this.facts.values()]);
-    const { before, userId, limit } = page;
+    const { before, userId, limit, archive } = page;
     const after = page.rankedSeason?.after;
     const rows = [...this.facts.values()]
+      .filter(f => !archive || ((!archive.matchId || f.matchId === archive.matchId)
+        && (!archive.mode || f.mode === archive.mode)
+        && (!archive.player || f.players.some(player => player.displayName === archive.player))
+        && (!archive.engineVersion || f.engineVersion === archive.engineVersion)
+        && (!archive.from || f.finishedAt >= archive.from) && (!archive.to || f.finishedAt < archive.to)))
       .filter(f => !page.rankedSeason || (f.mode === "ranked" && f.finishedAt >= page.rankedSeason.start && f.finishedAt < page.rankedSeason.end))
       .filter(f => !after || f.finishedAt > after.finishedAt
         || (f.finishedAt === after.finishedAt && f.matchId > after.matchId))

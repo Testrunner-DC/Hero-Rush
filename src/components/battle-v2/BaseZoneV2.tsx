@@ -4,6 +4,7 @@ import { useLocale } from "../../i18n/locale";
 import { useCardText } from "../../i18n/cardText";
 import type { BattleBaseLocationV2, PlayerViewV2, VisibleCardV2 } from "@hero-rush/game-core";
 import { hiddenBaseChoices } from "../../features/battle/presentation/decisionPresentationV2";
+import {back} from "../../utils/outfit";
 import { CardWithAttachments, type SharedCardProps, MAIN_CARD_BACK_URL } from "./BattleCardV2";
 
 function KnownBaseResource({ card, ...common }: SharedCardProps & { card: VisibleCardV2 }) {
@@ -24,6 +25,7 @@ function KnownBaseResource({ card, ...common }: SharedCardProps & { card: Visibl
       aria-pressed={selectable ? selected : undefined}
       data-selected={selected || undefined}
       data-emphasis={typeof marker === "object" ? "payment" : marker}
+      data-exact-cost={typeof marker === "object" && marker.exact || undefined}
       data-short={compact || undefined}
       data-ui-contract="hero-rush-v2-known-base-resource"
       onClick={selectable ? () => common.onCardClick?.(card.instanceId) : undefined}
@@ -41,15 +43,15 @@ function KnownBaseResource({ card, ...common }: SharedCardProps & { card: Visibl
   );
 }
 
-export function HiddenBaseChoiceButton({ position, selected, onSelect, compact = false }: {
-  position: number; selected: boolean; onSelect: () => void; compact?: boolean;
+export function HiddenBaseChoiceButton({ cover,position, selected, onSelect, compact = false }: {
+  cover?:string;position: number; selected: boolean; onSelect: () => void; compact?: boolean;
 }) {
   const { t } = useLocale();
   return (
     <button type="button" aria-pressed={selected} onClick={onSelect}
       aria-label={t(`Opponent’s face-down Base card ${position}`, `对方基地第 ${position} 张盖卡`, `การ์ดคว่ำในฐานฝ่ายตรงข้ามใบที่ ${position}`)}
       className={`relative aspect-[746/1041] shrink-0 rounded-[5px] bg-slate-900 p-0 ring-2 transition hover:brightness-110 focus-visible:outline-offset-4 ${compact ? "w-11" : "w-[64px]"} ${selected ? "-translate-y-1 ring-[#d73723]" : "ring-amber-400"}`}>
-      <img src={MAIN_CARD_BACK_URL} alt="" className="pointer-events-none block h-full w-full select-none rounded-[5px] object-contain" draggable={false} />
+      <img src={cover??MAIN_CARD_BACK_URL} alt="" className="pointer-events-none block h-full w-full select-none rounded-[5px] object-contain" draggable={false} />
       <span aria-hidden className={`absolute inset-x-0 bottom-1 mx-auto w-fit rounded px-1.5 text-xs font-bold leading-5 tabular-nums text-white ${selected ? "bg-[#d73723]" : "bg-slate-950/90"}`}>{selected && "✓ "}{position}</span>
     </button>
   );
@@ -90,8 +92,8 @@ export function BaseZone({ player, viewerOwnsBoard, mirrored, attachments, attac
         {viewerOwnsBoard ? player.baseCovered.map((card) => <KnownBaseResource key={card.instanceId} card={card} {...common} />) : Array.from({ length: player.baseCoveredCount }, (_, index) => {
           const choice = hidden.find(item => item.position === index + 1);
           return choice
-            ? <HiddenBaseChoiceButton key={choice.id} position={choice.position} selected={common.selectedCardIds.has(choice.id)} onSelect={() => common.onCardClick?.(choice.id)} />
-            : <img key={index} src={MAIN_CARD_BACK_URL} alt={t("Face-down base card", "背面向上的基地卡", "การ์ดฐานคว่ำ")} data-ui-contract="hero-rush-v2-hidden-base-resource" className="pointer-events-none aspect-[746/1041] w-[64px] shrink-0 select-none rounded-[5px] bg-stone-900 object-contain shadow-[0_5px_13px_rgba(40,25,18,.22)]" draggable={false} />;
+            ? <HiddenBaseChoiceButton cover={back(player.appearance?.main,"main")} key={choice.id} position={choice.position} selected={common.selectedCardIds.has(choice.id)} onSelect={() => common.onCardClick?.(choice.id)} />
+            : <img key={index} src={back(player.appearance?.main,"main")??MAIN_CARD_BACK_URL} alt={t("Face-down base card", "背面向上的基地卡", "การ์ดฐานคว่ำ")} data-ui-contract="hero-rush-v2-hidden-base-resource" className="pointer-events-none aspect-[746/1041] w-[64px] shrink-0 select-none rounded-[5px] bg-stone-900 object-contain shadow-[0_5px_13px_rgba(40,25,18,.22)]" draggable={false} />;
         })}
       </div>
     </section>

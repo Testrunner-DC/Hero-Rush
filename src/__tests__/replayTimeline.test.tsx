@@ -9,6 +9,8 @@ import type { BattleViewV2 } from "@hero-rush/game-core";
 import ReplayTimeline from "../components/battle-v2/ReplayTimeline";
 import { LocaleProvider, translator } from "../i18n/locale";
 import type { ReplayDocumentV2 } from "../transport/http/replayApi";
+import { battleReport, readReplay, writeReplay } from "../features/battle/presentation/replayFile";
+import { ENGINE_VERSION_V2, RULESET_VERSION_V2, CARD_DATA_VERSION_V2 } from "@hero-rush/game-core/client";
 
 const replay: ReplayDocumentV2 = {
   replaySchemaVersion: 1, viewpoint: "player",
@@ -29,6 +31,25 @@ const replay: ReplayDocumentV2 = {
 };
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("exports only public events and validated board fields, restoring the same coordinates",()=>{
+  const f={...replay.fact,finishedAt:new Date().toISOString(),engineVersion:ENGINE_VERSION_V2,
+    rulesetVersion:RULESET_VERSION_V2,cardDataVersion:CARD_DATA_VERSION_V2};
+  const events=[...replay.events,[{type:"ATTACK_DECLARED",actor:1},{type:"BREACH_HIT",attacker:1,rushCount:2}]];
+  const side={deck:39,hand:6,covered:0,rush:0,retreat:0,base:[],rear:[],vanguard:[],flankLeft:[],flankRight:[],secret:"private"};
+  const frames=Array.from({length:events.length+1},(_,step)=>({step,turn:1,active:0 as const,sides:[side,{...side,rush:step===events.length?2:0}]}));
+  const doc={...replay,events,frames,fact:f,practiceDeck:{deck:["private"],rushDeck:["private"]}};
+  const json=writeReplay(doc,4,[0,4,5]);
+  expect(json).not.toContain("private");
+  const restored=readReplay(json);
+  expect(restored).toMatchObject({position:4,marks:[0,4,5]});
+  expect(replayTimeline(restored.replay,translator("zh")).rows).toEqual(replayTimeline(doc,translator("zh")).rows);
+  expect(battleReport(restored.replay).sides[1]).toMatchObject({summons:1,attacks:1,hits:1,rush:2});
+  expect(battleReport(restored.replay).changes).toEqual([{step:events.length,score:"0:2"}]);
+  expect(()=>readReplay(json.replace(ENGINE_VERSION_V2,"obsolete"))).toThrow("版本");
+  expect(()=>writeReplay({...doc,viewpoint:"admin"},0,[])).toThrow();
+  expect(()=>readReplay(JSON.stringify({...JSON.parse(json),marks:[9999]}))).toThrow();
+});
 
 it.each([["zh", "播放", "基地部署"], ["en", "Play", "Base deployed"], ["th", "เล่น", "วางฐาน"]] as const)(
   "renders only visible actions in %s and jumps past turn boundaries", (locale, play, label) => {

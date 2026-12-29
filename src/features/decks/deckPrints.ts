@@ -1,4 +1,5 @@
 import type { Card, CardDatabase, DeckEntry } from "@hero-rush/game-core/card";
+import {artKey} from "../../utils/outfit";
 import { detailVariants, deckEligibleVariant, ORDINARY_CARD_VARIANT_ACCESS, type CardVariantAccess } from "../../utils/cardVariants";
 
 // Artwork is a preference attached to a card number. No image data or rule
@@ -30,7 +31,7 @@ export function eligibleDeckMap(db: CardDatabase, cardMap: Map<string, Card>, en
     const requested = variants.find(card => card.id === entry.printId && card.card_type === canonical.card_type);
     if (!requested) continue;
     if (result === cardMap) result = new Map(cardMap);
-    result.set(entry.card_no, deckEligibleVariant({ variants, cardNo: entry.card_no, lowest: canonical }, access, requested));
+    result.set(artKey(entry.card_no,entry.printId), deckEligibleVariant({ variants, cardNo: entry.card_no, lowest: canonical }, access, requested));
   }
   return result;
 }

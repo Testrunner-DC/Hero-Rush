@@ -6,7 +6,8 @@ import { LocaleProvider, translator } from "../i18n/locale";
 import { effectView } from "./battleFixture";
 import { cardPlacement } from "../features/battle/presentation/cardPlacementV2";
 import { currentFormation, previewFormation, swapFormation } from "../features/battle/presentation/formationV2";
-import { formatBattleLog } from "../features/battle/presentation/battleLogV2";
+import { battleFeed, formatBattleLog } from "../features/battle/presentation/battleLogV2";
+import { battleRecord } from "../features/battle/presentation/battleRecord";
 import BattleScreen from "../components/battle-v2/BattleScreenV2";
 import ActionPanel from "../components/battle-v2/ActionPanelV2";
 
@@ -71,6 +72,29 @@ describe("projected placement permissions", () => {
 });
 
 describe("rendered battle workspace", () => {
+  it.each(["zh", "en", "th"] as const)("keeps distinct casts and groups their results without linking private cards in %s", locale => {
+    const view = effectView();
+    view.players[0].baseCovered = [card("hidden")];
+    view.players[0].hand = [card("hand")];
+    const source = { actor: 0, sourceCardId: "unit", effectId: "cast" };
+    const cast = { type: "EFFECT_PRESENTED", ...source, effectLabel: "支援" };
+    const events = [
+      { type: "BASE_DEPLOYED", actor: 0, cardId: "unit", drawnCount: 1 },
+      { type: "CARDS_PLACED_IN_BASE", actor: 0, cardIds: ["hidden"], face: "down" },
+      { type: "CARDS_RETURNED_TO_HAND", cardIds: ["hand"] },
+      { type: "EFFECT_TARGETS_REQUESTED", ...source },
+      { type: "EFFECT_TARGETS_SELECTED", ...source, targetCardIds: ["target"] },
+      cast, { type: "CARD_VALUE_CHANGED", sourceCardId: "unit", targetCardId: "target", valueType: "power", delta: -500 },
+      cast, { type: "CARD_VALUE_CHANGED", sourceCardId: "another", targetCardId: "target", valueType: "power", delta: 500 },
+    ];
+    const rows = battleRecord(battleFeed(events, view, ["unit","target","hidden","hand"].map(card), new Map(), vi.fn(),
+      { locale, t: translator(locale) }), view);
+    expect(rows.map(row => row.main.card?.instanceId)).toEqual([undefined, undefined, undefined, "unit", "unit", "target"]);
+    expect(rows[3].steps.map(s => s.card?.instanceId)).toEqual(["target"]);
+    expect(rows[4].occurrence).toBe(1);
+    expect(rows[4].steps).toHaveLength(0);
+  });
+
   it.each(["zh", "en", "th"] as const)("only shows public, known log events in %s", locale => {
     const view = effectView();
     view.players[1].name = "Winner77";

@@ -8,8 +8,7 @@ export function ifSuccessful(first: AtomicOperationV2, ...following: AtomicOpera
   return [first, ...following.map(op => ({ ...op, requiresPreviousSuccess: true }))];
 }
 
-/** 304.1.d. Bound compulsory placements by the current deck and free BASE slots.
- * An optional effect can separately require enough room for its full sequence. */
+/** 301.2.a, 304.1.d. After a trigger is accepted, place as many as possible. */
 export function coverableDeckCount(state: GameStateV2, actor: PlayerIndex, leavingBase?: string): number {
   const { deck, baseCards, baseCovered } = state.players[actor];
   const freed = leavingBase && baseCards.includes(leavingBase) ? 1 : 0;

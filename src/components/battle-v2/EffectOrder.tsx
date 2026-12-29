@@ -12,6 +12,7 @@ import { useLocale } from "../../i18n/locale";
 import LocalizedCardFace from "../LocalizedCardFace";
 import { useDecisionOverlay } from "./BattleOverlayV2";
 import { effectOrigin, useEffectEntrance } from "./useEffectEntrance";
+import SpaceAction from "./SpaceAction";
 import "./effectOrder.css";
 
 type Order = Extract<NonNullable<BattleViewV2["pendingDecision"]>, { kind:"ORDER_TRIGGERS" | "ORDER_CONTINUOUS" }>;
@@ -97,12 +98,12 @@ export default function EffectOrder({ pitch, decision, view, cards, busy, submit
       </div>
       <div className="hra-cast-actions">
         <button type="button" onClick={minimize}>{t("View board", "查看战场", "ดูสนาม")}</button>
-        <button type="button" data-confirm-effect disabled={disabled} onClick={() => submit({
+        <SpaceAction className="hra-order-confirm" confirmEffect disabled={disabled} onClick={() => submit({
           ...decisionAnswer(decision, order),
           ...(skipped.size ? { skippedTriggerIds: order.filter(id => skipped.has(id)) } : {}),
         })}>
           {skipped.size === order.length ? t("Skip all", "全部不发动", "ข้ามทั้งหมด") : t("Confirm order", "确认顺序", "ยืนยันลำดับ")}
-        </button>
+        </SpaceAction>
       </div>
     </div>
   </div>, document.body);

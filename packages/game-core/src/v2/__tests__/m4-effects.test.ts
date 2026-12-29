@@ -1048,6 +1048,10 @@ describe("V2 M4 效果运行时骨架", () => {
     const covered = applyAtomicOperationsV2(state, [{ kind: "COVER", cardId }]);
     expect(covered.state.players[actor].baseCovered).toContain(cardId);
     expect(covered.state.usage.enteredThisTurn).not.toContain(cardId);
+    const denied = applyAtomicOperationsV2(covered.state, [{ kind: "MOVE_BATTLE_BASE", cardId, destination: "flankLeft" }]);
+    expect(denied.events.some(e => e.type === "BATTLE_BASE_MOVED")).toBe(false);
+    expect(denied.state.players[actor].baseCovered).toContain(cardId);
+    expect(denied.state.players[actor].field.flankLeft).toEqual([]);
     const flipped = applyAtomicOperationsV2(covered.state, [{ kind: "FLIP_BASE_FACE_UP", cardId }]);
     expect(flipped.state.usage.enteredThisTurn).not.toContain(cardId);
     const moved = submit(flipped.state, actor, { type: "MOVE_BATTLE_BASE", cardId, from: "base", destination: "flankLeft" });

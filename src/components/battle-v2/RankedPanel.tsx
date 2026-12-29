@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useSignInDialog } from "../../hooks/useSignInDialog";
 import { useLocale } from "../../i18n/locale";
 import { loadRankings, type RankedTable } from "../../transport/http/rankedApi";
 
 export default function RankedPanel({ token }: { token?: string }) {
   const { t } = useLocale();
+  const openSignIn = useSignInDialog();
   const [table, setTable] = useState<RankedTable | null>();
   const [retry, setRetry] = useState(0);
   useEffect(() => {
@@ -17,7 +18,7 @@ export default function RankedPanel({ token }: { token?: string }) {
     return () => controller.abort();
   }, [token, retry]);
   if (!token) return <p className="mt-4 text-sm">
-    <Link className="font-bold underline underline-offset-4" to="/login">{t("Sign in", "登录", "ลงชื่อเข้าใช้")}</Link>
+    <button type="button" aria-haspopup="dialog" className="font-bold underline underline-offset-4" onClick={openSignIn}>{t("Sign in", "登录", "ลงชื่อเข้าใช้")}</button>
     {t(" to play ranked matches and view the leaderboard.", "后可参加排位并查看排行榜。", "เพื่อเล่นและดูอันดับ")}
   </p>;
   if (table === undefined) return <p role="status" className="mt-5 text-sm">{t("Loading standings…", "正在读取排名…", "กำลังโหลดอันดับ…")}</p>;

@@ -138,8 +138,7 @@ it("303.2.a.4.3.2.2 reselecting a target does not refresh a counter summon or bl
   const cardId = putPrinted(foe.hand, "SD03-014", foe);
   const extra = putPrinted(foe.hand, "SD03-014", foe);
   const attack = step(start(state), { type: "DECLARE_ATTACK", attackerId, target: { kind: "breach", zone: "vanguard" } });
-  const response = step(attack, { type: "SUMMON_CHARACTER", cardId, destination: "vanguard" });
-  const reselect = passBoth(response);
+  const reselect = step(attack, { type: "SUMMON_CHARACTER", cardId, destination: "vanguard" });
   expect(reselect.flow.kind).toBe("BATTLE_TARGET");
   const redirected = step(reselect, { type: "DECLARE_ATTACK", attackerId, target: { kind: "character", cardId } });
   expect(submit(redirected, { type: "SUMMON_CHARACTER", cardId: extra, destination: "rear" })).toMatchObject({ ok: false, code: "LIMIT_REACHED" });

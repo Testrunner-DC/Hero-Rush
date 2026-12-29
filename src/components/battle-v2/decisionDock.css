@@ -29,22 +29,8 @@
 }
 .hra-decision-body summary { cursor: pointer; font-weight: 700; }
 .hra-decision-body .sticky { margin-top: 4px; padding-block: 5px; bottom: -6px; z-index: 1; }
-.hra-zone-strip {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 70px;
-  justify-content: safe center;
-  gap: 7px;
-  overflow-x: auto;
-  overscroll-behavior-inline: contain;
-  padding: 5px 3px;
-  scroll-snap-type: x proximity;
-}
-.hra-zone-strip button { scroll-snap-align: center; }
-.hra-zone-strip [aria-pressed=true] > span:first-child { outline: 2px solid #ffbc12; }
 [data-ui-contract="hero-rush-v2-mobile-controls"] .hra-decision-dock {
   max-height: clamp(154px, 37dvh, 320px);
 }
-[data-ui-contract="hero-rush-v2-mobile-controls"] .hra-zone-strip { grid-auto-columns: 57px; }
 .hra-base-options { display: flex; flex-wrap: wrap; gap: 4px; }
 .hra-base-options > button { flex: 1 1 auto; min-height: 40px; padding: 5px 8px; font-weight: 700; }

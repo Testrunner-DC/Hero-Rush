@@ -1,3 +1,4 @@
+import { authorizeReview } from "../transport/http/adminApi";
 import type { SandboxLaunchStateV2 } from "../battle-v2/sandboxLaunchV2";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
@@ -12,6 +13,7 @@ import {
   type GameCommandV2Message,
   type PracticeLevelV2 as PracticeLevel,
   type SandboxCommandPayloadV2Message,
+  type SandboxCreatedV2Message,
 } from "@hero-rush/protocol";
 import { getAccessToken } from "../services/authService";
 import { createBattleV2Socket } from "../transport/websocket/battleV2WebSocket";
@@ -21,6 +23,8 @@ const sandboxMatchKey = "hero-rush:v2:active-sandbox";
 const id = () => crypto.randomUUID();
 
 export interface SandboxDeckInputV2 {
+  wardrobeKey?:string;
+  deckArt?:string[];
   name: string;
   deck: string[];
   rushDeck: string[];
@@ -42,13 +46,13 @@ interface SandboxInput {
 
 type SandboxStatusV2 = "connecting" | "connected" | "creating" | "ready" | "reconnecting" | "error";
 
-export function useSandboxBattleV2() {
+export function useSandboxBattleV2(reviewId?: string) {
   const [status, setStatus] = useState<SandboxStatusV2>("connecting");
   const [practiceSeed, setPracticeSeed] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
   const [view, setView] = useState<BattleViewV2 | null>(null);
   const [logs, setLogs] = useState<SandboxLogV2[]>([]);
-  const [history, setHistory] = useState<{ opponent?: { level: PracticeLevel; acting: boolean }; undo: number; redo: number; checkpointTurn?: number; checkpointTurns?: (number | null)[] }>({ undo: 0, redo: 0 });
+  const [history, setHistory] = useState<NonNullable<SandboxCreatedV2Message["sandboxHistory"]>>({ undo: 0, redo: 0 });
   const [positionKey, setPositionKey] = useState(0);
   const [lastError, setLastError] = useState<string | null>(null);
   const [invariantIssues, setInvariantIssues] = useState<string[]>([]);
@@ -81,13 +85,21 @@ export function useSandboxBattleV2() {
       openingOrder: input.openingOrder,
       players: input.players.map((player) => ({
         name: player.name,
-        deckSelection: { deck: player.deck, rushDeck: player.rushDeck },
+        deckSelection: { wardrobeKey:player.wardrobeKey,deckArt:player.deckArt, deck: player.deck, rushDeck: player.rushDeck },
       })),
     });
   }, [send]);
 
   useEffect(() => {
     disposedRef.current = false;
+    function clearReview() {
+      viewRef.current = null;
+      setView(null);
+      setLogs([]);
+      setHistory({ undo: 0, redo: 0 });
+      setPracticeSeed(undefined);
+      setInvariantIssues([]);
+    }
     let retry: ReturnType<typeof setTimeout> | null = null;
     let heartbeat: ReturnType<typeof setInterval> | null = null;
     let attempt = 0;
@@ -100,14 +112,14 @@ export function useSandboxBattleV2() {
       wsRef.current = ws;
       ws.onopen = async () => {
         let accessToken: string | undefined;
-        try { accessToken = await getAccessToken(); }
+        try { if (!reviewId) accessToken = await getAccessToken(); }
         catch { ws.close(); return; }
         if (wsRef.current !== ws || ws.readyState !== WebSocket.OPEN) return;
         ws.send(JSON.stringify({
           type: "HELLO_V2",
           protocolVersion: PROTOCOL_VERSION_V2,
           accessToken,
-          resumeToken: sessionStorage.getItem(identityKey) ?? undefined,
+          resumeToken: reviewId ? undefined : sessionStorage.getItem(identityKey) ?? undefined,
         }));
         heartbeat = setInterval(() => {
           if (wsRef.current === ws && ws.readyState === WebSocket.OPEN) {
@@ -136,6 +148,18 @@ export function useSandboxBattleV2() {
           attempt = 0;
           readyRef.current = true;
           setLastError(null);
+          if (reviewId) {
+            setStatus("creating");
+            void authorizeReview(reviewId, message.connectionId).then(({ grant }) => {
+              if (wsRef.current === ws && ws.readyState === WebSocket.OPEN)
+                send({ type: "SANDBOX_REVIEW_V2", protocolVersion: PROTOCOL_VERSION_V2, requestId: id(), grant });
+            }).catch(() => {
+              if (wsRef.current !== ws) return;
+              setLastError("REVIEW_UNAVAILABLE：复现授权失效，请从后台重新进入");
+              setStatus("error");
+            });
+            return;
+          }
           sessionStorage.setItem(identityKey, message.resumeToken);
           const activeMatchId = viewRef.current?.matchId ?? sessionStorage.getItem(sandboxMatchKey);
           if (activeMatchId) {
@@ -161,7 +185,7 @@ export function useSandboxBattleV2() {
           if (viewRef.current?.matchId === nextView.matchId && nextView.revision < viewRef.current.revision) return;
           setView(nextView);
           viewRef.current = nextView;
-          sessionStorage.setItem(sandboxMatchKey, message.matchId);
+          if (!reviewId) sessionStorage.setItem(sandboxMatchKey, message.matchId);
           resumeRequestRef.current = null;
           setInvariantIssues(message.invariantIssues);
           commandLabelsRef.current.clear();
@@ -190,7 +214,17 @@ export function useSandboxBattleV2() {
           setView(nextView);
           viewRef.current = nextView;
           setInvariantIssues(message.invariantIssues ?? []);
-          if (message.sandboxHistory) setHistory(message.sandboxHistory);
+          if (message.sandboxHistory) {
+            const { caseFile, ...history } = message.sandboxHistory;
+            setHistory(history);
+            if (caseFile) {
+              const link = document.createElement("a");
+              link.href = URL.createObjectURL(new Blob([caseFile], { type: "application/json" }));
+              link.download = `hero-rush-case-r${message.revision}.json`;
+              link.click();
+              setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+            }
+          }
           if (advanced) setLogs((current) => [...current.slice(-49), {
             revision: message.revision,
             label,
@@ -220,6 +254,7 @@ export function useSandboxBattleV2() {
             return;
           }
           setLastError(`${message.code}：${message.message}`);
+          if (reviewId) clearReview();
           setStatus(viewRef.current ? "ready" : "error");
         }
       };
@@ -230,6 +265,12 @@ export function useSandboxBattleV2() {
         readyRef.current = false;
         commandLabelsRef.current.clear();
         setSubmitting(false);
+        if (reviewId) {
+          clearReview();
+          setLastError("REVIEW_UNAVAILABLE：复现连接中断，请从后台重新进入");
+          setStatus("error");
+          return;
+        }
         attempt += 1;
         setStatus("reconnecting");
         retry = setTimeout(connect, Math.min(1000 * 2 ** Math.min(attempt - 1, 4), 15_000));
@@ -245,7 +286,7 @@ export function useSandboxBattleV2() {
       disposedRef.current = true;
       if (retry) clearTimeout(retry);
       if (heartbeat) clearInterval(heartbeat);
-      const activeMatchId = viewRef.current?.matchId ?? sessionStorage.getItem(sandboxMatchKey);
+      const activeMatchId = viewRef.current?.matchId ?? (reviewId ? null : sessionStorage.getItem(sandboxMatchKey));
       if (activeMatchId && wsRef.current?.readyState === WebSocket.OPEN) {
         wsRef.current.send(JSON.stringify({
           type: "SANDBOX_CLOSE_V2",
@@ -254,11 +295,11 @@ export function useSandboxBattleV2() {
           matchId: activeMatchId,
         }));
       }
-      sessionStorage.removeItem(sandboxMatchKey);
+      if (!reviewId) sessionStorage.removeItem(sandboxMatchKey);
       wsRef.current?.close();
       wsRef.current = null;
     };
-  }, [sendCreate]);
+  }, [sendCreate, reviewId]);
 
   const createSandbox = useCallback((seed: string, players: [SandboxDeckInputV2, SandboxDeckInputV2], opponent?: PracticeLevel, openingOrder?: SandboxLaunchStateV2["openingOrder"]) => {
     const input = { seed, players, opponent, openingOrder };
@@ -330,9 +371,10 @@ export function useSandboxBattleV2() {
     invariantIssues,
     createSandbox,
     submitGameCommand,
+    submitPayload,
     applyAtomicOperations,
     takeOver,
     stepOpponent,
     finishMulligan,
-  }), [status, submitting, practiceSeed, history, positionKey, navigateHistory, view, logs, lastError, invariantIssues, createSandbox, submitGameCommand, applyAtomicOperations, takeOver, stepOpponent, finishMulligan]);
+  }), [status, submitting, practiceSeed, history, positionKey, navigateHistory, view, logs, lastError, invariantIssues, createSandbox, submitGameCommand, submitPayload, applyAtomicOperations, takeOver, stepOpponent, finishMulligan]);
 }

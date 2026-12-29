@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CardDatabase, Deck } from "@hero-rush/game-core/card";
 import { localBattleDecksV2 } from "../battle-v2/decksV2";
+import {dressedMap,entryFace} from "../utils/outfit";
 import { decodeDeck, encodeDeck, preconToDeck } from "../utils/deckCode";
 import { countDeckCardsWithExactName, inspectMainDeck } from "../utils/deckBuilding";
 import { groupCardVariants } from "../utils/cardVariants";
@@ -41,6 +42,20 @@ describe("deck artwork and print entitlements", () => {
     expect(getLocalDecks()).toEqual([decoded]);
   });
 
+  it("saves redeemed art per deck across numbers without granting access or changing the battle ID",()=>{
+    const id="BP01-018-MR",no="SD01-014";
+    const shop={catalog:[{id,kind:"art" as const,price:500,numbers:[no,"BP01-018"]}],owned:[id],equipped:{},decks:{}};
+    const deck=decodeDeck(encodeDeck({...starter,main_deck:starter.main_deck.flatMap(e=>e.card_no===no?[{...e,count:2},{...e,count:1,printId:id}]:[e])}))!;
+    const access={shop,canUsePremiumVariants:false};
+    const [selected,plain]=localBattleDecksV2(db,canonical,[deck,starter],access);
+    expect(selected.deckArt?.filter(x=>x===id)).toEqual([id]);
+    expect(selected.deckArt).toHaveLength(50);
+    expect(plain.deckArt).toEqual([]);
+    expect(selected.mainDeck).toEqual(plain.mainDeck);
+    expect(entryFace(selected.artworkMap!,{card_no:no,count:1,printId:id})).toMatchObject({card_no:no,id});
+    expect(dressedMap(db,canonical,{...shop,owned:[]},deck.main_deck)).toBe(canonical);
+  });
+
   it("resolves restricted art only with access, leaving rule checks and the shared map unchanged", () => {
     const saved = decodeDeck(encodeDeck(preference))!;
     const normal = localBattleDecksV2(db, canonical, [saved])[0];
@@ -50,6 +65,11 @@ describe("deck artwork and print entitlements", () => {
     expect(normal.mainDeck).not.toContain(alternate.id);
     expect(normal.rushDeck).toEqual(Array(9).fill(canonical.get(rush.card_no)!.id));
     expect(allowed.mainDeck).toContain(alternate.id);
+    const mixed={...starter,main_deck:starter.main_deck.flatMap(e=>e.card_no===ordinary.card_no
+      ?[{...e,count:1},{...e,count:1,printId:alternate.id}]:[{...e,count:e.card_no==="SD01-002"?1:e.count}])};
+    const main=localBattleDecksV2(db,canonical,[mixed],entitled)[0].mainDeck;
+    expect(main.filter(id=>id===ordinary.id)).toHaveLength(1);
+    expect(main.filter(id=>id===alternate.id)).toHaveLength(1);
     expect(allowed.rushDeck).toEqual(Array(9).fill(rush.id));
     expect(canonical.get(ordinary.card_no)).toBe(ordinary);
     expect(inspectMainDeck(saved.main_deck, canonical)).toEqual(inspectMainDeck(starter.main_deck, canonical));

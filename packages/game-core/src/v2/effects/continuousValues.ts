@@ -6,6 +6,7 @@ export interface ContinuousSink { add: ContinuousGrant; replace: ContinuousGrant
 export interface ValueTrace {
   replacements: { sourceCardId: string; key: string; value: number }[];
   additions: string[];
+  onActiveAddition?: (key: string, amount: number) => void;
 }
 
 export function valueKey(id: string, type: Stat) {
@@ -31,6 +32,7 @@ export function continuousValues(state: GameStateV2, target: string, type: Stat,
         held += value;
         return;
       }
+      trace?.onActiveAddition?.(key, value);
     }
     delta += value;
   }

@@ -37,10 +37,8 @@
   .hra-card-slot:hover {z-index:1}
   .hra-card-slot:hover > .hra-print {box-shadow:0 0 0 2px var(--gold),0 7px 14px #141c524d}
   .hra-card-slot:hover > .hra-deck-tile {box-shadow:0 0 0 1px var(--gold),0 8px 16px #080b194d}
-}
-@media (any-hover:hover) and (prefers-reduced-motion:no-preference) {
-  .hra-card-slot > :is(.hra-print,.hra-deck-tile) {transition:translate 180ms ease-out,box-shadow 180ms ease-out}
-  .hra-card-slot:hover > :is(.hra-print,.hra-deck-tile) {translate:0 -5px}
+  [data-arena-motion=on] .hra-card-slot > :is(.hra-print,.hra-deck-tile) {transition:translate 190ms ease-out,box-shadow 190ms ease-out}
+  [data-arena-motion=on] .hra-card-slot:hover > :is(.hra-print,.hra-deck-tile) {translate:0 -7px}
 }
 .hra-print > .relative {border-radius:0;background:transparent}
 .hra-print > :is(.p-2,.hra-expand-print) {
@@ -64,6 +62,7 @@
 }
 .hra-archive-side > div:first-child h2,
 .hra-builder main header :is(h2,b,div>span) {color:white;font-weight:900}
+.hra-builder .hra-deck-list > header > b {color:var(--gold)}
 .hra-print-detail {padding-inline:14px}
 .hra-detail-art {width:min(100%,clamp(190px,28vh,300px))}
 .hra-print-detail h3 {font-size:17px;font-weight:900}
@@ -144,6 +143,9 @@
 .hra-pool-search input {min-width:0;flex:1;padding-inline:8px}
 .hra-pool-search span {flex:none;font-variant-numeric:tabular-nums}
 .hra-pool .hra-print {display:flex;flex-direction:column;justify-content:space-between}
+.hra-pool .hra-print > button[aria-pressed] {color:white}
+.hra-deck-list article button[data-art-choice] {background:#252f53;color:white}
+.hra-deck-list article button[data-art-choice]:hover {background:#a41032}
 .hra-pool .hra-expand-print {position:relative;padding-right:19px}
 .hra-expand-print::after {content:"↗";position:absolute;right:5px;top:6px;font-weight:800;color:#7587c2;font-size:12px}
 .hra-quantity {border:0;grid-template-columns:1fr 25% 1fr;background:var(--raised)}
@@ -207,6 +209,7 @@
 .hra-deck-color-dots:empty {display:none}
 .hra-deck-color-dots i {width:13px;height:13px;border-radius:50%;border:2px solid #fff}
 .hra-deck-meta {display:flex;align-items:center;gap:6px;min-height:1.1em;font-size:11px;color:#e0e6fa}
+.hra-deck-caption .text-gray-400 {color:inherit}
 .hra-deck-meta :is(small,time) {flex:none;white-space:nowrap;font-variant-numeric:tabular-nums;opacity:.85}
 .hra-deck-meta time {margin-inline-start:auto}
 .hra-deck-caption > .grid {margin-top:7px;text-shadow:none}

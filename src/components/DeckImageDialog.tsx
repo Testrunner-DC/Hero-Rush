@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { Card, CardDatabase, Deck } from "@hero-rush/game-core/card";
+import {usePrintAccess} from "../hooks/usePrintAccess";
 import { previewDeckImage } from "../features/decks/exportDeckImage";
 import { useLocale } from "../i18n/locale";
 import { deckLabel } from "../i18n/deck";
@@ -11,6 +12,7 @@ export default function DeckImageDialog({ db, cardMap, deck, detailPath, imagePa
 }) {
   const { locale, t } = useLocale();
   const title = deckLabel(deck.name, locale) || t("Deck", "卡组", "เด็ค");
+  const access=usePrintAccess();
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const [result, setResult] = useState<{ url: string; locale: string } | "failed">();
@@ -27,13 +29,13 @@ export default function DeckImageDialog({ db, cardMap, deck, detailPath, imagePa
     let active = true;
     let url: string | undefined;
     const publicUrl = detailPath ? new URL(detailPath, window.location.origin).href : undefined;
-    previewDeckImage(deck, db, cardMap, locale, publicUrl).then(blob => {
+    previewDeckImage(deck, db, cardMap, locale, publicUrl,detailPath?undefined:access).then(blob => {
       if (!active) return;
       url = URL.createObjectURL(blob);
       setResult({ url, locale });
     }, () => { if (active) setResult("failed"); });
     return () => { active = false; if (url) URL.revokeObjectURL(url); };
-  }, [deck, db, cardMap, locale, detailPath, attempt]);
+  }, [deck, db, cardMap, locale, detailPath, attempt,access]);
 
   const preview = result && result !== "failed" && result.locale === locale ? result.url : undefined;
   const close = () => { dialog.current?.close(); onClose(); };

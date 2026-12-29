@@ -1,6 +1,6 @@
 import { ensureStarterDecks } from "../features/decks/localDecks";
 import { loadStarters } from "../features/decks/starters";
-import { loadBattleStartersV2, lobbyDeckOptions, localBattleDecksV2 } from "../battle-v2/decksV2";
+import { localBattleDecksV2 } from "../battle-v2/decksV2";
 import { validateDeckSelectionV2 } from "../../server/src/matchmaking/deckValidationV2";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -62,10 +62,12 @@ describe("shared starter decks", () => {
     vi.stubGlobal("localStorage", memoryStorage());
     const starters = await loadFixtureStarters();
     const local = ensureStarterDecks(starters, database);
-    const lobby = await loadBattleStartersV2(database);
+    const lobby = localBattleDecksV2(database, cardMap, local);
     expect(starters.map(({ series }) => series)).toEqual(["SD01", "SD02", "SD03", "SD04", "SD05", "SD06"]);
     expect(local.map(({ name }) => name)).toEqual(lobby.map(({ name }) => name));
-    expect(lobbyDeckOptions(lobby, localBattleDecksV2(database, cardMap, local))).toEqual(lobby);
+    expect(lobby).toHaveLength(starters.length);
+    expect(localBattleDecksV2(database, cardMap, [])).toEqual([]);
+    expect(lobby.map(d=>d.name)).toEqual(starters.map(s=>s.precon.name));
     for (const [index, { series }] of starters.entries()) {
       expect(local[index].rush_deck).toEqual([{ card_no: `${series}-019`, count: 9 }]);
       const { mainDeck: deck, rushDeck } = lobby[index];

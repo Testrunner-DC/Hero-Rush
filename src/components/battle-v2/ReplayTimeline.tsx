@@ -1,3 +1,5 @@
+import { useMatchFeedback } from "./MatchFeedback";
+import { ReplayTools } from "./ReplayTools";
 import { positionForLocation, replayPath, type ReplayLocation } from "../../features/battle/presentation/replayLink";
 import { replayReport } from "../../features/battle/presentation/replayReport";
 import PublicBoardV2 from "./PublicBoardV2";
@@ -6,11 +8,11 @@ import { replayTimeline } from "../../features/battle/presentation/replayTimelin
 import { useLocale } from "../../i18n/locale";
 import type { ReplayDocumentV2 } from "../../transport/http/replayApi";
 
-export default function ReplayTimeline({ replay, target }: { replay: ReplayDocumentV2; target?: ReplayLocation | null }) {
+export default function ReplayTimeline({ replay, target, token, file }: { file?:{position:number;marks:number[]}; token?: string; replay: ReplayDocumentV2; target?: ReplayLocation | null }) {
   const { t } = useLocale();
   const { rows, turns } = useMemo(() => replayTimeline(replay, t), [replay, t]);
   const initial = useMemo(() => positionForLocation(rows, target), [rows, target]);
-  const [position, setPosition] = useState(initial ?? 0);
+  const [position, setPosition] = useState(file?.position ?? initial ?? 0);
   const [copy, setCopy] = useState<{ position: number; fallback?: string; report?: boolean } | null>(null);
   const [speed, setSpeed] = useState(1);
   const [playing, setPlaying] = useState(false);
@@ -27,6 +29,8 @@ export default function ReplayTimeline({ replay, target }: { replay: ReplayDocum
   // One command can emit several events. All rows in that group show the
   // same verified post-command board. Never fill gaps with the final state.
   const step = rows[position - 1]?.step ?? 0;
+  const feedback = useMatchFeedback(replay.fact.matchId, token ? () => "Bearer " + token : undefined,
+    { step, event: rows[position - 1]?.event ?? 0 }, () => setPlaying(false), replay);
   const frame = replay.frames?.length === replay.events.length + 1
     ? replay.frames[step] : undefined;
   const board = frame && frame.step === step ? <PublicBoardV2 board={frame}
@@ -44,6 +48,7 @@ export default function ReplayTimeline({ replay, target }: { replay: ReplayDocum
     }
   }
   const sharing = <div className="my-2 flex flex-wrap items-center gap-x-4 text-xs text-stone-500">
+    {feedback.panel}{feedback.button}
     <button type="button" className="min-h-9 font-semibold text-red-700 hover:underline" onClick={() => copyPosition()}>
       {t("Copy link to this step", "复制当前步骤链接", "คัดลอกลิงก์ขั้นตอนนี้")}
     </button>
@@ -82,6 +87,11 @@ export default function ReplayTimeline({ replay, target }: { replay: ReplayDocum
         value={speed} onChange={event => setSpeed(Number(event.target.value))}>
         {[0.5, 1, 1.5, 2].map(rate => <option key={rate} value={rate}>{rate}×</option>)}
       </select>
+      {replay.viewpoint === "admin" && <select className={control + " max-w-full"} value={position}
+        aria-label={t("Go to action", "定位操作", "ไปยังการกระทำ")} onChange={e => seek(Number(e.target.value))}>
+        <option value={0}>{t("Opening", "开局", "เริ่มเกม")}</option>
+        {rows.map((row,i) => <option key={i} value={i + 1}>{row.step}.{row.event} · {turnName(row.turn)} · {row.actor} {row.label}</option>)}
+      </select>}
       <select className={control + " ml-auto"} aria-label={t("Jump to turn", "跳转回合", "ไปยังเทิร์น")}
         value={currentTurn} onChange={e => seek(turns.find(item => item.turn === Number(e.target.value))?.position ?? 0)}>
         {turns.map(({ turn }) => <option key={turn} value={turn}>{turnName(turn)}</option>)}
@@ -92,7 +102,8 @@ export default function ReplayTimeline({ replay, target }: { replay: ReplayDocum
         value={position} onChange={e => seek(Number(e.target.value))} className="min-w-0 flex-1 accent-red-700" />
       <span className="text-xs tabular-nums text-stone-500">{position} / {end}</span>
     </div>
-    {sharing}
+    {!file && sharing}
+    {(file || replay.viewpoint==="player") && <ReplayTools doc={replay} at={position} end={end} seek={seek} initial={file?.marks}/>}
     {board}
     {!board && <p className="py-2 text-xs text-stone-500">{t("Action log only", "本局仅提供操作记录", "มีเฉพาะบันทึกการเล่น")}</p>}
     {!position && !board && <p className="mt-10 text-center text-sm text-stone-500">{t("Start of match", "起始状态", "เริ่มเกม")}</p>}

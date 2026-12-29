@@ -78,7 +78,9 @@ describe("authoritative effect presentation", () => {
     view.availableActions = ["DECLARE_ATTACK"];
     view.legalActions = [{ type: "DECLARE_ATTACK", attackerId, targets: [target, breach] }];
     const attack = boardInteraction(view);
-    expect(attack.click("cost")).toEqual({ type: "DECLARE_ATTACK", attackerId, target });
+    expect(attack.click(attackerId)).toBe("select");
+    expect(attack.click("cost")).toBeNull();
+    expect(attack.click("cost", true)).toEqual({ type: "DECLARE_ATTACK", attackerId, target });
     expect(attack.breach("rear")).toEqual({ type: "DECLARE_ATTACK", attackerId, target: breach });
     expect(attack.breach("vanguard")).toBeNull();
     const paused = boardInteraction({ ...view, availableActions: ["ANSWER_DECISION"], pendingDecision: decision });
@@ -443,6 +445,21 @@ describe("authoritative effect presentation", () => {
     }
   });
 
+  it("requires three distinct cost groups and one zone, replacing a reprint in the same group", () => {
+    const choices = ["a", "copy", "b", "c", "d", "zone:base", "zone:rear"];
+    const view = { pendingDecision: { ...decision, min: 4, max: 4, choices },
+      decisionCards: [0, 0, 1, 2, 3].map((costGroup, i) => ({ ...card, instanceId: choices[i], costGroup })) };
+    expect(effectSelectionReady(view, new Set(["a", "copy", "b", "zone:base"]))).toBe(false);
+    expect(effectSelectionReady(view, new Set(["a", "b", "c", "d"]))).toBe(false);
+    const costs = new Set(["a", "b", "c"]);
+    expect(toggleEffectSelection(view, costs, "d")).toEqual(costs);
+    const paid = toggleEffectSelection(view, costs, "zone:rear");
+    const switched = toggleEffectSelection(view, paid, "copy");
+    expect(switched).toEqual(new Set(["copy", "b", "c", "zone:rear"]));
+    expect(effectSelectionReady(view, switched)).toBe(true);
+    expect(toggleEffectSelection(view, switched, "b")).toEqual(new Set(["copy", "c"]));
+  });
+
   it("keeps breach buttons distinct from cards, board locations and deck ordering", () => {
     const choices = ["cost", "zone:base", "breach:flankRight", "breach:flankLeft", "future:opaque"];
     const options = effectOptionLabels({ ...decision, choices }, [{ card, zone: "基地区", covered: false }], translator("en"));
@@ -734,6 +751,7 @@ describe("authoritative effect presentation", () => {
     expect(toggleEffectSelection(view, initial, "zone:flankLeft")).toEqual(initial);
     const chosen = toggleEffectSelection(view, initial, "zone:base");
     expect([...chosen]).toEqual(["cost", "zone:base"]);
+    expect(toggleEffectSelection(view, new Set(), "cost")).toEqual(chosen);
     expect(toggleEffectSelection(view, chosen, "zone:rear")).toEqual(chosen);
     expect(toggleEffectSelection(view, chosen, "cost").size).toBe(0);
     const direct = { pendingDecision: { ...decision, choiceKind: "field_location" as const, min: 1, max: 1, choices: ["zone:base"] }, decisionCards: [] };

@@ -1,9 +1,13 @@
+import { costume } from "../rewards/shop.js";
+import { FriendRooms } from "./FriendRooms.js";
+import type { RoomSettingsV2, LiveTableV2 } from "@hero-rush/protocol";
 import { nearestOpponentV2, type MatchCriteriaV2 } from "./opponentSelectionV2.js";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { WebSocket } from "ws";
 import type { CardDatabase } from "@hero-rush/game-core";
 import {
   PROTOCOL_VERSION_V2,
+  equippedAvatarId,
   type ClientMessageV2,
   type DeckSelection,
   type ServerMessageV2,
@@ -25,20 +29,19 @@ import { RankedSeasonV2 } from "./RankedSeasonV2.js";
 import { classifyRankedDeckV2, rankedPrintsV2, type RankedPrintMap } from "./rankedArchetypesV2.js";
 
 interface WaitingEntryV2 extends MatchCriteriaV2 {
+  deckArt?:string[]; wardrobeKey?:string;
   session: ClientSession;
   name: string;
   deck: string[];
   rushDeck: string[];
 }
 
-interface PrivateRoomEntryV2 extends Omit<WaitingEntryV2, "mode"> {
-  code: string;
-}
 
 type RoutedMessageV2 = Exclude<ClientMessageV2, { type: "HELLO_V2" | "PING_V2" }>;
 
 export class MatchCoordinatorV2 {
   private readonly catalog: CardDatabase;
+  private readonly onSettled?: (fact:import("../facts/matchFactsV2.js").MatchFactV2)=>void;
   private readonly store: MatchStoreV2;
   private readonly connections: ConnectionPortV2;
   private readonly disconnectGraceMs: number;
@@ -48,11 +51,13 @@ export class MatchCoordinatorV2 {
   private readonly rankedPrints: RankedPrintMap;
   private readonly pendingRanked = new Map<ClientSession, WaitingEntryV2>();
   private rankedTimer?: ReturnType<typeof setInterval>;
+  private readonly matchmakingPool?: (userId:string)=>string;
   private readonly queue: WaitingEntryV2[] = [];
-  private readonly privateRooms = new Map<string, PrivateRoomEntryV2>();
+  private readonly codes = new Map<string,string>();
+  private readonly privateRooms: FriendRooms;
   private readonly rematches = new PrivateRematchesV2(
     (ws, message) => this.send(ws, message),
-    selection => this.resolveDeck(selection),
+    (selection,session) => this.resolveDeck(selection,session.premium),
     (first, second, previous) => this.startMatch(first, second, "private", previous),
   );
   private readonly matches = new Map<string, MatchRoomV2>();
@@ -64,14 +69,18 @@ export class MatchCoordinatorV2 {
   private readonly sandboxExpiryTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   constructor(options: {
+    onSettled?: (fact:import("../facts/matchFactsV2.js").MatchFactV2)=>void;
     catalog: CardDatabase;
     store: MatchStoreV2;
     connections: ConnectionPortV2;
     disconnectGraceMs?: number;
     onOperationalEvent?: (level: OperationalLevelV2, event: string, context?: OperationalContextV2) => void;
+    matchmakingPool?: (userId:string)=>string;
     receiverPolicy?: ReceiverAccessPolicyV2;
   }) {
+    this.matchmakingPool=options.matchmakingPool;
     this.catalog = options.catalog;
+    this.onSettled=options.onSettled;
     this.store = options.store;
     this.rankedPrints = rankedPrintsV2(options.catalog);
     this.rankings = new RankedSeasonV2(options.store, this.rankedPrints);
@@ -79,12 +88,16 @@ export class MatchCoordinatorV2 {
     this.disconnectGraceMs = options.disconnectGraceMs ?? 90_000;
     this.onOperationalEvent = options.onOperationalEvent;
     this.receiverPolicy = options.receiverPolicy ?? new ReceiverAccessPolicyV2();
+    this.privateRooms = new FriendRooms((ws,msg)=>this.send(ws,msg), (deck,session)=>this.resolveDeck(deck,session.premium),
+      session=>this.removeWaiting(session), (a,b,settings,code)=>this.startMatch(a,b,"private",undefined,settings,code),
+      ()=>this.receiverPolicy.publicEnabled, code=>this.codes.has(code), this.disconnectGraceMs);
   }
 
   handleMessage(session: ClientSession, message: RoutedMessageV2): void {
+    if (!session.authenticated) return this.error(session.ws,"AUTH_REQUIRED","请先登录","requestId" in message ? message.requestId : undefined);
     if (session.matchId && (
       message.type === "QUEUE_JOIN_V2" || message.type === "PRIVATE_ROOM_CREATE_V2"
-      || message.type === "PRIVATE_ROOM_JOIN_V2"
+      || message.type === "PRIVATE_ROOM_JOIN_V2" || message.type === "PRIVATE_ROOM_ACTION_V2"
       || (message.type === "RESUME_MATCH_V2" && message.matchId !== session.matchId)
     )) {
       this.error(session.ws, "ALREADY_IN_MATCH", "你已经在一场对局中", message.requestId);
@@ -104,10 +117,12 @@ export class MatchCoordinatorV2 {
         this.rematches.handle(session, message);
         return;
       case "PRIVATE_ROOM_CREATE_V2":
-        this.createPrivateRoom(session, message);
-        return;
       case "PRIVATE_ROOM_JOIN_V2":
-        this.joinPrivateRoom(session, message);
+      case "PRIVATE_ROOM_ACTION_V2":
+        this.privateRooms.handle(session,message);
+        return;
+      case "LIVE_TABLES_REQUEST_V2":
+        this.listTables(session,message);
         return;
       case "GAME_COMMAND_V2": {
         const room = this.matches.get(message.matchId);
@@ -174,8 +189,7 @@ export class MatchCoordinatorV2 {
   }
 
   disconnect(session: ClientSession): void {
-    this.removeWaiting(session);
-    if (session.observedMatchId) this.leaveObservedMatch(session, session.observedMatchId);
+    this.removeWaiting(session,true);
     const sandboxId = this.sandboxBySession.get(session);
     if (sandboxId) {
       this.sandboxBySession.delete(session);
@@ -193,6 +207,11 @@ export class MatchCoordinatorV2 {
       if (connection) this.matches.get(session.matchId)?.disconnect(session.seat, connection);
       this.matchSessions.get(session.matchId)?.delete(session);
     }
+  }
+
+  isClosedTable(id:string){
+    const room=this.matches.get(id);
+    return room?.mode==="private" && !Array.from(this.codes.values()).includes(id) && !room.observerCount;
   }
 
   getMatch(matchId: string): MatchRoomV2 | undefined {
@@ -236,7 +255,7 @@ export class MatchCoordinatorV2 {
           recoveryGraceMs: Math.max(0, record.recoveryDeadline - Date.now()),
           recovery,
           rankedDecks: this.classifyDecks(record.creation.mode, players),
-          onFinished: (id, fact) => { this.rankings.finished(fact); this.handleMatchFinished(id); },
+          onFinished: (id, fact) => { this.rankings.finished(fact); this.handleMatchFinished(id); this.onSettled?.(fact); },
           onOperationalEvent: (level, event, context) => this.onOperationalEvent?.(level, event, context),
         });
         this.matches.set(matchId, room);
@@ -257,6 +276,7 @@ export class MatchCoordinatorV2 {
 
   async prepareForShutdown(): Promise<void> {
     await Promise.all([...this.matches.values()].map((room) => room.prepareForShutdown()));
+    this.privateRooms.dispose();
     this.rematches.dispose();
     this.pendingRanked.clear();
     clearInterval(this.rankedTimer);
@@ -266,12 +286,8 @@ export class MatchCoordinatorV2 {
     session: ClientSession,
     message: Extract<ClientMessageV2, { type: "QUEUE_JOIN_V2" }>,
   ): void {
-    if (message.mode === "ranked" && !session.authenticated) {
-      this.error(session.ws, "AUTH_REQUIRED", "排位赛需要登录", message.requestId);
-      return;
-    }
     const deck = message.mode === "ranked"
-      ? validateDeckSelectionV2(message.deckSelection, this.catalog, true) : this.resolveDeck(message.deckSelection);
+      ? validateDeckSelectionV2(message.deckSelection, this.catalog, true,session.premium) : this.resolveDeck(message.deckSelection,session.premium);
     if ("error" in deck) {
       this.error(session.ws, "INVALID_DECK", deck.error, message.requestId);
       return;
@@ -279,10 +295,12 @@ export class MatchCoordinatorV2 {
     this.removeWaiting(session);
     const entry: WaitingEntryV2 = {
       session,
-      name: message.playerName,
+      deckArt:deck.deckArt,wardrobeKey:deck.wardrobeKey,
+      name: session.displayName ?? "Player",
       deck: deck.deck,
       rushDeck: deck.rushDeck,
       mode: message.mode,
+      since: Date.now(),
     };
     if (message.mode === "casual") return this.pair(entry, message.requestId);
     const userId = session.userId;
@@ -309,7 +327,9 @@ export class MatchCoordinatorV2 {
 
   private nearest(entry: WaitingEntryV2, now: number) {
     return nearestOpponentV2(this.queue, entry, now, other =>
-      other.session.userId !== entry.session.userId && !other.session.matchId && other.session.ws.readyState === WebSocket.OPEN,
+      other.session.userId !== entry.session.userId &&
+      (!this.matchmakingPool || this.matchmakingPool(other.session.userId!) === this.matchmakingPool(entry.session.userId!)) &&
+      !other.session.matchId && other.session.ws.readyState === WebSocket.OPEN,
     );
   }
 
@@ -350,75 +370,33 @@ export class MatchCoordinatorV2 {
     });
   }
 
-  private createPrivateRoom(
-    session: ClientSession,
-    message: Extract<ClientMessageV2, { type: "PRIVATE_ROOM_CREATE_V2" }>,
-  ): void {
-    const deck = this.resolveDeck(message.deckSelection);
-    if ("error" in deck) {
-      this.error(session.ws, "INVALID_DECK", deck.error, message.requestId);
-      return;
-    }
-    this.removeWaiting(session);
-    let code: string;
-    do code = randomBytes(3).toString("hex").toUpperCase(); while (this.privateRooms.has(code));
-    this.privateRooms.set(code, {
-      session,
-      name: message.playerName,
-      deck: deck.deck,
-      rushDeck: deck.rushDeck,
-      code,
-    });
-    this.send(session.ws, {
-      type: "PRIVATE_ROOM_CREATED_V2",
-      protocolVersion: PROTOCOL_VERSION_V2,
-      requestId: message.requestId,
-      roomCode: code,
-    });
-  }
-
-  private joinPrivateRoom(
-    session: ClientSession,
-    message: Extract<ClientMessageV2, { type: "PRIVATE_ROOM_JOIN_V2" }>,
-  ): void {
-    const waiting = this.privateRooms.get(message.roomCode.toUpperCase());
-    if (!waiting || waiting.session.ws.readyState !== WebSocket.OPEN) {
-      this.error(session.ws, "ROOM_NOT_FOUND", "私人房间不存在或已经开始", message.requestId);
-      return;
-    }
-    if (waiting.session.userId === session.userId) {
-      this.error(session.ws, "SELF_MATCH", "不能加入自己创建的房间", message.requestId);
-      return;
-    }
-    const deck = this.resolveDeck(message.deckSelection);
-    if ("error" in deck) {
-      this.error(session.ws, "INVALID_DECK", deck.error, message.requestId);
-      return;
-    }
-    this.privateRooms.delete(waiting.code);
-    this.removeWaiting(session);
-    this.startMatch(waiting, {
-      session,
-      name: message.playerName,
-      deck: deck.deck,
-      rushDeck: deck.rushDeck,
-      mode: "casual",
-    }, "private");
-  }
-
   private startMatch(
     first: Omit<WaitingEntryV2, "mode"> | WaitingEntryV2,
     second: Omit<WaitingEntryV2, "mode"> | WaitingEntryV2,
     mode: "casual" | "ranked" | "private",
     previousMatchId?: string,
+    settings?: RoomSettingsV2, code?: string,
   ): void {
     if (!first.session.userId || !second.session.userId) return;
+    // A grant may have been revoked since this queue or friend room was joined.
+    for(const entry of [first,second]){
+      if(entry.session.premium)continue;
+      const checked=this.resolveDeck({deck:entry.deck,rushDeck:entry.rushDeck},false);
+      if("error" in checked){
+        for(const pending of [first,second])this.error(pending.session.ws,"INVALID_DECK",checked.error);
+        return;
+      }
+      entry.deck=checked.deck;
+      entry.rushDeck=checked.rushDeck;
+    }
     first.session.matchGeneration = 1;
     second.session.matchGeneration = 1;
     const players: [MatchParticipant, MatchParticipant] = [
       {
         userId: first.session.userId,
         name: first.name,
+        deckArt:first.deckArt,wardrobeKey:first.wardrobeKey,
+        look:costume(first.session.wardrobe,first.wardrobeKey,first.deckArt,false,first.session.userId),
         deck: first.deck,
         rushDeck: first.rushDeck,
         connection: this.matchConnection(first.session),
@@ -426,6 +404,8 @@ export class MatchCoordinatorV2 {
       {
         userId: second.session.userId,
         name: second.name,
+        deckArt:second.deckArt,wardrobeKey:second.wardrobeKey,
+        look:costume(second.session.wardrobe,second.wardrobeKey,second.deckArt,false,second.session.userId),
         deck: second.deck,
         rushDeck: second.rushDeck,
         connection: this.matchConnection(second.session),
@@ -436,15 +416,18 @@ export class MatchCoordinatorV2 {
       mode,
       catalog: this.catalog,
       players,
-      openingOrder: "choice",
+      openingOrder: settings?.opening ?? "choice",
+      waitMs:mode!=="private" && first.since!==undefined && second.since!==undefined
+        ? [first,second].map(entry=>Math.max(0,Date.now()-entry.since!)):undefined,
       rankedDecks: this.classifyDecks(mode, players),
       persistence: this.store,
       connections: this.connections,
       disconnectGraceMs: this.disconnectGraceMs,
-      onFinished: (id, fact) => { this.rankings.finished(fact); this.handleMatchFinished(id); },
+      onFinished: (id, fact) => { this.rankings.finished(fact); this.handleMatchFinished(id); this.onSettled?.(fact); },
       onOperationalEvent: (level, event, context) => this.onOperationalEvent?.(level, event, context),
     });
     this.matches.set(room.id, room);
+    if (code && settings?.spectators) this.codes.set(code,room.id);
     this.matchGenerations.set(room.id, [1, 1]);
     this.matchSessions.set(room.id, new Set([first.session, second.session]));
     this.onOperationalEvent?.("info", "match.started", { matchId: room.id, mode });
@@ -472,8 +455,8 @@ export class MatchCoordinatorV2 {
       this.error(session.ws, "HELLO_REQUIRED", "需要先完成 V2 握手", message.requestId);
       return;
     }
-    const first = this.resolveDeck(message.players[0].deckSelection);
-    const second = this.resolveDeck(message.players[1].deckSelection);
+    const first = this.resolveDeck(message.players[0].deckSelection,session.premium);
+    const second = this.resolveDeck(message.players[1].deckSelection,session.premium);
     if ("error" in first || "error" in second) {
       this.error(
         session.ws,
@@ -492,8 +475,8 @@ export class MatchCoordinatorV2 {
       catalog: this.catalog,
       seed: message.seed,
       players: [
-        { name: message.players[0].name, deck: first.deck, rushDeck: first.rushDeck },
-        { name: message.players[1].name, deck: second.deck, rushDeck: second.rushDeck },
+        { look:costume(session.wardrobe,first.wardrobeKey,first.deckArt,false,session.userId), name: message.players[0].name, deck: first.deck, rushDeck: first.rushDeck },
+        { look:costume(session.wardrobe,undefined,second.deckArt,true), name: message.players[1].name, deck: second.deck, rushDeck: second.rushDeck },
       ],
     });
     if (previousId) this.removeSandbox(previousId);
@@ -554,13 +537,32 @@ export class MatchCoordinatorV2 {
     void room.resume(seat, this.matchConnection(session)!, requestId);
   }
 
+  refreshLook(session:ClientSession){this.privateRooms.refreshLook(session);}
+
+  private listTables(session: ClientSession, {requestId,offset}:Extract<ClientMessageV2,{type:"LIVE_TABLES_REQUEST_V2"}>) {
+    if (!session.authenticated || !session.userId) return this.error(session.ws,"AUTH_REQUIRED","请先登录",requestId);
+    const tables:LiveTableV2[] = [];
+    const enabled = this.receiverPolicy.publicEnabled;
+    let skipped = 0, more = false;
+    if (enabled) for (const room of this.matches.values()) {
+      if (room.mode === "private" || room.isEnded || room.isFrozen || room.findSeat(session.userId) !== null) continue;
+      if (skipped++ < offset) continue;
+      if (tables.length >= 32) { more = true; break; }
+      tables.push({matchId:room.id,mode:room.mode,names:[room.players[0].name,room.players[1].name],
+        avatars:room.publicAvatars(),viewers:room.observerCount});
+    }
+    this.send(session.ws,{type:"LIVE_TABLES_V2", protocolVersion:PROTOCOL_VERSION_V2, requestId, tables, enabled, more});
+  }
+
   private observeMatch(session: ClientSession, matchId: string, requestId: string): void {
     if (!session.userId) {
       this.error(session.ws, "HELLO_REQUIRED", "需要先完成 V2 握手", requestId);
       return;
     }
+    const invitation = this.codes.get(matchId.toUpperCase());
+    matchId = invitation ?? matchId;
     const room = this.matches.get(matchId);
-    if (!room || room.isEnded) {
+    if (!room || room.isEnded || room.isFrozen || session.matchId) {
       this.error(session.ws, "MATCH_NOT_FOUND", "未找到可观战的 V2 对局", requestId);
       return;
     }
@@ -568,15 +570,16 @@ export class MatchCoordinatorV2 {
       userId: session.userId,
       authenticated: session.authenticated,
       participantUserIds: room.players.map((player) => player.userId),
-      matchMode: room.mode,
+      matchMode: room.mode, invited: !!invitation,
     });
     if (!viewpoint) {
       this.error(session.ws, "OBSERVE_DENIED", "当前身份没有该对局的观战权限", requestId);
       return;
     }
-    if (session.observedMatchId && session.observedMatchId !== matchId) this.leaveObservedMatch(session, session.observedMatchId);
+    this.removeWaiting(session);
     session.observedMatchId = matchId;
-    room.observe({ connectionId: session.connectionId, generation: 1 }, viewpoint, requestId);
+    room.observe({ connectionId: session.connectionId, generation: 1 }, viewpoint, requestId,
+      {account:session.userId, avatar:equippedAvatarId(session.userId,session.wardrobe?.equipped.avatar), name:session.displayName?.trim() || "Viewer"});
     this.onOperationalEvent?.("info", "match.observer_joined", { matchId, viewpoint });
   }
 
@@ -602,28 +605,29 @@ export class MatchCoordinatorV2 {
         delete session.matchGeneration;
       }
     }
+    for (const [code,id] of this.codes) if (id === matchId) this.codes.delete(code);
     this.matches.delete(matchId);
     this.matchSessions.delete(matchId);
     this.matchGenerations.delete(matchId);
   }
 
-  private resolveDeck(selection: DeckSelection): { deck: string[]; rushDeck: string[] } | { error: string } {
+  private resolveDeck(selection: DeckSelection,premium=false): { deck: string[]; rushDeck: string[]; deckArt?:string[]; wardrobeKey?:string } | { error: string } {
     return validateDeckSelectionV2(
       selection,
       this.catalog,
       process.env.BATTLE_V2_ENFORCE_CARD_POOL === "true",
+      premium,
     );
   }
 
-  private removeWaiting(session: ClientSession): void {
+  private removeWaiting(session: ClientSession, disconnected=false): void {
     this.pendingRanked.delete(session);
     this.rematches.leave(session);
     for (let index = this.queue.length - 1; index >= 0; index -= 1) {
       if (this.queue[index].session === session) this.queue.splice(index, 1);
     }
-    for (const [code, entry] of this.privateRooms) {
-      if (entry.session === session) this.privateRooms.delete(code);
-    }
+    this.privateRooms.leave(session, disconnected);
+    if (session.observedMatchId) this.leaveObservedMatch(session, session.observedMatchId);
   }
 
   private matchConnection(session: ClientSession): ConnectionBindingV2 | null {

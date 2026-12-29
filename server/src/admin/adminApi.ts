@@ -1,3 +1,16 @@
+import {TournamentService} from "../tournament/service.js";
+import {EventError,type Actor,type Intent} from "../tournament/event.js";
+import type { AccessControls } from "./accountControls.js";
+import { review } from "../matchmaking/rankReview.js";
+import { operationSample } from "../operations/matchAnalytics.js";
+import { randomUUID } from "node:crypto";
+import { isIP } from "node:net";
+import { IssueArchiveUnavailable } from "../ports/issueStore.js";
+import { issueFilter, changeIssue, myIssues } from "../replay/issueWorkflow.js";
+import { ReviewSandboxes } from "./reviewSandbox.js";
+import { feedbackContext } from "@hero-rush/protocol";
+import type { ResumeTokenCodecV2 } from "../auth/resumeTokenV2.js";
+import { archiveFilter, FeedbackError, submitFeedback, submitGeneralFeedback } from "../replay/feedback.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   ATOMIC_OPERATION_CATALOG_V2,
@@ -16,13 +29,20 @@ import type { MatchPersistencePortV2 } from "../ports/matchPersistencePortV2.js"
 import { ReplayAccessErrorV2, ReplayServiceV2 } from "../replay/ReplayServiceV2.js";
 import { ReceiverAccessPolicyV2 } from "../access/receiverPolicyV2.js";
 
+import {parseIntent,ShopConflict,type Wardrobe} from "../rewards/shop.js";
+import { RewardConflict,type RewardService } from "../rewards/service.js";
 interface AdminApiOptions {
+  rewards?:RewardService;
+  onWardrobe?:(owner:string,shop:Wardrobe)=>void;
+  controls: AccessControls;
   coordinatorV2: MatchCoordinatorV2;
   battleV2Enabled: boolean;
   allowedOrigins: ReadonlySet<string>;
   releaseIdentity: ReleaseIdentityV2;
   telemetry: OperationalTelemetryV2;
   identityVerifier: IdentityVerifierV2;
+  resumeTokens: ResumeTokenCodecV2;
+  feedbackGuests: ResumeTokenCodecV2;
   persistence: MatchPersistencePortV2;
   catalog: CardDatabase;
   receiverPolicy?: ReceiverAccessPolicyV2;
@@ -60,9 +80,39 @@ function allowOrigin(request: IncomingMessage, response: ServerResponse, allowed
 
 export function createAdminRequestHandler(options: AdminApiOptions) {
   const auth = new AdminAuthService();
+  const resets = new Map<string,{until:number;n:number}>();
+  const issues = options.persistence.issues;
+  const feedbackRequests = new Map<string, number>();
+  const feedbackGuests = new Map<string, number>();
+  let resetFeedbackAt = 0;
+  const takeFeedbackRequest = (counts: Map<string, number>, key: string, limit: number) => {
+    const now = Date.now();
+    if (now >= resetFeedbackAt) {
+      feedbackRequests.clear();
+      feedbackGuests.clear();
+      resetFeedbackAt = now + 60_000;
+    }
+    const used = counts.get(key) ?? 0;
+    if (used >= limit || (!used && counts.size >= 4096)) return false;
+    counts.set(key, used + 1);
+    return true;
+  };
+  const reportIdentity = async (request: IncomingMessage, resume?: string, includeSiteGuests = false) => resume
+    ? options.resumeTokens.verify(resume) ?? (includeSiteGuests ? options.feedbackGuests.verify(resume) : null)
+    : authenticatePlayer(request, options.identityVerifier);
+  const cardNumbers = new Set(options.catalog.cards.map(card => card.card_no));
   const replay = new ReplayServiceV2(options.persistence, options.catalog);
   const receiverPolicy = options.receiverPolicy ?? new ReceiverAccessPolicyV2();
-  return async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
+  const tournaments=new TournamentService(options.persistence,options.coordinatorV2,options.catalog,()=>receiverPolicy.publicEnabled);
+  async function tournament(req:IncomingMessage,res:ServerResponse,actor:Actor){
+    try{
+      const b=await readJson(req) as unknown as Intent;
+      const premium=!actor.staff&&b.action==="join"&&await options.controls.port?.premium(actor.id);
+      json(res,200,await tournaments.handle(actor,b,premium));
+    }catch(e){json(res,409,{error:e instanceof EventError?e.message:"赛事服务暂不可用，请刷新确认"});}
+  }
+  const reviews = new ReviewSandboxes(auth, issues, replay, options.catalog);
+  const handle = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     if (!allowOrigin(request, response, options.allowedOrigins)) {
       json(response, 403, { error: "不允许的来源" });
       return;
@@ -83,15 +133,137 @@ export function createAdminRequestHandler(options: AdminApiOptions) {
       });
       return;
     }
+    if (url.pathname === "/api/access" && request.method === "GET") {
+      return json(response,200,{notice:options.controls.notice});
+    }
+    if (request.method === "POST" && ["/api/recovery/issue","/api/recovery/reset"].includes(url.pathname)) {
+      const remote = request.socket.remoteAddress ?? "local";
+      const now = Date.now();
+      for (const [key, item] of resets) if (item.until <= now) resets.delete(key);
+      const limit = resets.get(remote) ?? {until:now+60000,n:0};
+      if (++limit.n>10 || resets.size>4096) return json(response,429,{error:"操作过于频繁，请稍后重试"});
+      resets.set(remote,limit);
+      if (!options.controls.port) return json(response,503,{error:"当前环境未启用账号恢复"});
+      try {
+        const body = await readJson(request);
+        if (url.pathname.endsWith("/issue")) {
+          const player = await authenticatePlayer(request,options.identityVerifier);
+          if (!player) return json(response,401,{error:"请重新登录"});
+          return json(response,200,await options.controls.issue(player.userId,body.password));
+        }
+        return json(response,200,await options.controls.redeem(body.token,body.password));
+      } catch {
+        return json(response,400,{error:url.pathname.endsWith("/issue")?"无法验证当前密码或账号服务不可用":"恢复凭证无效、已过期或无法重设密码"});
+      }
+    }
+    if(request.method==="POST"&&url.pathname==="/api/rewards"){
+      const user=await authenticatePlayer(request,options.identityVerifier);
+      if(!user)return json(response,401,{error:"login"});
+      if(!options.rewards)return json(response,503,{error:"disabled"});
+      const body=await readJson(request).catch(()=>null);
+      if(!body||typeof body!=="object")return json(response,400,{error:"input"});
+      const {action,offset=0,requestId,slot,version,match}=body;
+      if(action==="buy"||action==="equip"){
+        try{
+          const result=await options.rewards.sync(user.userId,undefined,0,parseIntent(body));
+          if(result.shop)options.onWardrobe?.(user.userId,result.shop);
+          return json(response,200,result);
+        }catch(e){return json(response,e instanceof ShopConflict||e instanceof RewardConflict?409:503,{error:"refresh"});}
+      }
+      const fields=action==="swap"?["action","slot","version","requestId"]:action==="open"?["action","offset","match"]:["action"];
+      if(Object.keys(body).some(k=>!fields.includes(k))||typeof offset!=="number"||!Number.isSafeInteger(offset)||offset<0||offset>30000||offset%30||
+        (match!==undefined&&(typeof match!=="string"||!match||match.length>128)))
+        return json(response,400,{error:"input"});
+      try{
+        if(action==="enroll"){
+          const loginAward=await options.rewards.enroll(user.userId);
+          return json(response,200,{ok:true,loginAward});
+        }
+        if(action==="open")return json(response,200,await options.rewards.open(user.userId,offset,match));
+        if(action==="swap"&&typeof requestId==="string"&&/^[a-zA-Z0-9-]{8,64}$/.test(requestId)&&
+          typeof slot==="string"&&slot.length<50&&typeof version==="number"&&Number.isSafeInteger(version))
+          return json(response,200,await options.rewards.sync(user.userId,{slot,requestId,version}));
+        return json(response,400,{error:"input"});
+      }catch(e){return json(response,e instanceof RewardConflict?409:503,{error:e instanceof RewardConflict?"refresh":"unavailable"});}
+    }
+    if(request.method==="POST"&&url.pathname==="/api/tournaments"){
+      const user=await authenticatePlayer(request,options.identityVerifier);
+      if(!user)return json(response,401,{error:"请先登录"});
+      return tournament(request,response,{staff:false,id:user.userId,name:user.displayName||user.userId.slice(0,8)});
+    }
+    if(request.method==="GET" && url.pathname==="/api/print-access"){
+      const player=await authenticatePlayer(request,options.identityVerifier);
+      if(!player)return json(response,401,{error:"请先登录"});
+      return json(response,200,{shop:await options.rewards?.wardrobe(player.userId),canUsePremiumVariants:await options.controls.port?.premium(player.userId)??false});
+    }
+    if(request.method==="POST" && url.pathname==="/api/ranked/appeal"){
+      const player=await authenticatePlayer(request,options.identityVerifier);
+      if(!player)return json(response,401,{error:"请先登录"});
+      try{return json(response,200,await review(options.persistence,player.userId,false,await readJson(request)));}
+      catch{return json(response,409,{error:"无法申诉，请检查对局与处理状态"});}
+    }
     if (request.method === "GET" && url.pathname === "/api/ranked") {
       const identity = await authenticatePlayer(request, options.identityVerifier);
       if (!identity) return json(response, 401, { error: "AUTH_REQUIRED" });
       try {
+        const period=url.searchParams.get("period");
+        if(period)return json(response,200,{...await options.coordinatorV2.rankings.period(period,identity.userId),attributes:options.catalog.attributes});
         const standings = await options.coordinatorV2.rankings.standings();
         return json(response, 200, { ...standings.board(identity.userId), attributes: options.catalog.attributes });
       } catch {
         return json(response, 503, { error: "RANKED_UNAVAILABLE" });
       }
+    }
+    if (request.method === "GET" && url.pathname === "/api/my-issues") {
+      const resume = request.headers.authorization?.match(/^Resume (\S+)$/)?.[1];
+      const identity = await reportIdentity(request, resume, true);
+      if (!identity || (resume && identity.authenticated)) return json(response, 401, { error: "AUTH_REQUIRED" });
+      try { return json(response, 200, await myIssues(issues, identity.userId, issueFilter(url.searchParams))); }
+      catch (error) { return respondReplayError(response, error); }
+    }
+    if (request.method === "POST" && url.pathname === "/api/feedback/guest") {
+      const remote = request.socket.remoteAddress ?? "unknown";
+      const forwarded = request.headers["x-forwarded-for"];
+      const peer = /^(?:127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/.test(remote) && typeof forwarded === "string"
+        ? forwarded.split(",").at(-1)?.trim() : undefined;
+      if (!takeFeedbackRequest(feedbackGuests, peer && isIP(peer) ? peer : remote, 15)) return json(response, 429, { error: "FEEDBACK_LIMIT" });
+      // Feedback visitors do not depend on whether anonymous multiplayer is enabled.
+      const identity = { userId: `guest:feedback:${randomUUID()}`, authenticated: false };
+      return json(response, 200, { resumeToken: options.feedbackGuests.issue(identity) });
+    }
+    if (request.method === "POST" && url.pathname === "/api/feedback") {
+      const resume = request.headers.authorization?.match(/^Resume (\S+)$/)?.[1];
+      const identity = await reportIdentity(request, resume, true);
+      if (!identity || (resume && identity.authenticated)) return json(response, 401, { error: "AUTH_REQUIRED" });
+      if (!takeFeedbackRequest(feedbackRequests, identity.userId, 30)) return json(response, 429, { error: "FEEDBACK_LIMIT" });
+      try {
+        const body = await readJson(request).catch(() => { throw new FeedbackError(400); });
+        return json(response, 200, await submitGeneralFeedback(issues, identity.userId, body));
+      } catch (error) { return respondReplayError(response, error); }
+    }
+    const feedback = url.pathname.match(/^\/api\/feedback\/([a-zA-Z0-9_-]{1,160})$/);
+    if (feedback && (request.method === "GET" || request.method === "POST")) {
+      const matchId = feedback[1];
+      const resume = request.headers.authorization?.match(/^Resume (\S+)$/)?.[1];
+      const identity = await reportIdentity(request, resume);
+      if (!identity) return json(response, 401, { error: "AUTH_REQUIRED" });
+      const { userId } = identity;
+      if (!takeFeedbackRequest(feedbackRequests, userId, 30)) return json(response, 429, { error: "FEEDBACK_LIMIT" });
+      const room = options.coordinatorV2.getMatch(matchId);
+      try {
+        let context = room?.feedbackPoints(userId);
+        if (room && !context) return json(response, 403, { error: "NOT_PARTICIPANT" });
+        if (!context) {
+          // Resume credentials never grant staff privileges or access to raw archives.
+          const viewer = resume ? { kind: "player" as const, userId } : receiverPolicy.replayViewer(userId)!;
+          const doc = await replay.load(matchId, viewer, "feedback");
+          if (viewer.kind === "referee") await issues.recordRead({ matchId, role: "referee", viewer: userId, readAt: new Date().toISOString() });
+          context = feedbackContext(doc.fact, doc.events);
+        }
+        if (request.method === "GET") return json(response, 200, context);
+        const body = await readJson(request).catch(() => { throw new FeedbackError(400); });
+        return json(response, 200, await submitFeedback(issues, userId, context, body, cardNumbers));
+      } catch (error) { return respondReplayError(response, error); }
     }
     if (request.method === "GET" && url.pathname === "/api/replays") {
       const identity = await authenticatePlayer(request, options.identityVerifier);
@@ -118,7 +290,11 @@ export function createAdminRequestHandler(options: AdminApiOptions) {
       }
       const viewer = receiverPolicy.replayViewer(identity.userId);
       try {
-        json(response, 200, await replay.load(decodeURIComponent(replayMatch[1]), viewer!));
+        const doc = await replay.load(decodeURIComponent(replayMatch[1]), viewer!);
+        if (viewer?.kind === "referee") await issues.recordRead({
+          matchId: doc.fact.matchId, role: "referee", viewer: identity.userId, readAt: new Date().toISOString(),
+        });
+        json(response, 200, doc);
       } catch (error) {
         respondReplayError(response, error);
       }
@@ -145,6 +321,7 @@ export function createAdminRequestHandler(options: AdminApiOptions) {
           return;
         }
         attempts.delete(remote);
+        options.telemetry.event("info","admin.login",{actor:result.username});
         json(response, 200, result);
       } catch (error) {
         json(response, 400, { error: error instanceof Error ? error.message : "登录请求无效" });
@@ -165,10 +342,65 @@ export function createAdminRequestHandler(options: AdminApiOptions) {
       json(response, 200, { ok: true });
       return;
     }
+    const role = session.role;
+    const can = (...roles:typeof session.role[]) => role === "owner" || roles.includes(role);
+    const path = url.pathname;
+    const gate = path === "/api/admin/overview" ||
+      (path==="/api/admin/analytics" && can("operations")) ||
+      (path==="/api/admin/tournaments" && can("referee")) ||
+      (path==="/api/admin/ranked" && can("referee")) ||
+      (path === "/api/admin/accounts" && can("support")) ||
+      (["/api/admin/operations","/api/admin/maintenance","/api/admin/audit"].includes(path) && can("operations")) ||
+      (["/api/admin/replays","/api/admin/issues"].some(p => path === p || path.startsWith(p + "/")) && can("referee"));
+    if (!gate) {
+      options.telemetry.event("warn","admin.denied",{actor:session.username,role});
+      return json(response,403,{error:"此角色无操作权限"});
+    }
+    const controls = options.controls;
+    if(path==="/api/admin/tournaments"&&request.method==="POST"){
+      return tournament(request,response,{staff:true,id:"admin:"+session.username,name:session.username});
+    }
+    if(path==="/api/admin/analytics" && request.method==="GET"){
+      try{return json(response,200,await operationSample(options.persistence,options.catalog));}
+      catch{return json(response,503,{error:"统计暂不可用"});}
+    }
+    if(path==="/api/admin/ranked"){
+      try{
+        if(request.method==="GET") return json(response,200,await options.persistence.reviews.list());
+        if(request.method!=="POST")return json(response,405,{error:"请求无效"});
+        const body=await readJson(request);
+        const rows=await review(options.persistence,session.username,true,body);
+        if(body.action!=="read"){
+          options.coordinatorV2.rankings.invalidate();
+          void options.rewards?.reviewed(String(body.matchId)).catch(()=>console.warn("Reward review deferred"));
+        }
+        return json(response,200,rows);
+      }catch{return json(response,409,{error:"请核对排位对局号、原因和处理版本"});}
+    }
+    if (request.method === "GET" && path === "/api/admin/audit") return json(response,200,await controls.history());
+    if (path === "/api/admin/accounts" || path === "/api/admin/maintenance") {
+      try {
+        if (request.method !== "POST") return json(response,405,{error:"只接受 POST"});
+        const input = await readJson(request);
+        if (path.endsWith("/accounts") && input.action === "lookup") {
+          if (!controls.port) return json(response,503,{error:"当前环境未配置账号数据库"});
+          if (typeof input.username !== "string" || !/^[a-z0-9][a-z0-9_-]{2,23}$/i.test(input.username)) throw Error();
+          await controls.record(session.username,"查询账号",input.username,"精确查询");
+          return json(response,200,await controls.port.lookup(input.username));
+        }
+        if(path.endsWith("/accounts") && input.action==="print"){
+          if(role!=="owner")return json(response,403,{error:"仅主管理员可管理异画"});
+          return json(response,200,await controls.change(session.username,"print",input));
+        }
+        if (path.endsWith("/accounts") && input.action !== "restrict") return json(response,400,{error:"请选择账号操作"});
+        return json(response,200,await controls.change(session.username,path.endsWith("/accounts")?"restriction":"maintenance",input));
+      } catch { return json(response,400,{error:"操作失败，请核对账号、原因和最新状态"}); }
+    }
     if (request.method === "GET" && url.pathname === "/api/admin/overview") {
       const registry = effectRegistrySnapshotV2();
       json(response, 200, {
         username: session.username,
+        role, notice:controls.notice, persistent:Boolean(controls.port),
         service: {
           battleV2Enabled: options.battleV2Enabled,
           rulesetVersion: RULESET_VERSION_V2,
@@ -177,9 +409,9 @@ export function createAdminRequestHandler(options: AdminApiOptions) {
           ...options.coordinatorV2.getStats(),
         },
         effects: {
-          atoms: ATOMIC_OPERATION_CATALOG_V2,
-          registeredEffects: registry,
-          implementedCards: CARD_IMPLEMENTATIONS_V2,
+          atoms: can("effects") ? ATOMIC_OPERATION_CATALOG_V2 : [],
+          registeredEffects: can("effects") ? registry : [],
+          implementedCards: can("effects") ? CARD_IMPLEMENTATIONS_V2 : [],
         },
       });
       return;
@@ -196,10 +428,27 @@ export function createAdminRequestHandler(options: AdminApiOptions) {
       });
       return;
     }
+    const edit = request.method === "POST" && url.pathname.match(/^\/api\/admin\/issues\/([a-f0-9-]+)(\/review)?$/);
+    if (edit) {
+      try {
+        const body = await readJson(request).catch(() => { throw new FeedbackError(400); });
+        if (edit[2]) return json(response, 200, await reviews.issue(request.headers.authorization!, edit[1], body?.connection));
+        return json(response, 200, await changeIssue(issues, edit[1], session.username, body));
+      } catch (error) { return respondReplayError(response, error); }
+    }
+    if (request.method === "GET" && (url.pathname === "/api/admin/replays" || url.pathname === "/api/admin/issues")) {
+      try {
+        if (url.pathname === "/api/admin/issues") return json(response, 200, await issues.search(issueFilter(url.searchParams)));
+        const filter = archiveFilter(url.searchParams);
+        return json(response, 200, await replay.list({ kind: "admin" }, 20, url.searchParams.get("before") ?? undefined, filter));
+      } catch (error) { return respondReplayError(response, error); }
+    }
     const adminReplayMatch = request.method === "GET" ? url.pathname.match(/^\/api\/admin\/replays\/([^/]+)$/) : null;
     if (adminReplayMatch) {
       try {
-        json(response, 200, await replay.load(decodeURIComponent(adminReplayMatch[1]), { kind: "admin" }));
+        const doc = await replay.load(decodeURIComponent(adminReplayMatch[1]), { kind: "admin" }, url.searchParams.get("view") === "timeline" ? "timeline" : "viewer");
+        await issues.recordRead({ matchId: doc.fact.matchId, role: "admin", viewer: session.username, readAt: new Date().toISOString() });
+        json(response, 200, doc);
       } catch (error) {
         respondReplayError(response, error);
       }
@@ -207,6 +456,7 @@ export function createAdminRequestHandler(options: AdminApiOptions) {
     }
     json(response, 404, { error: "管理接口不存在" });
   };
+  return { handle, reviews };
 }
 
 async function authenticatePlayer(request: IncomingMessage, verifier: IdentityVerifierV2) {
@@ -221,6 +471,8 @@ async function authenticatePlayer(request: IncomingMessage, verifier: IdentityVe
 }
 
 function respondReplayError(response: ServerResponse, error: unknown): void {
+  if (error instanceof IssueArchiveUnavailable) return json(response, 409, { error: "关联录像已清理或不可用，工单变更未保存" });
+  if (error instanceof FeedbackError) return json(response, error.status, { error: error.status === 409 ? "工单已变更或合并冲突，请刷新后重试" : error.status === 404 ? "未找到工单" : "请检查查询条件或工单操作" });
   if (error instanceof ReplayAccessErrorV2) {
     const status = error.code === "INVALID_REPLAY_CURSOR" ? 400
       : error.code === "REPLAY_FORBIDDEN" ? 403 : error.code === "REPLAY_NOT_FOUND" ? 404 : 409;

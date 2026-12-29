@@ -1,3 +1,5 @@
+import {databaseWallets} from "../rewards/store.js";
+import { SupabaseIssues } from "./issueStore.js";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type {
   CommandPersistenceOutcomeV2,
@@ -13,12 +15,42 @@ import type { FinalizeMatchRecordV2, MatchFactV2 } from "../facts/matchFactsV2.j
 import type { MatchFactPageQueryV2, MatchReplayArchiveV2, PendingMatchOutboxV2, PersistenceOperationalSnapshotV2 } from "../ports/matchPersistencePortV2.js";
 
 export class SupabaseMatchStoreV2 implements MatchStoreV2 {
+  readonly rewards:import("../rewards/store.js").RewardStore;
+  readonly tournaments:import("../tournament/event.js").EventStore={
+    list:async()=>{
+      const {data,error}=await this.client.from("tournaments").select("document").order("updated",{ascending:false});
+      if(error||!data||data.length>=1000)throw Error("event store unavailable");
+      return data.map(row=>row.document);
+    },
+    save:async p=>{
+      const {data,error}=await this.client.rpc("save_event_v2",{p});
+      if(error)throw error;
+      return data===true;
+    }
+  };
+  readonly reviews:import("../matchmaking/rankReview.js").RankReviews={
+    list:async ids=>{
+      if(ids && !ids.length)return [];
+      const query=this.client.from("ranked_review").select("*");
+      const {data,error}=await (ids?query.in("match_id",ids).order("version",{ascending:false})
+        :query.order("created_at",{ascending:false}).limit(60));
+      if(error || !data || data.length>=1000)throw Error("rank review unavailable");
+      return data;
+    },
+    append:async row=>{
+      const {error}=await this.client.from("ranked_review").insert(row);
+      if(error)throw error;
+    }
+  };
+  readonly issues: SupabaseIssues;
   private readonly client: SupabaseClient;
 
   constructor(url: string, serviceRoleKey: string) {
     this.client = createClient(url, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+    this.issues = new SupabaseIssues(this.client);
+    this.rewards=databaseWallets(this.client);
   }
 
   async createMatch(record: MatchCreationRecordV2): Promise<void> {
@@ -208,7 +240,13 @@ export class SupabaseMatchStoreV2 implements MatchStoreV2 {
   async loadMatchFacts(page?: MatchFactPageQueryV2): Promise<MatchFactV2[]> {
     let query = this.client.from("match_facts_v2").select("fact");
     if (page) {
-      const { before, limit, userId } = page;
+      const { before, limit, userId, archive } = page;
+      if (archive?.matchId) query = query.eq("match_id", archive.matchId);
+      if (archive?.player) query = query.contains("fact", { players: [{ displayName: archive.player }] });
+      if (archive?.mode) query = query.eq("fact->>mode", archive.mode);
+      if (archive?.engineVersion) query = query.eq("fact->>engineVersion", archive.engineVersion);
+      if (archive?.from) query = query.gte("finished_at", archive.from);
+      if (archive?.to) query = query.lt("finished_at", archive.to);
       if (page.rankedSeason) query = query.eq("fact->>mode", "ranked")
         .gte("finished_at", page.rankedSeason.start).lt("finished_at", page.rankedSeason.end);
       if (page.rankedSeason?.after) {

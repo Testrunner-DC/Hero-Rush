@@ -5,6 +5,8 @@ import type { MatchFactV2 } from "../src/facts/matchFactsV2.js";
 import { InMemoryMatchStoreV2 } from "../src/store/matchStoreV2.js";
 import { classifyRankedDeckV2, rankedArchetypesV2, rankedPrintsV2 } from "../src/matchmaking/rankedArchetypesV2.js";
 import { loadCardCatalog } from "../src/catalog.js";
+import { review } from "../src/matchmaking/rankReview.js";
+import { analyze,operationSample } from "../src/operations/matchAnalytics.js";
 
 const bounds = seasonBounds(new Date());
 const fact = (id: number, overrides: Partial<MatchFactV2> = {}) => ({
@@ -14,6 +16,55 @@ const fact = (id: number, overrides: Partial<MatchFactV2> = {}) => ({
 } as MatchFactV2);
 
 describe("monthly ranked standings", () => {
+  it("reconciles operational and deck denominators without exposing players or inflating old samples",async()=>{
+    const db=await loadCardCatalog();
+    const store=new InMemoryMatchStoreV2();
+    const base=fact(1,{turnCount:7,disconnected:true,waitMs:[200,100],
+      observed:[{seat:0,kind:"placed",no:"SD01-007"},{seat:0,kind:"effect",no:"SD01-007"}]});
+    for(const p of base.players){
+      p.displayName="private-name";
+      p.firstPlayer=p.seat===0;
+      p.deckSnapshot={mainDeck:Array(50).fill("SD01-007-R"),rushDeck:[]};
+    }
+    const older={...base,matchId:"000002",finishedAt:new Date(Date.parse(bounds.start)+86400000).toISOString(),
+      observed:undefined,waitMs:undefined,disconnected:undefined};
+    const [group]=analyze([base,older,base],db);
+    expect(group).toMatchObject({games:2,waitSeats:2,waitMs:300,first:2,second:0,participants:2,returning:2,tracked:1,dropped:1,known:4});
+    expect(group.cards[0]).toMatchObject({carried:4,observed:2,placed:1,activated:1,total:4});
+    expect(JSON.stringify(group)).not.toContain("private-name");
+    expect(JSON.stringify(group)).not.toContain("deckSnapshot");
+    store.facts.set(base.matchId,base);store.facts.set(older.matchId,older);
+    await review(store,"judge",true,{matchId:older.matchId,action:"void",reason:"test",version:0});
+    expect(await operationSample(store,db)).toMatchObject({sample:2,excluded:1,groups:[{games:1}]});
+  });
+  it("keeps monthly awards idempotent, folds across UTC months, and adjudicates without rewriting facts",async()=>{
+    const store=new InMemoryMatchStoreV2();
+    const now=new Date("2026-04-02T00:00:00Z");
+    for(let n=1;n<=6;n++){
+      const row=fact(n,{finishedAt:n===6?"2026-04-01T00:00:00Z":"2026-03-31T00:00:00Z"});
+      store.facts.set(row.matchId,row);
+    }
+    const service=new RankedSeasonV2(store,new Map());
+    const month=()=>service.period("2026-03","a",now);
+    const original=await month();
+    expect(original.award?.id).toBe("2026-03:tier");
+    expect(await month()).toEqual(original);
+    expect((await service.period("7","a",now)).me.wins).toBe(6);
+    const submit=(actor:string,staff:boolean,action:string,version:number)=>review(store,actor,staff,
+      {matchId:"000001",version,action,reason:"details"});
+    await expect(submit("c",false,"appeal",0)).rejects.toThrow();
+    await expect(submit("a",false,"void",0)).rejects.toThrow();
+    await submit("ref",true,"hold",0);
+    expect((await month()).award).toBeNull();
+    await expect(submit("ref",true,"restore",0)).rejects.toThrow();
+    const rows=await submit("b",false,"appeal",1);
+    expect(JSON.stringify(rows)).not.toContain("details");
+    await submit("ref",true,"void",2);
+    expect((await month()).me.wins).toBe(4);
+    await submit("ref",true,"restore",3);
+    expect(await month()).toEqual(original);
+    expect(store.facts.size).toBe(6);
+  });
   it("resets at UTC month boundaries including year change", () => {
     expect(seasonBounds(new Date("2026-12-31T23:59:59Z"))).toEqual({
       season: "2026-12", start: "2026-12-01T00:00:00.000Z", end: "2027-01-01T00:00:00.000Z",

@@ -42,6 +42,14 @@ try {
     const unit = page.locator(`article [data-card-instance="${source}"]`);
     const enemy = page.locator(`article [data-card-instance="${target}"]`);
     const cue = page.locator(".hra-aim-readout");
+    const aboveDivider = async selector => {
+      const layer = page.locator(selector);
+      assert.ok(await layer.evaluate(el => {
+        const divider = document.querySelector('.hra-phase-strip, [data-ui-contract$="battle-divider"]');
+        return Number(getComputedStyle(el).zIndex) > Number(getComputedStyle(divider).zIndex)
+          && getComputedStyle(el).pointerEvents === "none";
+      }), selector + " should cross the phase rail without taking clicks");
+    };
     await show(view);
     await unit.click();
     await page.waitForFunction(() => document.querySelectorAll("[data-in-range]").length === 3);
@@ -73,6 +81,7 @@ try {
     await show(effect);
     await enemy.focus();
     await page.locator("[data-aim=effect] path[marker-end]").waitFor();
+    await aboveDivider(".hra-aim");
     assert.equal(await cue.count(), 0);
     await show({ ...effect, availableActions: [] });
     assert.equal(await page.locator("[data-aim]").count(), 0);
@@ -84,6 +93,7 @@ try {
         distance: 1, priorityPlayer: other, consecutivePasses: 0,
       } };
     await show(response);
+    await aboveDivider('[data-ui-contract$="combat-presentation"]');
     const score = page.locator(".hra-combat-score");
     assert.equal(await page.locator('[data-ui-contract$="match-controls"] .hra-combat-score').count(),0);
     if (!mobile) assert.equal(await page.locator(".hra-phase-strip .hra-combat-score").count(),1);

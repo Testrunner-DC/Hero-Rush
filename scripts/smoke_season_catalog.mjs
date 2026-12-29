@@ -1,5 +1,5 @@
 // Only the existing local preview is used. No credentials or external resources.
-import { useFixture } from "./browser/entry.mjs";
+
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -67,23 +67,26 @@ try {
     assert.equal(await results.locator("li").count(), 0);
     await page.locator("article.hra-print").filter({ hasText: "CB01-001" }).waitFor();
     await page.goto(origin + "/battle");
+    await page.locator(".hra-lobby-modes button").first().click();
     await button(mode).click();
-    assert.ok(await button(play).isDisabled());
+    await button(play).and(page.locator(":enabled")).waitFor();
     await fits();
 
     // Use a synthetic token and table only inside this context. Live auth is covered separately.
-    await useFixture(context, "standings.jsx");
+
     const me = { rank: 1, name: "TestPlayerWithLongName", points: 1516, wins: 1, losses: 0, draws: 0, delta: 16 };
     await context.route(origin + "/api/ranked", route => route.fulfill({
       json: { season: "2026-12", players: 1, me, leaders: [me] },
     }));
     await page.reload();
+    await page.locator(".hra-lobby-modes button").first().click();
+    await button(mode).click();
     await page.locator("summary").click();
     await page.getByText(me.name).waitFor();
     assert.ok((await page.locator("body").innerText()).includes("+16"));
     await fits();
     assert.deepEqual(errors, []);
-    console.log(locale, width, "catalog, guest restriction, synthetic standings passed");
+    console.log(locale, width, "catalog, player access, synthetic standings passed");
     await context.close();
   }
 } finally {

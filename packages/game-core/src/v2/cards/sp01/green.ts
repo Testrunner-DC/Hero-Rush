@@ -54,6 +54,9 @@ function multiversePlacement(mode: "repair" | "sense"): Pick<EffectDefinitionV2,
   function options(state: GameStateV2, actor: PlayerIndex, source: string, context?: EffectContextV2) {
     const player = state.players[actor];
     const zones = openFieldZones(state, actor).map(zoneChoice);
+    // 301.42: pruning Silk frees her own battle slot, never her host's.
+    const freed = !repair && fieldZones.find(zone => player.field[zone].includes(source));
+    if (freed) zones.push(zoneChoice(freed));
     const liveSource = repair ? battleRoles(state, actor).includes(source) : allFaceUpCards(state, actor).includes(source);
     const candidates = repair ? player.void : ownPrunedCharacters(state, actor, context);
     const required = new Map<string, number>();

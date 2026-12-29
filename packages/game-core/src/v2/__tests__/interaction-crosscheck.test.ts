@@ -1,9 +1,10 @@
+import { createScenarioRoster } from "./scenarioRoster";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { CardDatabase } from "../../types/card";
 import { inspectActivationV2 } from "../effects/activation";
 import {
-  applyAtomicOperationsV2, cardControllerV2, collectTriggeredEffectsV2, createGameV2, getEffectV2,
+  applyAtomicOperationsV2, cardControllerV2, collectTriggeredEffectsV2, getEffectV2,
   projectBattleViewV2, validateStateInvariantsV2, type PlayerIndex,
 } from "../index";
 
@@ -17,7 +18,7 @@ const deck = {
 };
 
 function fixture(actor: PlayerIndex) {
-  const s = structuredClone(createGameV2({
+  const s = structuredClone(createScenarioRoster({
     matchId: "cross-controller", seed: "cross", cardDefinitions: cards,
     players: [{ name: "A", ...deck }, { name: "B", ...deck }],
   }));

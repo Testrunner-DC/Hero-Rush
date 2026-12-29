@@ -1,6 +1,7 @@
 import type { Card, CardDatabase, Deck } from "@hero-rush/game-core/card";
 import { inspectMainDeck, validRushSelection } from "../../utils/deckBuilding";
 import { stackDeckEntries } from "./deckStacks";
+import {entryFace} from "../../utils/outfit";
 
 type Counts = Map<number, number>;
 type Groups<Key> = Map<Key, Counts>;
@@ -18,7 +19,7 @@ export function analyzeDeck(deck: Deck, cardMap: ReadonlyMap<string, Card>, db: 
   const traits: Groups<string> = new Map(), colors: Counts = new Map();
   const cards: { card: Card; count: number }[] = [];
   for (const entry of stackDeckEntries(deck.main_deck)) {
-    const card = cardMap.get(entry.card_no);
+    const card = entryFace(cardMap,entry);
     if (!card) continue;
     const { attribute, cost, power, r, feature_text } = card;
     const copies = entry.count;

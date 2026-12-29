@@ -22,6 +22,13 @@ if (localChecks.some(([, ok]) => !ok)) {
   } else {
     const report = Array.isArray(data) ? data[0] : data;
     console.log(JSON.stringify(report, null, 2));
-    if (!report?.ready) process.exitCode = 2;
+    if (!report?.ready || report?.tables?.issueProtection !== true || report?.tables?.generalFeedback !== true || report?.routines?.take_recovery_v2 !== true
+      || !report.tables.deck_engagement || !report.routines.deck_report
+      || !report.tables.ranked_review || !report.routines.rank_counted
+      || !report.tables.reward_shadow_v2 || !report.tables.reward_ledger_v2 || !report.routines.settle_reward_shadow_v2
+      || !report.tables.tournaments || !report.routines.save_event_v2
+      || !report.tables.social_messages || !report.routines.social_v2
+      || !report.tables.print_access || !report.routines.print_allowed
+      || !report.tables.account_recovery_v2 || !report.tables.access_audit_v2 || !report.tables.match_maintenance_v2) process.exitCode = 2;
   }
 }

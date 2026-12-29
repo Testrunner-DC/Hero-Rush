@@ -1,4 +1,4 @@
-import { publicBoardV2, type ReplayBoardFrameV2 } from "@hero-rush/protocol";
+import { feedbackContext, type MatchIssue, type ArchiveFilter, publicBoardV2, type ReplayBoardFrameV2 } from "@hero-rush/protocol";
 import {
   type BattleViewV2,
   type CardDatabase,
@@ -11,7 +11,7 @@ import type { MatchPersistencePortV2, MatchReplayArchiveV2 } from "../ports/matc
 import { rebuildGameV2WithEvents, validateCommandHistoryV2, validateCreationV2 } from "../recovery/recoverMatchV2.js";
 import { MATCH_RECOVERY_CONTRACT_V2 } from "../recovery/recoveryContractV2.js";
 import type { MatchFactV2 } from "../facts/matchFactsV2.js";
-import { publicReplayEventsV2, type ReceiverEventV2 } from "../access/receiverEventsV2.js";
+import { dressEvent,publicReplayEventsV2, type ReceiverEventV2 } from "../access/receiverEventsV2.js";
 
 export type ReplayViewerV2 =
   | { kind: "public" }
@@ -43,6 +43,7 @@ export interface ReplayListPageV2 {
 }
 
 export interface ReplayDocumentV2 {
+  practiceDeck?: { deck:string[]; rushDeck:string[] };
   replaySchemaVersion: 1;
   fact: PublicReplaySummaryV2;
   events: ReceiverEventV2[][];
@@ -74,10 +75,11 @@ export class ReplayServiceV2 {
     private readonly kernel: KernelPortV2 = new GameCoreKernelPortV2(),
   ) {}
 
-  async list(viewer: ReplayViewerV2, limit = 20, before?: string): Promise<ReplayListPageV2> {
+  async list(viewer: ReplayViewerV2, limit = 20, before?: string, archive?: ArchiveFilter): Promise<ReplayListPageV2> {
     if (viewer.kind === "public") throw new ReplayAccessErrorV2("REPLAY_FORBIDDEN", "请登录后查看对局记录");
     const boundedLimit = Number.isFinite(limit) ? Math.max(1, Math.min(50, Math.trunc(limit))) : 20;
     const facts = (await this.persistence.loadMatchFacts({
+      archive: viewer.kind === "admin" ? archive : undefined,
       userId: viewer.kind === "player" ? viewer.userId : undefined,
       limit: boundedLimit + 1,
       before: before === undefined ? undefined : parseCursor(before),
@@ -98,7 +100,7 @@ export class ReplayServiceV2 {
     };
   }
 
-  async load(matchId: string, viewer: ReplayViewerV2): Promise<ReplayDocumentV2> {
+  async load(matchId: string, viewer: ReplayViewerV2, format: "viewer" | "timeline" | "feedback" = "viewer"): Promise<ReplayDocumentV2> {
     const archive = await this.persistence.loadReplay(matchId);
     if (!archive) throw new ReplayAccessErrorV2("REPLAY_NOT_FOUND", "录像不存在或已按保留策略删除");
     const seat = viewer.kind === "player" && Array.isArray(archive.creation?.players)
@@ -108,16 +110,16 @@ export class ReplayServiceV2 {
     if (viewer.kind === "player" && playerSeat === null) {
       throw new ReplayAccessErrorV2("REPLAY_FORBIDDEN", "只有对局参与者可以使用玩家视角");
     }
-    const { accepted, frames } = this.verifyArchive(matchId, archive, playerSeat !== null || viewer.kind === "referee");
+    const { accepted, frames } = this.verifyArchive(matchId, archive, viewer.kind !== "public" && format !== "feedback");
 
     const summary = publicSummary(archive.fact);
-    const privileged = viewer.kind === "referee" || viewer.kind === "admin";
+    const privileged = format === "viewer" && (viewer.kind === "referee" || viewer.kind === "admin");
     const events = accepted.map((result) => privileged
       ? structuredClone(result.events)
-      : publicReplayEventsV2(result.events));
+      : publicReplayEventsV2(result.events.map(e=>dressEvent(e,archive.finalState))));
     const finalView = privileged
       ? structuredClone(archive.finalState)
-      : playerSeat !== null
+      : playerSeat !== null && format === "viewer"
         ? this.kernel.project(archive.finalState, playerSeat, archive.finalStateHash)
         : summary;
     return {
@@ -126,11 +128,28 @@ export class ReplayServiceV2 {
       events,
       finalView,
       viewpoint: viewer.kind,
+      ...(playerSeat!==null && format==="viewer" ? {practiceDeck:{
+        deck:[...archive.creation.players[playerSeat].mainDeck],
+        rushDeck:[...archive.creation.players[playerSeat].rushDeck],
+      }} : {}),
       ...(frames ? { frames } : {}),
     };
   }
 
-  private verifyArchive(matchId: string, archive: MatchReplayArchiveV2, includeBoard: boolean) {
+  async retryPosition(ticket: MatchIssue) {
+    const archive = await this.persistence.loadReplay(ticket.matchId);
+    if (!archive) throw new ReplayAccessErrorV2("REPLAY_NOT_FOUND", "对局尚未归档或录像已清理");
+    if (!supportsReplay(archive.fact)) throw new ReplayAccessErrorV2("REPLAY_INTEGRITY_FAILED", "当前引擎不支持该录像版本");
+    const { accepted, position } = this.verifyArchive(ticket.matchId, archive, false, Math.max(0, ticket.step - 1));
+    const { points, engineVersion, rulesetVersion, cardDataVersion } = feedbackContext(archive.fact, accepted.map(entry => entry.events));
+    if (!position || engineVersion !== ticket.engineVersion || rulesetVersion !== ticket.rulesetVersion
+      || cardDataVersion !== ticket.cardDataVersion || !points.some(point => point.step === ticket.step
+        && point.event === ticket.event && point.type === ticket.type && point.turn === ticket.turn))
+      throw new ReplayAccessErrorV2("REPLAY_INTEGRITY_FAILED", "工单与录像步骤不一致");
+    return { state: position, setup: archive.creation.setup };
+  }
+
+  private verifyArchive(matchId: string, archive: MatchReplayArchiveV2, includeBoard: boolean, captureStep?: number) {
     const { creation, fact, finalState, finalStateHash } = archive;
     try {
       validateCreationV2(creation);
@@ -156,8 +175,11 @@ export class ReplayServiceV2 {
       // Produce public frames during verification only. No extra replay pass
       // or stored snapshots. Oversize games retain the event-only viewer.
       if (includeBoard && accepted.length <= 512) frames = [];
+      let position: GameStateV2 | undefined;
+      let index = 0;
       let bytes = 0;
       const capture = (state: GameStateV2, hash: string) => {
+        if (index++ === captureStep) position = structuredClone(state);
         if (!frames) return;
         const board = publicBoardV2(this.kernel.projectObserver(state, "public", hash));
         const frame = { step: frames.length, ...board };
@@ -166,8 +188,8 @@ export class ReplayServiceV2 {
         else frames.push(frame);
       };
       capture(initial, creation.initialStateHash);
-      rebuildGameV2WithEvents(initial, accepted, this.kernel, frames ? capture : undefined);
-      return { accepted, frames };
+      rebuildGameV2WithEvents(initial, accepted, this.kernel, frames || captureStep !== undefined ? capture : undefined);
+      return { accepted, frames, position };
     } catch (error) {
       if (error instanceof ReplayAccessErrorV2) throw error;
       // Never expose private command contents or raw recovery errors through the API.

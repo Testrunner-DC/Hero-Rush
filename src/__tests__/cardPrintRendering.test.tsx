@@ -4,6 +4,7 @@ import CardDetailModal from "../components/CardDetailModal";
 import CardDetailSidebar from "../components/CardDetailSidebar";
 import CardVariantImage from "../components/CardVariantImage";
 import CompactCard from "../components/CompactCard";
+import { cardTextFor } from "../i18n/cardText";
 import { LocaleProvider } from "../i18n/locale";
 import { cachedCardAssets, loadCardAssetManifest, resetCardAssetManifestForTests } from "../lib/cardAssets";
 import type { Card, CardDatabase } from "@hero-rush/game-core/card";
@@ -90,6 +91,21 @@ describe("print-specific card images", () => {
     expect(fallback.includes("data-art-only")).toBe(locale !== "zh");
     if (locale !== "zh") expect(fallback).not.toContain('data-face-language="zh"');
     expect(request).toHaveBeenCalledOnce();
+  });
+
+  it.each(["zh", "en", "th"] as const)("shows the current effect without editorial notices in %s", locale => {
+    vi.stubGlobal("localStorage", { getItem: (key: string) => key === "hero-rush:locale" ? locale : null });
+    const card = { ...low, id: "SD01-005-SR", card_no: "SD01-005", effect: "触发【场上】：此卡因号召放置进场时" };
+    const catalog = { ...db, cards: [card], card_groups: { [card.card_no]: [card.id] } };
+    for (const view of [
+      <CardDetailSidebar compact card={card} db={catalog} />,
+      <CardDetailSidebar card={card} db={catalog} />,
+      <CardDetailModal card={card} db={catalog} onClose={vi.fn()} />,
+    ]) {
+      const html = renderToStaticMarkup(<LocaleProvider>{view}</LocaleProvider>);
+      expect(html).toContain(cardTextFor(locale, card).effect);
+      expect(html).not.toMatch(/旧版卡面|旧版中文数据|Unofficial summary|สรุปอย่างไม่เป็นทางการ/);
+    }
   });
 
   it("does not fetch or show the legacy PNG during a cold render", () => {

@@ -1,0 +1,30 @@
+.hra-record { position:relative; display:flex; flex:1; min-height:0; color:var(--arena-text) }
+.hra-record .hra-feed {
+  position:relative; width:100%; overflow-y:auto; overflow-anchor:none; overscroll-behavior:contain;
+  padding:0 14px; font-size:13px; line-height:1.55; overflow-wrap:anywhere;
+}
+.hra-record li { padding:8px 0; border-bottom:1px solid var(--arena-edge) }
+.hra-record li:last-child { background:linear-gradient(100deg,#ffc5331c,transparent); font-weight:700 }
+.hra-record [data-side=bottom] { --record-side:#ef3356 }
+.hra-record [data-side=top] { --record-side:#4687f7 }
+.hra-record h3 {
+  display:flex; gap:10px; align-items:center; font-size:12px; white-space:nowrap; font-weight:850;
+  padding:3px 8px; margin:0 0 7px; border-left:4px solid var(--record-side);
+  background:color-mix(in srgb,var(--record-side) 12%,transparent);
+}
+.hra-record h3 span { overflow:hidden; text-overflow:ellipsis }
+.hra-record-line { padding-left:13px; position:relative }
+.hra-record-line::before {
+  content:""; position:absolute; left:1px; top:.55em; height:6px; width:6px; transform:skewX(-18deg);
+  background:var(--record-side,var(--arena-edge));
+}
+.hra-record-line button { text-align:left; text-decoration:underline; text-underline-offset:3px; text-decoration-color:#7a8bb97a }
+.hra-record-line button:hover { text-decoration-color:currentColor }
+.hra-record-line small,.hra-record-result,.hra-record details { display:block; font-size:12px; font-weight:500 }
+.hra-record-result,.hra-record details { margin:4px 0 0 12px }
+.hra-record summary { cursor:pointer; width:fit-content; font-weight:700; padding:3px 0 }
+.hra-record details .hra-record-line { margin-top:4px }
+.hra-record-latest {
+  position:absolute; right:14px; bottom:6px; background:#ffda58; color:#141c36;
+  font-weight:800; font-size:12px; padding:6px 11px; box-shadow:0 2px 6px #101c3630;
+}

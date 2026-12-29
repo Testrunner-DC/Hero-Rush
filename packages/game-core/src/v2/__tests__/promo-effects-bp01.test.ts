@@ -1,4 +1,6 @@
 import { attackDistanceV2 } from "../battleTargetRules";
+import { settleCommandV2 } from "../kernel";
+import { successV2 } from "../commands/commandResult";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Card } from "../../types/card";
 import {
@@ -466,7 +468,9 @@ describe("BP01-011 疾风迅雷的两次攻击机会", () => {
     const cardId = place(first, opponent(actor), "vanguard", "TARGET");
     const declared = play(first, { type: "DECLARE_ATTACK", attackerId, target: { kind: "character", cardId } });
     const left = applyAtomicOperationsV2(declared.state, [{ kind: "RETREAT", cardIds: [cardId] }]);
-    const reselect = passBoth(left.state).state;
+    const settled = settleCommandV2(declared.state, successV2(left.state, left.events), "GM");
+    if (!settled.ok) throw Error(settled.message);
+    const reselect = settled.state;
     expect(reselect.flow).toMatchObject({ kind: "BATTLE_TARGET", attackerId });
     expect(targets(reselect)).toContainEqual(breach);
     const second = place(reselect, opponent(actor), "flankLeft", "SECOND");
@@ -488,7 +492,9 @@ describe("BP01-011 疾风迅雷的两次攻击机会", () => {
     const second = play(first, { type: "PASS_ATTACK_OPPORTUNITY", attackerId }).state;
     const declared = play(second, { type: "DECLARE_ATTACK", attackerId, target: { kind: "character", cardId } });
     const left = applyAtomicOperationsV2(declared.state, [{ kind: "RETREAT", cardIds: [cardId] }]);
-    const reselect = passBoth(left.state).state;
+    const settled = settleCommandV2(declared.state, successV2(left.state, left.events), "GM");
+    if (!settled.ok) throw Error(settled.message);
+    const reselect = settled.state;
     expect(reselect.flow).toMatchObject({ kind: "BATTLE_TARGET", attackerId });
     const target = { kind: "character", cardId: other } as const;
     expect(targets(reselect)).toEqual([target]);
@@ -662,6 +668,8 @@ describe("BP01-001～009 首批效果", () => {
     expect(candidate.optional).toBe(true);
     expect(resolved.players[actor].baseCovered).toEqual(expect.arrayContaining(top));
     for (let i = 0; i < 4; i++) place(game, actor, "covered", "COVER-" + i);
+    expect(collectTriggeredEffectsV2(game, [event])[0].operations).toHaveLength(1);
+    place(game, actor, "covered", "FULL");
     expect(collectTriggeredEffectsV2(game, [event])).toEqual([]);
     const stale = prepareEffectResolutionV2(game, [candidate]);
     expect(stale.state.decision).toBeNull();
@@ -914,6 +922,32 @@ describe("BP01-037～045 黄色体系效果", () => {
     expect(resolved.players[actor].field.vanguard).toEqual([source]);
     expect(resolved.players[actor].field.rear).toEqual([vanguard]);
     expect(effectiveValueV2(resolved, source, "power")).toBe(3000);
+  });
+
+  it("死与新生按完整卡名分组，不同印次不能重复支付，拒绝后可重新选择", () => {
+    const game = state();
+    const actor = game.activePlayer;
+    const sourceCardId = place(game, actor, "hand", "BP01-040");
+    const [a, copy, b, c] = ["甲", "甲", "乙", "丙"].map((name, i) =>
+      place(game, actor, "retreat", "MECH-" + i, { name, features: ["机械"] }));
+    const result = executeCommandV2(game, {
+      actor, commandId: "activate", expectedRevision: game.revision,
+      command: { type: "ACTIVATE_EFFECT", sourceCardId, effectId: "death-rebirth-ultron" },
+    });
+    if (!result.ok) throw Error(result.message);
+    const own = projectBattleViewV2(result.state, actor, result.stateHash);
+    expect(own.decisionCards.map(card => card.costGroup)).toEqual([0, 0, 1, 2]);
+    expect(projectBattleViewV2(result.state, actor === 0 ? 1 : 0, result.stateHash).decisionCards).toEqual([]);
+    const pay = (cardIds: string[]) => executeCommandV2(result.state, {
+      actor, commandId: cardIds.join("-"), expectedRevision: result.state.revision,
+      command: { type: "ANSWER_DECISION", decisionId: result.state.decision!.id, cardIds },
+    });
+    expect(pay([a, copy, b, "zone:base"])).toMatchObject({ ok: false, code: "INVALID_TARGET" });
+    expect(hashStateV2(result.state)).toBe(result.stateHash);
+    const accepted = pay([copy, b, c, "zone:base"]);
+    if (!accepted.ok) throw Error(accepted.message);
+    expect(accepted.state.players[actor].baseCards).toEqual([sourceCardId]);
+    expect(accepted.state.players[actor].retreat).toEqual([a]);
   });
 
   it("导电窜流检查三张黄色战区角色；死与新生要求三张不同名机械并可放基地", () => {

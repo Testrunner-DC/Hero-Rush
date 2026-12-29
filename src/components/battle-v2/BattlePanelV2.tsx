@@ -16,7 +16,7 @@ export default function BattlePanelV2({ view }: BattlePanelV2Props) {
     return (
       <aside className="px-4 py-3 text-[13px] leading-5 text-slate-800" data-ui-contract="hero-rush-v2-battle-notice-lane">
         <strong className="text-red-700">{t("Choose the first flank to attack", "选择先攻击的侧翼", "เลือกปีกที่โจมตีก่อน")}</strong>
-        <p className="mt-1 text-xs text-slate-600">{t("Select a red character", "点击红色高亮角色", "เลือกตัวละครสีแดง")}</p>
+        <p className="mt-1 text-xs text-slate-600">{t("Select a flank or drag it to a target", "点击侧翼角色，或拖到攻击目标", "เลือกปีกหรือลากไปยังเป้าหมาย")}</p>
       </aside>
     );
   }
@@ -35,7 +35,7 @@ export default function BattlePanelV2({ view }: BattlePanelV2Props) {
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">
             <strong className="block text-red-700">{battleLabel(attackerZone, t)} · {attackFlow.kind === "BATTLE_TARGET" ? t("Retarget", "重选目标", "เลือกเป้าหมายใหม่") : t("Attack", "攻击机会", "โจมตี")}<br />R{attacker.effectiveRange}</strong>
-            <p className="mt-1 text-xs text-slate-600">{t("Select a red target or breach", "点击红色目标或破绽", "เลือกเป้าหมายสีแดงหรือช่องว่าง")}<br />{legalAttack?.targets.length ?? 0} {t("valid targets", "个合法目标", "เป้าหมาย")}</p>
+            <p className="mt-1 text-xs text-slate-600">{t("Select the attacker, then a target, or drag the attacker to it", "点选攻击角色后点击目标，也可直接拖到目标", "เลือกตัวโจมตีแล้วเลือกเป้าหมาย หรือลากตัวโจมตีไปยังเป้าหมาย")}<br />{legalAttack?.targets.length ?? 0} {t("valid targets", "个合法目标", "เป้าหมาย")}</p>
           </div>
         </div>
       </aside>

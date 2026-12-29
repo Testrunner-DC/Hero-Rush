@@ -6,6 +6,9 @@ export interface ClientSession {
   ws: WebSocket;
   userId: string | null;
   authenticated: boolean;
+  displayName?: string;
+  premium?:boolean;
+  wardrobe?:import("./rewards/shop.js").Wardrobe;
   helloComplete: boolean;
   protocolVersion?: 2;
   matchId?: string;
@@ -15,6 +18,9 @@ export interface ClientSession {
 }
 
 export interface MatchParticipant {
+  look?:ReturnType<typeof import("./rewards/shop.js").costume>;
+  deckArt?:string[];
+  wardrobeKey?:string;
   userId: string;
   name: string;
   deck: string[];

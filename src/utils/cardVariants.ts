@@ -48,7 +48,7 @@ export function groupCardVariants(cards: readonly Card[]): CardVariantGroup[] {
 }
 
 export interface CardVariantAccess {
-  /** Reserved for future account entitlements; ordinary players remain false. */
+  shop?:import("../transport/http/rewards").Wardrobe;
   canUsePremiumVariants: boolean;
 }
 

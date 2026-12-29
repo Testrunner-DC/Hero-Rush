@@ -1,7 +1,7 @@
 import type { LocatedOutcome, Outcome } from "../../features/battle/presentation/outcomeMarks";
 import { battleLabel } from "../../i18n/battle";
 import { useLocale } from "../../i18n/locale";
-import { KEYWORD_LABELS } from "./BattleCardV2";
+import { KEYWORD_LABELS } from "../../features/battle/presentation/cardStatus";
 
 const signed = (n:number) => (n > 0 ? "+" : "−") + Math.abs(n);
 function label(item:Outcome, t:ReturnType<typeof useLocale>["t"]) {

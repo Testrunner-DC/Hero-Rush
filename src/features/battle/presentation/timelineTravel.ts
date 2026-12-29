@@ -4,7 +4,7 @@ import { trackMotion } from "./cardTravel";
 // A snapshot can award several points together. Animate the net change once,
 // even when the same combat also produces a breach and a victory event.
 export function playTimelineTravel(layer: HTMLElement, before: BattleViewV2, after: BattleViewV2,
-  back: string, lite: boolean) {
+  back: string|((seat:0|1)=>string), lite: boolean) {
   const animations: Animation[] = [];
   const sprites: HTMLElement[] = [];
   for (const seat of [0,1] as const) {
@@ -44,7 +44,7 @@ export function playTimelineTravel(layer: HTMLElement, before: BattleViewV2, aft
       const from = adding ? pile : slot;
       const to = adding ? slot : returning ? pile : { x:slot.x, y:slot.y+48 };
       const sprite = document.createElement("img");
-      sprite.src = back;
+      sprite.src = typeof back==="string"?back:back(seat);
       sprite.alt = "";
       sprite.className = "hra-flight";
       sprite.dataset.rushTravel = adding ? "gain" : "loss";

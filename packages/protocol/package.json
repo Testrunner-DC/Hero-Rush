@@ -9,10 +9,14 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./default-avatar": {
+      "types": "./dist/defaultAvatar.d.ts",
+      "import": "./dist/defaultAvatar.js"
     }
   },
   "scripts": {
-    "build": "tsup src/index.ts --format esm --dts --clean --out-dir dist",
+    "build": "tsup src/index.ts src/defaultAvatar.ts --format esm --dts --clean --out-dir dist",
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {

@@ -156,6 +156,16 @@ export function executeDecisionCommandV2(
         [targetedEffect, ...remainingEffects],
       );
       if (prepared.limitExceeded) return rejectTriggerLoopV2(state);
+      // Only the resumed trigger was confirmed here. A hand reveal can precede
+      // its presentation. Never silence a later trigger or an opponent's choice.
+      const first = prepared.events[0];
+      const index = first?.type === "CARDS_REVEALED" && first.presentationOnly ? 1 : 0;
+      const presentation = prepared.events[index];
+      if (decision.actor === effect.controller && presentation?.type === "EFFECT_PRESENTED" &&
+          presentation.actor === decision.actor && presentation.sourceCardId === effect.sourceCardId &&
+          presentation.effectId === effect.effectId) {
+        prepared.events[index] = { ...presentation, confirmed: true };
+      }
       return successV2(prepared.state, [{
         type: "EFFECT_TARGETS_SELECTED",
         actor: envelope.actor,

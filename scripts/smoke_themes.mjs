@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // node scripts/smoke_themes.mjs [path/to/playwright] [path/to/chrome] [--screenshots]
-// Isolated guests on the existing local preview. No account or admin submissions.
+// Isolated local preview. No account or admin submissions.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -16,7 +16,6 @@ const selectors = {
   settings: ".hra-theme-picker",
   help: "main header h1",
   chat: "main input[type=text]",
-  login: "main form input[type=password], main [data-preview-login=preview]",
   admin: "main form input[type=password]",
 };
 const toggle = "[data-theme-toggle]";
@@ -35,10 +34,12 @@ async function checkMode(page, mode) {
 // The system preference applies until a user explicitly picks a theme.
 async function checkPreference(context, page) {
   await checkMode(page, "dark");
-  await page.emulateMedia({ colorScheme: "light" });
-  await checkMode(page, "light");
-  await page.emulateMedia({ colorScheme: "dark" });
-  await checkMode(page, "dark");
+  // Commit the initial mobile viewport and each palette before changing media.
+  for (const colorScheme of ["light", "dark"]) {
+    await page.screenshot();
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await checkMode(page, colorScheme);
+  }
   await page.locator(toggle).click();
   await checkMode(page, "light");
   await page.reload();
@@ -164,7 +165,29 @@ async function scenario(locale, width, height) {
       assert.notEqual(first.ink, second.ink, screen);
       assert.notEqual(first.surface, second.surface, screen);
     }
-    console.log(locale, width, "system, refresh, tabs, picker, 7 routes × 2 themes checked");
+    // /login now opens a modal on home. Use an isolated guest, not the signed-in preview.
+    const guest = await browser.newContext({locale, viewport:{width,height}, serviceWorkers:"block"});
+    try {
+      await guest.addInitScript(() => sessionStorage.setItem("hra:preview-user", "guest"));
+      await guest.route("**/*", r => new URL(r.request().url()).origin === origin ? r.continue() : r.abort());
+      const signIn = await guest.newPage();
+      await signIn.goto(origin + "/login");
+      const panel = signIn.locator("dialog[open]").filter({has:signIn.locator("input[type=password], [data-preview-login=preview]")});
+      await panel.waitFor({timeout: 8000});
+      const colors = [];
+      for (const colorScheme of ["light","dark"]) {
+        await signIn.screenshot();
+        await signIn.emulateMedia({colorScheme});
+        await checkMode(signIn, colorScheme);
+        colors.push(await panel.evaluate(el => {
+          if (el.scrollWidth > el.clientWidth + 2) throw Error("Account dialog overflow");
+          return [getComputedStyle(el).color, getComputedStyle(el).backgroundColor];
+        }));
+      }
+      assert.notEqual(colors[0][0], colors[1][0]);
+      assert.notEqual(colors[0][1], colors[1][1]);
+    } finally { await guest.close(); }
+    console.log(locale, width, "system, refresh, tabs, picker, 6 pages + account dialog × 2 themes checked");
   } finally {
     await context.close();
   }

@@ -340,7 +340,8 @@ export const yellowEffects: EffectDefinitionV2[] = [
     optional: true,
     ruleRefs: ["301.12", "301.15", "301.25", "301.32", "304.1", "305.6"],
     eventFilter: sourceAttached,
-    condition: (state, actor, source) => state.players[actor].retreat.some((id) => id !== source && hasFeature(state, id, "蛛网")) && state.players[actor].deck.length >= 2,
+    // 304.1.d: the two-card draw is a consequence, not part of the optional payment.
+    condition: (state, actor, source) => state.players[actor].retreat.some((id) => id !== source && hasFeature(state, id, "蛛网")),
     targeting: (state, actor, source) => ({ choices: state.players[actor].retreat.filter((id) => id !== source && hasFeature(state, id, "蛛网")), min: 1, max: 1, prompt: "选择我方撤退区 1 张【蛛网】角色，与此卡一同裁剪；如此做后抽 2 张" }),
     buildOperations: (_state, actor, source, selected) => [{ kind: "BANISH", cardIds: [source, selected[0]], sourceCardId: source }, { kind: "DRAW", actor, count: 2, sourceCardId: source, requiresPreviousSuccess: true }],
   },
@@ -372,7 +373,8 @@ export const yellowEffects: EffectDefinitionV2[] = [
     sourceZones: ["retreat"],
     ruleRefs: ["301.15", "301.20", "301.32", "304.1"],
     eventFilter: (_state, _actor, source, context) => eventOf(context, "CHARACTER_BATTLE_RESOLVED")?.defeatedCardIds.includes(source) ?? false,
-    condition: (state, actor) => state.players[actor].deck.length >= 3,
+    // Mandatory prune resolves as far as possible. The return requires all three below.
+    condition: (state, actor) => state.players[actor].deck.length > 0,
     buildOperations: (_state, actor, source) => [{ kind: "BANISH_DECK_TOP", actor, count: 3, sourceCardId: source }],
   },
   {

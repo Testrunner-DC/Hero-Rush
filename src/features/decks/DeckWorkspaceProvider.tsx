@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useLocale } from "../../i18n/locale";
 import { availableDeckName, externalDeckName, deleteLocalDeck, ensureStarterDecks, getLocalDecks, saveDeckToLocal } from "./localDecks";
 import { loadStarters } from "./starters";
-import { withDeckPrint } from "./deckPrints";
+import { withDeckPrint,type DeckPrintEntry } from "./deckPrints";
 import type { Card, Deck, DeckEntry } from "@hero-rush/game-core";
 import { useCardCatalog } from "../cards/CardCatalogProvider";
 import {
@@ -39,7 +39,7 @@ interface DeckWorkspaceValue {
   stats: DeckStats;
   addToDeck: (card: Card, preview?: Card) => void;
   selectPrint: (card: Card) => void;
-  removeFromDeck: (cardNo: string) => void;
+  removeFromDeck: (cardNo: string,printId?:string) => void;
   clearDeck: () => void;
   saveDeck: () => void;
   saveDeckAs: (name: string) => void;
@@ -133,20 +133,21 @@ export function DeckWorkspaceProvider({ children }: { children: ReactNode }) {
     }
     setMainDeck((current) => {
       if (countDeckCardsWithExactName(current, cardMap, card.name) >= 3) return current;
-      const existing = current.find((entry) => entry.card_no === card.card_no);
+      const choice=withDeckPrint({card_no:card.card_no,count:1},preview,cardMap.get(card.card_no));
+      const existing=current.find((entry:DeckPrintEntry)=>entry.card_no===card.card_no&&entry.printId===choice.printId);
       if (existing?.count === 3) return current;
-      const added = withDeckPrint({ card_no: card.card_no, count: (existing?.count ?? 0) + 1 }, preview, cardMap.get(card.card_no));
+      const added = existing ? {...existing,count:existing.count+1}:choice;
       return existing ? current.map(entry => entry === existing ? added : entry) : [...current, added];
     });
   }, [cardMap, t]);
 
-  const removeFromDeck = useCallback((cardNo: string) => {
+  const removeFromDeck = useCallback((cardNo: string,printId?:string) => {
     setMainDeck((current) => {
-      const existing = current.find((entry) => entry.card_no === cardNo);
+      const existing=current.find((entry:DeckPrintEntry)=>entry.card_no===cardNo&&entry.printId===printId);
       if (!existing) return current;
       return existing.count <= 1
-        ? current.filter((entry) => entry.card_no !== cardNo)
-        : current.map((entry) => entry.card_no === cardNo ? { ...entry, count: entry.count - 1 } : entry);
+        ? current.filter((entry) => entry!==existing)
+        : current.map((entry) => entry===existing ? { ...entry, count: entry.count - 1 } : entry);
     });
   }, []);
 

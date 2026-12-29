@@ -1,0 +1,166 @@
+{
+  "initial": "16710f7b30e814bbb19c41857e24f06d7b4264f6fdc675ccec1700e6c5902143",
+  "current": "6d351055c853cdbd24ab15e7e6d20216e8b7429e4f1593fb523ba1b114948468",
+  "reviews": [
+    {
+      "draft": {
+        "base": "16710f7b30e814bbb19c41857e24f06d7b4264f6fdc675ccec1700e6c5902143",
+        "version": "1.04",
+        "cardNo": "BP01-066",
+        "print": "BP01-066-GR",
+        "before": "触发【手牌】：我方战区Lv4或以下，特征含有【人类】的角色因战败或敌方效果放置进撤退区时，可以裁剪手牌的此卡。如此做后，把该角色放置进我方场上。",
+        "after": "触发【手牌】：我方战区Lv4或以下，特征含有【人类】的角色因战败或敌方效果放置进撤退区时，可以裁剪手牌的此卡。如此做后，把该角色放置进我方场上。",
+        "author": "Codex",
+        "rule": "项目经理 2026-12-30 确认",
+        "reason": "敌方效果直接使角色战力归零撤退可触发救援。共用归因覆盖 EB01-012、BP02-063、BP02-073、PB02-003，保留离场前区域和控制方。"
+      },
+      "target": "659c873b0f21bb4338acd508234259fcd9182f0b0a7d4fb2f72105b99acc90f6",
+      "requestId": "02b3953c9ac46309d8b022c69a6a61be2eff7a6a150263b30438806227452b15",
+      "passed": true,
+      "summary": "全核心回归（含 promo-effects-bp01.test.ts）",
+      "reviewer": "Codex",
+      "at": "2026-12-29T16:36:30.760Z",
+      "checksum": "bba43b6fbc028bf1aacef0058a6b5376a39de1e37a1efa37801de82b44c0de6d"
+    },
+    {
+      "draft": {
+        "base": "659c873b0f21bb4338acd508234259fcd9182f0b0a7d4fb2f72105b99acc90f6",
+        "version": "1.04",
+        "cardNo": "BP01-101",
+        "print": "BP01-101-MR",
+        "before": "触发【场上/回合1次】：我方破绽被攻击时，可以撤退我方基地最多3张卡。如此做后，可以把我方手牌1张原本LvX的角色放置进我方战区，X为因此效果撤退的卡牌数。",
+        "after": "触发【场上/回合1次】：我方破绽被攻击时，可以撤退我方基地最多3张卡。如此做后，可以把我方手牌1张原本LvX的角色放置进我方战区，X为因此效果撤退的卡牌数。",
+        "author": "Codex",
+        "rule": "项目经理 2026-12-30 确认",
+        "reason": "分导箭的 X 只计效果直接选中的撤退卡牌，连带撤退的结附卡不计。现有实现已符合，更新三语裁定。"
+      },
+      "target": "4bd139abe5ac6c9b2be5125f48e40bdb68b688abc2b90b923c3f65d4b531eb4c",
+      "requestId": "7f22c98141dced0e1d5acd9c05595859ff35e12d9a98c3572b302ec6f8b3f9e1",
+      "passed": true,
+      "summary": "全核心回归（含 promo-effects-bp01.test.ts）",
+      "reviewer": "Codex",
+      "at": "2026-12-29T16:37:35.815Z",
+      "checksum": "15da09f9bd7abb75cfebe81c11cece64ed2ef637580bf91faed5a31e9e0e1b70"
+    },
+    {
+      "draft": {
+        "base": "4bd139abe5ac6c9b2be5125f48e40bdb68b688abc2b90b923c3f65d4b531eb4c",
+        "version": "1.04",
+        "cardNo": "PB02-001",
+        "print": "PB02-001-PR",
+        "before": "唯一\n应对·起动【场上/回合1次】将我方撤退区1张特征含【银河护卫队】的角色结附到此卡下。\n触发【场上/回合1次】此卡即将被结附时，若此卡已有2张或以上结附卡，可以舍弃我方1张手牌。如此做后，可以将此卡的1张结附卡解除至我方战区。",
+        "after": "唯一\n应对·起动【场上/回合1次】将我方撤退区1张特征含【银河护卫队】的角色结附到此卡下。\n触发【场上/回合1次】此卡即将被结附时，若此卡已有2张或以上结附卡，可以舍弃我方1张手牌。如此做后，可以将此卡的1张结附卡解除至我方战区。",
+        "author": "Codex",
+        "rule": "项目经理 2026-12-30 确认",
+        "reason": "格鲁特按结附前已有数量判断，最早结附第三张时触发。弃牌后解除结附可选。更新三语裁定。"
+      },
+      "target": "9ace7d2d2a18043acae39c4763b4c4f751a9ea560cad94f12f7121e671334918",
+      "requestId": "aac74c355421e3614595a3417d8ec9298138f12ea014ac34210233d22f3c7529",
+      "passed": true,
+      "summary": "全核心回归（含 pb02.test.ts）",
+      "reviewer": "Codex",
+      "at": "2026-12-29T16:38:15.318Z",
+      "checksum": "44169aa5dcdf055e207fec81ca147ccaa11a781043dc60dfad551b85bd9f4595"
+    },
+    {
+      "draft": {
+        "base": "9ace7d2d2a18043acae39c4763b4c4f751a9ea560cad94f12f7121e671334918",
+        "version": "1.04",
+        "cardNo": "BP01-094",
+        "print": "BP01-094-GR",
+        "before": "触发【场上】：我方回合结束时，可以撤退敌方场上1张LvX的角色或随机撤退敌方基地X张盖卡，X为我方战区本回合未进行攻击的角色数。",
+        "after": "触发【场上】：我方回合结束时，可以撤退敌方场上1张LvX的角色或随机撤退敌方基地X张盖卡，X为我方战区本回合未进行攻击的角色数。",
+        "author": "Codex",
+        "rule": "项目经理 2026-12-30 确认",
+        "reason": "项目经理确认洛基与黑客箭 BP01-091 在盖卡数量不足时也可以发动，按实际数量处理。保留无盖卡时的不同前段处理。"
+      },
+      "target": "2a4eebf5dcbd6edae79695ef4c32262035b0e11bd5dc98be9cf1747015473755",
+      "requestId": "3ede58e15e802754fed913b825b541c83c14bc318c895ccf4e9107ab2202a1d5",
+      "passed": true,
+      "summary": "全核心回归（含 promo-effects-bp01.test.ts）",
+      "reviewer": "Codex",
+      "at": "2026-12-29T16:39:32.002Z",
+      "checksum": "91e3a8d83be2e102cee0bb71757f66bee695f1f0d8a8c34e7985bf1f0c2a6486"
+    },
+    {
+      "draft": {
+        "base": "2a4eebf5dcbd6edae79695ef4c32262035b0e11bd5dc98be9cf1747015473755",
+        "version": "1.04",
+        "cardNo": "BP01-040",
+        "print": "BP01-040-SR",
+        "before": "起动【手牌】：裁剪我方撤退区3张名称不同，特征含有【机械】的角色。如此做后，把手牌的此卡放置进我方场上。",
+        "after": "起动【手牌】：裁剪我方撤退区3张名称不同，特征含有【机械】的角色。如此做后，把手牌的此卡放置进我方场上。",
+        "author": "Codex",
+        "rule": "201.7.b–e、304.2 及 BP01-040 卡面",
+        "reason": "全卡池对抗发现同名机械被重复选择。仅为决定支付的席位提供按完整卡名分组的选择提示，供玩家及陪练选取三种名称和一个落点。保留卡文和权威支付校验。"
+      },
+      "target": "8122926a4b3dea23617bca7875f7bd938539451cffe74fa860d81c9ac394044d",
+      "requestId": "fd044e29fb0ddc8374ea4fbffaac1d830d8c03944b87130278d8642ee5413efd",
+      "passed": true,
+      "summary": "全核心回归（含 promo-effects-bp01.test.ts）",
+      "reviewer": "Codex",
+      "at": "2026-12-29T18:34:32.296Z",
+      "checksum": "d87c39c3e220e40f031b3f8389caab520e9f6bfe394458b3f0b488d49529cdec"
+    },
+    {
+      "draft": {
+        "base": "8122926a4b3dea23617bca7875f7bd938539451cffe74fa860d81c9ac394044d",
+        "version": "1.04",
+        "cardNo": "BP02-076",
+        "print": "BP02-076-GR",
+        "before": "起动【手牌】将手牌的此卡与我方场上1张不同名且名称含【毁灭机器人】或【反浩克装甲】的卡牌互相替换。\n触发【场上】此卡放置进场时，可以舍弃我方卡组顶1张卡。如此做后，撤退敌方战区1张Lv3或以下角色。",
+        "after": "起动【手牌】将手牌的此卡与我方场上1张不同名且名称含【毁灭机器人】或【反浩克装甲】的卡牌互相替换。\n触发【场上】此卡放置进场时，可以舍弃我方卡组顶1张卡。如此做后，撤退敌方战区1张Lv3或以下角色。",
+        "author": "Codex",
+        "rule": "综合规则 1.04、项目已确认补充裁定与印刷卡面",
+        "reason": "公共身份规则复核。301.18/21/25 限制盖卡与结附跨区放置，替换进入结附仅继承标记。301.32/33 拒绝失效期间授予与复制。301.40 区分常驻变化和实际新获得增减。卡文不变。"
+      },
+      "target": "fbe5860f21391794f02f6ca8b34618692aa68ece4fbeb9395b325d3ca4b1c730",
+      "requestId": "88d1a91e005d6e3682171c9427a9570d1a749ae047895f84899b26f09e49e08f",
+      "passed": true,
+      "summary": "全核心回归（含 bp02-second.test.ts）",
+      "reviewer": "Codex",
+      "at": "2026-12-29T18:46:13.846Z",
+      "checksum": "b7f686ebd3100ce887e21a127482bb10e0a4bf9ea243e494a1088334d7d13963"
+    },
+    {
+      "draft": {
+        "base": "fbe5860f21391794f02f6ca8b34618692aa68ece4fbeb9395b325d3ca4b1c730",
+        "version": "1.04",
+        "cardNo": "BP01-012",
+        "print": "BP01-012-SR",
+        "before": "触发【战区】：此卡因号召放置进场时，若我方基地存在红色角色，则可以把我方卡组顶2张卡盖放进我方基地。",
+        "after": "触发【战区】：此卡因号召放置进场时，若我方基地存在红色角色，则可以把我方卡组顶2张卡盖放进我方基地。",
+        "author": "Codex",
+        "rule": "综合规则 1.04、项目已确认补充裁定与印刷卡面",
+        "reason": "按 1.04 第 301.2、301.38、301.42、304.1、304.2 条统一前后段。BP01-012、SD03-007 尽量盖放，SP01-060 必发展示，SP01-070 复用腾空格，SP01-030、031、042 及 SD03-006 先结前段并判空库。"
+      },
+      "target": "3c60a5ee0747705c8edef28818f669110055a2ce4ddf7e7d436052c81e7f75f2",
+      "requestId": "39bd556638abc9d4bbaa5d4052403bcbdc8fda3fdea737a177d2bf71bd562104",
+      "passed": true,
+      "summary": "全核心回归（含 promo-effects-bp01.test.ts）",
+      "reviewer": "Codex",
+      "at": "2026-12-29T18:57:29.583Z",
+      "checksum": "f506104f0df91e64cf1236024f872046eb87eaa71c4be18ba99cf2973fd3b29c"
+    },
+    {
+      "draft": {
+        "base": "3c60a5ee0747705c8edef28818f669110055a2ce4ddf7e7d436052c81e7f75f2",
+        "version": "1.04",
+        "cardNo": "SD03-007",
+        "print": "SD03-007-R",
+        "before": "触发【场上】：此卡战基移动时，可以裁剪场上的此卡。如此做后，把我方卡组顶3张卡盖放进我方基地。",
+        "after": "触发【场上】：此卡战基移动时，可以裁剪场上的此卡。如此做后，把我方卡组顶3张卡盖放进我方基地。",
+        "author": "Codex",
+        "rule": "综合规则 1.04、项目已确认补充裁定与印刷卡面",
+        "reason": "301.38、304.1.e 同时点结算前重新核实蚁人仍是己方场上明置角色，已盖伏或撤退则不能再以它支付。保持原有可选触发条件检查。"
+      },
+      "target": "6d351055c853cdbd24ab15e7e6d20216e8b7429e4f1593fb523ba1b114948468",
+      "requestId": "b577e55b742e67f362ca9e92673889d6fcab4b41d9fb3b5212d6dd851a68bb28",
+      "passed": true,
+      "summary": "全核心回归（含 starter-effects-sd03-sd04.test.ts）",
+      "reviewer": "Codex",
+      "at": "2026-12-29T19:00:22.581Z",
+      "checksum": "78d7ff21c35faa8c48d0a7520e61bc4bde84b130ad429ef3307e3f917bf34848"
+    }
+  ]
+}

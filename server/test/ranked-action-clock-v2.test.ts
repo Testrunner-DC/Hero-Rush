@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CardDatabase, PlayerIndex } from "@hero-rush/game-core";
 import { PROTOCOL_VERSION_V2, ServerMessageV2Schema, type ServerMessageV2 } from "@hero-rush/protocol";
 import { MatchRoomV2 } from "../src/game/MatchRoomV2.js";
+import {DelayFeed} from "../src/tournament/service.js";
 import { rankedActionLimitMs } from "../src/game/ThinkingClockV2.js";
 import { Standings } from "../src/matchmaking/RankedSeasonV2.js";
 import { GameCoreKernelPortV2 } from "../src/ports/kernelPortV2.js";
@@ -50,6 +51,31 @@ async function advance(room: MatchRoomV2, ms: number) {
 describe("排名赛决策超时", () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
+
+  it("isolates judge pauses, failed saves, public delayed boards and table changes",async()=>{
+    const a=await fixture("private",1000,"choice"),b=await fixture("private",1000,"choice");
+    await expect(b.room.judge(true,async()=>{throw Error("conflict");})).rejects.toThrow();
+    await a.room.judge(true,async()=>{});
+    a.room.surrender(a.actor,link(a.actor));
+    a.send("blocked");
+    await advance(a.room,12000);
+    await b.room.whenIdle();
+    expect(a.room.currentRevision).toBe(0);
+    expect(a.room.isEnded).toBe(false);
+    expect(b.room.currentRevision).toBe(1);
+    await a.room.judge(false,async()=>{});
+    await advance(a.room,11800);
+    const board=a.room.broadcastBoard(),feed=new DelayFeed();
+    expect(board.sides[a.actor].hand).toBe(6);
+    expect(JSON.stringify(board)).not.toContain(deck[0]);
+    expect(feed.read("a",0,board,"A")).toBeNull();
+    expect(feed.read("a",29999,board,"B")).toBeNull();
+    expect(feed.read("b",30000,board,"B")).toBeNull();
+    expect(feed.read("a",30000,board,"C")?.cast).toBe("A");
+    a.send("allowed");await a.room.whenIdle();
+    expect(a.room.currentRevision).toBe(2);
+    await a.room.prepareForShutdown();await b.room.prepareForShutdown();
+  });
 
   it.each(["casual", "ranked", "private"] as const)("开局超时默认先攻，只提交一次，不消耗后续限时 %s", async mode => {
     const { room, actor, persistence, onFinished } = await fixture(mode, 1000, "choice");

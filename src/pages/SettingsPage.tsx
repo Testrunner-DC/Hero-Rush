@@ -138,12 +138,12 @@ export default function SettingsPage() {
               className="min-w-16 flex-1 accent-red-600" onChange={e => changeFeedback({ volume: e.currentTarget.valueAsNumber })} />
             <span className="w-10 text-right tabular-nums">{feedback.volume}%</span>
           </label>
-          <ToggleRow label={t("Battle animations", "对战动效", "ภาพเคลื่อนไหวในการต่อสู้")}
+          <ToggleRow label={t("Card and battle animations", "卡牌与对战动效", "ภาพเคลื่อนไหวของการ์ดและการต่อสู้")}
             desc={animation.blocked
-              ? t("Paused by system settings. Turn on to play in this game only.", "系统已开启减少动态效果。打开此开关可仅在游戏中播放。", "ระบบลดการเคลื่อนไหวอยู่ เปิดสวิตช์เพื่อเล่นเฉพาะในเกมนี้")
+              ? t("Your system reduces motion. Turn this on to allow card hover and battle animations in HRA.", "系统已开启减少动态效果。打开此开关可在 HRA 内启用卡片悬停和对战动效。", "ระบบลดการเคลื่อนไหวอยู่ เปิดเพื่อใช้เอฟเฟกต์การ์ดและการต่อสู้ใน HRA")
               : animation.motion
-                ? t("Playing in battle", "实战动效已开启", "เปิดแอนิเมชันในการต่อสู้แล้ว")
-                : t("Off in battle", "实战动效已关闭", "ปิดแอนิเมชันในการต่อสู้แล้ว")}
+                ? t("Cards lift on hover and animations play in battle.", "卡组、查卡和组卡器的卡片悬停会上浮，对战动效已开启。", "การ์ดลอยเมื่อชี้ และภาพเคลื่อนไหวในการต่อสู้เปิดอยู่")
+                : t("Card hover and battle animations are off.", "卡片悬停动效和对战动效已关闭。", "ปิดเอฟเฟกต์การ์ดและการต่อสู้แล้ว")}
             checked={animation.motion} onChange={motion => changeFeedback({
               motion, motionOverride: motion ? true : undefined,
             })} />

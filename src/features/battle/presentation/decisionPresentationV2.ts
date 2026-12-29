@@ -163,6 +163,10 @@ export function effectDestinations(view: EffectSelectionView, selection: Readonl
     const cards = [...selection].filter(choice => !choice.startsWith("zone:"));
     if (cards.length + 1 < decision.min || cards.length >= decision.max) return [];
     if (cards.some(id => !decision.choices.includes(id))) return [];
+    if (view.decisionCards.some(card => card.costGroup !== undefined)) {
+      const groups = new Set(view.decisionCards.filter(card => selection.has(card.instanceId)).map(card => card.costGroup));
+      if (groups.has(undefined) || groups.size !== cards.length) return [];
+    }
     if (view.decisionCards.some(card => card.placementOptions)) {
       const offered = new Set(view.decisionCards.flatMap(card => card.placementOptions ?? [])
         .filter(option => option.length === cards.length + 1 && cards.every(id => option.includes(id)))
@@ -185,6 +189,8 @@ export function effectDestinations(view: EffectSelectionView, selection: Readonl
 // location answers immediately. Mixed choices stay editable until confirmation.
 export function decisionDestinations(view: EffectSelectionView, selection: ReadonlySet<string>): BattleBaseLocationV2[] {
   const d = view.pendingDecision;
+  if (d?.kind === "EFFECT_TARGETS" && requiresPairedDestination(view) && selection.has("zone:base")
+    && baseDestination(view, selection.values().next().value ?? "")) return [];
   return d?.kind === "SUMMON_DESTINATION"
     ? d.choices.filter(id => id.startsWith("zone:")).map(id => id.slice(5) as BattleBaseLocationV2)
     : effectDestinations(view, selection);
@@ -205,7 +211,7 @@ export function effectSelectionReady(view: EffectSelectionView, selection: Reado
   if (decision?.kind !== "EFFECT_TARGETS" || selection.size < decision.min || selection.size > decision.max
     || [...selection].some(id => !decision.choices.includes(id))) return false;
   const [first, second] = selection;
-  if (view.decisionCards.some(card => card.placementOptions)) {
+  if (view.decisionCards.some(card => card.placementOptions || card.costGroup !== undefined)) {
     return effectDestinations(view, selection).some(zone => selection.has(`zone:${zone}`));
   }
   const partners = view.decisionCards.find(card => card.instanceId === first)?.partnerChoices;
@@ -224,12 +230,27 @@ export function effectSelectionAnswer(view: EffectSelectionView, selection: Read
   return decisionAnswer(view.pendingDecision, selection);
 }
 
+function baseDestination(view: EffectSelectionView, cardId: string): boolean {
+  const choices = view.decisionCards.find(card => card.instanceId === cardId)?.destinationChoices;
+  const decision = view.pendingDecision;
+  return decision?.kind === "EFFECT_TARGETS" && choices?.length === 1 && choices[0] === "zone:base" && decision.choices.includes("zone:base");
+}
+
 export function toggleEffectSelection(view: EffectSelectionView, current: ReadonlySet<string>, choice: string): Set<string> {
   const next = new Set(current);
   const decision = view.pendingDecision;
   if (decision?.kind !== "EFFECT_TARGETS" || !decision.choices.includes(choice)) return next;
   const isLocation = choice.startsWith("zone:");
   const removing = next.delete(choice);
+  if (!removing && !isLocation) {
+    const group = view.decisionCards.find(card => card.instanceId === choice)?.costGroup;
+    if (group !== undefined) {
+      // Choosing a different printing replaces the previous cost of that name.
+      for (const card of view.decisionCards) if (card.costGroup === group) next.delete(card.instanceId);
+      if ([...next].filter(id => !id.startsWith("zone:")).length < decision.max - 1) next.add(choice);
+      return next;
+    }
+  }
   if (!removing && !isLocation && view.decisionCards.some(card => card.placementOptions)) {
     const options = view.decisionCards.flatMap(card => card.placementOptions ?? []);
     const partner = [...next].find(id => !id.startsWith("zone:") && options.some(o => o.includes(id) && o.includes(choice)));
@@ -241,10 +262,10 @@ export function toggleEffectSelection(view: EffectSelectionView, current: Readon
   }
   if (!isLocation && !removing && requiresPairedDestination(view)) {
     // Switching the card also clears its old destination, even when both cards can use it.
-    return new Set([choice]);
+    return new Set(baseDestination(view, choice) ? [choice, "zone:base"] : [choice]);
   }
   if (isLocation && !removing && !effectDestinations(view, current).some(zone => choice === `zone:${zone}`)) return next;
-  if (!removing && decision.max === 1 && (decision.choiceKind === "mixed" || decision.choices.some(id => id.startsWith("hidden:base:")))) return new Set([choice]);
+  if (!removing && decision.max === 1) return new Set([choice]);
   // Changing the destination preserves every card and its selection order.
   // Deselecting a card invalidates the previous destination pairing.
   if (isLocation || removing) {

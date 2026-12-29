@@ -130,10 +130,18 @@ export function replacementOrderV2(state: GameStateV2, id: string, type: Stat, l
     ...earlier.filter(key => !previous.includes(key)).reverse(), ...ordered];
 }
 
-// A replacement becoming active or ceasing to apply is not a new +/-
-// (301.40). A genuine addition on top of the same replacement still is.
-export function replacementChangedV2(before: GameStateV2, after: GameStateV2, id: string, type: Stat) {
-  const old = traceValueV2(before, id, type).replacements;
-  const live = traceValueV2(after, id, type).replacements;
-  return old.length !== live.length || live.some(item => !old.some(prev => prev.key === item.key && prev.value === item.value));
+// 301.40.b–d. A displayed number also changes when a source disappears, an
+// existing bonus scales, or a replacement changes. Only a new +/- of the
+// matching sign can open the trigger window. Scan only stats that changed.
+export function gainedAdjustmentV2(before: GameStateV2, after: GameStateV2, id: string, type: Stat, delta: number) {
+  if (before.modifiers !== after.modifiers && after.modifiers.some(m =>
+    m.targetCardId === id && m.type === type && m.mode !== "replace" && m.duration !== "while_source_present"
+    && m.value * delta > 0 && !before.modifiers.some(old => old.id === m.id))) return true;
+  const old = traceValueV2(before, id, type);
+  let fresh = false;
+  const live = traceValueV2(after, id, type, (key, value) => {
+    if (value * delta > 0 && !old.additions.includes(key)) fresh = true;
+  });
+  return fresh && old.replacements.length === live.replacements.length
+    && live.replacements.every(item => old.replacements.some(prev => prev.key === item.key && prev.value === item.value));
 }

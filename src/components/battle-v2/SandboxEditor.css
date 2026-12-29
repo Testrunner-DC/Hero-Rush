@@ -1,0 +1,12 @@
+.hra-gm :is(button, select, input:not([type=checkbox])) {
+  width: 100%; min-width: 0; max-width: 100%; border: 1px solid var(--line);
+  border-radius: 6px; min-height: 36px; padding: 5px; color: var(--ink); background: var(--surface);
+}
+.hra-gm button { font-weight: 600; overflow-wrap: anywhere; }
+.hra-gm button:hover, .hra-gm button[aria-pressed=true] { background: var(--msa-accent-bg); color: var(--msa-red); border-color: var(--msa-red); }
+.hra-gm button[data-primary] { background: #cd352b; color: white; border-color: transparent; }
+.hra-gm button:disabled { opacity: .45; }
+.hra-gm p { color: var(--muted); line-height: 1.6; }
+.hra-gm input { accent-color: #cd352b; }
+.hra-gm > *, .hra-gm fieldset > * { min-width: 0; }
+.hra-gm input[type=file] { font-size: 11px; }

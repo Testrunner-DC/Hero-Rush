@@ -33,9 +33,10 @@ async function localContext(browser) {
   return context;
 }
 
-async function guest(browser, name) {
+async function player(browser, name) {
   const context = await localContext(browser);
   const page = await context.newPage();
+  await page.addInitScript(name=>sessionStorage.setItem("hra:preview-user",name),name);
   await page.addInitScript(() => {
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) {
@@ -44,7 +45,6 @@ async function guest(browser, name) {
     };
   });
   await page.goto(battle, { waitUntil: "domcontentloaded" });
-  await page.getByLabel("昵称", { exact: true }).fill(name);
   await lobby(page);
   return page;
 }
@@ -304,8 +304,8 @@ try {
     headless: true, executablePath: chrome || undefined,
     args: ["--disable-background-networking", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],
   });
-  stage = "游客进入大厅";
-  const [a, b] = await Promise.all([guest(browser, "Guest A"), guest(browser, "Guest B")]);
+  stage = "账号进入大厅";
+  const [a, b] = await Promise.all([player(browser, "preview"), player(browser, "rival")]);
   stage = "创建好友房";
   await button(a, "创建房间").click();
   const code = await a.locator("section strong").filter({ hasText: /^[A-F0-9]{6}$/ }).innerText();
@@ -318,9 +318,10 @@ try {
   const room = b.getByLabel("房间码", { exact: true });
   await b.waitForURL(battle);
   await b.locator('input[value="' + code + '"]').waitFor();
-  if (await room.inputValue() !== code || await b.getByLabel("昵称", { exact: true }).inputValue() !== "Guest B") throw new Error();
+  if (await room.inputValue() !== code || await b.getByLabel("昵称", { exact: true }).count() !== 0) throw new Error();
   stage = "确认加入好友房";
   await button(b, "加入房间").click();
+  await Promise.all([a,b].map(page=>button(page,"准备").click()));
   stage = "双端调度";
   await keepHands(a, b);
 
@@ -352,7 +353,7 @@ try {
 
   if (await running(a).getAttribute("data-clock-seat") !== runningSeat || await running(b).getAttribute("data-clock-seat") !== runningSeat) throw new Error();
   stage = "新窗口接管";
-  // A same-origin opener gives the new window its own copy of the guest session.
+  // A same-origin opener gives the new window its own copy of the player session.
   // Exercise the browser's normal behavior without accessing storage or frames.
   const [other] = await Promise.all([
     a.waitForEvent("popup"),
@@ -375,7 +376,8 @@ try {
     if (await running(page).count() || await page.locator("[data-clock-seat]").count() !== 2) throw new Error();
   }));
   stage = "换牌再战，双方确认后重新调度";
-  await a.getByLabel("再战卡组", { exact: true }).selectOption("official:SD02");
+  await a.getByRole("button",{name:/^再战卡组/}).click();
+  await a.getByRole("dialog",{name:"我的卡组"}).getByRole("button",{name:/SD02/}).click();
   await button(a, "再来一局").click();
   await button(a, "等待对方确认").waitFor();
   await b.getByText("对方邀请你再战", { exact: true }).waitFor();
@@ -393,7 +395,7 @@ try {
   stage = "双方返回大厅";
   await button(a, "返回对战大厅").click();
   await lobby(a);
-  console.log("本地双客户端验证通过。游客开房、邀请链接、确认加入、调度、双方计时、断线恢复、跨窗口接管、投降结算、换牌再战、取消邀请和返回大厅均正常。");
+  console.log("本地双客户端验证通过。登录开房、邀请链接、确认加入、调度、双方计时、断线恢复、跨窗口接管、投降结算、换牌再战、取消邀请和返回大厅均正常。");
   stage = "同一印次切换中英泰，英文测试图可用";
   await checkPrints(browser, true);
   stage = "同一印次切换中英泰，英文测试图返回 404";

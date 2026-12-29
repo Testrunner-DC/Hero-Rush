@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { practiceLineups } from "../features/decks/practiceLineups";
-import { localBattleDecksV2, lobbyDeckOptions } from "../battle-v2/decksV2";
+import { loadStarters, practiceStarters } from "../features/decks/starters";
+import { localBattleDecksV2, practiceBattleDecksV2 } from "../battle-v2/decksV2";
 import { decodeDeck, encodeDeck, preconToDeck } from "../utils/deckCode";
 import type { CardDatabase, Deck } from "@hero-rush/game-core/card";
 import { validateDeckSelectionV2 } from "../../server/src/matchmaking/deckValidationV2";
@@ -13,7 +14,7 @@ const convert = (deck: Deck) => localBattleDecksV2(db, byNumber, [deck])[0];
 
 describe("lobby deck selection", () => {
   it("offers two legal HRA training lists separately from official starters and saved decks", () => {
-    const lists = practiceLineups(db.cards);
+    const lists = practiceBattleDecksV2(db, [], practiceStarters(db));
     expect(lists.map(d => d.id)).toEqual(["practice:SD05", "practice:SD06"]);
     for (const d of lists) {
       const series = d.id.slice(9);
@@ -25,7 +26,27 @@ describe("lobby deck selection", () => {
       expect(d.rushDeck).toEqual(Array(9).fill(series + "-019-C"));
       expect(d.color).toBe(db.attributes[series === "SD05" ? "6" : "5"].color);
     }
-    expect(practiceLineups(db.cards.filter(c => c.card_no !== "SD05-004"))).toEqual([lists[1]]);
+    const partialCatalog = { ...db, cards: db.cards.filter(c => c.card_no !== "SD05-004") };
+    expect(practiceBattleDecksV2(partialCatalog, [], practiceStarters(partialCatalog)).map(deck => deck.id)).toEqual([lists[1].id]);
+  });
+
+  it("keeps edited same-name decks while offering the built-in lists once", () => {
+    const [soul] = practiceLineups(db.cards);
+    const seeded = preconToDeck({ name: soul.name, cards: soul.mainDeck, card_type: 1, format: "standard", source: "HRA" }, db, soul.rushDeck);
+    const edited = { ...seeded, main_deck: seeded.main_deck.slice(1) };
+    const starters = practiceStarters(db);
+    expect(practiceBattleDecksV2(db, [convert(seeded)], starters).map(deck => deck.id)).toEqual(["practice:SD05", "practice:SD06"]);
+    expect(practiceBattleDecksV2(db, [convert(edited)], starters).map(deck => deck.id)).toEqual(["practice:SD05", "practice:SD06", `mine:${soul.name}`]);
+  });
+
+  it("orders the six built-in decks by series even when there are no saved decks", async () => {
+    vi.stubGlobal("fetch", async (path: string) => ({ ok: true, json: async () =>
+      JSON.parse(readFileSync(new URL("../../public" + path, import.meta.url), "utf8")) }));
+    try {
+      const decks = practiceBattleDecksV2(db, [], await loadStarters(db));
+      expect(decks.map(deck => deck.id)).toEqual(["practice:SD01", "practice:SD02", "practice:SD03", "practice:SD04", "practice:SD05", "practice:SD06"]);
+      for (const deck of decks) expect(validateDeckSelectionV2({ deck: deck.mainDeck, rushDeck: deck.rushDeck }, db, true)).not.toBeNull();
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it.each(["PB01-001", "TB01-001"])("keeps %s playable first or last, including edited starters with the original name", card_no => {
@@ -34,12 +55,11 @@ describe("lobby deck selection", () => {
     const first = convert({ ...starter, main_deck: [replacement, ...rest] });
     const last = convert(decodeDeck(encodeDeck({ ...starter, main_deck: [...rest, replacement] }))!);
     const original = convert(starter);
-    const official = { ...original, id: "official:SD01", source: "official" as const };
     expect(first.id).toBe(last.id);
     expect(first.rushDeck).toEqual(Array(9).fill("SD01-019-U"));
     expect(first.rushDeck).toEqual(last.rushDeck);
-    expect(lobbyDeckOptions([official], [original])).toEqual([official]);
-    expect(lobbyDeckOptions([official], [first])).toEqual([official, first]);
+    expect(first.mainDeck).not.toEqual(original.mainDeck);
+    expect(first.artwork?.main_deck).toEqual([replacement, ...rest]);
     for (const option of [first, last]) {
       const snapshot = { deck: option.mainDeck, rushDeck: option.rushDeck };
       expect(validateDeckSelectionV2(snapshot, db, true)).toEqual(snapshot);

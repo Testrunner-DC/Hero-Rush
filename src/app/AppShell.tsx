@@ -1,5 +1,13 @@
-import type { ReactNode } from "react";
+import {Unread} from "../components/Social";
+import QueueNotice from "./QueueNotice";
+import Ladybug from "../components/Ladybug";
+import { guestFeedbackIdentity } from "../hooks/onlinePresence";
+import { useAuth } from "../hooks/useAuth";
+import { lazy, Suspense, useState, type ReactNode } from "react";
+import {rewardTrial} from "../transport/http/rewards";
+import LoginAwardNotice from "./LoginAwardNotice";
 import { Link, NavLink, useLocation } from "react-router-dom";
+import MaintenanceNotice from "../components/MaintenanceNotice";
 import UserMenu from "../components/UserMenu";
 import { ThemeToggle } from "../design/theme";
 import "../design/shell.css";
@@ -7,14 +15,20 @@ import { MusicProvider, MusicToggle } from "../features/music/Music";
 import { LanguagePicker } from "../i18n/LanguagePicker";
 import { useLocale } from "../i18n/locale";
 
+const FeedbackDialog=lazy(()=>import("../components/feedback/FeedbackDialog"));
+
 export default function AppShell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const { t } = useLocale();
+  const [feedback,showFeedback]=useState(false);
+  const {session}=useAuth();
+  const title=t("Site feedback","站内反馈","ส่งความคิดเห็นเกี่ยวกับเว็บไซต์");
   const tabs = [
     ["/battle", t("Play", "对战", "เล่น")],
     ["/search", t("Cards", "查卡", "การ์ด")],
     ["/plaza", t("Decks", "卡组", "เด็ค")],
     ["/replays", t("History", "战绩", "ประวัติ")],
+    ...(session&&rewardTrial?[["/rewards",t("Missions","任务","ภารกิจ")]]:[]),
     ["/chat", t("Chat", "聊天", "แชต")],
     ["/help", t("Guide", "玩法指南", "คู่มือ")],
     ["/settings", t("Settings", "设置", "ตั้งค่า")],
@@ -29,11 +43,17 @@ export default function AppShell({ children }: { children: ReactNode }) {
         {tabs.map(([path, label]) => <NavLink key={path} to={path}
           className={({ isActive }) => "flex shrink-0 items-center border-b-[3px] pt-[3px] transition-colors " +
             (isActive || (path === "/plaza" && pathname === "/builder") ? "border-red-600 text-red-700" : "border-transparent text-slate-600 hover:text-red-700")}>
-          {label}
+          {label}{path==="/chat"&&session&&<Unread key={session.user.id} actor={session.user.id}/>}
         </NavLink>)}
       </nav>
-      <div className="hra-tools flex shrink-0 items-center gap-1 sm:gap-2"><ThemeToggle />{pathname !== "/admin" && <MusicToggle />}<LanguagePicker /><UserMenu /></div>
+      <div className="hra-tools flex shrink-0 items-center gap-1 sm:gap-2">
+        <button type="button" aria-label={title} aria-haspopup="dialog" title={title} data-site-feedback className="grid size-9 place-items-center" onClick={()=>showFeedback(true)}><Ladybug /></button>
+        <ThemeToggle />{pathname !== "/admin" && <MusicToggle />}<LanguagePicker /><UserMenu /></div>
     </header>}
+    {feedback && <Suspense fallback={null}><FeedbackDialog key={session?.user.id ?? "guest"} token={session?.access_token} guest={guestFeedbackIdentity} pathname={pathname} close={()=>showFeedback(false)} /></Suspense>}
+    <QueueNotice />
+    {rewardTrial&&session&&<LoginAwardNotice key={session.user.id} owner={session.user.id} token={session.access_token}/>}
+    {!battleWorkspace && <MaintenanceNotice />}
     <main className="min-h-0 flex-1 overflow-hidden">{children}</main>
   </div></MusicProvider>;
 }

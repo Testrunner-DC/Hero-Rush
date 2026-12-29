@@ -1,11 +1,13 @@
-import { deckCover } from "../features/decks/deckCover";
+import DeckArtwork from "../components/DeckArtwork";
 import "../design/workspace.css";
+import {usePrintAccess} from "../hooks/usePrintAccess";
+import {dressedMap} from "../utils/outfit";
 import "../design/cards.css";
 import { useLocale } from "../i18n/locale";
 import { useCardText } from "../i18n/cardText";
 import { attributeLabel, deckLabel, deckImportError } from "../i18n/deck";
 import { useState, useEffect, useMemo, useCallback, type CSSProperties } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import type { CardDatabase, Card, Deck } from "@hero-rush/game-core/card";
 import { inspectDeckCode, copyDeckText, encodeDeck, extractDeckCode } from "../utils/deckCode";
 import { useDeckWorkspace } from "../features/decks/DeckWorkspaceProvider";
@@ -14,12 +16,15 @@ import { publicDeckPath } from "../features/decks/deckLinks";
 import { indexLibrary, libraryItem, publishedItem, searchLibrary,
   type DeckCategory, type DeckDisplayItem, type LibrarySort, type LibraryTab } from "../features/decks/deckLibrary";
 import { useAuth } from "../hooks/useAuth";
+import { useBattleMotion } from "../hooks/useBattleFeedback";
 import { useDecks } from "../hooks/useDecks";
 import { useFavorites } from "../hooks/useFavorites";
-import AuthModal from "../components/AuthModal";
+import { useSignInDialog } from "../hooks/useSignInDialog";
 import PublishDeckModal from "../components/PublishDeckModal";
+import CloudDecks from "../components/CloudDecks";
+import { latestVersions } from "../features/decks/versions";
 import PaginationControls from "../components/PaginationControls";
-import CoverArt from "../components/CoverArt";
+
 import { CARD_PAGE_SIZE, paginateItems } from "../utils/pagination";
 import DeckDetailView from "../components/DeckDetailView";
 import DeckComposition from "../components/DeckComposition";
@@ -33,6 +38,8 @@ interface DeckPlazaPageProps {
 
 export default function DeckPlazaPage({ db, cardMap, onLoadDeck }: DeckPlazaPageProps) {
   const { locale, t } = useLocale();
+  const { motion } = useBattleMotion();
+  const {shop}=usePrintAccess();
   const cardText = useCardText();
   const navigate = useNavigate();
   const [preconItems, setPreconItems] = useState<DeckDisplayItem[]>([]);
@@ -48,7 +55,8 @@ export default function DeckPlazaPage({ db, cardMap, onLoadDeck }: DeckPlazaPage
   const [imageDeck, setImageDeck] = useState<Deck | null>(null);
   const selectedDeck = selection?.deck;
   const [preconLoading, setPreconLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<LibraryTab>("plaza");
+  const {search:tabQuery}=useLocation();
+  const [activeTab, setActiveTab] = useState<LibraryTab>(()=>new URLSearchParams(tabQuery).get("tab")==="mine"?"mine":"plaza");
   const [query, setQuery] = useState("");
   const [attributeFilter, setAttributeFilter] = useState<number | "all">("all");
   const [librarySort, setLibrarySort] = useState<LibrarySort>("featured");
@@ -57,27 +65,27 @@ export default function DeckPlazaPage({ db, cardMap, onLoadDeck }: DeckPlazaPage
   const [publishing, setPublishing] = useState<Deck | null>(null);
 
   // ── Auth, cloud decks & favorites ──
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const { decks: publishedDecks, isLoading: cloudLoading, refresh } = useDecks("published");
   const { isFavorited, toggleFavorite } = useFavorites();
-  const [showAuthModal, setShowAuthModal] = useState(false);
+  const openSignIn = useSignInDialog();
   const localItems = useMemo(() => savedDecks.map(deck => libraryItem(deck, "local", cardMap))
     .sort((a, b) => (b.deck.created_at || "").localeCompare(a.deck.created_at || "")), [savedDecks, cardMap]);
   const index = useMemo(() => {
     const unknown = t("Unknown player", "未知玩家", "ไม่ทราบชื่อผู้เล่น");
-    const cloud = publishedDecks.map(row => publishedItem(row, cardMap, unknown)).filter(item => item !== null);
+    const cloud = latestVersions(publishedDecks).map(row => publishedItem(row, cardMap, unknown)).filter(item => item !== null);
     return indexLibrary([...preconItems, ...cloud], cardMap, locale, cardText);
   }, [publishedDecks, preconItems, cardMap, locale, cardText, t]);
 
   // ── Favorite handler ──
   const handleFavoriteClick = useCallback((deckId: string | undefined) => {
     if (!isAuthenticated) {
-      setShowAuthModal(true);
+      openSignIn();
       return;
     }
     if (!deckId) return;
     toggleFavorite(deckId);
-  }, [isAuthenticated, toggleFavorite]);
+  }, [isAuthenticated, openSignIn, toggleFavorite]);
 
   useEffect(() => {
     let cancelled = false;
@@ -135,7 +143,7 @@ export default function DeckPlazaPage({ db, cardMap, onLoadDeck }: DeckPlazaPage
 
   const publishSource = localItems.find(item => item.deck.name === publishDeckName)?.deck ?? localItems[0]?.deck;
   const openPublish = () => {
-    if (!isAuthenticated) setShowAuthModal(true);
+    if (!isAuthenticated) openSignIn();
     else if (!publishSource) newDeckFromPlaza();
     else setPublishing(publishSource);
   };
@@ -151,6 +159,7 @@ export default function DeckPlazaPage({ db, cardMap, onLoadDeck }: DeckPlazaPage
         <div className="hra-plaza-tabs grid grid-cols-2 rounded-xl border border-[var(--msa-border)] bg-[var(--msa-surface)] p-1">{(["plaza", "mine"] as LibraryTab[]).map((tab) => <button key={tab} aria-pressed={activeTab === tab} onClick={() => setActiveTab(tab)} className={`rounded-lg px-4 py-2 text-sm font-medium transition ${activeTab === tab ? "bg-red-600 text-white shadow-sm" : "text-[var(--msa-text-muted)] hover:bg-[var(--msa-bg-alt)] hover:text-[var(--msa-text-primary)]"}`}>{tab === "mine" ? `${t("My decks", "我的卡组", "เด็คของฉัน")} (${localItems.length})` : t("Public decks", "公共卡组", "เด็คสาธารณะ")}</button>)}</div>
 
         {activeTab === "mine" ? <section className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--msa-border)] bg-[var(--msa-surface)] p-3">
+          {user && <CloudDecks key={user.id} owner={user.id} local={publishSource} cardMap={cardMap} published={refresh} />}
           <input type="text" value={codeInput} onChange={(event) => { setCodeInput(event.target.value); setImportError(null); setImportedName(""); }} onKeyDown={(event) => { if (event.key === "Enter") handleImport(); }} placeholder={t("Paste a deck code or link", "粘贴卡组码或分享链接", "วางรหัสเด็คหรือลิงก์แชร์")} className="min-w-[260px] flex-1 rounded-lg border border-[var(--msa-border-strong)] bg-[var(--msa-bg)] px-3 py-2 text-sm text-[var(--msa-text-secondary)] focus:border-red-500 focus:outline-none" />
           <button onClick={handleImport} disabled={!codeInput.trim()} className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-40">{t("Import code", "导入卡组码", "นำเข้ารหัสเด็ค")}</button>
           <select value={publishSource?.name ?? ""} onChange={(event) => setPublishDeckName(event.target.value)} disabled={!localItems.length} className="max-w-[200px] rounded-lg border border-[var(--msa-border-strong)] bg-[var(--msa-bg)] px-3 py-2 text-sm text-[var(--msa-text-secondary)] disabled:opacity-40"><option value="">{t("Choose a deck to publish", "选择要发布的卡组", "เลือกเด็คที่จะเผยแพร่")}</option>{localItems.map((item) => <option key={item.deck.name} value={item.deck.name}>{deckLabel(item.deck.name, locale)}</option>)}</select>
@@ -164,8 +173,8 @@ export default function DeckPlazaPage({ db, cardMap, onLoadDeck }: DeckPlazaPage
         </section>}
 
         {(preconLoading || cloudLoading) && activeTab === "plaza" && visibleLibraryItems.length === 0 ? <div className="grid grid-cols-1 min-[540px]:grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">{[0, 1, 2, 3].map((index) => <div key={index} className="h-52 animate-pulse rounded-xl border border-[var(--msa-border)] bg-[var(--msa-surface)]" />)}</div> : libraryPagination.items.length === 0 ? <EmptyState message={activeTab === "mine" ? t("Create a deck or paste a deck code to get started.", "还没有自定义卡组，可新建或粘贴卡组码导入。", "สร้างเด็คหรือวางรหัสเพื่อนำเข้าเด็คแรก") : t("No public decks match your filters.", "没有符合条件的公开卡组。", "ไม่พบเด็คสาธารณะที่ตรงกับตัวกรอง")} /> : <>
-          <div className="hra-deck-grid grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">{libraryPagination.items.map((item) => <DeckCard
-            key={`${item.category}-${item.deck.id || item.deck.name}-${item.deck.created_at || "preset"}`} item={item} db={db} cardMap={cardMap}
+          <div className="hra-deck-grid grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" data-arena-motion={motion ? "on" : "off"}>{libraryPagination.items.map((item) => <DeckCard
+            key={`${item.category}-${item.deck.id || item.deck.name}-${item.deck.created_at || "preset"}`} item={item} db={db} cardMap={item.category==="local"?dressedMap(db,cardMap,shop,item.deck.main_deck):cardMap}
             onDetails={() => item.detailPath ? navigate(item.detailPath) : select(item)} onComposition={() => setComposition(item.deck)}
             onLoad={() => handleLoadDeck(item)} onDelete={item.category === "local" ? () => handleDeleteLocal(item) : undefined}
             onFavoriteClick={handleFavoriteClick} favorited={item.deck.id ? isFavorited(item.deck.id) : false} />)}</div>
@@ -173,11 +182,10 @@ export default function DeckPlazaPage({ db, cardMap, onLoadDeck }: DeckPlazaPage
         </>}
       </div>
 
-      {selection && selectedDeck && <div className="hra-deck-overlay fixed inset-0 z-40 grid place-items-center bg-black/45 p-4 backdrop-blur-sm" onClick={() => select(null)}><section className="h-[min(90vh,900px)] w-[min(1180px,96vw)] overflow-hidden rounded-xl border border-[var(--msa-border-strong)] bg-[var(--msa-bg)] shadow-2xl" onClick={(event) => event.stopPropagation()}><DeckDetailView deck={selectedDeck} onShowImage={() => setImageDeck(selectedDeck)} cardMap={cardMap} db={db} onBack={() => select(null)} onLoad={() => handleLoadDeck(selection)} onDelete={selection.category === "local" ? () => handleDeleteLocal(selection) : undefined} onCopyCode={() => handleCopyCode(selectedDeck)} /></section></div>}
+      {selection && selectedDeck && <div className="hra-deck-overlay fixed inset-0 z-40 grid place-items-center bg-black/45 p-4 backdrop-blur-sm" onClick={() => select(null)}><section className="h-[min(90vh,900px)] w-[min(1180px,96vw)] overflow-hidden rounded-xl border border-[var(--msa-border-strong)] bg-[var(--msa-bg)] shadow-2xl" onClick={(event) => event.stopPropagation()}><DeckDetailView deck={selectedDeck} onShowImage={() => setImageDeck(selectedDeck)} cardMap={selection.category==="local"?dressedMap(db,cardMap,shop,selectedDeck.main_deck):cardMap} db={db} onBack={() => select(null)} onLoad={() => handleLoadDeck(selection)} onDelete={selection.category === "local" ? () => handleDeleteLocal(selection) : undefined} onCopyCode={() => handleCopyCode(selectedDeck)} /></section></div>}
       {composition && <CompositionDialog deck={composition} cardMap={cardMap} onClose={() => setComposition(null)} />}
       {imageDeck && <DeckImageDialog deck={imageDeck} db={db} cardMap={cardMap} onClose={() => setImageDeck(null)} />}
-      <AuthModal open={showAuthModal} onClose={() => setShowAuthModal(false)} />
-      {publishing && <PublishDeckModal deckName={publishing.name} cards={publishing.main_deck} onPublished={refresh} onClose={() => setPublishing(null)} />}
+      {publishing && <PublishDeckModal cardMap={cardMap} deckName={publishing.name} cards={publishing.main_deck} rush={publishing.rush_deck} onPublished={refresh} onClose={() => setPublishing(null)} />}
     </div>
   );
 }
@@ -201,7 +209,6 @@ function DeckCard({ item, db, cardMap, onDetails, onComposition, onLoad, onDelet
   favorited?: boolean;
 }) {
   const { locale, t } = useLocale();
-  const cardText = useCardText();
   const { deck, category, cardType } = item;
   const mainCount = deck.main_deck.reduce((s, e) => s + e.count, 0);
   const attrSet = new Set<number>();
@@ -215,7 +222,7 @@ function DeckCard({ item, db, cardMap, onDetails, onComposition, onLoad, onDelet
   const categoryColor: Record<DeckCategory, string> = { precon: "bg-red-50 text-red-600", cloud: "bg-purple-50 text-purple-600", local: "bg-blue-50 text-blue-600" };
   const typeLabel = cardType === 2 ? t("Rush Point deck", "冲击卡组", "เด็ครัชพอยต์") : t("Character deck", "角色卡组", "เด็คตัวละคร");
   const deckId = deck.id;
-  const bannerCards = deckCover(deck, cardMap);
+
   const colors = attrColors.map(attribute => attribute.color);
   const shadowColors = colors.map(color => `color-mix(in srgb, ${color} 34%, #080b19)`);
   const stripe = colors.length > 1 ? `linear-gradient(to right, ${colors.join(", ")})` : colors[0];
@@ -230,11 +237,7 @@ function DeckCard({ item, db, cardMap, onDetails, onComposition, onLoad, onDelet
     <div onClick={onDetails} style={{ "--deck-shadow": shadow } as CSSProperties}
       className="hra-deck-tile group relative cursor-pointer bg-[var(--msa-surface)] rounded-xl border border-[var(--msa-border)] overflow-hidden hover:shadow-lg hover:border-[var(--msa-border-strong)] transition animate-fadeIn">
       <div className="h-1.5" style={{ background: stripe ?? "var(--msa-border-strong)" }} />
-      <div className="hra-deck-art">
-        {bannerCards.length ? bannerCards.map(card => <div key={card.card_no} data-print={card.id}>
-          <CoverArt cardId={card.id} legacyUrl={card.image_url} alt={cardText(card).name} lazy />
-        </div>) : <span>{t("No artwork", "暂无卡图", "ไม่มีภาพการ์ด")}</span>}
-      </div>
+      <DeckArtwork deck={deck} cardMap={cardMap} />
       <div className="hra-deck-color-dots">{attrColors.map(a => <i key={a.name} style={{ backgroundColor: a.color }} title={a.name} />)}</div>
       <div className="hra-deck-caption">
         <div className="flex items-start justify-between gap-1">
@@ -259,6 +262,7 @@ function DeckCard({ item, db, cardMap, onDetails, onComposition, onLoad, onDelet
         </div>
         <h3 className="text-sm font-bold text-[var(--msa-text-primary)] group-hover:text-[var(--msa-red)] transition truncate">{deckLabel(deck.name, locale)}</h3>
         <div className="hra-deck-meta">
+          {deck.author_avatar_url?.startsWith("/assets/outfits/")&&<img src={deck.author_avatar_url} alt="" className="size-5 rounded-full"/>}
           <span className="truncate" title={deck.user_id ? `${author} · ${deck.user_id}` : author}>{author}</span>
           {deck.user_id && author !== deck.user_id && <small title={deck.user_id}>ID {deck.user_id.slice(0, 8)}</small>}
           {hasDate && <time dateTime={deck.created_at}>{created.toLocaleString(locale, { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })}</time>}

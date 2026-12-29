@@ -50,13 +50,18 @@ async function checkLobby(browser, [locale, width, height, friend]) {
     };
     await create.waitFor();
     assert.equal(await modes.count(), 4);
-    assert.equal(await modes.nth(2).getAttribute("aria-pressed"), "true");
+    assert.equal(await modes.nth(1).getAttribute("aria-pressed"), "true");
     if (locale === "zh-CN") {
-      assert.equal(await main.locator("label").filter({ hasText: "本局卡组" }).count(), 1);
-      await main.getByRole("button", { name: "休闲匹配", exact: true }).waitFor();
+      assert.equal(await main.getByRole("button",{name:/^本局卡组/}).count(), 1);
+      await main.getByRole("button", { name: "匹配", exact: true }).waitFor();
     }
-    assert.equal(await modes.nth(2).innerText(), friend);
+    assert.equal(await modes.nth(1).innerText(), friend);
+    const checkDecks=async()=>{
+      const ratios=await main.locator(".hra-deck-pick:visible").evaluateAll(buttons=>buttons.map(b=>b.offsetWidth/b.offsetHeight));
+      assert.ok(ratios.every(r=>Math.abs(r-16/9)<.04),JSON.stringify(ratios));
+    };
     await checkWidth();
+    await checkDecks();
     await room.fill("ZZZZZZ");
     assert.equal(await join.isEnabled(), false);
     await main.getByRole("alert").waitFor();
@@ -71,27 +76,32 @@ async function checkLobby(browser, [locale, width, height, friend]) {
 
     await room.fill("");
     await create.click();
-    const code = await wait.locator("strong").innerText();
+    const code = await wait.locator("strong:visible").innerText();
     assert.match(code, /^[0-9A-F]{6}$/);
     await wait.locator(".hra-lobby-go").click();
     assert.equal(await wait.locator("input[readonly]").inputValue(), origin + "/battle#room=" + code);
     await checkWidth();
     await wait.locator(".hra-lobby-cancel").click();
     await create.waitFor();
-    for (const i of [3, 1, 0, 2]) {
+    for (const i of [1, 0, 2, 3]) {
       await modes.nth(i).click();
-      assert.equal(await modes.nth(i).getAttribute("aria-pressed"), "true");
-      if (i === 3) {
+      await main.locator(".hra-lobby-modes button[aria-pressed=true]").and(modes.nth(i)).waitFor({timeout:3500});
+      assert.equal(await modes.nth(i).getAttribute("aria-pressed"), "true",String(i));
+      if (i === 1) {
+        await main.locator(".hra-lobby-options > .hra-lobby-levels:first-child button").last().click();
         if (locale === "zh-CN") {
           for (const label of ["玩家 1 卡组", "玩家 2 卡组"]) {
-            assert.equal(await main.locator("label").filter({ hasText: label }).count(), 1);
+            assert.equal(await main.getByRole("button",{name:new RegExp("^"+label)}).count(), 1);
           }
         }
         await main.locator('[data-practice-level="standard"]').click();
         await main.getByRole("checkbox").check();
       }
-      if (i === 1) await main.locator('a[href="/login"]').waitFor();
+      if (i === 0) await main.locator(".hra-lobby-options > .hra-lobby-levels:first-child button").first().click();
+      if (i === 0) await main.locator('.hra-lobby-form .hra-deck-pick').first().waitFor();
+      if (i === 2) await main.locator('a[href^="/observe/"]').first().waitFor();
       await checkWidth();
+      await checkDecks();
     }
     if (locale === "zh-CN") {
       await page.goto(origin + "/battle-legacy");
@@ -114,10 +124,10 @@ async function checkLobby(browser, [locale, width, height, friend]) {
 async function checkAdmin(page) {
   const service = { battleV2Enabled: true, rulesetVersion: "fixture", engineVersion: "test",
     queuedPlayers: 2, privateRooms: 1, activeMatches: 3, observers: 0 };
-  const overview = { username: "Fixture", service, effects: {
+  const overview = { username: "Fixture", role:"effects", service, effects: {
     atoms: [{ kind: "DRAW", label: "抽取测试", category: "test", description: "test" }],
-    registeredEffects: [{ cardNo: "TEST", effectId: "fixture-effect", label: "测试效果" }],
-    implementedCards: [{ cardNo: "TEST" }],
+    registeredEffects: [{ cardNo: "SD01-001", effectId: "fixture-effect", label: "测试效果" }],
+    implementedCards: [{ cardNo: "SD01-001", effectIds:["fixture-effect"], tests:["review"],ruleRefs:["301"] }],
   } };
   await page.route("**/api/admin/**", route => {
     const endpoint = new URL(route.request().url()).pathname;
@@ -127,9 +137,12 @@ async function checkAdmin(page) {
   });
   await page.evaluate(() => sessionStorage.setItem("hero-rush:admin-session", "local-fixture"));
   await page.goto(origin + "/admin");
-  for (const text of ["V2 服务", "规则 fixture", "效果原子目录", "抽取测试", "已登记卡效", "fixture-effect", "卡池准入"]) {
+  for (const text of ["V2 服务", "规则 fixture", "效果原子目录", "抽取测试", "单卡效果与审核"]) {
     await page.getByText(text, { exact: true }).waitFor();
   }
+  await page.getByText(/1 个准入实现 · 1 个可执行效果/).waitFor();
+  await page.getByLabel("卡号或关键词").fill("fixture-effect");
+  await page.getByText(/实现：fixture-effect/).waitFor();
 }
 
 const browser = await chromium.launch({ headless: true, executablePath: chrome });

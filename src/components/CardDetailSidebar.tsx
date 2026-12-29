@@ -5,19 +5,7 @@ import { useMemo, useState } from "react";
 import type { Card, CardDatabase } from "@hero-rush/game-core/card";
 import { detailVariants } from "../utils/cardVariants";
 import DetailCardFace from "./DetailCardFace";
-
-// These legacy CN prints differ in a stat, color or effect from the reviewed EN reference.
-const changedPrints = new Set([
-  "BP01-014", "BP01-016", "BP01-043", "BP01-071", "BP01-077", "BP01-103", "BP01-104",
-  "BP01-107", "BP01-116", "EB01-006", "EB01-007", "EB01-008", "EB01-009", "PB01-008",
-  "PB01-010", "SD01-001", "SD01-005", "SD02-004", "SD02-006", "SD03-010", "SD04-003",
-  "SD04-007", "SD04-008", "SD04-009", "SD04-011", "SD04-012", "SD04-013", "SP01-001",
-  "SP01-009", "SP01-011", "SP01-012", "SP01-014", "SP01-016", "SP01-017", "SP01-023",
-  "SP01-024", "SP01-025", "SP01-026", "SP01-032", "SP01-041", "SP01-043", "SP01-045",
-  "SP01-052", "SP01-053", "SP01-056", "SP01-057", "SP01-058", "SP01-059", "SP01-062",
-  "SP01-066", "SP01-067", "SP01-068", "SP01-071", "SP01-073", "SP01-074",
-  "TB01-001（金）", "TB01-001（银）",
-]);
+import { CardRulings } from "./CardRulings";
 
 export function LocalizedEffect({ card }: { card: Card }) {
   const { t } = useLocale();
@@ -25,14 +13,6 @@ export function LocalizedEffect({ card }: { card: Card }) {
   const { language, effect } = cardText(card);
   return (
     <div className="whitespace-pre-wrap leading-relaxed">
-      {language === "zh" && changedPrints.has(card.card_no) && (
-        <p className="mb-2 rounded bg-amber-50 p-2 text-xs text-amber-900">此卡旧版中文数据与英文版有差异。判定以最新官方资料为准，同版优先英文。</p>
-      )}
-      {effect && language !== "zh" && (
-        <p className="mb-1.5 text-[11px] text-stone-500">
-          {t("Unofficial summary · Check the latest official text", "非官方摘要 · 以最新官方卡效为准", "สรุปอย่างไม่เป็นทางการ · อ้างอิงข้อความทางการล่าสุด")}
-        </p>
-      )}
       <p lang={language}>
         {effect && <span className="mr-1.5 rounded bg-stone-200 px-1 py-0.5 font-mono text-[10px] font-bold text-stone-700">{language.toUpperCase()}</span>}
         {effect || t("No effect text", "无效果文字", "ไม่มีข้อความเอฟเฟกต์")}
@@ -41,6 +21,7 @@ export function LocalizedEffect({ card }: { card: Card }) {
         className="mt-2 inline-block text-[11px] font-medium text-red-700 underline underline-offset-2">
         {t("Official English card list", "官方英文卡表", "รายชื่อการ์ดภาษาอังกฤษทางการ")} · {card.card_no} ↗
       </a>
+      <CardRulings cardNo={card.card_no} />
     </div>
   );
 }
@@ -106,10 +87,9 @@ function PrintSidebar({ card, db, onAddToDeck, showAddButton = true, compact = f
           {localized.effect && (
             <div className="mt-2 border-t border-slate-200 pt-3">
               <p lang={localized.language} className="whitespace-pre-wrap leading-[1.75] text-slate-800">{localized.effect}</p>
-              {locale === "zh" && changedPrints.has(currentCard.card_no) &&
-                <p className="mt-2 text-xs text-amber-800">旧版卡面有差异，请以当前结算说明为准。</p>}
             </div>
           )}
+          <CardRulings cardNo={currentCard.card_no} />
         </div>
       </div>
     );

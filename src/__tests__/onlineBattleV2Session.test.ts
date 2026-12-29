@@ -89,7 +89,7 @@ describe("online session lifecycle", () => {
     expect(first.last().accessToken).toBe("signed-in");
     expect(first.last()).not.toHaveProperty("resumeToken");
     first.message({ ...ready, authenticated: true, userId: "profile" });
-    session.joinQueue(Array(50).fill("x"), Array(9).fill("y"), "Player", "ranked");
+    session.joinQueue(Array(50).fill("x"), Array(9).fill("y"), "ranked");
     expect(first.last()).toMatchObject({ type: "QUEUE_JOIN_V2", mode: "ranked" });
     session.close();
   });
@@ -272,9 +272,15 @@ describe("online session lifecycle", () => {
   it("keeps non-rule results visible without exposing a playable board or reconnecting", () => {
     const { session, first, sockets, state } = setup();
     first.message(ready);
-    first.message(found);
+    first.message({...found,state:{...snapshot(),turnNumber:7,players:[
+      {name:"me",timeline:[{},{}],hand:["hidden"],appearance:{avatar:"portrait-BP01-075-SR"}},
+      {name:"you",timeline:[{}]},
+    ]}});
     session.submit(state().battle.view, "surrender");
     first.message({ type: "MATCH_ENDED_V2", matchId, winner: 1, reason: "surrender" });
+    expect(state().battle.result?.scores).toEqual({turn:7,players:[
+      {name:"me",score:2,avatar:"portrait-BP01-075-SR"},{name:"you",score:1},
+    ]});
     first.drop();
     vi.advanceTimersByTime(20_000);
     expect(state()).toMatchObject({ status: "ended", battle: { view: null, result: { winner: 1, reason: "surrender" } } });
@@ -300,15 +306,16 @@ describe("online session lifecycle", () => {
   it("prevents duplicate room creation and late room acknowledgements after cancellation", () => {
     const { session, first, state } = setup();
     first.message(ready);
-    session.createPrivateRoom([], [], "A");
-    session.createPrivateRoom([], [], "A");
+    session.createPrivateRoom([], []);
+    session.createPrivateRoom([], []);
     expect(first.send).toHaveBeenCalledTimes(1);
-    const created = { type: "PRIVATE_ROOM_CREATED_V2", requestId: first.last().requestId, roomCode: "ABCDEF" };
+    const created = { type:"PRIVATE_ROOM_STATE_V2",requestId:first.last().requestId,room:{ roomCode:"ABCDEF",epoch:0,seat:0,settings:{opening:"choice",spectators:false},watchingEnabled:true,
+      ownDeck:{deck:Array(50).fill("a"),rushDeck:Array(9).fill("b")},members:[{name:"A",ready:false,connected:true},null] } };
     first.message(created);
-    expect(state()).toMatchObject({ status: "queuing", privateRoomCode: "ABCDEF" });
+    expect(state()).toMatchObject({ status: "queuing", room:{roomCode:"ABCDEF"} });
     session.leaveQueue();
     first.message(created);
-    expect(state()).toMatchObject({ status: "connected", privateRoomCode: null });
+    expect(state()).toMatchObject({ status: "connected", room:null });
     session.close();
   });
 

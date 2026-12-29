@@ -1,3 +1,4 @@
+import {avatar,back} from "../../utils/outfit";
 import { useRef, useState } from "react";
 import type { PublicBoardV2 as Board } from "@hero-rush/protocol";
 import { battleLabel } from "../../i18n/battle";
@@ -64,6 +65,8 @@ export default function PublicBoardV2({ board, names, onInspect }: {
       const active = board.active === seat;
       return <div key={seat} className={"flex gap-2 border-t border-white/15 py-2 " + (i ? "flex-col-reverse" : "flex-col")}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-300">
+          {avatar(side.appearance?.avatar)&&<img className="size-6 rounded-full" src={avatar(side.appearance?.avatar)} alt=""/>}
+          {(["main","rush"] as const).map(k=>back(side.appearance?.[k],k)&&<img key={k} className="w-4" src={back(side.appearance?.[k],k)} alt=""/>)}
           <strong className={"max-w-full truncate text-sm " + (active ? "text-amber-300" : "text-white")}>
             {active && <span aria-label={t("Active", "行动方", "ฝ่ายที่เล่น")}>● </span>}{names[seat]}
           </strong>

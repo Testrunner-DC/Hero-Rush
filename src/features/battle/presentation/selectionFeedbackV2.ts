@@ -42,6 +42,12 @@ export function unavailableHint(view: BattleViewV2, id: string, selectable: Read
   }
   if (view.legalActions.some(action => action.type === "DECLARE_ATTACK"))
     return t("This card cannot be targeted by this attack.", "本次攻击无法指定此卡。", "การโจมตีนี้เลือกการ์ดนี้เป็นเป้าหมายไม่ได้");
-  if (view.flow.kind === "ACTION" && view.activePlayer === view.viewer && view.players[view.viewer].hand.some(card => card.instanceId === id))
+  if (view.flow.kind === "ACTION" && view.activePlayer === view.viewer && view.players[view.viewer].hand.some(card => card.instanceId === id)) {
+    const usage = view.actionUsage;
+    if (usage && usage.summonsUsed >= usage.summonLimit && usage.baseDeploymentsUsed >= usage.baseDeploymentLimit)
+      return t("No calls or deployments left.", "本回合号召和基地部署次数均已用完。", "ใช้สิทธิ์เรียกและวางฐานหมดแล้ว");
+    if (usage && usage.summonsUsed >= usage.summonLimit)
+      return t("No calls left. Deployment unavailable.", "本回合号召次数已用完，此卡也无法基地部署。", "ใช้สิทธิ์เรียกหมดแล้ว และวางฐานไม่ได้");
     return t("No action available for this card now.", "此卡当前没有可用操作。", "ยังใช้การ์ดนี้ไม่ได้ในขณะนี้");
+  }
 }

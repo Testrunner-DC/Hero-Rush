@@ -27,16 +27,18 @@ export class ReceiverAccessPolicyV2 {
     return this.refereeUserIds.has(userId);
   }
 
+  get publicEnabled() { return process.env.BATTLE_PUBLIC_SPECTATING === "true"; }
+
   liveObserverViewpoint(input: {
     userId: string;
     authenticated: boolean;
     participantUserIds: readonly string[];
+    invited?: boolean;
     matchMode: "casual" | "ranked" | "private";
   }): "public" | "referee" | null {
     if (!input.authenticated || input.participantUserIds.includes(input.userId)) return null;
     if (this.refereeUserIds.has(input.userId)) return "referee";
-    const publicEnabled = process.env.BATTLE_PUBLIC_SPECTATING === "true";
-    return publicEnabled && input.matchMode !== "private" ? "public" : null;
+    return this.publicEnabled && (input.matchMode !== "private" || input.invited) ? "public" : null;
   }
 }
 

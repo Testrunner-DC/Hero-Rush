@@ -322,13 +322,17 @@ export function executeBattleCommandV2(state: GameStateV2, envelope: CommandEnve
   return rejectV2(state, "INVALID_FLOW", "当前战斗或应对流程不接受该命令");
 }
 
+export function battleTargetInvalidV2(state: GameStateV2): boolean {
+  const battle = state.battle;
+  return !battle?.attackerId || !battle.target
+    || !!attackIssueV2(state, state.activePlayer, battle.attackerId, battle.target);
+}
+
 export function finishBattleResponseV2(state: GameStateV2, passEvent?: GameEventV2) {
   if (!state.battle) return rejectV2(state, "INVALID_FLOW", "应对步骤缺少战斗");
   const attackerId = state.battle.attackerId ?? state.battle.departedAttackerId;
-  const target = state.battle.target;
   if (!attackerId) return rejectV2(state, "INVALID_FLOW", "应对步骤缺少攻击者");
-  const targetInvalid = !state.battle.attackerId || !target || attackIssueV2(state, state.activePlayer, attackerId, target);
-  if (targetInvalid) {
+  if (battleTargetInvalidV2(state)) {
     const canReselect = !!state.battle.attackerId && attackTargetsV2(state, state.activePlayer, attackerId).length > 0;
     const { departedAttackerId, ...remaining } = state.battle;
     const nextBattle: BattleContextV2 = {
