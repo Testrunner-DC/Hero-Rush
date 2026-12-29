@@ -16,6 +16,7 @@ function card(id: string, name: string, type: 1 | 2, attribute = 1, effect = "")
 function fixture() {
   const mainCards = Array.from({ length: 17 }, (_, index) => card(`M-${index}`, `角色-${index}`, 1, index % 2 + 1));
   const rushCards = Array.from({ length: 9 }, (_, index) => card(`R-${index}`, `冲击-${index}`, 2));
+  rushCards[0].id="SD01-019-U";
   const deck = mainCards.flatMap((item, index) => Array(index === 16 ? 2 : 3).fill(item.id));
   const catalog: CardDatabase = {
     total_cards: 26, total_variants: 26, packages: ["TEST"], attributes: {}, rarities: {},
@@ -27,7 +28,8 @@ function fixture() {
 describe("V2 服务端卡组准入", () => {
   it("接受满足 50+9、同名上限和双色上限的快照", () => {
     const { catalog, deck, rushDeck } = fixture();
-    expect(validateDeckSelectionV2({ deck, rushDeck }, catalog, false)).toEqual({ deck, rushDeck });
+    expect(validateDeckSelectionV2({ deck, rushDeck }, catalog, false, false, rushDeck.slice(1))).toEqual({ deck, rushDeck });
+    expect(validateDeckSelectionV2({ deck, rushDeck }, catalog, false)).toEqual({ deck, rushDeck: Array(9).fill("SD01-019-U") });
   });
 
   it("跨卡号按名称合计并拒绝第 4 张同名角色", () => {

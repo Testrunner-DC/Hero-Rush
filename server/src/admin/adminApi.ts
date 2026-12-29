@@ -108,7 +108,8 @@ export function createAdminRequestHandler(options: AdminApiOptions) {
     try{
       const b=await readJson(req) as unknown as Intent;
       const premium=!actor.staff&&b.action==="join"&&await options.controls.port?.premium(actor.id);
-      json(res,200,await tournaments.handle(actor,b,premium));
+      const owned=!actor.staff&&b.action==="join"?(await options.rewards?.wardrobe(actor.id))?.owned:undefined;
+      json(res,200,await tournaments.handle(actor,b,premium,owned));
     }catch(e){json(res,409,{error:e instanceof EventError?e.message:"赛事服务暂不可用，请刷新确认"});}
   }
   const reviews = new ReviewSandboxes(auth, issues, replay, options.catalog);

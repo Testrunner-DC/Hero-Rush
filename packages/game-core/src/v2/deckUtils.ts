@@ -1,5 +1,13 @@
 import type { Card, CardDatabase, DeckEntry } from "../types/card";
 
+export function isStarterRush(card: Card): boolean {
+  return card.card_type === 2 && /^SD0[1-6]-019-[UC]$/.test(card.id);
+}
+
+export function canUseRush(card: Card, premium = false, owned: readonly string[] = []): boolean {
+  return card.card_type === 2 && (isStarterRush(card) || premium || owned.includes(card.id));
+}
+
 /** 为指定系列选择最高罕贵冲击卡，并生成标准 9 张冲击卡组。 */
 export function getRushCardIds(db: CardDatabase, prefix: string): string[] {
   const best = db.cards

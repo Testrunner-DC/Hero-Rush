@@ -14,7 +14,7 @@ import CardVariantImage from "../components/CardVariantImage";
 import LocalizedCardFace from "../components/LocalizedCardFace";
 import ColumnSelector, { type BuilderColumns } from "../components/ColumnSelector";
 import FilterSidebar from "../components/FilterSidebar";
-import { compareCards, DEFAULT_FILTERS, filterCardGroups, type FilterState } from "../features/cards/cardFilters";
+import { compareCards, DEFAULT_FILTERS, type FilterState } from "../features/cards/cardFilters";
 import ImportDeckModal from "../components/ImportDeckModal";
 import PaginationControls from "../components/PaginationControls";
 import PublishDeckModal from "../components/PublishDeckModal";
@@ -27,7 +27,8 @@ import { deckEligibleVariant, groupCardVariants } from "../utils/cardVariants";
 import {availableArt,alternateFace,artKey} from "../utils/outfit";
 import {RewardDialog} from "../components/RewardKit";
 import { usePrintAccess } from "../hooks/usePrintAccess";
-import {previewPrint,type DeckPrintEntry} from "../features/decks/deckPrints";
+import {builderPool} from "../features/decks/builderPool";
+import {eligibleRush,previewPrint,type DeckPrintEntry} from "../features/decks/deckPrints";
 import { CARD_PAGE_SIZE, paginateItems } from "../utils/pagination";
 
 import type { DeckStats } from "../features/decks/DeckWorkspaceProvider";
@@ -63,7 +64,8 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
   const sortLabels: Record<DeckSort, string> = { deck_order: t("Deck order", "构筑顺序", "ลำดับในเด็ค"), energy: t("Level", "等级", "เลเวล"), power: t("Power", "战力", "พลัง"), name: t("Name", "名称", "ชื่อ") };
   const navigate = useNavigate();
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
-  const [pickerTab, setPickerTab] = useState<PickerTab>(1);
+  const {state} = useLocation();
+  const [pickerTab, setPickerTab] = useState<PickerTab>(state?.rush ? 2 : 1);
   const [settings] = useState(loadSettings);
   const compact = settings.compactDeckBuilder;
   const [preferredColumns, setColumns] = useState<BuilderColumns | null>(null);
@@ -86,7 +88,6 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
   const [hoveredCard, setHoveredCard] = useState<Card | null>(null);
   const [deckSort, setDeckSort] = useState<DeckSort>("deck_order");
   const [showImport, setShowImport] = useState(false);
-  const { state } = useLocation();
   const initialCode = typeof state?.rejectedDeckCode === "string" ? state.rejectedDeckCode : "";
   const closeImport = () => {
     if (initialCode) navigate("/builder", { replace: true, state: null });
@@ -120,27 +121,18 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
   const deckCard = (no:string,entry?:DeckPrintEntry) => {
     const base=cardMap.get(no);
     if(!base)return;
+    if(base.card_type===2)return eligibleRush(db,base,entry,access);
     if(entry?.printId&&availableArt(access.shop,no).some(p=>p.id===entry.printId))return alternateFace(db,base,entry.printId);
-    return access.canUsePremiumVariants||base.card_type===2?previewPrint(db,base,entry):base;
+    return access.canUsePremiumVariants?previewPrint(db,base,entry):base;
   };
   const selectVariant = (card: Card) => {
     setSelectedCard(card);
     setHoveredCard(card);
     setPreviews(current => new Map(current).set(card.card_no, card.id));
   };
-  const filteredGroups = useMemo(() => filterCardGroups(db.cards, { ...filters, filterType: pickerTab }, locale, cardText)
-    .flatMap(group=>{
-      const base=cardMap.get(group.cardNo)??group.lowest;
-      const extras=availableArt(access.shop,group.cardNo);
-      const variants=group.variants.filter(c=>!extras.some(p=>p.id===c.id));
-      const original=variants.length?[{...group,variants,lowest:variants[0],artId:""}]:[];
-      return [...original,...extras.flatMap(p=>{
-        const art=alternateFace(db,base,p.id);
-        if(art===base||filters.filterRarity!=="all"&&art.rarity!==filters.filterRarity
-          ||filters.selectedRarities.length&&!filters.selectedRarities.includes(art.rarity))return [];
-        return [{...group,variants:[art],lowest:art,artId:p.id}];
-      })];
-    }),[db,cardMap,access.shop,pickerTab,filters,locale,cardText]);
+  const filteredGroups = useMemo(() => builderPool(db.cards, {...filters,filterType:pickerTab}, locale, cardText,access),
+    [db.cards,filters,pickerTab,locale,cardText,access]);
+  const chosenRush = rushDeck.length===1 && rushDeck[0].count===9 ? deckCard(rushDeck[0].card_no,rushDeck[0]) : undefined;
   const pagination = useMemo(() => paginateItems(filteredGroups, page, CARD_PAGE_SIZE), [filteredGroups, page]);
 
   const deckEntries = useMemo(() => [...mainDeck].sort((left, right) => {
@@ -255,10 +247,10 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
               const preferred = previews.get(group.cardNo) ?? stored?.id;
               const card = group.variants.find(print => print.id === preferred) ?? group.lowest;
               const isRush = card.card_type === 2;
-              const selectedRush = isRush && rushDeck.length === 1 && rushDeck[0].count === 9 && stored?.id === card.id;
+              const selectedRush = isRush && chosenRush?.id === card.id;
               const printId=group.artId||(access.canUsePremiumVariants&&card.id!==cardMap.get(card.card_no)?.id?card.id:undefined);
-              const stack=mainDeck.find(e=>e.card_no===card.card_no&&e.printId===printId);
-              const count = isRush ? (selectedRush ? 9 : 0) : stack?.count??0;
+              const stacks=mainDeck.filter(e=>group.numbers.includes(e.card_no)&&e.printId===printId);
+              const count = isRush ? (selectedRush ? 9 : 0) : stacks.reduce((sum,e)=>sum+e.count,0);
               const nameCount = nameCountFor(card);
               const addDisabled = card.card_type !== 1 || nameCount >= 3 || stats.mainCount >= 50;
               return <div className="hra-card-slot" key={artKey(group.cardNo,group.artId)} data-pool-print={artKey(group.cardNo,group.artId)} onMouseEnter={() => setHoveredCard(card)} onMouseLeave={() => setHoveredCard(null)}>
@@ -270,7 +262,7 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
                 onClick={event => { event.stopPropagation(); setSelectedCard(card); onSelectPrint(card); }}
                 className="w-full border-t border-[var(--msa-border)] px-1 py-2 text-[10px] font-bold aria-pressed:bg-red-600 aria-pressed:text-white">
                 {selectedRush ? t("Selected ×9", "已选 ×9", "เลือกแล้ว ×9") : t("Use ×9", "设为冲击卡 ×9", "ใช้ ×9")}
-              </button> : <div className="hra-quantity grid grid-cols-[1fr_28px_1fr] border-t border-[var(--msa-border)]"><button aria-label={`${t("Remove", "减少", "ลด")} ${cardText(card).name}`} disabled={!count} onClick={(event) => { event.stopPropagation(); onRemove(card.card_no,printId); }} className="py-1 text-sm text-[var(--msa-text-secondary)] disabled:opacity-30">−</button><strong className="grid place-items-center border-x border-[var(--msa-border)] text-[10px]">{count}</strong><button aria-label={`${t("Add", "增加", "เพิ่ม")} ${cardText(card).name}`} title={nameCount >= 3 ? limitHint : undefined} disabled={addDisabled} onClick={(event) => { event.stopPropagation(); add(card,group.artId); }} className="py-1 text-sm text-[var(--msa-text-secondary)] disabled:opacity-30">＋</button></div>}</article>
+              </button> : <div className="hra-quantity grid grid-cols-[1fr_28px_1fr] border-t border-[var(--msa-border)]"><button aria-label={`${t("Remove", "减少", "ลด")} ${cardText(card).name}`} disabled={!count} onClick={(event) => { event.stopPropagation(); onRemove(stacks[0].card_no,printId); }} className="py-1 text-sm text-[var(--msa-text-secondary)] disabled:opacity-30">−</button><strong className="grid place-items-center border-x border-[var(--msa-border)] text-[10px]">{count}</strong><button aria-label={`${t("Add", "增加", "เพิ่ม")} ${cardText(card).name}`} title={nameCount >= 3 ? limitHint : undefined} disabled={addDisabled} onClick={(event) => { event.stopPropagation(); add(card,group.artId); }} className="py-1 text-sm text-[var(--msa-text-secondary)] disabled:opacity-30">＋</button></div>}</article>
               </div>; })}</div>
             <PaginationControls page={pagination.page} pageCount={pagination.pageCount} total={pagination.total} pageSize={CARD_PAGE_SIZE} onPageChange={setPage} />
           </div>
@@ -305,7 +297,7 @@ export default function DeckBuilderPage({ db, cardMap, deckName, setDeckName, ma
           {detailCard && <section className="flex max-h-[150px] flex-shrink-0 gap-2 border-t border-[var(--msa-border)] bg-[var(--msa-bg-alt)] p-2"><LocalizedCardFace card={detailCard} intent="detail" className="h-[132px] w-[95px] shrink-0 rounded" /><div className="min-w-0 overflow-y-auto"><small className="text-[8px] text-red-500">{detailCard.card_no}</small><h3 className="text-xs font-bold text-[var(--msa-text-primary)]">{cardText(detailCard).name}</h3><div className="mt-1 text-xs text-[var(--msa-text-muted)]"><LocalizedEffect card={detailCard} /></div></div></section>}
           <footer className={`flex-shrink-0 border-t px-3 py-2 text-xs ${stats.allValid ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-amber-200 bg-amber-50 text-amber-700"}`}>
             {validation}
-            {rushDeck.length === 1 && <span className="ml-2">{rushDeck[0].card_no} · {deckCard(rushDeck[0].card_no,rushDeck[0])?.rarity_code} ×{rushDeck[0].count}</span>}
+            {rushDeck.length === 1 && <span className="ml-2">{chosenRush?.card_no??rushDeck[0].card_no} · {chosenRush?.rarity_code} ×{rushDeck[0].count}</span>}
             {rushDeck.length > 0 && <button type="button" onClick={resetRush} className="ml-2 underline">
               {t("Auto-select Rush cards", "恢复自动配冲击卡", "เลือกการ์ดรัชอัตโนมัติ")}
             </button>}

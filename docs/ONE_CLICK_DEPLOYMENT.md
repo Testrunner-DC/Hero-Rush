@@ -78,7 +78,7 @@ sudo bash server/setup-deploy-workflow.sh /root/hero-deploy.pub
 首次发布包含 P3—P6 架构能力的版本前，必须先完成：
 
 1. 通过受控 Supabase 迁移流程应用 `supabase/migrations/003_match_recovery_v2.sql`；
-2. 按顺序应用 `supabase/migrations/004_match_facts_replay_outbox_v2.sql` 至 `supabase/migrations/017_reward_shadow.sql`。007 提供录像保护和维护入口，008 和 009 增加工单、进度和复现审计，010 增加账号恢复，011 允许提交不关联对局的站内反馈。预检须返回 `tables.issueProtection=true` 和 `tables.generalFeedback=true`。 012–016 依次增加卡组版本、排位复核、异画权限、社交及赛事保护。017 仅添加试算表和受限结算入口，不开启正式发分。预检还须覆盖上述表及 RPC，按 [迁移契约](../contracts/production-database.v2.json) 逐项核对。
+2. 按顺序应用 `supabase/migrations/004_match_facts_replay_outbox_v2.sql` 至 `supabase/migrations/018_rush_prints.sql`。007 提供录像保护和维护入口，008 和 009 增加工单、进度和复现审计，010 增加账号恢复，011 允许提交不关联对局的站内反馈。预检须返回 `tables.issueProtection=true` 和 `tables.generalFeedback=true`。 012–016 依次增加卡组版本、排位复核、异画权限、社交及赛事保护。017 仅添加试算表和受限结算入口，不开启正式发分。018 增加冲击卡直兑和随机冲击包的结算校验。预检还须覆盖上述表及 RPC，按 [迁移契约](../contracts/production-database.v2.json) 逐项核对。
 3. 配置目标环境变量后运行 `npm run database:preflight`，确认恢复命令结果、终局事实/outbox、平台命令回执/审计表及对应 RPC 均存在；
 4. 在 `/etc/hero-rush-v2/server.env` 配置至少 32 字节的稳定 `BATTLE_RESUME_TOKEN_SECRET`；
 5. 运行 `npm run verify:release`；正式服务器会在构建后再绑定当前卡图版本生成并验证发布清单。

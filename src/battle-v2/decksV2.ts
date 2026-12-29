@@ -1,5 +1,5 @@
 import type { Card, CardDatabase, Deck } from "@hero-rush/game-core";
-import { getRushCardIds } from "@hero-rush/game-core/client";
+import { isStarterRush } from "@hero-rush/game-core/client";
 import { inspectMainDeck, validRushSelection } from "../utils/deckBuilding";
 import {dressedMap,deckArtIds,entryFace} from "../utils/outfit";
 import { eligibleDeckMap } from "../features/decks/deckPrints";
@@ -44,12 +44,9 @@ function automaticRush(db: CardDatabase, deck: Deck) {
     counts.set(prefix, (counts.get(prefix) ?? 0) + entry.count);
   }
   const prefixes = [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)! || a.localeCompare(b, "en"));
-  for (const prefix of [...prefixes, "SD01"]) {
-    const ids = getRushCardIds(db, prefix);
-    if (ids.length === 9) return ids;
-  }
-  const fallback = db.cards.find(card => card.card_type === 2);
-  return fallback ? Array<string>(9).fill(fallback.id) : [];
+  const starters = db.cards.filter(isStarterRush);
+  const face = prefixes.map(prefix => starters.find(card => card.package_short === prefix)).find(Boolean) ?? starters[0];
+  return face ? Array<string>(9).fill(face.id) : [];
 }
 
 function expand(entries:Deck["main_deck"],map:Map<string,Card>){
@@ -69,7 +66,7 @@ function resolveRush(db: CardDatabase, deck: Deck, cardMap: Map<string, Card>) {
 export function localBattleDecksV2(db: CardDatabase, cardMap: Map<string, Card>, decks: readonly Deck[], access?: CardVariantAccess): BattleDeckOptionV2[] {
   return decks.map((deck): BattleDeckOptionV2 => {
     const info = inspectMainDeck(deck.main_deck, cardMap);
-    const map = info.allValid && access?.canUsePremiumVariants
+    const map = info.allValid
       ? eligibleDeckMap(db, cardMap, [...deck.main_deck, ...(Array.isArray(deck.rush_deck) ? deck.rush_deck : [])], access)
       : cardMap;
     const mainDeck = info.allValid ? expand(deck.main_deck, map) : [];
@@ -80,7 +77,8 @@ export function localBattleDecksV2(db: CardDatabase, cardMap: Map<string, Card>,
       id: "mine:" + deck.name,
       name: deck.name,
       source: "mine", artwork: deck,
-      ...(access?.shop?.owned.length?{artworkMap:dressedMap(db,map,access.shop,deck.main_deck),deckArt:deckArtIds(access.shop,deck.main_deck)}:{}),
+      artworkMap:dressedMap(db,map,access?.shop,deck.main_deck),
+      ...(access?.shop?.owned.length?{deckArt:deckArtIds(access.shop,deck.main_deck)}:{}),
       mainDeck, rushDeck, problem,
       color: db.attributes[String(Math.min(...info.colors))]?.color ?? "#b91c1c",
     };

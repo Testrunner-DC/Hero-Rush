@@ -6,13 +6,13 @@ import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-const origin = "http://127.0.0.1:5177";
+const origin = "http://127.0.0.1:"+Number(process.env.HRA_PREVIEW_PORT??5177);
 const [path = process.env.PLAYWRIGHT_PATH, executablePath = process.env.CHROME_PATH] = process.argv.slice(2);
 const { chromium } = createRequire(import.meta.url)(path ? resolve(path) : "playwright");
 const { cards } = JSON.parse(readFileSync(new URL("../public/cards.json", import.meta.url), "utf8"));
 const hawkeye = cards.find(c => c.card_no === "LP01-042");
-const rush = cards.find(c => c.card_type === 2 && c.card_no.startsWith("LP01-"));
-assert.ok(hawkeye && rush, "LP01 character and Rush print required");
+const rush = cards.find(c => c.card_type === 2 && c.card_no==="SD03-019");
+assert.ok(hawkeye && rush, "LP01 character and starter Rush print required");
 assert.equal(hawkeye.name, cards.find(c => c.card_no === "SD03-006").name);
 const starter = JSON.parse(readFileSync(new URL("../public/precon_sd03.json", import.meta.url), "utf8"));
 const counts = new Map();
@@ -27,7 +27,7 @@ try {
   const context = await browser.newContext({ locale: "en-US", viewport: { width: 1600, height: 1000 }, serviceWorkers: "block" });
   context.setDefaultTimeout(15000);
   await context.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-  await context.routeWebSocket(url => url.origin !== "ws://127.0.0.1:5177", socket => socket.close());
+  await context.routeWebSocket(url => url.origin !== origin.replace("http:","ws:"), socket => socket.close());
   await context.addInitScript(() => {
     localStorage.setItem("marvel_tcg_settings", JSON.stringify({ autoSaveDeck: true, confirmClearDeck: false }));
     // Never read or replace the host machine's clipboard.
@@ -45,7 +45,7 @@ try {
   const pool = page.locator(".hra-pool article.hra-print");
   const card = async no => {
     await filter.fill(no);
-    const result = pool.filter({ has: page.getByText(no, { exact: true }) });
+    const result = page.locator('[data-pool-print="'+no+'"] article.hra-print');
     await result.waitFor();
     return result;
   };
@@ -64,7 +64,7 @@ try {
       assert.equal(info[1], 240, archivedPrint.id + " should use the thumbnail");
       const entry = manifest.cards[archivedPrint.id];
       const meta = entry.localized?.en ? entry.localizedMetadata.en : entry;
-      assert.equal(meta.sourceHash ?? meta.contentHash, archivedPrint.archiveFace);
+      if(archivedPrint.archiveFace)assert.equal(meta.sourceHash ?? meta.contentHash, archivedPrint.archiveFace);
       const variants = entry.localized?.[language] ?? entry.variants;
       assert.equal(new URL(info[0]).pathname, manifest.basePath + "/" + variants.thumbWebp, archivedPrint.id + " must use its own face");
     }
@@ -75,6 +75,16 @@ try {
   await button("Save").waitFor();
   await page.waitForFunction(value => document.querySelector(".hra-cards-title input")?.value === value, title);
   assert.ok(await button("Save").isEnabled());
+
+  await filter.fill(hawkeye.name);
+  await page.locator('[data-pool-print="SD03-006"]').waitFor();
+  assert.equal(await pool.count(),1);
+  const product=page.getByRole("button",{name:"LP01",exact:true});
+  await product.click();
+  await page.locator('[data-pool-print="LP01-042"]').waitFor();
+  assert.equal(await pool.count(),1);
+  await product.locator("..").getByRole("button",{name:"All",exact:true}).click();
+  await page.locator('[data-pool-print="SD03-006"]').waitFor();
 
   // A reprint shares the exact-name cap. Swapping one copy preserves a legal deck.
   // Leave one slot open so the 50-card limit cannot mask a broken exact-name cap.
@@ -112,9 +122,15 @@ try {
   await variants.getByText(/Preview only/).waitFor();
   const preview = variants.locator('[data-ui-contract="hero-rush-card-variant-switcher"]');
   assert.equal(await preview.getAttribute("data-variant-index"), "1");
-  await page.locator(".hra-deck-list article").filter({ hasText: "SD03-001" }).getByText(/Preview only/).waitFor();
+  assert.equal(await page.locator(".hra-deck-list").getByText(/Preview only/).count(),0);
 
   await category("Rush Points").click();
+  await filter.fill("");
+  assert.equal(await pool.count(),6);
+  const lp=page.getByRole("button",{name:"LP01",exact:true});
+  await lp.click();
+  assert.equal(await pool.count(),0);
+  await lp.locator("..").getByRole("button",{name:"All",exact:true}).click();
   const rushTile = await card(rush.card_no);
   await face(rushTile, "en", rush);
   await rushTile.getByRole("button", { name: "Use ×9" }).click();
@@ -124,7 +140,7 @@ try {
   const entry = no => saved.main_deck.find(e => e.card_no === no);
   assert.equal(entry("SD03-006").count, 2);
   assert.equal(entry(hawkeye.card_no).count, 1);
-  assert.equal(entry("SD03-001").printId, "SD03-001-MR");
+  assert.equal(entry("SD03-001").printId, undefined);
   assert.deepEqual(saved.rush_deck, [{ card_no: rush.card_no, count: 9 }]);
   await button("Share").click();
   await page.waitForFunction(() => Boolean(window.testCopy));
@@ -138,7 +154,7 @@ try {
   const restored = async () => {
     await category("Characters").click();
     await card("SD03-001");
-    assert.equal(await preview.getAttribute("data-variant-index"), "1");
+    assert.equal(await preview.getAttribute("data-variant-index"), "0");
     await category("Rush Points").click();
     await card(rush.card_no);
     await rushTile.getByRole("button", { name: "Selected ×9" }).waitFor();

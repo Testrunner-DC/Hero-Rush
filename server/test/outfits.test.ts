@@ -49,7 +49,7 @@ it("fails closed for unknown art, insufficient balance, forged prices, owner, or
  }
  expect(()=>parseIntent({...buy("nova",100),owner:"b"})).toThrow();
  const empty=new RewardService(new InMemoryMatchStoreV2(),db,undefined,undefined,[],true);
- expect((await empty.sync("a")).shop?.catalog.some(p=>p.kind==="art")).toBe(false);
+ expect((await empty.sync("a")).shop?.catalog.some(p=>p.kind==="art"&&!p.tier?.startsWith("rush"))).toBe(false);
  await expect(empty.sync("a",undefined,0,buy(artList[0],200))).rejects.toThrow();
 });
 it("selects cross-set art without changing rule identity or revealing a hidden card",async()=>{
@@ -87,6 +87,31 @@ it("selects cross-set art without changing rule identity or revealing a hidden c
  expect(reveal.cards[0].definitionId).toBe("SD01-014-R");
  hand.hand.splice(hand.hand.indexOf(key),1);hand.field.vanguard.push(key);
  expect(publicBoardV2(project(1)).sides[0].vanguard[0][0]).toBe(id);
+});
+it("lists six Rush offers, charges by rarity and draws three unowned Rush prints independently",async()=>{
+ const service=make();
+ const initial=await service.sync("a");
+ const goods=initial.shop!.catalog.filter(p=>p.tier?.startsWith("rush"));
+ expect(goods.map(p=>p.price)).toEqual([80,80,80,80,120,120]);
+ const pack=(page:typeof initial)=>page.shop!.packs.find(p=>p.id==="rush-pack");
+ expect(pack(initial)).toMatchObject({count:3,price:180,left:138});
+ await expect(service.sync("a",undefined,0,buy(goods[4].id,80))).rejects.toThrow(ShopConflict);
+ const low=await service.sync("a",undefined,0,buy(goods[0].id,80));
+ const high=await service.sync("a",undefined,0,buy(goods[4].id,120,low.version,"high-order"));
+ const cmd=buy("rush-pack",180,high.version,"rush-order");
+ const result=await service.sync("a",undefined,0,cmd);
+ expect((await service.sync("a",undefined,0,cmd)).receipt).toEqual(result.receipt);
+ expect(result.balance).toBe(5620);
+ expect(pack(result)?.left).toBe(133);
+ expect(result.shop!.packs.find(p=>p.id==="art-pack")?.left).toBe(artList.length);
+ const owned=result.shop!.owned;
+ expect(new Set(owned).size).toBe(5);
+ for(const id of owned){
+   const card=db.cards.find(c=>c.id===id)!;
+   expect(card.card_type).toBe(2);
+   expect(card.package_short).not.toMatch(/^SD/);
+   expect(result.shop!.catalog.find(p=>p.id===id)?.numbers).toEqual([card.card_no]);
+ }
 });
 it("grants three distinct prints atomically, replays the receipt and never sells an incomplete pack",async()=>{
  const service=make();
@@ -143,7 +168,7 @@ it("rotates weekly, protects old unlocks and sees all 70 portraits in the draw",
  const prints=db.cards.filter(c=>c.card_type===1&&["MR","SEC"].includes(c.rarity_code)).map(c=>c.id);
  const service=new RewardService(new InMemoryMatchStoreV2(),db,undefined,()=>at,prints,true);
  const v=await service.sync("a");
- expect(v.shop?.packs[1].tiers).toEqual({standard:50,premium:20});
+ expect(v.shop?.packs.find(p=>p.id==="avatar-draw")?.tiers).toEqual({standard:50,premium:20});
  const direct=v.shop!.catalog.find(p=>p.tier==="premium")!;
  const r=await service.sync("a",undefined,0,buy(direct.id,120));
  const draw=await service.sync("a",undefined,0,buy("avatar-draw",200,r.version,"random-avatar"));
@@ -154,7 +179,7 @@ it("rotates weekly, protects old unlocks and sees all 70 portraits in the draw",
  for(let i=0;i<9;i++){
    const page=await service.sync("a");
    const goods=page.shop!.catalog.filter(p=>p.tier&&page.shop!.offers.includes(p.id));
-   expect(goods.map(p=>p.tier)).toEqual(["MR","MR","MR","MR","SEC","SEC","standard","standard","premium"]);
+   expect(goods.map(p=>p.tier)).toEqual(["MR","MR","MR","MR","SEC","SEC","standard","standard","premium","rushLow","rushLow","rushLow","rushLow","rushHigh","rushHigh"]);
    expect(new Set(goods.slice(0,6).map(p=>p.set)).size).toBeGreaterThanOrEqual(2);
    expect(goods.some(p=>recent.flat().includes(p.id))).toBe(false);
    expect(page.shop!.catalog.some(p=>p.id===direct.id)).toBe(true);

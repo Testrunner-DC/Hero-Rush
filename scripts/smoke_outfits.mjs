@@ -23,11 +23,18 @@ try{
  await p.locator("[data-product]").first().waitFor();
  const shelves=p.locator("[data-shelf]");
  assert.equal(await shelves.count(),3);
- for(const [kind,count] of [["art",7],["avatar",4],["pair",2]]){
+ for(const [kind,count] of [["art",14],["avatar",4],["pair",2]]){
    const goods=p.locator('[data-shelf="'+kind+'"] [data-product]');
    assert.equal(await goods.count(),count);
-   if(kind!=="pair")assert.ok(await goods.evaluateAll(list=>list.every(el=>el.getBoundingClientRect().bottom<=innerHeight)));
+   if(kind==="art")assert.ok(await goods.evaluateAll(list=>list.every(el=>el.getBoundingClientRect().bottom<=innerHeight)));
  }
+ const row=p.locator('[data-shelf="art"] [data-row="rush"]');
+ const weekly=await row.locator("[data-product]").evaluateAll(nodes=>nodes.map(n=>({id:n.dataset.product,price:n.querySelector(".rq-ticket").textContent.trim(),y:n.getBoundingClientRect().bottom})));
+ assert.deepEqual(weekly.map(x=>x.price),["80","80","80","80","120","120","180"]);
+ assert.equal(weekly[6].id,"rush-pack");
+ assert.equal(new Set(weekly.map(x=>x.y)).size,1);
+ await row.getByText("随机冲击包",{exact:true}).waitFor();
+ const directRush=weekly[4].id;
  const [featured,random]=await p.locator('[data-shelf="pair"] [data-product]').evaluateAll(goods=>goods.map(item=>item.dataset.product));
  assert.match(featured,/^poster-\d{2}$/);
  assert.equal(random,"back-draw");
@@ -40,6 +47,7 @@ try{
  const face=await p.locator('[data-product^="portrait-"]').first().getAttribute("data-product");
  await p.evaluate(()=>Promise.all([...document.images].map(i=>i.decode().catch(()=>{}))));
  await mkdir(".tmp",{recursive:true});
+ await p.mouse.move(1,1);
  await p.screenshot({path:".tmp/weekly-shop.png"});
  console.log(await p.locator("[data-product]").evaluateAll(items=>items.map(el=>el.dataset.product)));
  const dialog=p.getByRole("dialog");
@@ -65,9 +73,10 @@ try{
    await el.getByText("已装备").waitFor();
  };
  await buy(art);
+ await buy(directRush);
  await buy(face,"使用");
  await buy(featured,"整套 使用");
- for(const [id,count] of [["art-pack",3],["avatar-draw",1],["back-draw",1]]){
+ for(const [id,count] of [["art-pack",3],["rush-pack",3],["avatar-draw",1],["back-draw",1]]){
    await p.locator('[data-product="'+id+'"]').click();
    await dialog.getByRole("button",{name:/兑换并开启/}).click();
    const scene=dialog.locator(".rq-scene");
@@ -116,7 +125,15 @@ try{
  await p.locator(`[data-product="${face}"]`).click();
  await dialog.getByRole("button",{name:"使用",exact:true}).click();
  await loadout.locator('img[src$="/'+face+'.jpg"]').waitFor();
+ await p.locator('[data-product="'+directRush+'"]').click();
+ await dialog.getByRole("link",{name:"前往组卡器选图"}).click();
+ const selected=p.locator('[data-pool-print$=":'+directRush+'"]');
+ await selected.getByRole("button",{name:/设为冲击卡/}).click();
+ await selected.getByRole("button",{name:/已选 ×9/}).waitFor();
+ assert.equal(await p.locator("[data-pool-print]").count(),10);
+ await p.goto(origin+"/rewards?tab=store");
  await click("积分明细");
+ await p.getByText("兑换 · 随机冲击包",{exact:true}).waitFor();
  await p.getByText("兑换 · "+featuredName,{exact:true}).waitFor();
  await p.goto(origin+"/battle");
  if(!await p.getByRole("button",{name:"自由练习",exact:true}).count())await click("好友房");

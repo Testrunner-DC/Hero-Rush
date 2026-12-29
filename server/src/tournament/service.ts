@@ -22,7 +22,7 @@ export class TournamentService{
  private feed=new DelayFeed();
  constructor(private port:MatchPersistencePortV2,private rooms:Pick<MatchCoordinatorV2,"getMatch"|"isClosedTable">,
   private catalog:CardDatabase,private canWatch:()=>boolean){}
- async handle(a:Actor,b:Intent,premium=false){
+ async handle(a:Actor,b:Intent,premium=false,owned?:readonly string[]){
   const store=this.port.tournaments;
   const docs=await store.list();
   const list=()=>({me:a.id,events:docs.map(d=>eventView(d,a))});
@@ -40,7 +40,7 @@ export class TournamentService{
   const input:Parameters<typeof update>[3]={};
   if(b.action==="join"){
    requireEvent(Array.isArray(b.deck)&&Array.isArray(b.rushDeck));
-   const deck=validateDeckSelectionV2({deck:b.deck,rushDeck:b.rushDeck},this.catalog,true,premium);
+   const deck=validateDeckSelectionV2({deck:b.deck,rushDeck:b.rushDeck},this.catalog,true,premium,owned);
    if("error" in deck)requireEvent(false,deck.error);
    input.deck=deck;
   }

@@ -4,7 +4,7 @@ export interface Task{
  id:string;title:string;lane:"day"|"campaign"|"tactics"|"explore";slot:string;
  current:number;goal:number;points:number;done:boolean;
 }
-export interface Product{tier?:"MR"|"SEC"|"standard"|"premium"|"exclusive";set?:string;id:string;kind:"art"|"avatar"|"pair";price:number;numbers:string[];names?:{en:string;zh:string;th:string}}
+export interface Product{tier?:"MR"|"SEC"|"standard"|"premium"|"exclusive"|"rushLow"|"rushHigh";set?:string;id:string;kind:"art"|"avatar"|"pair";price:number;numbers:string[];names?:{en:string;zh:string;th:string}}
 export interface Pack{id:string;kind:Product["kind"];count:number;price:number;left:number;tiers:Record<string,number>}
 export interface Wardrobe{
  offers?:string[];packs?:Pack[];

@@ -1,4 +1,4 @@
-import type {CardDatabase} from "@hero-rush/game-core";
+import {isStarterRush,type CardDatabase} from "@hero-rush/game-core";
 import {equippedAvatarId} from "@hero-rush/protocol";
 import {identity} from "./identity.js";
 import type {Wallet,Entry} from "./store.js";
@@ -10,6 +10,7 @@ import {randomInt} from "node:crypto";
 import {season,launched,weekIndex,type Offer} from "./rotation.js";
 const draws=[
  {id:"art-pack",kind:"art",count:3,price:draftPrices.pack},
+ {id:"rush-pack",kind:"art",count:3,price:draftPrices.rushPack},
  {id:"avatar-draw",kind:"avatar",count:1,price:draftPrices.randomAvatar},
  {id:"back-draw",kind:"pair",count:1,price:draftPrices.randomBack},
 ] as const;
@@ -55,20 +56,27 @@ export class Shop{
      const numbers=[...new Set(db.cards.filter(c=>identity(c)===identity(face)&&c.card_type===face.card_type).map(c=>c.card_no))];
      this.catalog.push({id,kind:"art",price:tier==="SEC"?draftPrices.SEC:draftPrices.MR,numbers,tier,set:face.package_short});
    }
+   for(const card of db.cards){
+     if(card.card_type!==2||isStarterRush(card))continue;
+     const tier=card.rarity>=10?"rushHigh":"rushLow";
+     this.catalog.push({id:card.id,kind:"art",price:draftPrices[tier],tier,set:card.package_short,numbers:[card.card_no]});
+   }
    this.rotate=season(this.catalog);
  }
  private offers(now:number){
    return [...this.rotate(now),this.pairs[weekIndex(now)%this.pairs.length].id];
  }
- private pool(w:Wallet,kind:Kind,now:number){
-   return this.catalog.filter(p=>p.kind===kind&&!w.inventory?.owned[p.id]&&(kind==="pair"||launched(p,now)));
+ private pool(w:Wallet,draw:typeof draws[number],now:number){
+   return this.catalog.filter(p=>p.kind===draw.kind&&!w.inventory?.owned[p.id]
+     &&(draw.id==="rush-pack")===(p.tier==="rushLow"||p.tier==="rushHigh")
+     &&(draw.kind==="pair"||launched(p,now)));
  }
  view(w:Wallet,now:number){
    const s=w.inventory;
    const offers=this.offers(now);
    const catalog=offers.map(id=>this.catalog.find(p=>p.id===id)!).concat(this.catalog.filter(p=>s?.owned[p.id]&&!offers.includes(p.id)));
    const packs=draws.map(d=>{
-     const pool=this.pool(w,d.kind,now);
+     const pool=this.pool(w,d,now);
      const tiers:Record<string,number>={};
      for(const p of pool)if(p.tier)tiers[p.tier]=(tiers[p.tier]??0)+1;
      return {...d,left:pool.length,tiers};
@@ -91,7 +99,7 @@ export class Shop{
      assert(w.version===version&&w.balance>=price);
      const rewards:string[]=[];
      if(draw){
-       const pool=this.pool(w,draw.kind,at);
+       const pool=this.pool(w,draw,at);
        assert(pool.length>=draw.count);
        while(rewards.length<draw.count)rewards.push(pool.splice(randomInt(pool.length),1)[0].id);
        (s.draws??={})["order:"+intent.requestId]=id;

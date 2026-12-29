@@ -2,7 +2,7 @@ import type {MatchFactV2} from "../facts/matchFactsV2.js";
 import {pool,type Catalog,type Play,type Quest} from "./pool.js";
 
 // Pure calculation shared by the shadow service and the offline simulator.
-export const draftPrices = {standard:80,premium:120,randomAvatar:200,pack:600,backPair:1200,randomBack:1800,MR:200,SEC:400} as const;
+export const draftPrices = {standard:80,premium:120,randomAvatar:200,pack:600,rushPack:180,rushLow:80,rushHigh:120,backPair:1200,randomBack:1800,MR:200,SEC:400} as const;
 
 const dayMs=86400000;
 const offset=8*3600000;

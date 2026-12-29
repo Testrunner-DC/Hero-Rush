@@ -1,4 +1,4 @@
-import { validateDeckCardPoolV2, type CardDatabase } from "@hero-rush/game-core";
+import { canUseRush, isStarterRush, validateDeckCardPoolV2, type CardDatabase } from "@hero-rush/game-core";
 import type { DeckSelection } from "@hero-rush/protocol";
 
 export type ValidatedDeckV2 = { wardrobeKey?:string; deckArt?:string[]; deck: string[]; rushDeck: string[] };
@@ -9,6 +9,7 @@ export function validateDeckSelectionV2(
   catalog: CardDatabase,
   enforceCardPool: boolean,
   premium=false,
+  owned: readonly string[] = [],
 ): DeckValidationResultV2 {
   if (!selection.deck || !selection.rushDeck) {
     return { error: "V2 当前要求客户端提交已锁定的 50+9 卡组快照" };
@@ -51,5 +52,8 @@ export function validateDeckSelectionV2(
     }
   }
   const allowed = (id:string) => premium?id:lowest.get(cards.get(id)!.card_no)!.id;
-  return { ...(selection.deckArt&&{deckArt:selection.deckArt}), ...(selection.wardrobeKey&&{wardrobeKey:selection.wardrobeKey}), deck: selection.deck.map(allowed), rushDeck: selection.rushDeck.map(allowed) };
+  const fallback = catalog.cards.find(isStarterRush);
+  const rushDeck = rushDefinitions.map(card => canUseRush(card!, premium, owned) ? card!.id : fallback?.id);
+  if (rushDeck.some(id => !id)) return { error: "服务器目录缺少预组冲击卡" };
+  return { ...(selection.deckArt&&{deckArt:selection.deckArt}), ...(selection.wardrobeKey&&{wardrobeKey:selection.wardrobeKey}), deck: selection.deck.map(allowed), rushDeck: rushDeck as string[] };
 }

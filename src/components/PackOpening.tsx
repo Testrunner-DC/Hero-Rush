@@ -5,7 +5,7 @@ import {useLocale} from "../i18n/locale";
 import type {Product} from "../transport/http/rewards";
 import "./PackOpening.css";
 
-export const wrapper=(id:string)=>"/assets/outfits/"+(id==="art-pack"?"foil":id==="back-draw"?"back-draw":"capsule")+".webp";
+export const wrapper=(id:string)=>"/assets/outfits/"+(id==="rush-pack"?"rush-pack":id==="art-pack"?"foil":id==="back-draw"?"back-draw":"capsule")+".webp";
 
 type Prize={id:string;tier:Product["tier"];label:string;name:string;face:ReactNode};
 const duration={standard:1350,MR:1750,premium:1950,SEC:2300,exclusive:2600};
@@ -22,9 +22,9 @@ export function PackOpening({id,title,items,close,children}:{
  const [step,advance]=useState(motion?-2:items.length);
  const done=step>=items.length||!motion;
  const item=items[step];
- const tier=item?.tier;
+ const tier=item?.tier==="rushHigh"?"SEC":item?.tier==="rushLow"?"standard":item?.tier;
  const time=item?duration[tier??"standard"]:1050;
- const art=id==="art-pack";
+ const art=(id==="art-pack"||id==="rush-pack");
  const pair=id==="back-draw";
  useEffect(()=>{
    const d=screen.current!;

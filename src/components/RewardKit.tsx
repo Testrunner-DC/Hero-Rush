@@ -45,6 +45,6 @@ export function RewardDialog({title,close,children}:{title:string;close:()=>void
  </dialog>;
 }
 export function outfitNames(t:Translate):Record<string,string>{
- return {"art-pack":t("Art pack","随机异画包","ซองภาพพิเศษ"),"avatar-draw":t("Random avatar","随机头像","สุ่มอวตาร"),"back-draw":t("Random card backs","随机卡背","สุ่มหลังการ์ด"),nova:t("Nova","新星","โนวา"),prism:t("Prism","棱镜","ปริซึม"),bolt:t("Bolt","闪电","สายฟ้า"),
+ return {"rush-pack":t("Rush pack","随机冲击包","ซองการ์ดรัช"),"art-pack":t("Art pack","随机异画包","ซองภาพพิเศษ"),"avatar-draw":t("Random avatar","随机头像","สุ่มอวตาร"),"back-draw":t("Random card backs","随机卡背","สุ่มหลังการ์ด"),nova:t("Nova","新星","โนวา"),prism:t("Prism","棱镜","ปริซึม"),bolt:t("Bolt","闪电","สายฟ้า"),
  orbit:t("Orbit","轨道","วงโคจร")};
 }

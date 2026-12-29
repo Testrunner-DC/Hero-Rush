@@ -63,6 +63,27 @@ try{
   await assert.rejects(settleSleeve({...sleeveLine,delta:-1200}),/invalid order/);
   await assert.rejects(settleSleeve({...sleeveLine,rewards:[prizes[0]]}),/invalid order/);
   assert.equal(await settleSleeve(sleeveLine),true);
+  const cards=JSON.parse(await readFile(new URL("../public/cards.json",import.meta.url),"utf8")).cards;
+  await db.exec("reset role");
+  const prices=(await db.query("select id, reward_rush_price_v2(id) price from unnest($1::text[]) id",[cards.map(c=>c.id)])).rows;
+  for(const [i,c] of cards.entries())assert.equal(prices[i].price,
+    c.card_type===2&&!c.package_short.startsWith("SD")?(c.rarity>=10?120:80):null,c.id);
+  await db.exec("set role service_role");
+  const rush=uuid(),wins=["BP01-121-SEC","LP01-073-C","EB01-003-ER"];
+  const rushWallet={...sleeveWallet,version:11,balance:90,inventory:{
+    owned:{...sleeveWallet.inventory.owned,...Object.fromEntries(wins.map(id=>[id,rush]))},
+    draws:{...sleeveWallet.inventory.draws,["order:"+rush]:"rush-pack"}}};
+  const settleRush=(rewards,delta=-180)=>one("select settle_reward_shadow_v2($1,$2,$3::jsonb) as value",
+    [actor,rushWallet,JSON.stringify([{id:"rush-pack",slot:"purchase",order:rush,rewards,delta,balance:90}])]);
+  await assert.rejects(settleRush(wins,-80),/invalid order/);
+  await assert.rejects(settleRush([wins[0],wins[0],wins[1]]),/invalid order/);
+  assert.equal(await settleRush(wins),true);
+  const direct=uuid(),id="BP01-122-U";
+  const directWallet={...rushWallet,version:12,balance:10,inventory:{...rushWallet.inventory,owned:{...rushWallet.inventory.owned,[id]:direct}}};
+  const pay=delta=>one("select settle_reward_shadow_v2($1,$2,$3::jsonb) as value",
+    [actor,directWallet,JSON.stringify([{id,slot:"purchase",order:direct,delta,balance:10}])]);
+  await assert.rejects(pay(-40),/invalid order/);
+  assert.equal(await pay(-80),true);
   const today=Date.parse("2026-12-28T00:00:00+08:00"),tomorrow=today+86400000;
   const login=(version,lastLoginDay,balance,lines)=>one("select settle_reward_shadow_v2($1,$2,$3::jsonb) as value",
     [other,{schema:1,version,balance,earned:balance,enrolled:today,items:[],lastLoginDay},JSON.stringify(lines)]);

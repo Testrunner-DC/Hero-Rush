@@ -1,3 +1,5 @@
+import {builderPool} from "../features/decks/builderPool";
+import {DEFAULT_FILTERS} from "../features/cards/cardFilters";
 import { getLocalDecks, saveDeckToLocal } from "../features/decks/localDecks";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -27,6 +29,33 @@ const preference: Deck = {
 
 describe("deck artwork and print entitlements", () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it("shows one early base print, independent editions and owned artwork, and restores reprints by product",()=>{
+    const id="BP01-018-MR";
+    const shop={owned:[id],catalog:[{id,kind:"art" as const,price:200,numbers:["BP01-018","LP01-014","SD01-014"]}],equipped:{},decks:{}};
+    const groups=(filterPackage="all")=>builderPool(db.cards,{...DEFAULT_FILTERS,filterType:1,filterPackage},"zh",c=>({name:c.name,effect:"",englishEffect:""}),{shop,canUsePremiumVariants:false});
+    const all=groups();
+    const iron=all.filter(g=>g.lowest.name===canonical.get("SD01-014")!.name);
+    expect(iron.map(g=>g.lowest.id)).toEqual(["BP01-018-R",id]);
+    expect(iron[0].numbers.sort()).toEqual(["BP01-018","LP01-014","SD01-014"]);
+    expect(all.some(g=>g.cardNo==="SD03-006")).toBe(true);
+    expect(all.some(g=>g.cardNo==="LP01-042")).toBe(false);
+    expect(all.some(g=>g.cardNo==="EB01-013")).toBe(true);
+    expect(all.some(g=>g.cardNo==="CB01-005")).toBe(true);
+    expect(groups("LP01").some(g=>g.cardNo==="LP01-042")).toBe(true);
+    expect(groups("LP01").every(g=>g.lowest.package_short==="LP01")).toBe(true);
+  });
+
+  it("offers six starter Rush prints, honors individual purchases and checks exact print access in battle",()=>{
+    const pool=(owned:string[],filterPackage="all")=>builderPool(db.cards,{...DEFAULT_FILTERS,filterType:2,filterPackage},"zh",c=>({name:c.name,effect:"",englishEffect:""}),
+      {shop:{owned,catalog:[],equipped:{},decks:{}},canUsePremiumVariants:false}).map(g=>g.lowest.id);
+    expect(pool([]).sort()).toEqual(["SD01-019-U","SD02-019-U","SD03-019-U","SD04-019-U","SD05-019-C","SD06-019-C"]);
+    expect(pool([],"BP01")).toEqual([]);
+    expect(pool([rush.id,"BP01-121-U"],"BP01").sort()).toEqual([rush.id,"BP01-121-U"]);
+    const play=(owned:string[])=>localBattleDecksV2(db,canonical,[preference],{shop:{owned,catalog:[],equipped:{},decks:{}},canUsePremiumVariants:false})[0].rushDeck;
+    expect(play([rush.id])).toEqual(Array(9).fill(rush.id));
+    expect(play(["BP01-121-U"])).toEqual(Array(9).fill("SD01-019-U"));
+  });
 
   it("keeps default codes unchanged and preserves mixed-language titles, main and Rush choices", () => {
     const old = { ...starter, name: "Plain", main_deck: [{ card_no: "SD01-001", count: 1 }] };
@@ -63,7 +92,7 @@ describe("deck artwork and print entitlements", () => {
     expect(normal.problem).toBeUndefined();
     expect(normal.mainDeck).toContain(ordinary.id);
     expect(normal.mainDeck).not.toContain(alternate.id);
-    expect(normal.rushDeck).toEqual(Array(9).fill(canonical.get(rush.card_no)!.id));
+    expect(normal.rushDeck).toEqual(Array(9).fill("SD01-019-U"));
     expect(allowed.mainDeck).toContain(alternate.id);
     const mixed={...starter,main_deck:starter.main_deck.flatMap(e=>e.card_no===ordinary.card_no
       ?[{...e,count:1},{...e,count:1,printId:alternate.id}]:[{...e,count:e.card_no==="SD01-002"?1:e.count}])};

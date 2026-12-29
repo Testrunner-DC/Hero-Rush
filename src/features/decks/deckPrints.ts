@@ -1,4 +1,5 @@
 import type { Card, CardDatabase, DeckEntry } from "@hero-rush/game-core/card";
+import {canUseRush,isStarterRush} from "@hero-rush/game-core/client";
 import {artKey} from "../../utils/outfit";
 import { detailVariants, deckEligibleVariant, ORDINARY_CARD_VARIANT_ACCESS, type CardVariantAccess } from "../../utils/cardVariants";
 
@@ -17,16 +18,29 @@ export function previewPrint(db: CardDatabase, canonical: Card, entry?: DeckPrin
   return detailVariants(db, canonical).find(card => card.id === entry.printId && card.card_type === canonical.card_type) ?? canonical;
 }
 
+export function eligibleRush(db:CardDatabase, base:Card, entry?:DeckPrintEntry, access:CardVariantAccess=ORDINARY_CARD_VARIANT_ACCESS) {
+  const face=previewPrint(db,base,entry);
+  return canUseRush(face,access.canUsePremiumVariants,access.shop?.owned) ? face : db.cards.find(isStarterRush);
+}
+
 // Battle and exports must never treat a saved preference as an entitlement.
 // Resolve against the current catalog, even for locally edited or shared codes.
 export function eligibleDeckMap(db: CardDatabase, cardMap: Map<string, Card>, entries: readonly DeckPrintEntry[],
   access: CardVariantAccess = ORDINARY_CARD_VARIANT_ACCESS): Map<string, Card> {
-  if (!access.canUsePremiumVariants) return cardMap;
   let result = cardMap;
   for (const entry of entries) {
-    if (!entry?.printId) continue;
+    if (!entry) continue;
     const canonical = cardMap.get(entry.card_no);
     if (!canonical) continue;
+    if (canonical.card_type === 2) {
+      const face=eligibleRush(db,canonical,entry,access);
+      if (face && face!==canonical) {
+        if (result===cardMap) result=new Map(cardMap);
+        result.set(artKey(entry.card_no,entry.printId),face);
+      }
+      continue;
+    }
+    if (!entry.printId || !access.canUsePremiumVariants) continue;
     const variants = detailVariants(db, canonical);
     const requested = variants.find(card => card.id === entry.printId && card.card_type === canonical.card_type);
     if (!requested) continue;

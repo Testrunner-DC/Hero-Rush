@@ -1,7 +1,7 @@
 import {createHash} from "node:crypto";
 import {periodOf} from "./preview.js";
 
-export type Tier="MR"|"SEC"|"standard"|"premium"|"exclusive";
+export type Tier="MR"|"SEC"|"standard"|"premium"|"exclusive"|"rushLow"|"rushHigh";
 export type Offer={id:string;tier?:Tier;set?:string};
 const week=7*86400000;
 const base=periodOf(Date.parse("2026-12-28T00:00:00+08:00")).weekStart;
@@ -29,7 +29,7 @@ export function season(items:Offer[],dates=launches){
  function build(at:number){
    const result:string[]=[];
    const used=new Set<string>(),prints=new Set<string>();
-   for(const [tier,limit] of [["MR",4],["SEC",2],["standard",2],["premium",1]] as const){
+   for(const [tier,limit] of [["MR",4],["SEC",2],["standard",2],["premium",1],["rushLow",4],["rushHigh",2]] as const){
      const pool=rows.filter(p=>p.tier===tier&&p.start<=at);
      for(let n=0;n<limit&&pool.length;n++){
        const score=(p:typeof pool[number])=>{
@@ -45,7 +45,7 @@ export function season(items:Offer[],dates=launches){
        result.push(p.id);
        used.add(p.set!);prints.add(p.id.replace(/-(MR|SEC)$/,""));last.set(p.id,at);
      }
-     if(tier==="SEC")used.clear();
+     if(tier==="SEC"||tier==="premium"){used.clear();prints.clear();}
    }
    cache.set(at,result);
  }

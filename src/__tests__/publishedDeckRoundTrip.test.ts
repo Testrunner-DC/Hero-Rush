@@ -36,7 +36,7 @@ it("preserves both sections through publish, public copy, sharing and server adm
     expect(getLocalDecks()[0]).toMatchObject({main_deck:deck.main_deck,rush_deck:rush});
   } finally { vi.unstubAllGlobals(); }
   const [actual]=localBattleDecksV2(db,map,[imported]);
-  expect(actual.rushDeck).toEqual([...Array(6).fill(map.get("BP01-121")!.id),...Array(3).fill("SD03-019-U")]);
+  expect(actual.rushDeck).toEqual([...Array(6).fill("SD01-019-U"),...Array(3).fill("SD03-019-U")]);
   const requested={deck:actual.mainDeck,rushDeck:["BP01-121-SEC",...actual.rushDeck.slice(1)]};
   expect(validateDeckSelectionV2(requested,db,true)).toEqual({deck:actual.mainDeck,rushDeck:actual.rushDeck});
   expect(validateDeckSelectionV2(requested,db,true,true)).toEqual(requested);

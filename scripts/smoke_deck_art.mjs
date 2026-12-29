@@ -4,7 +4,7 @@ import {createRequire} from "node:module";
 import {loadEnv} from "vite";
 const [pw,chrome]=process.argv.slice(2);
 const {chromium}=createRequire(import.meta.url)(pw??"playwright");
-const origin="http://127.0.0.1:5177";
+const origin="http://127.0.0.1:"+Number(process.env.HRA_PREVIEW_PORT??5177);
 for(const e of [loadEnv("development",process.cwd()),process.env]){
  if(Object.keys(e).some(k=>k.includes("SUPABASE")&&e[k]))throw Error("Requires local preview without database credentials");
 }

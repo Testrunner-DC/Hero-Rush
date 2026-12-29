@@ -57,7 +57,7 @@ export class MatchCoordinatorV2 {
   private readonly privateRooms: FriendRooms;
   private readonly rematches = new PrivateRematchesV2(
     (ws, message) => this.send(ws, message),
-    (selection,session) => this.resolveDeck(selection,session.premium),
+    (selection,session) => this.resolveDeck(selection,session),
     (first, second, previous) => this.startMatch(first, second, "private", previous),
   );
   private readonly matches = new Map<string, MatchRoomV2>();
@@ -88,7 +88,7 @@ export class MatchCoordinatorV2 {
     this.disconnectGraceMs = options.disconnectGraceMs ?? 90_000;
     this.onOperationalEvent = options.onOperationalEvent;
     this.receiverPolicy = options.receiverPolicy ?? new ReceiverAccessPolicyV2();
-    this.privateRooms = new FriendRooms((ws,msg)=>this.send(ws,msg), (deck,session)=>this.resolveDeck(deck,session.premium),
+    this.privateRooms = new FriendRooms((ws,msg)=>this.send(ws,msg), (deck,session)=>this.resolveDeck(deck,session),
       session=>this.removeWaiting(session), (a,b,settings,code)=>this.startMatch(a,b,"private",undefined,settings,code),
       ()=>this.receiverPolicy.publicEnabled, code=>this.codes.has(code), this.disconnectGraceMs);
   }
@@ -287,7 +287,7 @@ export class MatchCoordinatorV2 {
     message: Extract<ClientMessageV2, { type: "QUEUE_JOIN_V2" }>,
   ): void {
     const deck = message.mode === "ranked"
-      ? validateDeckSelectionV2(message.deckSelection, this.catalog, true,session.premium) : this.resolveDeck(message.deckSelection,session.premium);
+      ? validateDeckSelectionV2(message.deckSelection, this.catalog, true,session.premium,session.wardrobe?.owned) : this.resolveDeck(message.deckSelection,session);
     if ("error" in deck) {
       this.error(session.ws, "INVALID_DECK", deck.error, message.requestId);
       return;
@@ -381,7 +381,7 @@ export class MatchCoordinatorV2 {
     // A grant may have been revoked since this queue or friend room was joined.
     for(const entry of [first,second]){
       if(entry.session.premium)continue;
-      const checked=this.resolveDeck({deck:entry.deck,rushDeck:entry.rushDeck},false);
+      const checked=this.resolveDeck({deck:entry.deck,rushDeck:entry.rushDeck},entry.session);
       if("error" in checked){
         for(const pending of [first,second])this.error(pending.session.ws,"INVALID_DECK",checked.error);
         return;
@@ -455,8 +455,8 @@ export class MatchCoordinatorV2 {
       this.error(session.ws, "HELLO_REQUIRED", "需要先完成 V2 握手", message.requestId);
       return;
     }
-    const first = this.resolveDeck(message.players[0].deckSelection,session.premium);
-    const second = this.resolveDeck(message.players[1].deckSelection,session.premium);
+    const first = this.resolveDeck(message.players[0].deckSelection,session);
+    const second = this.resolveDeck(message.players[1].deckSelection,session);
     if ("error" in first || "error" in second) {
       this.error(
         session.ws,
@@ -611,12 +611,12 @@ export class MatchCoordinatorV2 {
     this.matchGenerations.delete(matchId);
   }
 
-  private resolveDeck(selection: DeckSelection,premium=false): { deck: string[]; rushDeck: string[]; deckArt?:string[]; wardrobeKey?:string } | { error: string } {
+  private resolveDeck(selection: DeckSelection,session: ClientSession): { deck: string[]; rushDeck: string[]; deckArt?:string[]; wardrobeKey?:string } | { error: string } {
     return validateDeckSelectionV2(
       selection,
       this.catalog,
       process.env.BATTLE_V2_ENFORCE_CARD_POOL === "true",
-      premium,
+      session.premium, session.wardrobe?.owned,
     );
   }
 

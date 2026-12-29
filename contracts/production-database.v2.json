@@ -15,7 +15,8 @@
     "014_print_access.sql",
     "015_social_v2.sql",
     "016_tournament.sql",
-    "017_reward_shadow.sql"
+    "017_reward_shadow.sql",
+    "018_rush_prints.sql"
   ],
   "tables": [
     "reward_shadow_v2",
