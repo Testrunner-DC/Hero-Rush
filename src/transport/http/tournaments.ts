@@ -1,5 +1,4 @@
 import type {PublicBoardV2,TournamentNotice} from "@hero-rush/protocol";
-import {accessRequest} from "./adminApi";
 import {battleV2HttpOrigin} from "./battleV2Http";
 export type Competition={
  id:string;version:number;title:string;format:"swiss"|"knockout";round:number;limit:number;phase:"open"|"playing"|"closed";broadcast:boolean;
@@ -10,7 +9,10 @@ export type Competition={
 };
 export type Result={me:string;events:Competition[];frame?:{at:number;board:PublicBoardV2;cast:string}|null};
 export async function eventsRequest(body:object,token?:string):Promise<Result>{
- if(!token)return accessRequest<Result>("tournaments",body);
+ if(!token){
+  const {accessRequest}=await import("./adminApi");
+  return accessRequest<Result>("tournaments",body);
+ }
  return playerRequest<Result>(body,token);
 }
 export function tournamentNotices(token:string,read?:string[]){

@@ -29,7 +29,7 @@ export interface DeckStats {
   allValid: boolean;
 }
 
-interface DeckWorkspaceValue {
+export interface DeckWorkspaceValue {
   deckName: string;
   setDeckName: (name: string) => void;
   mainDeck: DeckEntry[];
@@ -63,7 +63,7 @@ function initialDraft() {
   }
 }
 
-export function DeckWorkspaceProvider({ children }: { children: ReactNode }) {
+export default function DeckWorkspaceProvider({ children }: { children: (value: DeckWorkspaceValue) => ReactNode }) {
   const navigate = useNavigate();
   const { db, cardMap } = useCardCatalog();
   const { t } = useLocale();
@@ -220,7 +220,7 @@ export function DeckWorkspaceProvider({ children }: { children: ReactNode }) {
     },
   }), [loadDeck, importDeck, writeLibrary, addToDeck, selectPrint, deckName, mainDeck, rushDeck, navigate, newDeckFromPlaza, persistDeck, removeFromDeck, savedDecks, stats, t]);
 
-  return <DeckWorkspaceContext.Provider value={value}>{children}</DeckWorkspaceContext.Provider>;
+  return <DeckWorkspaceContext.Provider value={value}>{children(value)}</DeckWorkspaceContext.Provider>;
 }
 
 export function useDeckWorkspace(): DeckWorkspaceValue {

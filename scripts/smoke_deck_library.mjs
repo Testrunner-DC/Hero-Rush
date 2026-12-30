@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // One local Vite preview. Replace account and cloud endpoints with isolated fixtures.
+import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -8,7 +9,10 @@ const [playwrightPath = process.env.PLAYWRIGHT_PATH, executablePath = process.en
 const { chromium } = createRequire(import.meta.url)(playwrightPath ? resolve(playwrightPath) : "playwright");
 const origin = "http://127.0.0.1:5177";
 const browser = await chromium.launch({ headless: true, executablePath });
-const deck = { name: "Twin", main_deck: [{ card_no: "SD01-001", count: 2 }], rush_deck: [{ card_no: "SD01-019", count: 9 }], created_at: "2026-01-01" };
+const {cards} = JSON.parse(await readFile(new URL("../public/precon_sd01.json", import.meta.url), "utf8"));
+const main = Object.entries(Object.groupBy(cards, id => id.slice(0, 8))).map(([card_no, copies]) => ({card_no, count: copies.length}));
+assert.equal(cards.length, 50);
+const deck = { name: "Twin", main_deck: main, rush_deck: [{ card_no: "SD01-019", count: 9 }], created_at: "2026-01-01" };
 const cloudId = "54ce7c44-a822-4b40-ac95-cad0ce1550f0";
 try {
   for (const [locale, width, height] of [["en", 1440, 900], ["zh", 390, 844], ["th", 844, 390]]) {
@@ -190,7 +194,7 @@ try {
     assert.deepEqual(first, second, "unchanged retries must use the same command id");
     assert.equal(first.p_scope, "decks:fixture");
     assert.equal(first.p_kind, "deck.create");
-    assert.deepEqual(JSON.parse(first.p_payload.cardsJson), deck.main_deck);
+    assert.deepEqual(JSON.parse(first.p_payload.cardsJson), [...deck.main_deck, ...deck.rush_deck]);
     await page.evaluate(() => window.finish(true));
     await form.waitFor({ state: "detached" });
     assert.deepEqual(await stored(), [deck]);
