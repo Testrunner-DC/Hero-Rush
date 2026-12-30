@@ -18,7 +18,7 @@ export default function TutorialDuel() {
     outcome.tied && !outcome.protectedByQuickAttack ? t("Tie · both retire","相杀，双方撤退","เสมอ ทั้งคู่ออกจากสนาม") :
     outcome.won || outcome.protectedByQuickAttack ? t("Defender retires","防守方撤退","ฝ่ายรับออกจากสนาม") :
     t("Attacker retires","攻击方撤退","ฝ่ายโจมตีออกจากสนาม");
-  return <div className="hra-guide-diagram hra-duel">
+  return <div className="hra-guide-diagram">
     <div className="hra-duel-result" aria-live="polite">
       <b>3500 vs {target??breach}</b>
       <p>{summary}</p>

@@ -88,7 +88,7 @@ try {
     await p.locator(".hra-mini-field button").last().click();
     assert.ok((await p.locator(".hra-guide-basics output").first().innerText()).includes("5"));
     assert.equal(await p.locator(".hra-mini-field [data-reachable=true]").count(),1);
-    const duel = p.locator(".hra-duel");
+    const duel = p.locator(".hra-guide-diagram").filter({has:p.locator(".hra-duel-result")});
     const abilities = duel.locator(".hra-example-controls").last().locator("button");
     const result = duel.locator(".hra-duel-result p");
     const tie = await result.innerText();
