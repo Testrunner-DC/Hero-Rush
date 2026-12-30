@@ -1,3 +1,5 @@
+import {validateRestrictions} from "./matchmaking/seasonPlan.js";
+import {assertProductionOwner} from "./admin/adminAuth.js";
 import { AccessControls, configuredAccounts, type AccountPort } from "./admin/accountControls.js";
 import { ReplayAccessErrorV2 } from "./replay/ReplayServiceV2.js";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -67,6 +69,10 @@ export async function createGameServer(options: GameServerOptions = {}) {
   ) {
     throw new Error("生产环境启用 V2 必须配置 Supabase URL 与 SUPABASE_SERVICE_ROLE_KEY，禁止降级为内存持久化");
   }
+  if(productionBattleV2 && !options.storeV2){
+    assertProductionOwner();
+    if(!(process.env.SUPABASE_ANON_KEY??process.env.VITE_SUPABASE_ANON_KEY))throw Error("生产登录必须配置 Supabase 匿名密钥");
+  }
   const catalog = options.catalog ?? await loadCardCatalog();
   const storeV2 = options.storeV2 ?? createStoreV2FromEnvironment();
   const rewards = (process.env.HRA_REWARDS_SHADOW==="true" ||
@@ -96,6 +102,10 @@ export async function createGameServer(options: GameServerOptions = {}) {
     },
     receiverPolicy,
   });
+  const controls = new AccessControls(options.accountPort ?? (options.storeV2 ? undefined : configuredAccounts()));
+  await controls.load();
+  for(const entry of Object.values(controls.policy.seasons.versions))validateRestrictions(entry.rules,catalog);
+  coordinatorV2.rankings.configure(controls.policy.seasons);
   const recoverySummary = battleV2Enabled
     ? await coordinatorV2.restoreRecoverableMatches()
     : { restored: 0, quarantined: 0 };
@@ -125,8 +135,6 @@ export async function createGameServer(options: GameServerOptions = {}) {
       .filter(Boolean),
   );
   const releaseIdentity = loadReleaseIdentityV2();
-  const controls = new AccessControls(options.accountPort ?? (options.storeV2 ? undefined : configuredAccounts()));
-  await controls.load();
   const clients = new Set<ClientSession>();
   controls.onPrint=(id,premium)=>{
     for(const player of clients)if(player.userId===id)player.premium=premium;

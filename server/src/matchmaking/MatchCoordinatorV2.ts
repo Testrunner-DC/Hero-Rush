@@ -28,10 +28,12 @@ import { validateDeckSelectionV2 } from "./deckValidationV2.js";
 import type { OperationalContextV2, OperationalLevelV2 } from "../operations/telemetryV2.js";
 import { ReceiverAccessPolicyV2 } from "../access/receiverPolicyV2.js";
 
+import {rankedRestrictionViolations} from "@hero-rush/game-core";
 import { RankedSeasonV2 } from "./RankedSeasonV2.js";
 import { classifyRankedDeckV2, rankedPrintsV2, type RankedPrintMap } from "./rankedArchetypesV2.js";
 
 interface WaitingEntryV2 extends MatchCriteriaV2 {
+  season?:string;
   deckArt?:string[]; wardrobeKey?:string;
   session: ClientSession;
   name: string;
@@ -242,6 +244,19 @@ export class MatchCoordinatorV2 {
     return this.matches.get(matchId);
   }
 
+  private revisingSeason=false;
+  async editCurrentSeason(apply:()=>Promise<void>){
+    if(this.revisingSeason)throw Error("BUSY");
+    this.revisingSeason=true;
+    try{await apply();}finally{this.revisingSeason=false;this.checkRankedQueue(true);}
+  }
+  rankedTraffic(){
+    return {
+      active:[...this.matches.values()].filter(room=>room.mode==="ranked").length,
+      queued:this.pendingRanked.size+this.queue.filter(entry=>entry.mode==="ranked").length,
+    };
+  }
+
   getStats(): { queuedPlayers: number; privateRooms: number; activeMatches: number; observers: number } {
     return {
       queuedPlayers: this.queue.length,
@@ -276,6 +291,7 @@ export class MatchCoordinatorV2 {
           connections: this.connections,
           kernel,
           disconnectGraceMs: this.disconnectGraceMs,
+          rankedActionMs:record.creation.mode==="ranked"?this.rankings.settings().actionMs:undefined,
           recoveryGraceMs: Math.max(0, record.recoveryDeadline - Date.now()),
           recovery,
           rankedDecks: this.classifyDecks(record.creation.mode, players),
@@ -310,6 +326,8 @@ export class MatchCoordinatorV2 {
     session: ClientSession,
     message: Extract<ClientMessageV2, { type: "QUEUE_JOIN_V2" }>,
   ): void {
+    if(message.mode==="ranked" && this.revisingSeason)return this.error(session.ws,"RANKED_UNAVAILABLE","赛季设置更新中，请重试",message.requestId);
+    if(message.mode==="ranked"&&!this.rankings.active())return this.error(session.ws,"SEASON_CLOSED","当前赛季已结束",message.requestId);
     const deck = message.mode === "ranked"
       ? validateDeckSelectionV2(message.deckSelection, this.catalog, true,session.premium,session.wardrobe?.owned) : this.resolveDeck(message.deckSelection,session);
     if ("error" in deck) {
@@ -339,6 +357,7 @@ export class MatchCoordinatorV2 {
       if (this.pendingRanked.get(session) !== entry) return;
       this.pendingRanked.delete(session);
       if (session.matchId || session.ws.readyState !== WebSocket.OPEN) return;
+      entry.season=standings.season;
       entry.rating = standings.rating(userId);
       entry.since = Date.now();
       this.pair(entry, message.requestId);
@@ -347,6 +366,28 @@ export class MatchCoordinatorV2 {
       this.pendingRanked.delete(session);
       this.error(session.ws, "RANKED_UNAVAILABLE", "排位暂不可用", message.requestId);
     });
+  }
+
+  private eligible(entry:WaitingEntryV2,season:string|null,requestId?:string) {
+    if(!season || entry.season!==season){
+      this.error(entry.session.ws,"SEASON_CLOSED","赛季已切换或结束，请重新选择排位",requestId);
+      return false;
+    }
+    const rules=this.rankings.settings(season).restrictions;
+    if(!rules.length)return true;
+    const [bad]=rankedRestrictionViolations(rules,this.catalog.cards,[...entry.deck,...entry.rushDeck]);
+    if(!bad)return true;
+    this.error(entry.session.ws,"SEASON_RESTRICTED",bad.cardNo+" 赛季上限 "+bad.maxCopies+" 张",requestId);
+    return false;
+  }
+
+  private checkRankedQueue(recheck=false){
+    const season=this.rankings.active();
+    for(let i=this.queue.length-1;i>=0;i--){
+      const entry=this.queue[i];
+      if(entry.mode==="ranked" && (recheck||entry.season!==season) && !this.eligible(entry,season))this.queue.splice(i,1);
+    }
+    return season;
   }
 
   private nearest(entry: WaitingEntryV2, now: number) {
@@ -358,6 +399,7 @@ export class MatchCoordinatorV2 {
   }
 
   private reconsiderRanked() {
+    this.checkRankedQueue();
     const now = Date.now();
     for (const entry of [...this.queue]) {
       if (entry.mode !== "ranked" || entry.session.matchId || entry.session.ws.readyState !== WebSocket.OPEN) continue;
@@ -367,13 +409,14 @@ export class MatchCoordinatorV2 {
       this.queue.splice(this.queue.indexOf(entry), 1);
       this.startMatch(other, entry, "ranked");
     }
-    if (this.queue.filter(other => other.mode === "ranked").length < 2) {
+    if (this.queue.filter(other => other.mode === "ranked").length === 0) {
       clearInterval(this.rankedTimer);
       this.rankedTimer = undefined;
     }
   }
 
   private pair(entry: WaitingEntryV2, requestId: string) {
+    if(entry.mode==="ranked" && !this.eligible(entry,this.checkRankedQueue(),requestId))return;
     const opponentIndex = this.nearest(entry, Date.now());
     if (opponentIndex >= 0) {
       const opponent = this.queue.splice(opponentIndex, 1)[0];
@@ -381,7 +424,7 @@ export class MatchCoordinatorV2 {
       return;
     }
     this.queue.push(entry);
-    if (entry.mode === "ranked" && !this.rankedTimer && this.queue.some(other => other !== entry && other.mode === "ranked")) {
+    if (entry.mode === "ranked" && !this.rankedTimer) {
       this.rankedTimer = setInterval(() => this.reconsiderRanked(), 2000);
       this.rankedTimer.unref();
     }
@@ -445,6 +488,7 @@ export class MatchCoordinatorV2 {
       openingOrder: settings?.opening ?? "choice",
       waitMs:mode!=="private" && first.since!==undefined && second.since!==undefined
         ? [first,second].map(entry=>Math.max(0,Date.now()-entry.since!)):undefined,
+      rankedActionMs:mode==="ranked"?this.rankings.settings().actionMs:undefined,
       rankedDecks: this.classifyDecks(mode, players),
       persistence: this.store,
       connections: this.connections,

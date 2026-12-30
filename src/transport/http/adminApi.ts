@@ -69,7 +69,7 @@ export async function loadAdminOverview(summary=false): Promise<AdminOverview> {
 export async function loadAdminOperations(): Promise<AdminOperations> { return request<AdminOperations>("/api/admin/operations"); }
 export async function logoutAdmin(): Promise<void> { try { await request("/api/admin/logout", { method: "POST" }); } finally { if(localAdminToken)localAdminToken=undefined;else sessionStorage.removeItem(tokenKey); } }
 
-export function accessRequest<T>(path:"audit"|"accounts"|"maintenance"|"ranked"|"analytics"|"tournaments",body?:object) {
+export function accessRequest<T>(path:"seasons"|"audit"|"accounts"|"maintenance"|"ranked"|"analytics"|"tournaments",body?:object) {
   return request<T>("/api/admin/"+path,body ? {method:"POST",body:JSON.stringify(body)} : {});
 }
 export function searchArchive(filter: ArchiveFilter, before?: string) {

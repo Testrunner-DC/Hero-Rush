@@ -19,6 +19,11 @@ export interface Standing {
   delta: number;
 }
 export interface RankedTable {
+  window:import("@hero-rush/protocol").SeasonWindow;
+  serverTime:number;
+  nextStart?:string|null;
+  history:{id:string;name:string}[];
+  settings:import("@hero-rush/protocol").SeasonRules;
   award?:{id:string;label:string}|null;
   season: string;
   players: number;
@@ -57,5 +62,6 @@ export async function loadRankings(token: string, signal: AbortSignal, period=""
     signal, redirect: "error", headers: { Authorization: "Bearer " + token, Accept: "application/json" },
   });
   if (!response.ok) throw new Error("RANKED_UNAVAILABLE");
-  return response.json();
+  const serverTime=Date.parse(response.headers.get("Date")??"");
+  return {...await response.json(),serverTime:Number.isFinite(serverTime)?serverTime:Date.now()};
 }

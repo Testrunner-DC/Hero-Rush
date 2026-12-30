@@ -116,9 +116,9 @@ log "隔离启动 V2 服务预检"
 (
   exec 9>&-
   cd "$release_dir"
-  PORT="$smoke_port" HOST="127.0.0.1" NODE_ENV="production" \
-    BATTLE_V2_ENABLED="true" BATTLE_V2_ENFORCE_CARD_POOL="true" ALLOW_GUESTS="true" \
-    node server/dist/index.js > server-smoke.log 2>&1 &
+  env -i PATH="$PATH" PORT="$smoke_port" HOST="127.0.0.1" NODE_ENV="production" \
+    BATTLE_V2_ENABLED="true" BATTLE_V2_ENFORCE_CARD_POOL="true" \
+    node scripts/smoke_release_server.mjs > server-smoke.log 2>&1 &
   smoke_pid=$!
   stop_smoke() {
     kill "$smoke_pid" 2>/dev/null || true
@@ -127,7 +127,7 @@ log "隔离启动 V2 服务预检"
   trap stop_smoke EXIT
   ready=0
   for _ in $(seq 1 30); do
-    if curl --fail --silent --show-error "http://127.0.0.1:${smoke_port}/api/health" \
+    if curl --fail --silent --show-error --max-time 3 "http://127.0.0.1:${smoke_port}/api/health" \
       | grep -q "\"commitSha\":\"${sha}\""; then
       ready=1
       break
@@ -137,29 +137,46 @@ log "隔离启动 V2 服务预检"
   [[ $ready -eq 1 ]] || fail "隔离启动预检失败，查看 ${release_dir}/server-smoke.log"
 )
 
-if [[ -L "$current_link" ]]; then
-  previous_target="$(readlink -f "$current_link")"
-fi
+[[ -L "$current_link" ]] || fail "缺少 current 链接，无法安全回滚"
+previous_target="$(readlink -f "$current_link")"
+[[ -d "$previous_target" ]] || fail "找不到可回滚的版本目录"
 
 log "原子切换线上 release"
 ln -s "$release_dir" "$next_link"
 mv -Tf "$next_link" "$current_link"
 switched=1
-sudo -n /usr/bin/systemctl restart "$service_name"
 
 rollback() {
   [[ $switched -eq 1 && -n "$previous_target" && -d "$previous_target" ]] || return 1
   rollback_link="${deploy_root}/.rollback-${sha}-$$"
-  ln -s "$previous_target" "$rollback_link"
-  mv -Tf "$rollback_link" "$current_link"
-  sudo -n /usr/bin/systemctl restart "$service_name"
-  log "已自动恢复上一个 release：${previous_target}"
+  ln -s "$previous_target" "$rollback_link" || return 1
+  mv -Tf "$rollback_link" "$current_link" || return 1
+  sudo -n /usr/bin/systemctl restart "$service_name" || return 1
+  local previous_sha="" health
+  if [[ -f "$previous_target/REVISION" ]]; then
+    previous_sha="$(cat "$previous_target/REVISION")" || return 1
+    [[ "$previous_sha" =~ ^[0-9a-f]{40}$ ]] || return 1
+  fi
+  for _ in $(seq 1 30); do
+    if health="$(curl --fail --silent --max-time 3 http://127.0.0.1:8093/api/health)" \
+      && [[ "$health" == *'"battleV2Enabled":true'* ]] \
+      && [[ -z "$previous_sha" || "$health" == *"\"commitSha\":\"${previous_sha}\""* ]]; then
+      log "已自动恢复上一个 release：${previous_target}"
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
 }
 
+if ! sudo -n /usr/bin/systemctl restart "$service_name"; then
+  rollback || fail "回滚未确认，请立即检查 current、服务日志和健康接口"
+  fail "候选服务启动失败"
+fi
 log "执行本机健康检查"
 health_ok=0
 for _ in $(seq 1 30); do
-  if curl --fail --silent --show-error "http://127.0.0.1:8093/api/health" \
+  if curl --fail --silent --show-error --max-time 3 "http://127.0.0.1:8093/api/health" \
     | grep -q "\"commitSha\":\"${sha}\""; then
     health_ok=1
     break
@@ -167,13 +184,13 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 if [[ $health_ok -ne 1 ]]; then
-  rollback || true
+  rollback || fail "回滚未确认，请立即检查 current、服务日志和健康接口"
   fail "切换后本机健康检查失败"
 fi
 
 log "执行 HTTPS 与双客户端 WSS 冒烟"
 if ! node "$smoke_script" "$production_site" "$production_ws" "$sha"; then
-  rollback || true
+  rollback || fail "回滚未确认，请立即检查 current、服务日志和健康接口"
   fail "切换后公开网络冒烟失败"
 fi
 

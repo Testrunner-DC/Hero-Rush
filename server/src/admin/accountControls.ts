@@ -1,3 +1,5 @@
+import {reviseSeason,seasonPlanSchema} from "../matchmaking/seasonPlan.js";
+import type {SeasonOverview} from "@hero-rush/protocol";
 import type { SitePolicy } from "@hero-rush/protocol";
 import { initialPolicy, accessAt, revise } from "./sitePolicy.js";
 import { createHash, randomBytes } from "node:crypto";
@@ -79,10 +81,11 @@ export class SupabaseAccounts implements AccountPort {
     const fields="notice,revision,config";
     const query = !value ? table.select(fields).eq("singleton",true)
       : table.update({notice:value.notice,revision:value.revision,config:{
-        estimate:value.estimate,schedule:value.schedule,broadcast:value.broadcast,
+        estimate:value.estimate,schedule:value.schedule,broadcast:value.broadcast,seasons:value.seasons,
       }}).eq("singleton",true).eq("revision",value.revision-1).select(fields);
     const row=checked(await query.single())!;
-    return {...initialPolicy(),...row.config,notice:row.notice,revision:row.revision};
+    const policy={...initialPolicy(),...row.config,notice:row.notice,revision:row.revision};
+    return {...policy,seasons:seasonPlanSchema.parse(policy.seasons)};
   }
 }
 export function configuredAccounts() {
@@ -144,6 +147,21 @@ export class AccessControls {
     const username = await this.port.reset(id,password);
     this.onChange(id);
     return {username};
+  }
+  changeSeason(actor:string,input:Record<string,unknown>,inspect:()=>Promise<SeasonOverview>,catalog:import("@hero-rush/game-core").CardDatabase) {
+    return this.serial(async()=>{
+      const reason=typeof input.reason==="string"?input.reason.trim():"";
+      if(!reason||reason.length>160)throw Error("INVALID_REASON");
+      const state=await inspect();
+      const {next,label}=reviseSeason(this.policy,input,state,catalog);
+      const target="season:"+next.revision;
+      await this.record(actor,"申请"+label,target,reason);
+      const edges=[state.cutover,state.scheduled?state.nextWindow.startsAt:null,
+        next.seasons.versions[state.month]?.endsAt,next.seasons.versions[state.nextMonth]?.startsAt];
+      if(edges.some(at=>at && at>state.now && Date.parse(at)-Date.now()<60000))throw Error("CUTOVER");
+      this.policy=await this.port?.maintenance(next)??next;
+      await this.record(actor,label,target,reason);
+    });
   }
   change(actor:string, kind:string, input:Record<string,unknown>) {
     return this.serial(async()=>{

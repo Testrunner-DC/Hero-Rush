@@ -199,6 +199,7 @@ export function startOnlineSessionV2(
       resumeRequest = lobbyRequest = commandRequest = undefined;
       update({
         eventId:activeMatch?current.eventId:undefined,
+        queueMode:null,
         status: activeMatch ? "inGame" : current.room ? "queuing" : "connected",
         clock: activeMatch ? captureClock(message.clock) ?? current.clock : null,
         battle: reduceOnlineBattleMessageV2(current.battle, message),

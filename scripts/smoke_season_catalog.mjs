@@ -20,6 +20,7 @@ try {
     await context.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     await context.routeWebSocket(url => url.origin !== "ws://127.0.0.1:5177", ws => ws.close());
     const page = await context.newPage();
+    await page.addLocatorHandler(page.locator("dialog.hra-login-award[open]"), award => award.locator("button").first().click());
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     const button = name => page.getByRole("button", { name, exact: true });
@@ -76,7 +77,7 @@ try {
 
     const me = { rank: 1, name: "TestPlayerWithLongName", points: 1516, wins: 1, losses: 0, draws: 0, delta: 16 };
     await context.route(origin + "/api/ranked", route => route.fulfill({
-      json: { season: "2026-12", players: 1, me, leaders: [me] },
+      json: { season: "2026-12", window:{startsAt:"2020-12-01T00:00:00.000Z",endsAt:null},history:[],settings:{restrictions:[],name:"",initial:1500,factor:32,placement:5,gold:1500,diamond:1600,master:1700,actionMs:120000}, players: 1, me, leaders: [me] },
     }));
     await page.reload();
     await page.locator(".hra-lobby-modes button").first().click();

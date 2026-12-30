@@ -458,6 +458,22 @@ describe("V2 WebSocket M1 端到端", () => {
     };
     const guest = await join(undefined, "Guest");
     expect((await guest.waitFor("ERROR_V2")).code).toBe("AUTH_REQUIRED");
+    const {defaultSeason,seasonBounds}=await import("../src/matchmaking/seasonPlan.js");
+    const bounds=seasonBounds(new Date());
+    const setLimits=(cardNo:string,maxCopies:number)=>{
+      const rules={...defaultSeason,restrictions:[{cardNo,maxCopies,reason:"fixture"}]};
+      server.coordinatorV2.rankings.configure({versions:{[bounds.season]:{automatic:false,rules,startsAt:bounds.start,endsAt:bounds.end}},draft:null});
+    };
+    setLimits("SD01-001",0);
+    expect((await (await join("blocked","Blocked")).waitFor("ERROR_V2")).code).toBe("SEASON_RESTRICTED");
+    setLimits("SD01-002",1);
+    expect((await (await join("limited","Limited")).waitFor("ERROR_V2")).code).toBe("SEASON_RESTRICTED");
+    setLimits("SD01-002",2);
+    const waiting=await join("changed","Changed");
+    await waiting.waitFor("QUEUE_STATUS_V2");
+    await server.coordinatorV2.editCurrentSeason(async()=>setLimits("SD01-001",0));
+    expect((await waiting.waitFor("ERROR_V2")).code).toBe("SEASON_RESTRICTED");
+    server.coordinatorV2.rankings.configure({versions:{},draft:null});
     const a = await join("one", "Alice");
     expect((await a.waitFor("QUEUE_STATUS_V2")).mode).toBe("ranked");
     const twin = await join("one", "Twin");

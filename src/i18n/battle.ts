@@ -429,6 +429,8 @@ const errors: Readonly<Record<string, Copy> & Record<CommandErrorCodeV2, Copy>> 
   INVALID_DECK: ["Check the deck size and copy limits.", "请检查卡组张数和同名卡数量。", "ตรวจสอบขนาดเด็คและจำนวนการ์ดซ้ำ"],
   AUTH_REQUIRED: ["Sign in to continue.", "请先登录。", "ลงชื่อเข้าใช้เพื่อดำเนินการต่อ"],
   RANKED_ACTIVE: ["You already have a ranked game or queue.", "该账号已在排位或排队中。", "บัญชีนี้อยู่ในเกมจัดอันดับหรือกำลังรอคิว"],
+  SEASON_CLOSED: ["Season changed or ended. Check ranked play again.", "赛季已切换或结束，请重新查看排位。", "ฤดูกาลเปลี่ยนหรือสิ้นสุดแล้ว โปรดตรวจสอบอีกครั้ง"],
+  SEASON_RESTRICTED: ["This deck exceeds a season limit.", "本卡组违反赛季禁限，请调整卡组。", "เด็คนี้เกินข้อจำกัดประจำฤดูกาล"],
   RANKED_UNAVAILABLE: ["Ranked play is temporarily unavailable.", "排位暂时不可用。", "จัดอันดับไม่พร้อมใช้งานชั่วคราว"],
   MATCH_NOT_FOUND: ["Match not found.", "未找到该对局。", "ไม่พบเกม"],
   OBSERVE_DENIED: ["You cannot watch this match.", "你无法观看这场对局。", "คุณไม่มีสิทธิ์ชมเกมนี้"],

@@ -73,6 +73,16 @@ sudo bash server/setup-deploy-workflow.sh /root/hero-deploy.pub
 
 `hero-deploy` 的专用 SSH 公钥使用 forced-command，只能提交一个 40 位 SHA 给发布器，不能获得 shell、SFTP 或端口转发能力。
 
+### 上线前核对主管理员与发布器
+
+1. 正式站主管理员为 `Admin`，区分大小写，登录入口为 `/admin`。普通玩家注册与管理员登录分开。开发预览中的自动登录不会在生产环境启用。
+2. 通过受控主机配置渠道把本地受 Git 忽略的 `server/.env.production.local` 中的 `ADMIN_USERNAME` 和 `ADMIN_PASSWORD_SCRYPT` 合并到 `/etc/hero-rush-v2/server.env`。保留原有环境和权限。仅首次初始化使用该文件，轮换后禁止再次覆盖。禁止在仓库、前端配置、构建日志或工单中录入密码或摘要。首次登录验收后由主机管理员更换独立密码，替换随机盐和摘要，重启服务并复查旧凭证失效。
+3. 核对 `ALLOWED_ORIGINS=https://hero-v2.grand-umi.com`，生产对战须关闭游客登录。确认服务端 Supabase 的 URL、匿名密钥、服务密钥和重连密钥齐备，前端公开配置指向同一项目。用具备相应环境的受控终端运行数据库预检。启动校验会拒绝缺失的主管理员或无效的摘要格式。
+4. 已初始化的主机须由管理员从已核准的代码更新下列 root 所有的文件。Git 推送不会更新它们。先运行 `bash -n server/deploy-release.sh` 和 `node --check scripts/smoke-production-v2.mjs`，核对无误后在受控维护窗口安装。首次安装使用上方初始化流程。
+   - `server/deploy-release.sh` → `/usr/local/sbin/hero-rush-v2-deploy`
+   - `scripts/smoke-production-v2.mjs` → `/usr/local/lib/hero-rush-v2/smoke-production-v2.mjs`
+5. 隔离预检只在回环地址运行候选版本中的 `scripts/smoke_release_server.mjs`，使用内存对局和进程临时密钥，不连接正式库。切换后公网检查还要求 `adminConfigured=true`。上线验收用独立会话登录后台，检查[赛季设置](SITE_OPERATIONS.md)和审计，退出后复查权限。隔离预检无法验证线上凭证和数据库迁移。
+
 ### P3—P8 数据库前置条件
 
 首次发布包含 P3—P6 架构能力的版本前，必须先完成：

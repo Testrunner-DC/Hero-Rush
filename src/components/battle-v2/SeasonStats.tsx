@@ -8,6 +8,7 @@ type View = "rankings" | "environment";
 
 export default function SeasonStats({ token, view }: { token: string; view: View }) {
   const [period,select]=useState("");
+  const [history,remember]=useState<RankedTable["history"]>([]);
   const month=new Date().toISOString().slice(0,7);
   return <>
     <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
@@ -15,25 +16,28 @@ export default function SeasonStats({ token, view }: { token: string; view: View
       <button onClick={()=>select("7")}>近 7 天</button>
       <button onClick={()=>select("30")}>近 30 天</button>
       <label>历史赛季 <input type="month" min="2020-01" max={month} value={period.length===7?period:""} onChange={e=>select(e.target.value)}/></label>
+      {history.length>0&&<label>人工赛季 <select value={period} onChange={e=>select(e.target.value)}>
+        <option value="">按编号选择</option>{history.map(row=><option key={row.id} value={row.id}>{row.id} {row.name}</option>)}
+      </select></label>}
       {period.length>0 && period.length<3 && <span>近 {period} 天 · 独立计算，不影响赛季积分</span>}
     </div>
-    <PeriodStats key={period} token={token} view={view} period={period}/>
+    <PeriodStats key={period} remember={remember} token={token} view={view} period={period}/>
   </>;
 }
 
-function PeriodStats({token,view,period}:{token:string;view:View;period:string}){
+function PeriodStats({token,view,period,remember}:{token:string;view:View;period:string;remember:(rows:RankedTable["history"])=>void}){
   const { t } = useLocale();
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<{ token: string; retry: number; table: RankedTable | null }>();
   useEffect(() => {
     const controller = new AbortController();
     loadRankings(token, controller.signal,period).then(table => {
-      if (!controller.signal.aborted) setResult({ token, retry, table });
+      if (!controller.signal.aborted) {remember(table.history);setResult({ token, retry, table });}
     }, () => {
       if (!controller.signal.aborted) setResult({ token, retry, table: null });
     });
     return () => controller.abort();
-  }, [token, retry, period]);
+  }, [token, retry, period, remember]);
   const table = result?.token === token && result.retry === retry ? result.table : undefined;
   if (table === undefined) return <p role="status" className="hra-season-status">{t("Loading season data…", "正在读取赛季数据…", "กำลังโหลดข้อมูลฤดูกาล…")}</p>;
   if (!table) return <div className="hra-season-status">
@@ -66,8 +70,8 @@ function Standings({ table }: { table: RankedTable }) {
     <section className="hra-season-card" aria-labelledby="season-standings">
       <header>
         <div><h2 id="season-standings">{t("Season standings", "赛季排行榜", "ตารางอันดับฤดูกาล")}</h2>
-          <p>{t("Top 50 · Monthly reset at 00:00 UTC · Elo starts at 1500", "前 50 名 · 每月 1 日 UTC 零点重置 · 初始 Elo 1500", "50 อันดับแรก · รีเซ็ตต้นเดือน 00:00 UTC · Elo เริ่มที่ 1500")}</p></div>
-        <span>{table.season} · {number.format(table.players)} {t("players", "名玩家", "ผู้เล่น")}</span>
+          <p>{t(`Top 50 · Elo starts at ${table.settings.initial}`, `前 50 名 · 初始 Elo ${table.settings.initial}`, `50 อันดับแรก · Elo เริ่มที่ ${table.settings.initial}`)}</p></div>
+        <span>{table.season} {table.settings.name} · {new Date(table.window.startsAt).toLocaleString(locale)}{table.window.endsAt&&" – "+new Date(table.window.endsAt).toLocaleString(locale)} · {number.format(table.players)} {t("players", "名玩家", "ผู้เล่น")}</span>
       </header>
       {leaders.length ? <table className="hra-season-table">
         <thead><tr><th scope="col">{t("Rank", "排名", "อันดับ")}</th><th scope="col">{t("Player", "玩家", "ผู้เล่น")}</th>

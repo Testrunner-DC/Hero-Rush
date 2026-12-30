@@ -18,6 +18,7 @@ export function navigation(role:Role,t:Translate){
   add(players,"players/ranked",t("Rank review","排位复核","ตรวจสอบอันดับ"),"referee");
   add(rules,"cards/effects",t("Effects & rulings","卡效与裁定","เอฟเฟกต์และคำตัดสิน"),"effects");
   add(rules,"cards/prints",t("Alternate prints","异画权限","สิทธิ์ภาพพิเศษ"),"owner");
+  add(t("Game operations","游戏运营","จัดการเกม"),"seasons",t("Season settings","赛季设置","ตั้งค่าฤดูกาล"),"operations");
   add(t("Game operations","游戏运营","จัดการเกม"),"rewards",t("Rewards & exchange","任务与兑换","ภารกิจและการแลก"),"owner");
   add(t("Tournaments","赛事管理","การแข่งขัน"),"tournaments",t("Referee desk","赛程与裁决","ผู้ตัดสิน"),"referee");
   add(t("Site","站点内容","เว็บไซต์"),"site/notice",t("Maintenance","维护公告","การบำรุงรักษา"),"operations");

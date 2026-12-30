@@ -25,7 +25,7 @@ import type { SandboxLaunchStateV2 } from "../battle-v2/sandboxLaunchV2";
 import { useAuth } from "../hooks/useAuth";
 
 import DeckPicker from "../components/battle-v2/DeckPicker";
-import RankedPanel from "../components/battle-v2/RankedPanel";
+import RankedPanel,{useRankedSeason} from "../components/battle-v2/RankedPanel";
 const FriendLobby = lazy(()=>import("../components/battle-v2/FriendLobby"));
 const WatchLobby = lazy(()=>import("../components/battle-v2/WatchLobby"));
 import Social from "../components/Social";
@@ -107,7 +107,9 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
   const warning = disconnected
     ? t("Connection lost. Stay here while we reconnect.", "连接中断，请留在此页等待自动重连。", "การเชื่อมต่อหลุด โปรดรอที่หน้านี้เพื่อเชื่อมต่ออีกครั้ง")
     : online.battle.lastError && battleError(online.battle.lastError.message, t, online.battle.lastError.code);
-  const canEnter = !paused && Boolean(selectedDeck && selectedDeck.mainDeck.length === 50 && selectedDeck.rushDeck.length === 9);
+  const ranking=useRankedSeason(db,mode==="ranked" && !online.battle.view?session?.access_token:undefined,selectedDeck,online.battle.lastError);
+  const rankBlocked=mode==="ranked"&&(ranking.closed||ranking.violations.length>0);
+  const canEnter = !rankBlocked && !paused && Boolean(selectedDeck && selectedDeck.mainDeck.length === 50 && selectedDeck.rushDeck.length === 9);
   const canEnterSandbox = Boolean(canEnter
     && sandboxOpponentDeck
     && sandboxOpponentDeck.mainDeck.length === 50
@@ -156,7 +158,7 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
     );
   }
 
-  const joinQueue = () => { prepareAudio(); if (selectedDeck) online.joinQueue(selectedDeck.mainDeck, selectedDeck.rushDeck, mode === "ranked" ? "ranked" : "casual",selectedDeck.name,selectedDeck.deckArt); };
+  const joinQueue = () => { prepareAudio(); if (canEnter && selectedDeck) online.joinQueue(selectedDeck.mainDeck, selectedDeck.rushDeck, mode === "ranked" ? "ranked" : "casual",selectedDeck.name,selectedDeck.deckArt); };
   const createRoom = () => { prepareAudio(); if (selectedDeck) online.createPrivateRoom(selectedDeck.mainDeck, selectedDeck.rushDeck,selectedDeck.name,selectedDeck.deckArt); };
   const hasRoomCode = /^[A-F0-9]{6}$/.test(roomCode);
   const joinRoom = () => { prepareAudio(); if (selectedDeck && hasRoomCode) online.joinPrivateRoom(roomCode, selectedDeck.mainDeck, selectedDeck.rushDeck,selectedDeck.name,selectedDeck.deckArt); };
@@ -262,7 +264,7 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
             {choices.map(([key,label])=><button type="button" className="min-h-11" key={key} disabled={online.submitting}
               aria-pressed={mode===key} onClick={()=>setMode(key)}>{label}</button>)}
           </div>}
-          {mode === "ranked" && <RankedPanel key={session?.user.id ?? "guest"} token={session?.access_token} />}
+          {mode === "ranked" && <RankedPanel cardMap={cardMap} {...ranking} />}
 
               {mode==="sandbox" && <div role="group" aria-label={t("Opponent", "练习对手", "คู่ฝึก")} className="hra-lobby-levels">
                 {([undefined, ...PRACTICE_LEVELS_V2] as const).map(level =>

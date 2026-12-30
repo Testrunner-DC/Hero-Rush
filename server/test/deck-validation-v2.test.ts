@@ -1,3 +1,5 @@
+import {rankedRestrictionViolations} from "@hero-rush/game-core";
+import {validateRestrictions,defaultSeason} from "../src/matchmaking/seasonPlan.js";
 import { describe, expect, it } from "vitest";
 import type { Card, CardDatabase } from "@hero-rush/game-core";
 import { validateDeckSelectionV2 } from "../src/matchmaking/deckValidationV2.js";
@@ -60,4 +62,22 @@ describe("V2 服务端卡组准入", () => {
       error: `卡组包含尚未完成 V2 效果实现的卡牌：${deck[0]}`,
     });
   });
+});
+
+it("counts all variants, reprints and equivalent names together, and Rush cards separately",()=>{
+  const {catalog}=fixture();
+  const cards=catalog.cards;
+  cards.push(card("SD01-001","Hero",1),card("LP01-001","print",1),card("X","Hero",1),
+    {...card("SD01-001-GR","Hero",1),card_no:"SD01-001"});
+  const hero={cardNo:"SD01-001",maxCopies:2,reason:""};
+  const rush={cardNo:"R-1",maxCopies:1,reason:""};
+  const limits=[hero,rush];
+  expect(rankedRestrictionViolations(limits,cards,["SD01-001-GR","LP01-001","R-1"])).toEqual([]);
+  expect(rankedRestrictionViolations(limits,cards,["SD01-001-GR","LP01-001","X","R-1","R-1"]))
+    .toEqual([{...hero,count:3},{...rush,count:2}]);
+  validateRestrictions({...defaultSeason,restrictions:limits},catalog);
+  for(const extra of [{...hero,cardNo:"X"},{...hero,cardNo:"wrong"},hero,{...hero,cardNo:"LP01-001"}]){
+    expect(()=>validateRestrictions({...defaultSeason,restrictions:[hero,extra]},catalog)).toThrow("INVALID_RESTRICTION");
+  }
+  expect(()=>validateRestrictions({...defaultSeason,restrictions:[{...hero,maxCopies:3}]},catalog)).toThrow();
 });

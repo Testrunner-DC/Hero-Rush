@@ -30,6 +30,7 @@ async function assertHttp() {
   if (payload?.service !== "hero-rush-authoritative-server" || payload?.battleV2Enabled !== true) {
     throw new Error("V2 健康检查内容不符合生产契约");
   }
+  if (payload.adminConfigured !== true) throw new Error("生产管理账号未就绪");
   if (!payload.release || payload.release.sourceTreeDirty !== false) {
     throw new Error("正式服未报告干净的不可变发布身份");
   }

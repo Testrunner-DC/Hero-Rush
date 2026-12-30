@@ -117,6 +117,12 @@ it("separates staff capabilities, audits bans and resumes real matchmaking after
     a.send(JSON.stringify(join));
     expect((await next(a)).type).toBe("QUEUE_STATUS_V2");
     const immediate={action:"immediate",enabled:true,reason:"review",revision:0,hours:2};
+    expect((await api("admin/seasons",support)).status).toBe(403);
+    expect((await api("admin/seasons",ref,{action:"schedule"})).status).toBe(403);
+    const season=await (await api("admin/seasons",ops)).json();
+    expect(season).toMatchObject({revision:0,drafted:false,scheduled:false,current:{initial:1500}});
+    expect((await api("admin/seasons",ops,{action:"draft",revision:0,month:season.month,window:season.nextWindow,
+      rules:{...season.next,gold:season.next.master},reason:"invalid"})).status).toBe(400);
     expect((await api("admin/maintenance",support)).status).toBe(403);
     expect(await (await api("admin/maintenance",ops)).json()).toMatchObject({revision:0});
     const paused=[a,b].map(next);

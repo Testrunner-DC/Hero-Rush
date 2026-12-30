@@ -16,9 +16,18 @@ export interface AdminLoginResult {
   expiresAt: number;
 }
 
+const digestPattern = /^[^:\s]+:[a-f0-9]{64}$/i;
+
+export function assertProductionOwner(){
+  if(!/^[a-z0-9_-]{2,48}$/i.test(process.env.ADMIN_USERNAME??"")
+    || !digestPattern.test(process.env.ADMIN_PASSWORD_SCRYPT??"")){
+    throw Error("请先在服务端配置管理员名称和有效的 scrypt 摘要");
+  }
+}
+
 function verifyScryptPassword(password: string, encoded: string): boolean {
   const [salt, expectedHex] = encoded.split(":");
-  if (!salt || !expectedHex || !/^[a-f0-9]+$/i.test(expectedHex)) return false;
+  if (!digestPattern.test(encoded)) return false;
   const actual = scryptSync(password, salt, expectedHex.length / 2);
   const expected = Buffer.from(expectedHex, "hex");
   return actual.length === expected.length && timingSafeEqual(actual, expected);
@@ -37,7 +46,7 @@ export class AdminAuthService {
       const hash = process.env[prefix + "_PASSWORD_SCRYPT"];
       if (!user && !hash) continue;
       if (!user || !hash || !/^[a-z0-9_-]{2,48}$/i.test(user) || user === this.username || this.staff.has(user)
-          || !/^[^:]+:[a-f0-9]{64}$/i.test(hash)) throw Error("管理员分角色配置无效或重复：" + role);
+          || !digestPattern.test(hash)) throw Error("管理员分角色配置无效或重复：" + role);
       this.staff.set(user,{role,hash});
     }
   }

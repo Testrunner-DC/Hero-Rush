@@ -1,3 +1,5 @@
+import {initialPolicy} from "../src/admin/sitePolicy.js";
+import {reviseSeason,seasonOverview,rulesFor} from "../src/matchmaking/seasonPlan.js";
 import {defaults} from "../src/admin/sitePolicy.js";
 import { describe, expect, it } from "vitest";
 import { readFile } from "node:fs/promises";
@@ -215,4 +217,110 @@ it("broadcasts only valid ranked streaks, streak breakers and promotions; replay
   expect((await service.feed({...defaults,tier:4})).items).toEqual([]);
   for(let n=9;n<89;n++)service.finished(fact(n));
   expect((await service.feed({...defaults,tier:4})).items).toHaveLength(5);
+});
+
+describe("season scheduling",()=>{
+  const now=new Date("2026-12-25T00:00:00Z");
+  const read=(p=initialPolicy())=>seasonOverview(p,{active:0,queued:0},false,now);
+  const start=initialPolicy();
+  const base={revision:0,month:"2026-12",window:read().currentWindow};
+  const rules={...read().current,initial:1800,name:"Winter",placement:1,factor:40,actionMs:45000};
+  const draft=reviseSeason(start,{...base,window:read().nextWindow,action:"draft",rules},read()).next;
+  const schedule={...base,action:"schedule",revision:1,confirm:"2027-01"};
+  const booked=reviseSeason(draft,schedule,read(draft)).next;
+  it("keeps drafts inert, confirms the month, cancels and restores without losing edits",()=>{
+    expect(rulesFor(draft.seasons,"2027-01").initial).toBe(1500);
+    expect(()=>reviseSeason(draft,{...schedule,confirm:"2026-12"},read(draft))).toThrow();
+    expect(()=>reviseSeason(draft,{...schedule,revision:0},read(draft))).toThrow();
+    expect(()=>reviseSeason(draft,schedule,seasonOverview(draft,{active:0,queued:0},false,new Date("2027-01-01Z")))).toThrow();
+    expect(read(booked)).toMatchObject({current:{initial:1500},scheduled:true,next:rules});
+    const cancelled=reviseSeason(booked,{...base,revision:2,action:"cancel"},read(booked)).next;
+    expect(read(cancelled)).toMatchObject({scheduled:false,drafted:true,next:rules});
+    expect(rulesFor(cancelled.seasons,"2027-01").initial).toBe(1500);
+    expect(rulesFor(booked.seasons,"2027-02")).toEqual({...rules,name:""});
+  });
+  it("uses the booked Elo and placement rules in the new month and preserves the previous month",async()=>{
+    const store=new InMemoryMatchStoreV2();
+    for(const [i,end] of ["2026-12-31T23:59:59.999Z","2027-01-01T00:00:00.000Z"].entries()){
+      const f=fact(i,{finishedAt:end});store.facts.set(f.matchId,f);
+    }
+    const service=new RankedSeasonV2(store,new Map());
+    service.configure(booked.seasons);
+    const jan=new Date("2027-01-02T00:00:00Z");
+    expect((await service.period("2026-12","a",jan)).me).toMatchObject({points:1516,remaining:4});
+    expect((await service.period("2027-01","a",jan)).me).toMatchObject({points:1820,remaining:0,tier:"大师"});
+  });
+  it("locks scores for queue, live games and existing results, keeping time limits editable",()=>{
+    for(const [active,queued,played] of [[1,0,false],[0,1,false],[0,0,true]] as const){
+      const state=seasonOverview(start,{active,queued},played,now);
+      expect(()=>reviseSeason(start,{...base,action:"current",rules},state)).toThrow("LOCKED");
+      expect(reviseSeason(start,{...base,action:"current",rules:{...state.current,actionMs:60000}},state)
+        .next.seasons.versions[base.month].rules.actionMs).toBe(60000);
+    }
+    for(const invalid of [{gold:1800},{actionMs:9000},{factor:0},{placement:21},{initial:-1},{name:"a".repeat(33)}]){
+      expect(()=>reviseSeason(start,{...base,window:read().nextWindow,action:"draft",rules:{...rules,...invalid}},read())).toThrow();
+    }
+  });
+  it("supports arbitrary cutovers, an open-ended next season and canonical, disjoint historical windows",async()=>{
+    const window={startsAt:"2026-12-26T04:30:00.000Z",endsAt:null};
+    const saved=reviseSeason(start,{...base,action:"draft",window,rules},read()).next;
+    expect(read(saved).cutover).toBe("2027-01-01T00:00:00.000Z");
+    const next=reviseSeason(saved,schedule,read(saved)).next;
+    expect(read(next).cutover).toBe(window.startsAt);
+    const store=new InMemoryMatchStoreV2();
+    const service=new RankedSeasonV2(store,new Map());
+    service.configure(next.seasons);
+    for(const [i,finishedAt] of ["2026-12-26T04:29:59.999Z",window.startsAt,"2027-03-01T00:00:00.000Z"].entries()){
+      const f=fact(i,{finishedAt});store.facts.set(f.matchId,f);
+    }
+    const later=new Date("2027-04-01Z");
+    expect(service.active(later)).toBe("2027-01");
+    expect((await service.period("2026-12","a",later)).me.wins).toBe(1);
+    expect((await service.period("2027-01","a",later)).me.wins).toBe(2);
+    await expect(service.period("2027-02","a",later)).rejects.toThrow();
+    expect(read(reviseSeason(next,{...base,action:"cancel",revision:2},read(next)).next).cutover).toBe(read().cutover);
+  });
+  it("pauses in the gap, rejects retroactive starts, invalid ordering and expired bookings",()=>{
+    const window={startsAt:"2027-02-02T03:00:00.000Z",endsAt:"2027-03-01T00:00:00.000Z"};
+    const saved=reviseSeason(start,{...base,action:"draft",window,rules},read()).next;
+    const plan=reviseSeason(saved,schedule,read(saved)).next.seasons;
+    const service=new RankedSeasonV2(new InMemoryMatchStoreV2(),new Map());
+    service.configure(plan);
+    const gap=new Date("2027-01-30Z");
+    expect(service.active(gap)).toBeNull();
+    const owner={...start,revision:2,seasons:plan};
+    const inspect=()=>seasonOverview(owner,{active:0,queued:0},false,gap);
+    const cancelled=reviseSeason(owner,{...base,revision:2,action:"cancel"},inspect()).next;
+    expect(seasonOverview(cancelled,{active:0,queued:0},false,gap)).toMatchObject({drafted:true,month:"2026-12",automatic:false});
+    expect(service.active(new Date(window.startsAt))).toBe("2027-01");
+    expect(service.active(new Date(window.endsAt))).toBeNull();
+    for(const startsAt of [now.toISOString(),window.endsAt,"bad"]){
+      expect(()=>reviseSeason(start,{...base,action:"draft",window:{...window,startsAt},rules},read())).toThrow();
+    }
+    expect(()=>reviseSeason(start,{...base,action:"current",window,rules},read())).toThrow("INVALID_WINDOW");
+    const manual=reviseSeason(start,{...base,action:"current",rules,window:{...base.window,endsAt:null}},read()).next;
+    const expired=reviseSeason(manual,{...base,revision:1,action:"draft",window,rules},read(manual)).next;
+    const late=seasonOverview(expired,{active:0,queued:0},false,new Date(window.startsAt));
+    expect(()=>reviseSeason(expired,{...schedule,revision:2},late)).toThrow("INVALID_WINDOW");
+  });
+  it("does not stop automatic months for rule-only edits and checks persisted plans",async()=>{
+    const {seasonPlanSchema}=await import("../src/matchmaking/seasonPlan.js");
+    const edited=reviseSeason(start,{...base,action:"current",rules},read()).next;
+    const later=new Date("2027-05-25T11:20:00Z");
+    const state=seasonOverview(edited,{active:0,queued:0},false,later);
+    expect(state).toMatchObject({automatic:true,month:"2027-05",current:{initial:1800}});
+    const updated=reviseSeason(edited,{revision:1,month:state.month,window:state.currentWindow,action:"current",rules},state).next;
+    expect(seasonPlanSchema.parse(updated.seasons)).toEqual(updated.seasons);
+    expect(seasonPlanSchema.parse(booked.seasons)).toEqual(booked.seasons);
+    expect(seasonPlanSchema.parse(draft.seasons)).toEqual(draft.seasons);
+  });
+  it("refreshes cached ratings and promotion broadcasts together",async()=>{
+    const store=new InMemoryMatchStoreV2();
+    const service=new RankedSeasonV2(store,new Map());
+    expect((await service.standings()).rating("a")).toBe(1500);
+    service.configure({versions:{[bounds.season]:{automatic:false,rules,startsAt:bounds.start,endsAt:bounds.end}},draft:null});
+    const f=fact(1);store.facts.set(f.matchId,f);
+    expect((await service.feed(defaults)).items[0]?.kind).toBe("promotion");
+    expect((await service.standings()).rating("a")).toBe(1820);
+  });
 });

@@ -14,7 +14,7 @@ const rules = z.object({
 export const defaults:BroadcastRules = {enabled:true,promotion:true,streak:true,breaker:true,
   streakMin:5,breakerMin:5,tier:0,delay:3,duration:16,interval:15};
 export function initialPolicy():SitePolicy {
-  return {revision:0,notice:"",estimate:null,schedule:null,broadcast:{...defaults}};
+  return {revision:0,notice:"",estimate:null,schedule:null,seasons:{versions:{},draft:null},broadcast:{...defaults}};
 }
 
 export function revise(current:SitePolicy,input:Record<string,unknown>,reason:string,now=Date.now()) {

@@ -1,3 +1,4 @@
+import {seasonOverview} from "../matchmaking/seasonPlan.js";
 import {accessAt} from "./sitePolicy.js";
 import { cardReport } from "../operations/cardAnalytics.js";
 import { InvalidStudy } from "../operations/studyScope.js";
@@ -60,13 +61,13 @@ function json(response: ServerResponse, status: number, value: unknown): void {
   response.end(JSON.stringify(value));
 }
 
-async function readJson(request: IncomingMessage): Promise<Record<string, unknown>> {
+async function readJson(request: IncomingMessage,limit=8*1024): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request) {
     const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     size += buffer.length;
-    if (size > 8 * 1024) throw new Error("请求内容过大");
+    if (size > limit) throw new Error("请求内容过大");
     chunks.push(buffer);
   }
   return JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}") as Record<string, unknown>;
@@ -214,9 +215,10 @@ export function createAdminRequestHandler(options: AdminApiOptions) {
       try {
         if(url.searchParams.has("broadcasts"))return json(response,200,await options.coordinatorV2.rankings.feed(options.controls.policy.broadcast));
         const period=url.searchParams.get("period");
-        if(period)return json(response,200,{...await options.coordinatorV2.rankings.period(period,identity.userId),attributes:options.catalog.attributes});
+        const history=options.coordinatorV2.rankings.history();
+        if(period)return json(response,200,{...await options.coordinatorV2.rankings.period(period,identity.userId),history,attributes:options.catalog.attributes});
         const standings = await options.coordinatorV2.rankings.standings();
-        return json(response, 200, { ...standings.board(identity.userId), attributes: options.catalog.attributes });
+        return json(response, 200, { ...standings.board(identity.userId), nextStart:options.coordinatorV2.rankings.nextStart(standings.season), history, attributes: options.catalog.attributes });
       } catch {
         return json(response, 503, { error: "RANKED_UNAVAILABLE" });
       }
@@ -357,13 +359,37 @@ export function createAdminRequestHandler(options: AdminApiOptions) {
       (path==="/api/admin/tournaments" && can("referee")) ||
       (path==="/api/admin/ranked" && can("referee")) ||
       (path === "/api/admin/accounts" && can("support")) ||
-      (["/api/admin/operations","/api/admin/maintenance","/api/admin/audit"].includes(path) && can("operations")) ||
+      (["/api/admin/operations","/api/admin/seasons","/api/admin/maintenance","/api/admin/audit"].includes(path) && can("operations")) ||
       (["/api/admin/replays","/api/admin/issues"].some(p => path === p || path.startsWith(p + "/")) && can("referee"));
     if (!gate) {
       options.telemetry.event("warn","admin.denied",{actor:session.username,role});
       return json(response,403,{error:"此角色无操作权限"});
     }
     const controls = options.controls;
+    if(path==="/api/admin/seasons"){
+      const coordinator=options.coordinatorV2;
+      const inspect=async()=>{
+        const now=new Date();
+        const played=await coordinator.rankings.played(coordinator.rankings.bounds(now));
+        return seasonOverview(controls.policy,coordinator.rankedTraffic(),played,now);
+      };
+      try{
+        if(request.method==="POST"){
+          const body=await readJson(request,1024*1024);
+          const apply=async()=>{
+            try{await controls.changeSeason(session.username,body,inspect,options.catalog);}
+            finally{coordinator.rankings.configure(controls.policy.seasons);}
+          };
+          if(body.action==="current")await coordinator.editCurrentSeason(apply);
+          else await apply();
+        }else if(request.method!=="GET")return json(response,405,{error:"GET / POST"});
+        return json(response,200,await inspect());
+      }catch(error){
+        const code=error instanceof Error?error.message:"";
+        if(["STALE_POLICY","LOCKED","CUTOVER","BUSY"].includes(code))return json(response,409,{error:code});
+        return json(response,400,{error:["INVALID_WINDOW","INVALID_RESTRICTION"].includes(code)?code:"请核对赛季配置和版本"});
+      }
+    }
     if(path==="/api/admin/tournaments"&&request.method==="POST"){
       return tournament(request,response,{staff:true,id:"admin:"+session.username,name:session.username});
     }

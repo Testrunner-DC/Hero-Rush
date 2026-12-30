@@ -5,6 +5,7 @@ const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const resumeSecret = process.env.BATTLE_RESUME_TOKEN_SECRET ?? "";
 
 const localChecks = [
+  ["SUPABASE_ANON_KEY",Boolean(process.env.SUPABASE_ANON_KEY??process.env.VITE_SUPABASE_ANON_KEY)],
   ["SUPABASE_URL", Boolean(url)],
   ["SUPABASE_SERVICE_ROLE_KEY", Boolean(serviceRoleKey)],
   ["BATTLE_RESUME_TOKEN_SECRET >= 32 bytes", Buffer.byteLength(resumeSecret, "utf8") >= 32],

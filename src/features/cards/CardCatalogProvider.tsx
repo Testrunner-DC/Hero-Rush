@@ -12,7 +12,7 @@ interface CardCatalogContextValue {
 
 const CardCatalogContext = createContext<CardCatalogContextValue | null>(null);
 
-export const needsCards = (path: string) => path.startsWith("/admin/operations/cards") || /^\/(search|rules|builder|plaza|battle|tournaments|observe|rewards)(?:\/|$)/i.test(path);
+export const needsCards = (path: string) => /^\/admin\/seasons\/?$/.test(path) || path.startsWith("/admin/operations/cards") || /^\/(search|rules|builder|plaza|battle|tournaments|observe|rewards)(?:\/|$)/i.test(path);
 
 export function CardCatalogProvider({ children }: { children: ReactNode }) {
   const enabled = needsCards(useLocation().pathname);

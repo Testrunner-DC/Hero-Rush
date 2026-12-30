@@ -10,7 +10,7 @@ describe("admin navigation & reporting",()=>{
     expect(paths("owner")).toContain("cards/prints");
     expect(paths("support")).toEqual(["","players/accounts"]);
     expect(paths("effects")).toEqual(["","cards/effects"]);
-    expect(paths("operations")).toEqual(["","operations/global","operations/cards","site/notice","site/broadcast","system/health","system/audit"]);
+    expect(paths("operations")).toEqual(["","operations/global","operations/cards","seasons","site/notice","site/broadcast","system/health","system/audit"]);
     expect(paths("referee")).toEqual(["","matches/archive","players/ranked","tournaments","issues"]);
     expect(new Set(paths("owner")).size).toBe(paths("owner").length);
   });

@@ -7,6 +7,7 @@ import {useLocale} from "../../i18n/locale";
 import {navigation} from "./navigation";
 import "./workspace.css";
 
+const Seasons=lazy(()=>import("./SeasonSettings"));
 const Site=lazy(()=>import("./SiteOperations"));
 const Access=lazy(()=>import("./AccessPanel"));
 const Service=lazy(()=>import("./ServicePanels"));
@@ -51,6 +52,7 @@ export default function AdminWorkspace({overview,refresh,logout,preview}:Props){
     if(path==="matches/archive"||path==="issues")return <Archive key={matchId} owner={overview.role==="owner"} issues={path==="issues"} matchId={matchId}/>;
     if(path==="tournaments")return <Tournament/>;
     if(path==="players/ranked")return <Rank/>;
+    if(path==="seasons")return <Seasons/>;
     if(path==="rewards")return <Rewards/>;
     if(path.startsWith("site/"))return <Site broadcast={path==="site/broadcast"} refresh={refresh}/>;
     return <Access section={path} overview={overview}/>;
