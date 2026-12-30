@@ -17,10 +17,21 @@ import type { MatchFactPageQueryV2, MatchReplayArchiveV2, PendingMatchOutboxV2, 
 export class SupabaseMatchStoreV2 implements MatchStoreV2 {
   readonly rewards:import("../rewards/store.js").RewardStore;
   readonly tournaments:import("../tournament/event.js").EventStore={
-    list:async()=>{
-      const {data,error}=await this.client.from("tournaments").select("document").order("updated",{ascending:false});
+    list:async player=>{
+      const query=this.client.from("tournaments").select("document").order("updated",{ascending:false});
+      const {data,error}=await (player?query.contains("document",{players:[{id:player}]}):query);
       if(error||!data||data.length>=1000)throw Error("event store unavailable");
       return data.map(row=>row.document);
+    },
+    readNotices:async(player,ids,mark=[])=>{
+      if(mark.length){
+        const {error}=await this.client.from("event_receipts_v2").upsert(mark.map(notice=>({player,notice})),{ignoreDuplicates:true});
+        if(error)throw error;
+      }
+      if(!ids.length)return new Set<string>();
+      const {data,error}=await this.client.from("event_receipts_v2").select("notice").eq("player",player).in("notice",ids);
+      if(error)throw error;
+      return new Set<string>(data.map(row=>row.notice));
     },
     save:async p=>{
       const {data,error}=await this.client.rpc("save_event_v2",{p});
@@ -92,7 +103,7 @@ export class SupabaseMatchStoreV2 implements MatchStoreV2 {
       p_events: record.events,
       p_state_hash: record.stateHash,
       p_status: record.state.status,
-      p_checkpoint: record.checkpoint?.state ?? null,
+      p_checkpoint: record.checkpoint ? { ...record.checkpoint.state, study:record.checkpoint.study } : null,
       p_checkpoint_version: record.checkpoint?.snapshotVersion ?? null,
       p_terminal: record.terminal ?? null,
     });
@@ -171,7 +182,7 @@ export class SupabaseMatchStoreV2 implements MatchStoreV2 {
           revision: Number(snapshot.seq),
           snapshotVersion: snapshot.snapshot_version,
           stateHash: snapshot.state_hash,
-          state: snapshot.state,
+          ...checkpointPayload(snapshot.state),
         })),
       });
     }
@@ -324,7 +335,7 @@ function checkpointFromRow(matchId: string, snapshot: any) {
     revision: Number(snapshot.seq),
     snapshotVersion: snapshot.snapshot_version,
     stateHash: snapshot.state_hash,
-    state: snapshot.state,
+    ...checkpointPayload(snapshot.state),
   };
 }
 
@@ -351,4 +362,8 @@ function parsePersistenceOutcome(data: unknown): CommandPersistenceOutcomeV2 {
     throw new Error("PERSISTENCE_RPC_INVALID_RESPONSE");
   }
   return { kind: value.kind, result: commandResultFromRow(value.result) };
+}
+function checkpointPayload(snapshot: import("../ports/matchPersistencePortV2.js").MatchCheckpointRecordV2["state"] & Pick<import("../ports/matchPersistencePortV2.js").MatchCheckpointRecordV2,"study">) {
+  const {study, ...state}=snapshot;
+  return study ? {state, study} : {state};
 }

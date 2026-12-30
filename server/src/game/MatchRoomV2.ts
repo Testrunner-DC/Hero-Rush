@@ -1,3 +1,4 @@
+import { StudyTracker } from "../facts/cardStudy.js";
 import { feedbackContext } from "@hero-rush/protocol";
 import { rankedActionLimitMs, ThinkingClockV2 } from "./ThinkingClockV2.js";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -82,8 +83,11 @@ export class MatchRoomV2 {
   private ended = false;
   private shuttingDown = false;
   private processing: Promise<void>;
+  eventId?: string;
   private initializationError: Error | null = null;
   private frozenReason: string | null = null;
+  private lastCollectionMs?:number;
+  private readonly tracker: StudyTracker;
   private readonly processedCommands = new Map<string, PersistedCommandResultV2>();
   private readonly journal: AcceptedJournalEntryV2[] = [];
   private disconnected:boolean|undefined=false;
@@ -110,9 +114,12 @@ export class MatchRoomV2 {
     onOperationalEvent?: (level: OperationalLevelV2, event: string, context?: OperationalContextV2) => void;
     recovery?: RecoveredMatchV2;
     recoveryGraceMs?: number;
+    tournament?: {eventId:string; register:(matchId:string)=>Promise<void>};
     waitMs?:number[];
   }) {
+    this.eventId=options.tournament?.eventId;
     this.waitMs=options.waitMs;
+    this.tracker=new StudyTracker(options.recovery?.state.revision,options.recovery?.study);
     if(options.recovery)this.disconnected=undefined;
     this.id = options.id;
     this.mode = options.mode;
@@ -187,6 +194,13 @@ export class MatchRoomV2 {
       initialState: this.state,
       recoveryVersions: CURRENT_MATCH_RECOVERY_VERSIONS_V2,
       initialStateHash,
+    }).then(async()=>{
+      if(!options.tournament)return;
+      try { await options.tournament.register(this.id); }
+      catch (error) {
+        await this.persistence.quarantineMatch(this.id,"Tournament table registration failed");
+        throw error;
+      }
     }).catch((error: unknown) => {
       this.initializationError = error instanceof Error ? error : new Error("V2 对局初始化持久化失败");
       this.operational("error", "match.initialization_persistence_failed", { error: this.initializationError.message });
@@ -307,6 +321,7 @@ export class MatchRoomV2 {
     for (const seat of [0, 1] as const) {
       this.sendTo(seat, {
         type: "MATCH_FOUND_V2",
+        eventId:this.eventId,
         clock: this.clock.read(),
         ...(previousMatchId ? { previousMatchId } : {}),
         protocolVersion: PROTOCOL_VERSION_V2,
@@ -333,6 +348,7 @@ export class MatchRoomV2 {
         if (running !== null) return this.onClockExpired(running);
       }
       const startedAt = performance.now();
+      this.lastCollectionMs=undefined;
       const revisionBefore = this.state.revision;
       try {
         await this.processCommand(seat, connection, envelope);
@@ -340,6 +356,7 @@ export class MatchRoomV2 {
         this.operational("info", "match.command_completed", {
           commandId: envelope.commandId,
           accepted: this.state.revision > revisionBefore,
+          collectionMs:this.lastCollectionMs,
           durationMs: Number((performance.now() - startedAt).toFixed(3)),
           revision: this.state.revision,
         });
@@ -398,6 +415,7 @@ export class MatchRoomV2 {
     const stateHash = this.kernel.hash(this.state);
     this.sendTo(seat, {
       type: "RESUME_OK_V2",
+      eventId:this.eventId,
       clock: this.clock.read(),
       protocolVersion: PROTOCOL_VERSION_V2,
       requestId,
@@ -577,9 +595,12 @@ export class MatchRoomV2 {
       stateHash: result.stateHash,
     };
     this.syncClock(false);
+    const collectStart=performance.now();
+    this.tracker.accept(this.state,result.state,result.events,envelope.command);
+    this.lastCollectionMs=Number((performance.now()-collectStart).toFixed(4));
     const nextJournal = [...this.journal, journalEntry];
     const terminal = result.state.status === "finished"
-      ? this.buildFinalization(result.state, result.stateHash, nextJournal, result.state.winner, "game_rule",result.events)
+      ? this.buildFinalization(result.state, result.stateHash, nextJournal, result.state.winner, "game_rule")
       : undefined;
     try {
       this.trace("persistence", envelope.commandId);
@@ -603,6 +624,7 @@ export class MatchRoomV2 {
           ? {
               matchId: this.id,
               revision: result.state.revision,
+              study: structuredClone(this.tracker.data),
               snapshotVersion: MATCH_RECOVERY_CONTRACT_V2.snapshotVersion,
               stateHash: result.stateHash,
               state: result.state,
@@ -873,7 +895,6 @@ export class MatchRoomV2 {
     journal: AcceptedJournalEntryV2[],
     winner: PlayerIndex | null,
     reason: MatchFinishReasonV2,
-    finalEvents:GameEventV2[]=[],
   ): FinalizeMatchRecordV2 {
     const result=buildFinalizeMatchRecordV2({
       matchId: this.id,
@@ -899,15 +920,7 @@ export class MatchRoomV2 {
       reason,
       rankedDecks: this.rankedDecks,
     });
-    const seen=new Map<string,NonNullable<typeof result.fact.observed>[number]>();
-    const batches=this.journal.map(j=>this.processedCommands.get(persistedCommandKeyV2(j.actor,j.commandId))!.events);
-    for(const batch of [...batches,finalEvents])for(const e of batch){
-      if(e.type!=="CHARACTER_PLACED" && e.type!=="EFFECT_PRESENTED")continue;
-      const no=state.cards[e.type==="CHARACTER_PLACED"?e.cardId:e.sourceCardId]?.cardNo;
-      const kind=e.type==="CHARACTER_PLACED"?"placed":"effect";
-      if(no)seen.set(e.actor+":"+no+":"+kind,{seat:e.actor,no,kind});
-    }
-    Object.assign(result.fact,{observed:[...seen.values()]},
+    Object.assign(result.fact,{study:structuredClone(this.tracker.data)},
       this.disconnected===undefined?{}:{disconnected:this.disconnected},this.waitMs?{waitMs:this.waitMs}:{});
     result.outbox.fact=structuredClone(result.fact);
     return result;
@@ -937,6 +950,9 @@ export class MatchRoomV2 {
       });
     }
     this.observers.clear();
+    if(record.fact.study)this.operational("info","match.study_completed",{
+      bytes:Buffer.byteLength(JSON.stringify(record.fact.study)),complete:!record.fact.study.incomplete,
+    });
     this.onFinished?.(this.id, record.fact);
   }
 }

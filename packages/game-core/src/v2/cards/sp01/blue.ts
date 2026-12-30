@@ -175,6 +175,7 @@ export const blueEffects: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-047",
     effectId: "symbiote-god-knull-arrival",
+    destinationHint: "distinct-names-zone",
     contract: {
       cost: "resolution-first:place-self-from-hand", target: "open-battle-zone-and-any-distinct-name-symbiotes-in-own-retreat",
       resolution: "attach-selected-symbiotes-to-self", duration: "instant",

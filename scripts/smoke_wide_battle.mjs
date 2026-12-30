@@ -142,7 +142,7 @@ async function check(browser, [locale, practice, start, keep, undo, deploy]) {
 const browser = await chromium.launch({ headless: true, executablePath: chrome });
 try {
   for (const labels of [
-    ["zh-CN", "自由练习", "开始练习", "不调度", "撤销", "基地部署"],
+    ["zh-CN", "练习", "开始练习", "不调度", "撤销", "基地部署"],
     ["en-US", "Practice", "Start practice", "Keep hand", "Undo", "Deploy"],
     ["th-TH", "ฝึกเล่น", "เริ่มฝึก", "เก็บมือเดิม", "ย้อนกลับ", "วางฐาน"],
   ]) await check(browser, labels);

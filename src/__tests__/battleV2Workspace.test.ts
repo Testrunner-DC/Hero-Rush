@@ -121,7 +121,8 @@ describe("battle-only compact layout", () => {
       const own = renderToStaticMarkup(createElement(LocaleProvider, {
         children: createElement(PlayerBoardV2, { ...board.props, narrow, viewerOwnsBoard: true }),
       }));
-      expect(own.match(/class="hr-compact-card__battle"/g) ?? []).toHaveLength(compact ? 6 : 0);
+      expect(own.match(/class="hr-compact-card__battle"/g) ?? []).toHaveLength(narrow || compact ? 6 : 0);
+      expect(own.match(/class="hr-compact-card__name"/g) ?? []).toHaveLength(narrow || compact ? 6 : 0);
       expect(own).toContain("hero-rush-v2-known-base-resource");
     }
     expect(html).toContain("hero-rush-v2-hidden-base-resource");

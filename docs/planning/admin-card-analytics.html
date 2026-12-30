@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HRA · 后台设计审阅</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5fa;color:#172544;font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit}button,select{cursor:pointer}button{border:0;background:none;padding:0;text-align:inherit}button:hover{color:#1755bc}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #2faaf1;outline-offset:2px}
+aside{position:fixed;inset:0 auto 0 0;width:208px;overflow:auto;background:#101a35;color:#c6d0e8;padding:22px 14px}
+.brand{font-size:27px;letter-spacing:-1px;font-weight:1000;color:#fff;font-style:italic;padding:0 10px 22px}.brand small{font-size:11px;letter-spacing:2px;color:#ffda5b;margin-left:10px}
+nav button{display:block;width:100%;border-radius:5px;padding:9px 14px;margin-bottom:4px;font-weight:650}nav button:hover{background:#213359;color:white}nav button.on{color:white;background:#284785;border-left:4px solid #ffcc34;padding-left:10px}
+nav .sub{font-size:13px;padding:6px 0 6px 40px;font-weight:500}nav .sub.active{color:#ffd449;font-weight:800}
+aside footer{border-top:1px solid #384358;color:#adbada;font-size:12px;margin:20px 10px;padding-top:14px}
+main{margin-left:208px}header,.line,.flex,.filters,.tabs{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,.line{justify-content:space-between}
+header{background:white;border-bottom:1px solid #e0e5ef;padding:12px 3.5%;font-size:13px}section{padding:24px 3.5% 56px;max-width:1620px;margin:auto}
+h1,h2,h3,p{margin:0}h1{font-size:26px;line-height:1.35;font-weight:900}h1:before{content:"";display:inline-block;transform:skew(-16deg);background:#224db4;width:7px;height:22px;margin:0 12px 0 3px;box-shadow:5px 0 #ffce38}h2{font-size:17px}h3{font-size:14px}small,.muted{color:#596984;font-size:12px}p{margin-top:7px}.tag,.flag{display:inline-block;background:#fff2c7;color:#775000;border-radius:4px;padding:3px 9px;font-size:12px;font-weight:700}.flag{background:#e6eefb;color:#264988}
+input,select,.btn{padding:7px 11px;border:1px solid #d1daeb;background:white;border-radius:5px;font-size:13px;min-height:36px}input{min-width:160px;width:200px;max-width:100%}.btn:hover{border-color:#7299dc}.primary{background:#1d4fae;color:white;border-color:#1d4fae}.primary:hover{color:#ffda5b}
+.filters{margin:20px 0 14px;gap:8px}.filters label{display:grid;gap:4px;font-size:12px;color:#4a5b77}.filters .btn{align-self:end}
+.kpis,.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0}.grid{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}.kpis>div,.box{background:white;border:1px solid #e0e5ef;border-radius:8px;padding:17px 19px}.kpis b{display:block;font-size:26px;line-height:1.5;letter-spacing:-.5px}.box{margin:14px 0}.grid>.box{margin:0}.scroll{overflow:auto;margin:14px -18px 10px}table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:13px}td,th{padding:12px 16px;text-align:right;border-bottom:1px solid #e6eaf2}th{background:#f2f5fb;color:#485c79;font-weight:600}td:first-child,th:first-child{text-align:left}td:first-child{font-weight:650}tr[data-id]{cursor:pointer}tr[data-id]:hover{background:#f1f6ff}.num{display:inline-block;font:12px ui-monospace,monospace;color:#51637e;min-width:78px}.dot{display:inline-block;width:8px;height:14px;vertical-align:-2px;border-radius:2px;margin-right:9px}.bar{height:4px;width:100%;background:#e9effb;border-radius:4px;margin-top:5px;overflow:hidden}.bar i{height:100%;display:block;background:#4475d0}.link{font-weight:700;color:#1d50ab}.up{color:#08745b}.down{color:#b33c47}.tabs{border-bottom:1px solid #d3deec;gap:22px}.tabs button{padding:10px 3px;border-bottom:3px solid transparent}.tabs .active{border-color:#2459b8;color:#164399;font-weight:800}
+.panel{padding:12px 0}.row{display:grid;grid-template-columns:130px 1fr 75px;gap:15px;align-items:center;margin:15px 0}.row .bar{height:10px;margin:0}.note{font-size:13px;padding:12px 16px;background:#e8eef9;color:#344c73;border-left:3px solid #4771b7;margin-top:15px}.steps{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px}.steps b{color:#1d50ab}.steps span{background:#eef3ff;padding:8px 13px;border-radius:5px}summary{cursor:pointer;font-weight:bold}details{margin-top:15px}
+@media(max-width:1080px){.kpis{grid-template-columns:1fr 1fr}aside{width:174px}.brand small{display:block;margin-left:0}main{margin-left:174px}nav .sub{padding-left:28px}}
+@media(max-width:760px){aside{position:static;width:100%;padding:10px;overflow:hidden}.brand{padding-bottom:5px;font-size:20px}.brand small{display:inline;margin-left:8px}nav{display:flex;overflow:auto}nav button,nav .sub,nav button.on{width:auto;white-space:nowrap;padding:7px 10px}aside footer{display:none}main{margin:0}section{padding:16px 12px 40px}h1{font-size:21px}header{padding:10px;gap:6px}.tabs{gap:10px}.kpis{gap:6px}.kpis>div{padding:10px}.kpis b{font-size:22px}.filters label{max-width:100%}.filters input{width:158px}.row{grid-template-columns:94px 1fr 54px;gap:7px}td,th{padding:10px}.scroll{margin:12px -10px}.box{padding:12px}th:first-child,td:first-child{position:sticky;left:0;background:white;max-width:165px;white-space:normal}.num{display:block}.note{font-size:12px}}
+.flex label{display:flex;align-items:center;gap:8px;color:#4a5b77;font-size:13px}
+@media(max-width:760px){td:first-child .num{display:inline-block;min-width:0;margin-right:6px}.dot{height:11px;margin-right:4px}td:first-child{min-width:121px}.flex input{max-width:100%}}
+</style></head><body>
+<aside><div class="brand">HRA<small>管理中心</small></div><nav id="nav" aria-label="后台模块"></nav><footer>设计审阅 · A01—A06<br>本地模拟数据<br>不连接业务服务</footer></aside>
+<main><header><div id="crumb"></div><div class="flex"><span class="tag">验收样本 · 非真实战绩</span><select aria-label="预览角色" id="role"><option>主管理员</option><option>运维</option><option>裁判</option><option>客服</option><option>卡效审核</option></select></div></header><section id="view"></section></main>
+<script>
+const $=s=>document.querySelector(s), roles=['主管理员','运维','裁判','客服','卡效审核'];
+const menu=[
+['工作台','总览','01234'],['数据分析','全局数据','01'],['数据分析','卡牌数据','01'],['数据分析','对局档案','02'],
+['玩家管理','账号与限制','03'],['玩家管理','排位复核','02'],['卡牌与规则','卡效审核','04'],['卡牌与规则','印次与异画','0'],
+['游戏运营','任务与奖励','0'],['赛事管理','赛事与裁决','02'],['站点内容','公告与维护','01'],['质量管理','反馈工单','02'],['系统管理','运行与审计','01']];
+const domains=[...new Set(menu.map(m=>m[0]))];
+const plans=['按权限列出可处理的事项，进入模块后再读取明细。','','','按对局号与版本定位录像。打开受限录像需要登记查看人和用途。','账号检索、限制状态、申诉记录。修改操作由主管理员授权。','复核可疑排位，暂扣或作废后同步刷新分析。','按卡号核对裁定、效果实现、复现和回归结果。','校验卡号、规则卡身份、印次与语言资源映射。','查看任务完成与奖励发放，记录配置变更及操作原因。','查看赛事轮次、房间、对阵和裁判处理记录。','分别预览三种语言，维护操作需要二次确认。','工单关联对局号、回合、版本与卡号，复验后结案。','检查服务状态、统计积压、录像容量及操作日志。'];
+const colors=['#c84444','#df9b18','#397ce0','#369573','#8053bd'],types=['雷神减战力','蚁人量子调度','蛛网结附','奥创机骸'];
+const cards=[
+['BP01-012','「雷霆闪充」雷神',1,3,0],['BP02-001','「风暴降临」雷神',1,6,0],['SD03-007','「量子虹吸」蚁人',3,1,1],['SD03-006','「牵引箭」鹰眼',3,4,1],
+['SP01-070','「多元感应」蛛丝',4,2,2],['SP01-064','「二重命运」猩红蜘蛛',4,3,2],['SD02-001','「算力共享」奥创',2,6,3],['BP01-040','「死与新生」奥创',2,2,3],
+['SP01-060','「蜘蛛宿敌」蜥蜴',3,3,1]];
+let seed=122;function rand(){seed=(1664525*seed+1013904223)>>>0;return seed/4294967296}
+const seats=[];
+for(let i=0;i<1120;i++){
+ const early=rand()<.01,winner=rand()<.52?0:1, decks=[Math.floor(rand()*4),Math.floor(rand()*4)],day=Math.floor(i/80)+1;
+ for(let j=0;j<2;j++){
+   const seat={id:'DEMO-'+String(10001+i),j,day,win:j===winner,deck:decks[j],enemy:decks[1-j],items:{}};
+   cards.forEach(([id,name,c,lv,t],k)=>{
+     if(t!==seat.deck||rand()>(k===8 ? .075 : k%2 ? .58 : .86))return;
+     const copies=1+Math.floor(rand()*3),u=rand(),hand=early?'未开打':u<.04?'未知':u<(.60+(seat.win ? .04 : 0))?'已上手':'确认未上手';
+     const played=!early&&(hand==='已上手'?rand()<.73:rand()<.08),active=k===7?played:played&&rand()<.74&&k!==6;
+     seat.items[id]={copies,hand,played,active,done:active&&rand()<.91};
+   });seats.push(seat);
+ }
+}
+let page=2,detail='',tab=0,proof='',days=14,first='全部',deck='全部',query='',sort='携带样本',min=10;
+const allowed=i=>menu[i][2].includes(String($('#role').selectedIndex));
+const count=(a,f)=>a.filter(f).length,fmt=n=>n.toLocaleString('en-US'),ratio=(n,d)=>d?(n*100/d).toFixed(1)+'%':'—',cut=()=>Math.max(30,min);
+const wins=a=>count(a,s=>s.win), rate=a=>a.length>=cut()?ratio(wins(a),a.length):'—';
+const pct=a=>a.length?wins(a)/a.length:0;
+function scope(){return seats.filter(s=>s.day>14-days&&(first==='全部'||s.j===(first==='先手'?0:1))&&(deck==='全部'||types[s.deck]===deck))}
+const select=(label,key,options,value)=>'<label>'+label+'<select id="'+key+'">'+options.map(x=>'<option '+(x==value?'selected':'')+'>'+x+'</option>').join('')+'</select></label>';
+const table=(cols,rows)=>'<div class="scroll"><table><thead><tr>'+cols.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>';
+const row=(values,attrs='')=>'<tr '+attrs+'>'+values.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
+const bar=(n,d)=>'<div class="bar"><i style="width:'+(d?n*100/d:0)+'%"></i></div>';
+const metrics=arr=>'<div class="kpis">'+arr.map(([l,v,sub])=>'<div><small>'+l+'</small><b>'+v+'</b><small>'+sub+'</small></div>').join('')+'</div>';
+const note=t=>'<div class="note">'+t+'</div>';
+const groups=(a,id)=>['已上手','确认未上手','未知','未开打'].map(h=>a.filter(s=>s.items[id].hand===h));
+const label=c=>'<span class="dot" style="background:'+colors[c[2]-1]+'"></span><span class="num">'+c[0]+'</span>'+c[1];
+function diff(a,b){if(Math.min(a.length,b.length)<cut())return '—';let n=(pct(a)-pct(b))*100;return '<span class="'+(n>=0?'up':'down')+'">'+(n>0?'+':'')+n.toFixed(1)+' pp</span>'}
+function filters(){return '<div class="filters">'+select('统计天数','days',[7,14],days)+select('行动顺序','first',['全部','先手','后手'],first)+select('我方体系','deck',['全部',...types],deck)+select('最低携带份数','min',[1,10,30,50],min)+'<button class="btn" data-reset>重置筛选</button></div>'}
+function home(a){
+ const games=new Set(a.map(s=>s.id)).size;
+ return metrics([['纳入对局',fmt(games),'按对局号去重'],['可分析参赛方',fmt(a.length),'每席每局计一次'],['先手胜率',rate(a.filter(s=>!s.j)),'仅当前范围的先手席'],['卡牌目录',cards.length+' 张','样稿仅列示例角色']]);
+}
+function cardlist(a){
+ const data=cards.filter(c=>c[0].toLowerCase().includes(query.toLowerCase())||c[1].includes(query)).map(c=>{
+ const id=c[0],pool=a.filter(s=>s.items[id]),[yes,no,unknown,early]=groups(pool,id);
+ return {c,pool,yes,no,unknown,early,score:sort==='携带样本'?pool.length:sort==='上手覆盖率'?(yes.length+no.length)/(pool.length||1):pool.length>=cut()?pct(pool):-1};
+ }).filter(d=>d.pool.length>=min).sort((a,b)=>b.score-a.score);
+ return '<div class="line"><h2>角色卡清单 <small>· '+data.length+' 张</small></h2><div class="flex"><input id="search" aria-label="查找卡牌" placeholder="搜索卡名或卡号">'+select('排序','sort',['携带样本','携带胜率','上手覆盖率'],sort)+'</div></div>'+
+ (data.length?table(['角色 / 卡号','携带份数','携带率','携带胜率','上手胜率','未上手胜率','胜率差','覆盖率'],data.map(({c,pool,yes,no})=>row(['<button class="link" data-id="'+c[0]+'">'+label(c)+'</button>',pool.length,ratio(pool.length,a.length)+bar(pool.length,a.length),rate(pool),rate(yes),rate(no),diff(yes,no),ratio(yes.length+no.length,pool.length)],'data-id="'+c[0]+'"'))):note('未找到达到门槛的卡牌。请检查搜索词、样本门槛或筛选范围。'))+
+ '<small>点卡名查看分析。胜率至少 '+cut()+' 份，差值要求两组分别达标。pp 表示百分点。仅描述关联。</small>';
+}
+
+function one(a){
+ const c=cards.find(c=>c[0]===detail),id=c[0],pool=a.filter(s=>s.items[id]),gs=groups(pool,id),[yes,no]=gs;
+ const tabs=['表现','使用','构筑','对阵','历史','证据'];
+ const title='<div class="line"><h2>'+label(c)+' <small>Lv'+c[3]+'</small></h2><button class="btn" data-back>← 返回清单</button></div>';
+ if(pool.length<min)return title+note('筛选后仅有 '+pool.length+' 份携带样本，低于 '+min+' 份门槛。');
+ const summary=metrics([['携带胜率',rate(pool),pool.length+' 份携带'],['上手胜率',rate(yes),yes.length+' 份已上手'],['未上手胜率',rate(no),no.length+' 份确认未上手'],['上手胜率差',diff(yes,no),'两组各需 '+cut()+' 份']]);
+ const nav='<div class="tabs">'+tabs.map((t,i)=>'<button data-tab="'+i+'" class="'+(tab===i?'active':'')+'">'+t+'</button>').join('')+'</div>';
+ const by=(titles,sets)=>table(titles,sets.map(([key,ss])=>row([key,ss.length,ratio(ss.length,pool.length),rate(ss)])));
+ let body='';
+ if(tab===0)body='<h3>上手记录覆盖率　'+ratio(yes.length+no.length,pool.length)+'</h3>'+gs.map((g,i)=>'<div class="row"><span>'+['已上手','确认未上手','记录未知','未正式开打'][i]+'</span>'+bar(g.length,pool.length)+'<b>'+g.length+' 份</b></div>').join('')+note('未知与未正式开打不进入上手胜率对照。局长和构筑强度都可能影响差值，不据此判定卡牌过强。');
+ if(tab===1){
+ const p=pool.filter(s=>s.items[id].played),e=pool.filter(s=>s.items[id].active),d=pool.filter(s=>s.items[id].done);
+ body=table(['行为','发生席数','可观察席数','占比'],[['正面进场',p.length,pool.length],['进入效果结算',e.length,id==='SD02-001'?0:pool.length],['至少一次完整结算',d.length,e.length]].map(([n,x,y])=>row([n,x,y,ratio(x,y)])))+note('此处为席位覆盖，重复行为只计一次。常驻能力持续生效不计作发动。正式版另按效果 ID 展示次数、部分结算、失败与跳过。');
+ }
+ if(tab===2)body=by(['携带张数','席数','构筑占比','胜率'],[1,2,3].map(k=>[k+' 张',pool.filter(s=>s.items[id].copies===k)]));
+ if(tab===3)body=by(['对方体系','席数','对阵占比','胜率'],types.map((name,i)=>[name,pool.filter(s=>s.enemy===i)]));
+ if(tab===4)body=by(['终局日 · UTC','携带席数','样本占比','胜率'],Array.from({length:days},(_,k)=>['12 月 '+(14-k)+' 日',pool.filter(s=>s.day===14-k)]));
+ if(tab===5&&!allowed(3)){
+ body=note('运维仅可查看匿名汇总。单局证据与录像由裁判或主管理员复核。')+
+ by(['记录完整度','席数','携带占比','胜率'],[['上手状态已知',yes.concat(no)],['上手状态未知',gs[2]],['未正式开打',gs[3]]]);
+ }
+ if(tab===5&&allowed(3)){
+ const evidence=pool.slice(-8).reverse();
+ body='<p>最近 8 份匿名样例　<span class="flag">仅展示模拟证据</span></p>'+table(['对局号','先后手','对手','上手状态','结果','操作'],evidence.map(s=>row([s.id,s.j?'后手':'先手',types[s.enemy],s.items[id].hand,s.win?'胜':'负','<button class="link" data-proof="'+s.id+s.j+'">查看摘要</button>'])));
+ const s=evidence.find(x=>x.id+x.j===proof);
+ if(s){const item=s.items[id];body+='<div class="panel" id="proof"><h3>'+s.id+' · '+(s.j?'后手':'先手')+' · 卡牌事实摘要</h3><div class="steps">'+['携带 '+item.copies+' 张',item.hand,...(item.played?['正面进场']:[]),...(item.active?['进入结算',item.done?'完整结算':'未完整结算']:[]),s.win?'胜':'负'].map(x=>'<span>'+x+'</span>').join('')+'</div>'+note('仅关联当前卡号。真实录像与隐藏信息需另行鉴权并记录访问。')+'</div>';}
+ }
+ return title+summary+nav+'<div class="panel">'+body+'</div>';
+}
+function render(){
+ const domain=menu[page][0];
+ $('#nav').innerHTML=domains.map((d,i)=>{
+ const ids=menu.map((m,k)=>k).filter(k=>menu[k][0]===d&&allowed(k));
+ if(!ids.length)return '';
+ return '<button class="'+(domain===d?'on':'')+'" data-page="'+ids[0]+'">'+String(i+1).padStart(2,'0')+'　'+d+'</button>'+(domain===d&&ids.length>1?ids.map(k=>'<button data-page="'+k+'" class="sub '+(k===page?'active':'')+'">'+menu[k][1]+'</button>').join(''):'');
+ }).join('');
+ $('#crumb').textContent=domain+'　/　'+menu[page][1]+(detail?'　/　'+detail:'');
+ const a=scope(),analytics=page===1||page===2;
+ let html='<div class="line"><h1>'+menu[page][1]+'</h1>'+(analytics?'<span class="flag">排位 · 规则 1.04 · 同一卡效版本</span>':'')+'</div>';
+ if(analytics){
+ html+='<p class="muted">2026 年 12 月 '+(15-days)+' 日 — 14 日 · UTC 终局日 · 仅模拟有效胜负</p>'+filters()+(!detail?home(a):'');
+ if(page===1)html+='<div class="box"><h2>体系分布</h2>'+table(['我方体系','参赛席数','占比','胜率','分析'],types.flatMap((n,i)=>{const g=a.filter(s=>s.deck===i);return g.length?[row([n,g.length,ratio(g.length,a.length)+bar(g.length,a.length),rate(g),'<button class="link" data-deck="'+i+'">查看卡牌 →</button>'])]:[]}))+'</div>';
+ else html+='<div class="box" id="cards">'+(detail?one(a):cardlist(a))+'</div>'+note('设计样稿使用固定生成的示例数据，展示拟新增的指标。现有后台尚未采集完整上手和结算记录。');
+ }else{
+ html+='<p>'+plans[page]+'</p>';
+ if(page===0)html+='<div class="grid">'+menu.map(([d,name],k)=>k&&allowed(k)?'<button class="box" data-page="'+k+'"><small>'+d+'</small><h2>'+name+' →</h2><p class="muted">'+(plans[k]||'查看排位对局与卡牌表现。')+'</p></button>':'').join('')+'</div>';
+ else html+=note('此页只预览信息结构，不执行管理操作。')+'<div class="box"><button class="link" data-page="0">← 返回工作台</button></div>';
+ }
+ $('#view').innerHTML=html;
+ if($('#search'))bindSearch()
+}
+function bindSearch(pos){const input=$('#search');input.value=query;if(pos!=null){input.focus();input.setSelectionRange(pos,pos)}
+ input.oninput=e=>{if(e.isComposing)return;query=input.value;const p=input.selectionStart;$('#cards').innerHTML=cardlist(scope());bindSearch(p)};
+}
+function reset(){days=14;first=deck='全部';query='';sort='携带样本';min=10;proof=''}
+document.addEventListener('change',e=>{
+ const {id,value}=e.target;
+ if(id==='role'){page=0;detail='';reset()}
+ if(id==='days')days=Number(value);if(id==='deck')deck=value;if(id==='min')min=Number(value);if(id==='first')first=value;if(id==='sort')sort=value;
+ proof='';render();
+});
+document.addEventListener('click',e=>{
+ const el=e.target.closest('[data-page],[data-id],[data-back],[data-tab],[data-reset],[data-proof],[data-deck]');if(!el)return;
+ const d=el.dataset;proof='';
+ if('page' in d){if(!allowed(+d.page))return;page=+d.page;detail=''}
+ if('id' in d){detail=d.id;tab=0}
+ if('deck' in d){deck=types[+d.deck];query='';page=2;detail=''}
+ if('back' in d)detail='';
+ if('reset' in d)reset();
+ if('tab' in d)tab=+d.tab;
+ if('proof' in d)proof=d.proof;
+ render();
+ if(proof)$('#proof')?.scrollIntoView({block:'nearest'});
+ else if(!('tab' in d))window.scrollTo(0,0);
+});
+render();
+</script></body></html>

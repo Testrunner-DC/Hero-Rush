@@ -1,3 +1,5 @@
+import {tutorialFromSearch, tutorialLaunch, tutorialUrl} from "../battle-v2/tutorialLaunch";
+import {puzzles} from "../battle-v2/puzzles";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { practiceLineups } from "../features/decks/practiceLineups";
@@ -11,6 +13,29 @@ const db: CardDatabase = JSON.parse(readFileSync(new URL("../../public/cards.jso
 const starter = preconToDeck(JSON.parse(readFileSync(new URL("../../public/precon_sd01.json", import.meta.url), "utf8")), db);
 const byNumber = new Map(db.cards.slice().sort((a, b) => b.rarity - a.rarity).map(card => [card.card_no, card]));
 const convert = (deck: Deck) => localBattleDecksV2(db, byNumber, [deck])[0];
+
+describe("tutorial launches", () => {
+  it("rejects unknown or ambiguous lesson links and incomplete training decks", () => {
+    expect(tutorialFromSearch("?x=1")).toBeUndefined();
+    for (const query of ["?lesson=", "?lesson=other", "?lesson=opening&lesson=deploy"]) {
+      expect(tutorialFromSearch(query)).toBeNull();
+    }
+    expect(tutorialLaunch({...db,cards:[]},"guided","A","B")).toBeNull();
+  });
+  it("starts a guided game against an easy bot and exercises as manual positions", () => {
+    const topics = ["guided",...puzzles.map(p=>p.id)] as const;
+    for (const topic of topics) {
+      const { search } = new URL(tutorialUrl(topic),"http://localhost");
+      expect(tutorialFromSearch(search)).toBe(topic);
+      const launch = tutorialLaunch(db, topic, "A", "B")!;
+      expect(launch.openingOrder).toBe("first");
+      expect(launch.opponent).toBe(topic === "guided" ? "easy" : undefined);
+      expect(launch.players.map(p=>p.name)).toEqual(["A","B"]);
+      for (const {deck, rushDeck} of launch.players)
+        expect(validateDeckSelectionV2({deck, rushDeck}, db, true)).toEqual({deck, rushDeck});
+    }
+  });
+});
 
 describe("lobby deck selection", () => {
   it("offers two legal HRA training lists separately from official starters and saved decks", () => {

@@ -9,7 +9,7 @@ const { chromium } = createRequire(import.meta.url)(path ? resolve(path) : "play
 const browser = await chromium.launch({ headless: true, executablePath });
 try {
   for (const [locale, width, practice, start, keep, deploy, undo, log, muted, reduced] of [
-    ["zh-CN", 390, "自由练习", "开始练习", "不调度", "基地部署", "撤销", "对局记录", false, false],
+    ["zh-CN", 390, "练习", "开始练习", "不调度", "基地部署", "撤销", "对局记录", false, false],
     ["en-US", 375, "Practice", "Start practice", "Keep hand", "Deploy", "Undo", "Match log", true, false],
     ["th-TH", 320, "ฝึกเล่น", "เริ่มฝึก", "เก็บมือเดิม", "วางฐาน", "ย้อนกลับ", "", false, true],
   ]) {

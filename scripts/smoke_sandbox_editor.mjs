@@ -31,7 +31,7 @@ try {
     const editor = page.locator("[data-gm-editor]");
     const open = async () => { await press("GM 面板"); await editor.waitFor(); };
     await page.goto(origin + "/battle");
-    await press("自由练习");
+    await press("练习");
     await click(page.locator('[data-opening-order="first"]'));
     await press("开始练习");
     await open();

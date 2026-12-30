@@ -45,7 +45,7 @@ try {
     const aboveDivider = async selector => {
       const layer = page.locator(selector);
       assert.ok(await layer.evaluate(el => {
-        const divider = document.querySelector('.hra-phase-strip, [data-ui-contract$="battle-divider"]');
+        const divider = document.querySelector('.hra-phase-strip');
         return Number(getComputedStyle(el).zIndex) > Number(getComputedStyle(divider).zIndex)
           && getComputedStyle(el).pointerEvents === "none";
       }), selector + " should cross the phase rail without taking clicks");
@@ -97,7 +97,7 @@ try {
     const score = page.locator(".hra-combat-score");
     assert.equal(await page.locator('[data-ui-contract$="match-controls"] .hra-combat-score').count(),0);
     if (!mobile) assert.equal(await page.locator(".hra-phase-strip .hra-combat-score").count(),1);
-    else assert.equal(await page.locator(".hra-match-bar + .hra-combat-score").count(),1);
+    else assert.equal(await page.locator(".hra-touch-context .hra-combat-score").count(),1);
     assert.match(await score.textContent(), /ATK forecast.*Assault.*\+2/);
     response.combat.target.power = 4500;
     await show({ ...response, revision: 5 });

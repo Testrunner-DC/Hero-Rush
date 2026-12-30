@@ -206,7 +206,16 @@
   .hra-lobby-form { grid-template-columns:minmax(0,1fr);gap:16px;margin-top:0; }
   .hra-lobby-decks {width:min(100%,430px);justify-self:center}
   .hra-lobby-options {gap:11px}
-
+.hra-lobby-heading>h2{flex:none}
+.hra-ranked-news{display:flex;min-width:0;align-items:center;gap:10px;padding:6px 12px 6px 16px;background:linear-gradient(100deg,#141d3c,#293b73);color:white;font-size:13px;clip-path:polygon(10px 0,100% 0,100% 100%,0 100%);min-height:36px}
+.hra-ranked-news strong,.hra-ranked-news i{color:#ffdf39;white-space:nowrap;font-weight:900}
+.hra-ranked-news span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hra-ranked-news bdi,.hra-news-dialog bdi{font-weight:800}
+.hra-ranked-news:focus-visible{box-shadow:inset 0 0 0 3px #ffc527}
+@media(max-width:600px){
+ .hra-lobby-heading:has(.hra-ranked-news){flex-wrap:wrap}
+ .hra-ranked-news:has(span){width:100%;justify-content:space-between}
+}
   .hra-lobby-heading {min-height:36px}
   .hra-lobby-field { margin-top: 3px; }
   .hra-lobby-field, .hra-lobby-code { font-size: 16px; height: 44px; }

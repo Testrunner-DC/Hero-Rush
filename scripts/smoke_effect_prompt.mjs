@@ -91,6 +91,25 @@ try {
     assert.deepEqual(await commands(),[]);
     await tap(confirm);
     assert.deepEqual(await commands(),response.legalActions);
+    const counter = structuredClone(response);
+    const side = counter.players[actor];
+    while (side.hand.length < 12) side.hand.push({...side.hand[0],instanceId:"extra-"+side.hand.length});
+    side.handCount = side.hand.length;
+    const source = side.hand[mobile ? side.hand.length-1 : 0];
+    source.definitionId = "SD04-001-UR";
+    counter.availableActions = ["PASS_PRIORITY","ACTIVATE_EFFECT"];
+    counter.legalActions = [{...ability,sourceCardId:source.instanceId,effectIds:["mischief-attach"]}];
+    await show(counter);
+    const handPower = page.locator("[data-hand-edge] .hra-power-button");
+    assert.equal(await icon.count(),1);
+    assert.equal(await handPower.evaluate(el=>el.previousElementSibling.dataset.cardId),source.instanceId);
+    await handPower.scrollIntoViewIfNeeded();
+    await tap(handPower);
+    await fits();
+    await tap(confirm);
+    assert.deepEqual(await commands(),[{type:"ACTIVATE_EFFECT",sourceCardId:source.instanceId,effectId:"mischief-attach"}]);
+    await show({ ...counter, flow:{...counter.flow,priority:1-actor} });
+    assert.equal(await icon.count(),0);
     await show({ ...response, flow:{...response.flow,priority:1-actor} });
     assert.equal(await icon.count(),0);
     await show(own);
@@ -101,13 +120,20 @@ try {
       continuation:{kind:"RESUME_OPTIONAL_EFFECT",effect:{sourceCardId:front,effectId:"test"}}};
     const trigger={ ...view,revision:12,legalActions:[],availableActions:["ANSWER_DECISION"],pendingDecision };
     await show(trigger);
+    const warning = cast.locator(".hra-no-target");
+    assert.equal(await warning.count(),0);
+    await show({...trigger,pendingDecision:{...pendingDecision,continuation:{
+      ...pendingDecision.continuation, effect:{...pendingDecision.continuation.effect,noLegalTarget:true}
+    }}});
     await fits();
+    assert.equal(await warning.innerText(),{zh:"无法合法目标",en:"No legal target",th:"ไม่มีเป้าหมายที่เลือกได้"}[locale]);
     await page.keyboard.press("Escape");
     await tap(page.locator(".hra-restore-cast"));
     assert.deepEqual(await commands(),[]);
     await tap(decline);
     assert.deepEqual(await commands(),[{type:"ANSWER_DECISION",decisionId:"offer",cardIds:["skip"]}]);
     await show({...trigger, revision:13,pendingDecision:{...pendingDecision,id:"offer2"}});
+    assert.equal(await warning.count(),0);
     await tap(confirm);
     assert.deepEqual(await commands(),[{type:"ANSWER_DECISION",decisionId:"offer2",cardIds:["resolve"]}]);
     await show({...trigger,revision:14,pendingDecision:{...pendingDecision,actor:1-actor}});

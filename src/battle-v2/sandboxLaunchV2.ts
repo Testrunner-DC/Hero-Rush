@@ -11,7 +11,6 @@ export interface SandboxLaunchPlayerV2 {
 export interface SandboxLaunchStateV2 {
   source: "battle-lobby";
   guided?: boolean;
-  puzzle?:string;
   openingOrder?: "choice" | "first" | "second" | "random";
   opponent?: PracticeLevelV2;
   seed: string;

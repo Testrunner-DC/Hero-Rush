@@ -20,7 +20,11 @@ try{
   const save=(version,eid=id)=>one("select save_event_v2($1) as value",[{id:eid,version,tables:[{no:1,match:game}]}]);
   await assert.rejects(save(1),/permission denied/);
   await assert.rejects(db.exec("select * from tournaments"),/permission denied/);
+  await assert.rejects(db.exec("select * from event_receipts_v2"),/permission denied/);
   await db.exec("reset role; set role service_role");
+  for(let i=0;i<2;i++)await db.query("insert into event_receipts_v2(player,notice) values($1,$2) on conflict do nothing",[actor,"read1"]);
+  assert.equal(await one("select count(*)::int as value from event_receipts_v2 where player=$1",[actor]),1);
+  assert.equal(await one("select count(*)::int as value from event_receipts_v2 where player=$1",[other]),0);
   await assert.rejects(save(1),/UNAVAILABLE/);
   await db.exec(`reset role;insert into matches(id,mode,status,seed,ruleset_version,card_data_version,engine_version,setup,recovery_status)
      values ('${game}','private','playing','s','v','v','v','{}','active');set role service_role`);

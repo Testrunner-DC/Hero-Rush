@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { effectRegistrySnapshotV2, type VisibleCardV2 } from "@hero-rush/game-core";
 import { translator } from "../i18n/locale";
 import { abilityCaption } from "../features/battle/presentation/abilityCaption";
-import { effectBeats, openPrints, pendingEffect, statTrace } from "../features/battle/presentation/effectHistory";
+import { effectBeats, openPrints, selectionOnly, pendingEffect, presentationEvents, statTrace } from "../features/battle/presentation/effectHistory";
 import { effectView } from "./battleFixture";
 
 const card: VisibleCardV2 = { instanceId: "role", definitionId: "A", power: 3500, effectivePower: 2500,
@@ -48,6 +48,38 @@ describe("public effect display", () => {
     view.players[0].field.rear = [source];
     expect(pendingEffect(view)).toMatchObject({ definitionId: "B", activation: "response" });
     expect(pendingEffect({ ...view, viewer: 1 })).toBeUndefined();
+  });
+
+  it("suppresses only the latest matching step, even with intervening outcomes or another trigger", () => {
+    const step = { id: "step", sourceCardId: "source", effectId: "pick", selectionOnly: true as const,
+      precedingEffectId: "lead" };
+    const view = effectView({ id: "pick", kind: "EFFECT_TARGETS", actor: 0, choices: ["role"], prompt: "", min: 1, max: 1,
+      continuation: { kind: "RESUME_TRIGGER_EFFECT_TARGETS", effect: step } });
+    const lead = { ...presentation, effectId: "lead", activation: "trigger", sourceCardId: "source" };
+    const other = { ...lead, effectId: "another" };
+    const events = [lead, lead, change, other];
+    expect(selectionOnly(view)).toBe(true);
+    expect(presentationEvents(events, view, false)).toEqual([lead, change, other]);
+    expect(presentationEvents(events, view, true)).toEqual(events);
+    expect(presentationEvents(events, { ...view, viewer: 1 }, false)).toEqual(events);
+    for (const distinct of [{ ...lead, sourceCardId: "unrelated" }, { ...lead, sourceCardId: undefined }, { ...lead, actor: 1 }]) {
+      expect(presentationEvents([distinct], view, false)).toEqual([distinct]);
+    }
+    const optional = effectView({ id: "offer", kind: "OPTIONAL_EFFECT", actor: 0, choices: ["resolve","skip"],
+      min: 1, max: 1, prompt: "", continuation: { kind: "RESUME_OPTIONAL_EFFECT", effect: step } });
+    expect(selectionOnly(optional)).toBe(false);
+    expect(presentationEvents(events, optional, false)).toEqual([lead, change, other]);
+    expect(presentationEvents([{ ...lead, confirmed: true }, other], view, false)).toEqual([other]);
+  });
+
+  it("does not guess a relationship from a nearby draw or a hand selection", () => {
+    const view = effectView({ id: "pick", kind: "EFFECT_TARGETS", actor: 0, choices: ["role"], prompt: "", min: 1, max: 1,
+      continuation: { kind: "RESUME_TRIGGER_EFFECT_TARGETS", effect: { id: "step", sourceCardId: "source", effectId: "pick" } } });
+    view.players[0].hand = [card];
+    const lead = { ...presentation, activation: "trigger", sourceCardId: "source" };
+    const events = [lead, { type: "TURN_CARDS_DRAWN", actor: 0, count: 1, sourceCardId: "source" }];
+    expect(selectionOnly(view)).toBe(false);
+    expect(presentationEvents(events, view, false)).toEqual(events);
   });
 
   it("takes totals from the live projection and cuts off prior incarnations and turns", () => {

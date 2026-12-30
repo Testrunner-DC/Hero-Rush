@@ -1,6 +1,6 @@
 {
   "contractVersion": 1,
-  "changeId": "P44-printed-effects",
+  "changeId": "SP01-034-304.2c",
   "rulesetVersion": "1.04",
   "embeddedDimensionCounts": {
     "condition": 0,
@@ -37594,14 +37594,16 @@
         "activation": "response",
         "trigger": null,
         "sourceZones": [
-          "attachment"
+          "attachment",
+          "field",
+          "base"
         ],
         "optional": false,
         "usage": "turn_once",
         "ruleRefs": [
-          "301.15",
+          "301.17",
           "301.25",
-          "301.32",
+          "301.38",
           "301.41",
           "304.2"
         ],
@@ -37629,7 +37631,7 @@
           }
         }
       },
-      "structureHash": "5fa370a4b0e3b10f"
+      "structureHash": "88baff6a13e5022d"
     },
     {
       "identity": "SP01-035:destiny-mirror-prowler",

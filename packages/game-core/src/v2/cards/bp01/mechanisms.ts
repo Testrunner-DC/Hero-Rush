@@ -46,7 +46,7 @@ export function revealThenKeepOne(
       ],
     },
     {
-      cardNo, effectId: selectId, label: `${name}·${feature}入手`, trigger: "CARDS_REVEALED",
+      cardNo, effectId: selectId, follows: revealId, label: `${name}·${feature}入手`, trigger: "CARDS_REVEALED",
       sourceZones: ["field", "base"], ruleRefs,
       contract: { cost: "none", duration: "instant" },
       eventFilter: (_state, _actor, source, context) => eventOf(context, "CARDS_REVEALED")?.sourceCardId === source,

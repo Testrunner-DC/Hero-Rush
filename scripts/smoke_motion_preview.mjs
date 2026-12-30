@@ -110,7 +110,7 @@ try {
   assert.equal(await toggle.isChecked(), true);
   await page.goto(origin + "/battle");
   const click = name => page.getByRole("button", {name,exact:true}).first().click();
-  await click("自由练习");
+  await click("练习");
   await page.locator('[data-opening-order="random"]').click();
   await click("开始练习");
   await page.locator(".hra-cutting").waitFor();

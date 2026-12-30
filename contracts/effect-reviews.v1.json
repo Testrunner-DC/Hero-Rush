@@ -1,6 +1,6 @@
 {
   "initial": "16710f7b30e814bbb19c41857e24f06d7b4264f6fdc675ccec1700e6c5902143",
-  "current": "6d351055c853cdbd24ab15e7e6d20216e8b7429e4f1593fb523ba1b114948468",
+  "current": "bd3fd87e57a739eb3d3ec93fce03e901dd39eab2e0576721cc4e9ed21d26600f",
   "reviews": [
     {
       "draft": {
@@ -161,6 +161,126 @@
       "reviewer": "Codex",
       "at": "2026-12-29T19:00:22.581Z",
       "checksum": "78d7ff21c35faa8c48d0a7520e61bc4bde84b130ad429ef3307e3f917bf34848"
+    },
+    {
+      "draft": {
+        "base": "6d351055c853cdbd24ab15e7e6d20216e8b7429e4f1593fb523ba1b114948468",
+        "version": "1.04",
+        "cardNo": "SD03-006",
+        "print": "SD03-006-SR",
+        "before": "唯一（常驻【场上】：我方场上不能存在其他和此卡名称相同的卡牌，此效果不能失去。）\n起动【战区/回合1次】：舍弃我方卡组顶2张卡。如此做后，我方抽1张卡。",
+        "after": "唯一（常驻【场上】：我方场上不能存在其他和此卡名称相同的卡牌，此效果不能失去。）\n起动【战区/回合1次】：舍弃我方卡组顶2张卡。如此做后，我方抽1张卡。",
+        "author": "Codex",
+        "rule": "综合规则 1.04 与后台 A03 数据记录",
+        "reason": "为服务端采集关联抽牌与结算结果，规则判定和公开事件不变。"
+      },
+      "target": "e1ea191828a4747a56904d21b9b23f8bc5542f21667d4a3d1ebdd8118ef47f1e",
+      "requestId": "10c73c7d9727b0a2c6d3ee09d81a2489fd867e10efa6cacfc2a6927479cd857b",
+      "passed": true,
+      "summary": "全核心回归（含 starter-effects-sd03-sd04.test.ts、m6-keywords.test.ts）",
+      "reviewer": "Codex",
+      "at": "2026-12-30T05:28:33.670Z",
+      "checksum": "17168d01706faa622a0431427c9942bd8980a053ba1f7ba19134b909df0f227e"
+    },
+    {
+      "draft": {
+        "cardNo": "SD04-018",
+        "print": "SD04-018-R",
+        "version": "1.04",
+        "author": "Codex",
+        "reason": "冬兵及同类分段效果登记前段关系，用于本席位去重，保留对手与观战展示，不改卡文、规则与结算顺序",
+        "rule": "304.1.h",
+        "before": "触发【场上】：此卡战基移动时，我方抽1张卡。如此做后，舍弃我方1张手牌。",
+        "after": "触发【场上】：此卡战基移动时，我方抽1张卡。如此做后，舍弃我方1张手牌。",
+        "base": "e1ea191828a4747a56904d21b9b23f8bc5542f21667d4a3d1ebdd8118ef47f1e"
+      },
+      "target": "ce68eacfe3ea679123d53f50b68f43abafa1077e38ecb91401e58d6dfec187ed",
+      "requestId": "cac9f969dfb410ee7f78fde8735e6bbed947cbad1805630d4c913c9f2eba0f67",
+      "passed": true,
+      "summary": "全核心回归（含 starter-effects-sd03-sd04.test.ts）",
+      "reviewer": "Codex",
+      "at": "2026-12-30T07:03:02.447Z",
+      "checksum": "8d51969f2f82e8dba0d0249c4140cdf6039549e248ba0c8d554f0a856d23ccea"
+    },
+    {
+      "draft": {
+        "cardNo": "SP01-002",
+        "print": "SP01-002-UR",
+        "version": "1.04",
+        "author": "Codex",
+        "reason": "登记神秘客展示与放置、纳尔异名结附、多元效果弃牌张数的合法选择提示，供决策者和陪练使用，卡文及结算不变",
+        "rule": "301.7、301.35、301.38、304.1.d、304.2",
+        "before": "唯一\n触发【战区/回合1次】：此卡被结附时，展示我方手牌1张红色角色。如此做后，若战区的此卡和该角色Lv相同，则把该角色放置进我方战区。",
+        "after": "唯一\n触发【战区/回合1次】：此卡被结附时，展示我方手牌1张红色角色。如此做后，若战区的此卡和该角色Lv相同，则把该角色放置进我方战区。",
+        "base": "ce68eacfe3ea679123d53f50b68f43abafa1077e38ecb91401e58d6dfec187ed"
+      },
+      "target": "4f1a3c7086532679d257387036a6b68dcf00c62079176ea9ebf0c1ba8c043e35",
+      "requestId": "65279746e6285b3e9a0f54f214d46fee26fa37680aac74315ae791d65843980d",
+      "passed": true,
+      "summary": "全核心回归（含 promo-effects-sp01.test.ts、m6-keywords.test.ts）",
+      "reviewer": "Codex",
+      "at": "2026-12-30T07:16:36.234Z",
+      "checksum": "cf44a3a1a1e971ff4689712ba26ca81737ee42ec0c225d27d8605a4a17338ba9"
+    },
+    {
+      "draft": {
+        "base": "4f1a3c7086532679d257387036a6b68dcf00c62079176ea9ebf0c1ba8c043e35",
+        "version": "1.04",
+        "cardNo": "SP01-034",
+        "print": "SP01-034-R",
+        "author": "Codex",
+        "reason": "修正蜘蛛战衣正面独立起动，补三语卡文核对、胜负和时间线暂行记录，统一检索与详情依据编号",
+        "rule": "301.25、301.38、304.2.c、103.1、305.8",
+        "before": "触发【场上】：此卡结附于场上的角色时，撤退该角色除此卡以外的所有结附卡。\n应对·起动【场上/回合1次】：裁剪我方撤退区1张特征含有【蛛网】的角色。如此做后，此卡结附的角色本回合获得战力+1000。",
+        "after": "触发【场上】：此卡结附于场上的角色时，撤退该角色除此卡以外的所有结附卡。\n应对·起动【场上/回合1次】：裁剪我方撤退区1张特征含有【蛛网】的角色。如此做后，此卡结附的角色本回合获得战力+1000。"
+      },
+      "target": "d992f637df800e55089dd1c7c4b529eb2f72391d4b8685d9871e7169298efe38",
+      "requestId": "79381c76f64a4ccd438709e81abc4fb18bf6dfac63061681b9e2dc842c84ff26",
+      "passed": true,
+      "summary": "全核心回归（含 promo-effects-sp01.test.ts）",
+      "reviewer": "Codex",
+      "at": "2026-12-30T08:09:22.832Z",
+      "checksum": "f6be5c35f2c5cd7a71e0913373e4f77b8b820c7e8ffb1b83292ceec4921063d9"
+    },
+    {
+      "draft": {
+        "base": "d992f637df800e55089dd1c7c4b529eb2f72391d4b8685d9871e7169298efe38",
+        "version": "1.04",
+        "cardNo": "SP01-034",
+        "print": "SP01-034-R",
+        "author": "Codex",
+        "reason": "蜘蛛战衣选择材料时仅提示裁剪，避免独立发动时承诺不存在的宿主加成",
+        "rule": "301.25、301.38、304.2.c、103.1、305.8",
+        "before": "触发【场上】：此卡结附于场上的角色时，撤退该角色除此卡以外的所有结附卡。\n应对·起动【场上/回合1次】：裁剪我方撤退区1张特征含有【蛛网】的角色。如此做后，此卡结附的角色本回合获得战力+1000。",
+        "after": "触发【场上】：此卡结附于场上的角色时，撤退该角色除此卡以外的所有结附卡。\n应对·起动【场上/回合1次】：裁剪我方撤退区1张特征含有【蛛网】的角色。如此做后，此卡结附的角色本回合获得战力+1000。"
+      },
+      "target": "2208612c6194f8cf9c2cf9b5dbe5abf399bdb2a9567f21be2d002316d792c4d9",
+      "requestId": "ce05eec74b05550ba7457b23d462799b34cf69ded587a976eb0252fee7d23c08",
+      "passed": true,
+      "summary": "全核心回归（含 promo-effects-sp01.test.ts）",
+      "reviewer": "Codex",
+      "at": "2026-12-30T08:13:07.288Z",
+      "checksum": "5719d425fc6800c5a4c848d43d9cb0fa3794f2bfecc76fdb49e310a491ee583c"
+    },
+    {
+      "draft": {
+        "base": "2208612c6194f8cf9c2cf9b5dbe5abf399bdb2a9567f21be2d002316d792c4d9",
+        "version": "1.04",
+        "cardNo": "SP01-036",
+        "print": "SP01-036-R",
+        "author": "Codex",
+        "reason": "蜘蛛仔独立结算裁剪，有合法黄色人类时必须回手一张，缺目标时仅执行前段",
+        "rule": "301.25、301.38、304.2.c、103.1、305.8",
+        "before": "常驻【场上】：此卡结附的角色获得战力+1000。\n应对·起动【场上/回合1次】：裁剪场上的此卡。如此做后，把我方场上1张特征含有【人类】的黄色角色移回手牌。",
+        "after": "常驻【场上】：此卡结附的角色获得战力+1000。\n应对·起动【场上/回合1次】：裁剪场上的此卡。如此做后，把我方场上1张特征含有【人类】的黄色角色移回手牌。"
+      },
+      "target": "bd3fd87e57a739eb3d3ec93fce03e901dd39eab2e0576721cc4e9ed21d26600f",
+      "requestId": "02123cc79f9d594804f5c86e692f597ee865efa7dba9e34c40476d9b97832f7a",
+      "passed": true,
+      "summary": "全核心回归（含 promo-effects-sp01.test.ts）",
+      "reviewer": "Codex",
+      "at": "2026-12-30T08:15:53.605Z",
+      "checksum": "5f8ff2c6e496361cff2893045b84d4d4eefee220f6d674c61fb7689c86086d34"
     }
   ]
 }

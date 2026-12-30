@@ -331,6 +331,13 @@ describe("P46.1 / P47.1 feedback and reviewed archives", () => {
       expect(store.issues.reads.map(read => [read.matchId, read.role, read.viewer])).toEqual([
         [id, "admin", "review"], [id, "referee", "judge"],
       ]);
+      const ticketPath="admin/replays/"+id+"/issue";
+      const report={requestId:randomUUID(),step:0,event:0,cardNo:"",expected:"expected",actual:"observed"};
+      expect((await call(ticketPath,player,report)).status).toBe(401);
+      const issued=await call(ticketPath,admin,report);
+      expect(issued.status).toBe(200);
+      expect(await (await call(ticketPath,admin,report)).json()).toEqual(await issued.json());
+      expect((await call(ticketPath,admin,{...report,step:999})).status).toBe(400);
       vi.spyOn(store.issues, "recordRead").mockRejectedValueOnce(new Error("audit offline"));
       const failed = await call("admin/replays/" + id, admin);
       expect(failed.status).toBeGreaterThanOrEqual(500);

@@ -22,6 +22,7 @@
 .hra-cast-rule { padding:0 14px; overflow:auto; overscroll-behavior:contain; max-height:min(19dvh,186px); }
 .hra-cast-rule strong { font-size:15px; line-height:1.3; font-weight:900; }
 .hra-cast-rule p { margin:4px 0 0; font-size:14px; line-height:1.5; color:#e5ecff; white-space:pre-line; overflow-wrap:anywhere; }
+.hra-no-target { margin:5px 14px 0; font-size:12px; line-height:1.4; font-weight:700; color:#ffda65; }
 .hra-cast-options { display:flex; flex-direction:column; gap:3px; margin:7px 9px 0; overflow:auto; max-height:min(14dvh,98px); }
 .hra-cast-options button { background:#344069; padding:5px; font-weight:700; font-size:13px; text-align:left; }
 .hra-cast-options button[aria-pressed=true] { background:#ffda65; color:#111632; }
@@ -42,6 +43,7 @@
 .hra-power-button:is(:hover,:focus-visible) svg { transform:scale(1.13); }
 .hra-power-button:focus-visible { outline:2px solid white; }
 .hra-pitch[data-drag-card] .hra-power-button { visibility:hidden; }
+[data-ui-contract$=hand-fan] .hra-power-button { top:-13px; left:var(--power-left,auto); right:-3px; }
 [data-zone=base] .hra-power-button { right:-4px; top:-4px; }
 [data-zone=base] .hra-power-button svg { width:25px; height:25px; }
 @media (max-width:1023px), (max-height:609px) {

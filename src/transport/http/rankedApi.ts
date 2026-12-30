@@ -1,5 +1,12 @@
 import { battleV2HttpOrigin } from "./battleV2Http";
 
+export async function loadNews(token:string,signal:AbortSignal):Promise<import("@hero-rush/protocol").RankedFeed>{
+  const response=await fetch(battleV2HttpOrigin()+"/api/ranked?broadcasts=1",{
+    signal,redirect:"error",cache:"no-store",headers:{Authorization:"Bearer "+token},
+  });
+  if(!response.ok)throw Error("RANKED_UNAVAILABLE");
+  return response.json();
+}
 export interface Standing {
   tier?:string;
   remaining?:number;

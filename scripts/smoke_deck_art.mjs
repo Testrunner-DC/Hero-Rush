@@ -63,8 +63,7 @@ try{
  await original.click();
  await plain.getByText("×3").waitFor();
  await p.goto(origin+"/battle");
- if(!await p.getByRole("button",{name:"自由练习",exact:true}).count())await click("好友房");
- await click("自由练习");
+ await click("练习");
  await p.getByRole("button",{name:/玩家 1 卡组/}).click();
  await click("Art Trial");
  await click("开始练习");

@@ -137,6 +137,3 @@
 .hra-spectator-header {position:absolute;inset:0 0 auto;height:56px;display:grid;grid-template-columns:minmax(0,1fr)}
 .hra-spectator-header .hra-spectators {padding-block:5px;gap:2px 7px}
 .hra-match .hra-match-bar[data-watching] {padding-right:14px}
-.hra-spectator-score {margin-left:auto;display:grid;grid-template-columns:minmax(0,1fr) repeat(3,auto) minmax(0,1fr);gap:5px;max-width:66%;align-items:center}
-.hra-spectator-score bdi {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hra-spectator-score bdi:first-child {text-align:right}

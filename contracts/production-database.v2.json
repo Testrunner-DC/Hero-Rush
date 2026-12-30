@@ -16,12 +16,15 @@
     "015_social_v2.sql",
     "016_tournament.sql",
     "017_reward_shadow.sql",
-    "018_rush_prints.sql"
+    "018_rush_prints.sql",
+    "019_event_receipts.sql",
+    "020_site_operations.sql"
   ],
   "tables": [
     "reward_shadow_v2",
     "reward_ledger_v2",
     "tournaments",
+    "event_receipts_v2",
     "social_messages",
     "print_access",
     "ranked_review",

@@ -1,4 +1,5 @@
-import {avatar} from "../../utils/outfit";
+import { MobileDeckEnds } from "./MobileDeckCounts";
+import "./touchBoard.css";
 import { onlyTarget, paymentMatches } from "../../features/battle/presentation/interactionHints";
 import Spectators from "./Spectators";
 import { useMatchFeedback } from "./MatchFeedback";
@@ -62,7 +63,7 @@ interface BattleScreenV2Props {
   db: CardDatabase;
   submitting?: boolean;
   omniscient?: boolean;
-  guide?: (selected: ReadonlySet<string>) => { cards: string[]; content: React.ReactNode } | null;
+  guide?: (selected: ReadonlySet<string>, front: string | null, activating: boolean) => { cards: string[]; content: React.ReactNode; exercise?: boolean } | null;
   orientationSeat?: PlayerIndex;
   events?: readonly unknown[];
   onSubmitMulligan: (cardIds: string[]) => void;
@@ -112,7 +113,7 @@ export default function BattleScreenV2({ view, db, spectators, spectatorAvatars,
   const actor = view.viewer;
   const bottomSeat = orientationSeat ?? actor;
   const topSeat: PlayerIndex = bottomSeat === 0 ? 1 : 0;
-  const { viewportRef, compactViewport, measured, scale, stageWidth, stageHeight } = useBattleViewport(view.matchId, view.flow.kind === "ACTION" && actor === bottomSeat);
+  const { viewportRef, compactViewport, landscape, measured, scale, stageWidth, stageHeight } = useBattleViewport(view.matchId, actor === bottomSeat);
   // Never retain a snapshot of a card that has become hidden.
   const own = view.players[bottomSeat];
   const inspected = focusedCard ?? (!measured || compactViewport || view.status === "setup" ? undefined :
@@ -120,8 +121,11 @@ export default function BattleScreenV2({ view, db, spectators, spectatorAvatars,
   const focusedDefinition = inspected ? cardByDefinitionId.get(inspected.definitionId) : undefined;
   const interaction = useMemo(() => boardInteraction(view), [view]);
   const { selectable, attackAction, attackTargetCardIds, legalSourceIds, adjustingBattleLayout, responsePriority } = interaction;
-  const suggestion = useMemo(() => guide?.(selected) ?? null, [guide, selected]);
-  const inlineGuide = view.pendingDecision ? null : suggestion?.content;
+  const cast = useEffectPrompt(view, draftKey, submitting);
+  const suggestion = useMemo(() => guide?.(selected,battleLayout.vanguard,!!cast.prompt) ?? null,
+    [guide, selected, battleLayout.vanguard, cast.prompt]);
+  const inlineGuide = view.pendingDecision && (!suggestion?.exercise || view.pendingDecision.kind === "MULLIGAN")
+    ? null : suggestion?.content;
   const cardEmphasis = useMemo(() => {
     const emphasis = new Map<string, CardEmphasisV2>();
     for (const id of suggestion?.cards ?? []) {
@@ -246,13 +250,11 @@ export default function BattleScreenV2({ view, db, spectators, spectatorAvatars,
     }
   }
   const canShowSelectedCardActions = view.flow.kind === "ACTION" || responsePriority === actor;
-  const cast = useEffectPrompt(view, draftKey, submitting);
   const source = cast.prompt?.id ? visible.find(c => c.instanceId === cast.prompt?.id) : undefined;
   const fieldPower = (id: string) => cast.commands.has(id) ? () => cast.open(id) : undefined;
-  // Field and base hosts already have an activation icon. Keep hand and
-  // attachment actions reachable without adding a second button to hosts.
+  // Hand, field and base cards have their own power button. Attachments still use the menu.
   const activeSide = view.players[actor];
-  const menuEffect = selectedEffect && ![activeSide.baseCards, ...Object.values(activeSide.field)]
+  const menuEffect = selectedEffect && ![activeSide.hand, activeSide.baseCards, ...Object.values(activeSide.field)]
     .some(cards => cards.some(card => card.instanceId === selectedId)) ? selectedEffect : undefined;
   const cardActions = !submitting && canShowSelectedCardActions && selectedId && (selectedDeploy || selectedSummon || menuEffect) ? {
     cardId: selectedId,
@@ -340,6 +342,7 @@ export default function BattleScreenV2({ view, db, spectators, spectatorAvatars,
         player={boardPlayers[seat]}
         db={db}
         playerSeat={seat}
+        timer={compactViewport && view.flow.kind!=="SETUP_ORDER" && clock && <ThinkingTime clock={clock} seat={seat}/>}
         viewerOwnsBoard={!watching && (omniscient || seat === actor)}
         perspective={perspective}
         activeTurn={seat === view.activePlayer}
@@ -354,13 +357,21 @@ export default function BattleScreenV2({ view, db, spectators, spectatorAvatars,
           if (zone) submitDestination(zone);
           else toggleCard(id);
         }}
+        onHandInspect={inspectLogCard}
+        onHandPlay={inputBlocked || choosing || !!cast.prompt || seat!==actor ? undefined : id=>{
+          const play=cardPlacement(view,id,id);
+          if(play.summon || play.deploy){
+            if(!selected.has(id))toggleCard(id);
+          }else if(cast.commands.has(id))cast.open(id);
+          else toggleCard(id);
+        }}
         onCardFocus={focusCard}
         targetableDestinations={seat === actor ? targetableDestinations : undefined}
         targetableBreachZones={seat !== actor ? targetableBreachZones : undefined}
         onZoneClick={submitDestination}
         onBreachClick={submitBreach}
         zoneActions={seat === actor ? cast.zoneActions : undefined}
-        fieldPower={seat === actor && !choosing ? fieldPower : undefined}
+        fieldPower={!watching && seat === actor && !choosing ? fieldPower : undefined}
       />
     );
   }
@@ -394,10 +405,6 @@ export default function BattleScreenV2({ view, db, spectators, spectatorAvatars,
   const menu = !choosing && !cast.prompt && cardActions && (callOnly && selectedSummon
     ? <span role="status" className="inline-block px-3 py-2 text-sm font-bold">{t("Choose a highlighted position", "点选高亮位置完成号召", "เลือกตำแหน่งที่ไฮไลต์เพื่อเรียก")}</span>
     : <CardActionMenu cardId={cardActions.cardId} actions={cardActions} />);
-  const mobileFace=(seat:0|1)=>{
-    const src=avatar(view.players[seat].appearance?.avatar);
-    return src&&<img alt="" className="inline-block size-5 rounded-full mr-1" src={src}/>;
-  };
   const audience = spectators && <Spectators avatars={spectatorAvatars} names={spectators} compact={compactViewport} />;
   const actions = (<>
     {compactViewport && (watching || !!spectators?.length) && audience}
@@ -417,7 +424,7 @@ export default function BattleScreenV2({ view, db, spectators, spectatorAvatars,
         <ActionCounter kind="deploy" used={view.actionUsage.baseDeploymentsUsed} limit={view.actionUsage.baseDeploymentLimit} />
       </div>
     )}
-    {!watching && <div ref={setInlineHost} className={compactViewport ? "contents" : "hra-orders"} />}
+    {!watching && <div ref={setInlineHost} className={compactViewport ? "hra-touch-orders" : "hra-orders"} />}
   </>);
   return (
     <div data-motion-quality={lite ? "lite" : motion ? "full" : "off"} data-arena-motion={motion ? "on" : "off"} className="hra-match relative flex h-full min-h-0 flex-col bg-white text-slate-900">
@@ -429,20 +436,8 @@ export default function BattleScreenV2({ view, db, spectators, spectatorAvatars,
           {view.turnNumber}
         </button>
         <span className={`min-w-0 truncate ${view.activePlayer === bottomSeat ? "text-red-700" : "text-blue-700"}`}>{battleLabel(flowLabel(view.flow.kind), t)}</span>
-        {view.flow.kind !== "SETUP_ORDER" && clock && <div className="grid shrink-0 gap-0.5 text-[11px]">
-          <ThinkingTime clock={clock} seat={topSeat} />
-          <ThinkingTime clock={clock} seat={bottomSeat} />
-        </div>}
-        {watching ? <span className="hra-spectator-score">
-          <bdi className="text-blue-700">{mobileFace(topSeat)}{view.players[topSeat].name}</bdi>
-          <b className="text-blue-700">{view.players[topSeat].timeline.length}</b>
-          <span>/</span>
-          <b className="text-red-700">{view.players[bottomSeat].timeline.length}</b>
-          <bdi className="text-red-700">{mobileFace(bottomSeat)}{view.players[bottomSeat].name}</bdi>
-        </span> : <span className="whitespace-nowrap tabular-nums"><b className="text-blue-700">{view.players[topSeat].timeline.length}</b> / <b className="text-red-700">{view.players[bottomSeat].timeline.length}</b></span>}
       </div>}
-      {compactViewport && view.combat?.target && <CombatSummary combat={view.combat} view={view} />}
-      {compactViewport && !cast.prompt && inlineGuide}
+
       {feedback.panel}
       {compactViewport && logOpen && <aside ref={logRef} className="hra-match-log absolute inset-y-0 left-0 z-[84] flex w-[min(300px,80vw)] flex-col bg-white shadow-xl">
         <div className="flex items-center px-3">
@@ -472,11 +467,10 @@ export default function BattleScreenV2({ view, db, spectators, spectatorAvatars,
               {details}
             </div>
           </aside>}
-          <main ref={pitchRef} data-paid={selectedSummon?.requiresPayment || undefined} data-wide-arena={!compactViewport || undefined} className="hra-pitch relative grid min-h-0 grid-rows-2 gap-1 overflow-visible" data-ui-contract="hero-rush-v2-battlefield">
+          <main ref={pitchRef} data-landscape={landscape || undefined} data-paid={selectedSummon?.requiresPayment || undefined} data-wide-arena={!compactViewport || undefined} className="hra-pitch relative grid min-h-0 grid-rows-2 gap-1 overflow-visible" data-ui-contract="hero-rush-v2-battlefield">
             {renderBoard(topSeat, "opponent")}
             {renderBoard(bottomSeat, "self")}
-            {!compactViewport ? <PhaseRailV2 view={view} steps={phaseSteps} selfSeat={bottomSeat} /> :
-              <div className="pointer-events-none absolute inset-x-0 top-1/2 z-20 h-[2px] -translate-y-1/2 bg-gradient-to-b from-blue-500/75 to-red-500/75" data-ui-contract="hero-rush-v2-battle-divider" />}
+            <PhaseRailV2 view={view} steps={phaseSteps} selfSeat={bottomSeat} narrow={compactViewport} />
             <TurnStartNotice view={view} deferred={!!review} neutral={watching} facingSeat={bottomSeat} key={"turn-notice:" + view.matchId} />
             <CombatOverlayV2 view={view} selfSeat={bottomSeat} />
             <BattleAimV2 view={view} players={boardPlayers} selected={selected} disabled={submitting} />
@@ -494,7 +488,7 @@ export default function BattleScreenV2({ view, db, spectators, spectatorAvatars,
               {battleLabel("对局记录", t)}
             </h2>
             {log}
-            {!cast.prompt && inlineGuide}
+            {(!cast.prompt || suggestion?.exercise) && inlineGuide}
             {!watching && <BattlePanelV2 view={view} />}
             {!watching && !view.combat && responsePriority !== null && <p className="px-3 py-2 text-sm font-semibold text-amber-800" data-ui-contract="hero-rush-v2-priority">{t("Priority", "优先权", "สิทธิ์เล่น")} · {view.players[responsePriority].name}</p>}
           </aside>}
@@ -506,8 +500,17 @@ export default function BattleScreenV2({ view, db, spectators, spectatorAvatars,
       </div>
       </div>
       </div>
+      {compactViewport && suggestion?.exercise && inlineGuide}
       {compactViewport && (
-        <div className="relative flex shrink-0 flex-wrap items-center justify-around gap-x-1 bg-white px-1" data-ui-contract="hero-rush-v2-mobile-controls">
+        <div className="hra-touch-dock" data-ui-contract="hero-rush-v2-mobile-controls">
+          <MobileDeckEnds player={boardPlayers[bottomSeat]} seat={bottomSeat}/>
+          <div className="hra-touch-context">
+            {view.combat?.target ? <CombatSummary combat={view.combat} view={view}/> : !suggestion?.exercise && !cast.prompt && inlineGuide}
+            {focusedDefinition && !cast.prompt && !detailOpen && view.pendingDecision?.kind !== "MULLIGAN" &&
+              <button type="button" className="hra-touch-inspect" onClick={()=>setDetailOpen(true)}>
+                {t("Card details","查看卡牌","ดูการ์ด")}
+              </button>}
+          </div>
           {!watching && <BattlePanelV2 view={view} />}
           {actions}
         </div>
@@ -525,11 +528,6 @@ export default function BattleScreenV2({ view, db, spectators, spectatorAvatars,
         card={source && cardByDefinitionId.get(source.definitionId)} submit={submitPanelCommand} />}
       {!watching && !hasBaseChoice && !ordering && !cast.prompt?.optional && <ActionPanelV2 events={events} onShowDetail={compactViewport ? () => setDetailOpen(true) : undefined} pitch={pitchRef} onCardFocus={focusCard} busy={shortcutBlocked} inlineHost={inlineHost} view={view} key={"action:" + draftKey} narrow={compactViewport} cardByDefinitionId={cardByDefinitionId} selectedCardIds={selected} onToggleCard={toggleCard} plannedZone={plannedZone} onClear={clearSelection} onSubmit={submitPanelCommand} />}
       {!revealOrder && (review || view.pendingDecision?.kind === "MULLIGAN") && <MulliganPanelV2 motion={motion} key={review ? "mulligan-review" : "mulligan:" + draftKey} review={review} guide={suggestion?.content} view={view} cardByDefinitionId={cardByDefinitionId} selectedCardIds={selected} submitting={shortcutBlocked} onToggle={toggleSelection} onCardFocus={focusCard} onShowDetail={compactViewport && focusedDefinition ? () => setDetailOpen(true) : undefined} onClear={() => setSelected(new Set())} onSubmit={submitMulligan} />}
-      {focusedDefinition && compactViewport && !cast.prompt && !detailOpen && view.pendingDecision?.kind !== "MULLIGAN" && createPortal(
-        <button type="button" className="hra-card-inspect fixed left-1 top-[calc(50%-18px)] z-[126] min-h-9 rounded-md bg-slate-900 px-2 text-xs font-bold text-white shadow" onClick={() => setDetailOpen(true)}>
-          {t("Card details", "查看卡牌", "ดูการ์ด")}
-        </button>, document.body,
-      )}
       {focusedDefinition && compactViewport && detailOpen && createPortal(
         <aside ref={detailRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t("Card details", "卡牌详情", "รายละเอียดการ์ด")} className="fixed inset-y-0 left-0 z-[128] flex flex-col overflow-hidden bg-white text-slate-900 shadow-[5px_0_20px_rgba(30,41,59,.08)]"
           style={{ width: "min(88vw, 340px)" }}

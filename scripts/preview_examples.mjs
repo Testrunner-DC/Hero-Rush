@@ -1,4 +1,5 @@
 // The loopback preview owns all sample clients. No external service or saved fixtures.
+import { previewTournaments } from "./preview_tournaments.mjs";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
@@ -60,7 +61,8 @@ async function player(origin, name, access_token) {
 
 export async function previewExamples({game,origin,accounts,storeV2,pools}) {
   assertLocalPreview(origin);
-  const {cards}=await loadCardCatalog();
+  const catalog=await loadCardCatalog();
+  const {cards}=catalog;
   const byId=new Map(cards.map(c=>[c.id,c.card_no]));
   const decks=await Promise.all(["SD01","SD02","SD03","SD04"].map(async series=>{
     const file=new URL("../public/precon_"+series.toLowerCase()+".json",import.meta.url);
@@ -135,19 +137,18 @@ export async function previewExamples({game,origin,accounts,storeV2,pools}) {
     let matchId=frames[0].matchId;
     // Long replay samples can span hundreds of moves. Respect the server's
     // per-connection window, including the handshake and queue messages.
-    const quotas=pair.map(()=>({start:performance.now(),count:2}));
+    const counts=[2,2];
     async function advance(){
       const seat=frames.findIndex(f=>f.state.availableActions.length);
       const command=seat>=0 && choosePracticeCommand(frames[seat].state,"advanced");
       if(!command) throw Error("Missing sample action");
-      const quota=quotas[seat];
-      if(quota.count>=76){
-        const remaining=10100-(performance.now()-quota.start);
-        if(remaining>0) await new Promise(resolve=>setTimeout(resolve,remaining));
-        quota.start=performance.now();
-        quota.count=0;
+      // Server windows restart on each socket’s first message after a gap.
+      // Leave a full idle window on both sockets before the next burst.
+      if(counts[seat]>=76){
+        await new Promise(resolve=>setTimeout(resolve,10100));
+        counts.fill(0);
       }
-      quota.count++;
+      counts[seat]++;
       pair[seat].send({type:"GAME_COMMAND_V2",matchId,commandId:randomUUID(),expectedRevision:frames[seat].revision??0,command});
       frames=await both("STATE_UPDATED_V2");
     }
@@ -212,6 +213,7 @@ export async function previewExamples({game,origin,accounts,storeV2,pools}) {
     await socialRoom();
     await table(["orion","lyra"],0,"casual");
     await table(["echo","vega"],2,"casual");
+    await previewTournaments({origin,game,accounts,storeV2,catalog,decks,sampleClient,timers});
     return stop;
   }catch(error){stop();throw error;}
 }

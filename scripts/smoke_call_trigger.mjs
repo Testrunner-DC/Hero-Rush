@@ -90,7 +90,7 @@ try {
       else assert.ok(rows.some(x=>x.duration===duration && x.distance>6),JSON.stringify(rows));
     };
     await page.goto(origin+"/battle");
-    await button("自由练习").click();
+    await button("练习").click();
     await page.locator('[data-opening-order="first"]').click();
     await button("开始练习").click();
     await until(()=>state?.players);

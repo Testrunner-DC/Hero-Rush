@@ -29,6 +29,6 @@ if (localChecks.some(([, ok]) => !ok)) {
       || !report.tables.tournaments || !report.routines.save_event_v2
       || !report.tables.social_messages || !report.routines.social_v2
       || !report.tables.print_access || !report.routines.print_allowed
-      || !report.tables.account_recovery_v2 || !report.tables.access_audit_v2 || !report.tables.match_maintenance_v2) process.exitCode = 2;
+      || !report.tables.account_recovery_v2 || !report.tables.access_audit_v2 || !report.tables.site_operations_v2 || !report.tables.match_maintenance_v2) process.exitCode = 2;
   }
 }

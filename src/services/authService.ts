@@ -1,15 +1,19 @@
 import { previewSession } from "../transport/supabase/config";
 import { loadClient, sessionClient } from '../transport/supabase/access';
-import { resolveAuthIdentifier } from '../utils/authIdentifier';
+import { resolveAuthIdentifier, resolveRegistration } from '../utils/authIdentifier';
 
 export const enterPreview = import.meta.env.DEV && previewSession
   ? (player: "preview" | "rival") => signIn(player, "preview-only")
   : undefined;
 
+export function isPreviewOwner(user?: {email?:string}|null) {
+  return Boolean(enterPreview && user?.email==="preview@users.hero-rush.local");
+}
+
 export async function signUp(identifier: string, password: string, nickname: string) {
   let identity, client;
   try {
-    identity = resolveAuthIdentifier(identifier);
+    identity = resolveRegistration(identifier);
     client = await loadClient();
   } catch (error) {
     return { data: null, error: error as Error };

@@ -4,19 +4,6 @@ import {useAuth} from "../hooks/useAuth";
 import {social,type Inbox,type Intent} from "../services/social";
 
 import {avatar} from "../utils/outfit";
-export function Unread({actor}:{actor:string}){
- const [count,set]=useState(0);
- useEffect(()=>{
-  let active=true;
-  async function poll(){
-    try{const r=await social(actor,{action:"ping"}); if(active)set(r.count??0);}catch{/* retain until reconnect */}
-  }
-  void poll(); const timer=setInterval(poll,20000);
-  return ()=>{active=false;clearInterval(timer);};
- },[actor]);
- return count>0?<strong className="ml-1 rounded-full bg-red-600 px-1.5 text-white">{count}</strong>:null;
-}
-
 export default function Social({game,room}:{game?:string;room?:string}){
  const {session}=useAuth();
  const [open,toggle]=useState(false);
@@ -56,6 +43,7 @@ function InboxPanel({actor,game,room}:{actor:string;game?:string;room?:string}){
    const r=await social(actor,{...intent,game});
    if(n!==seq.current)return;
    set(r);
+   if(!game && intent.action!=="send")window.dispatchEvent(new Event("hra:social-changed"));
    if(intent.action==="accept"){
      if(r.code)navigate("/battle#room="+r.code);
      else show("邀请已失效或已处理");

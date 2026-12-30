@@ -38,7 +38,7 @@ export function usePuzzle(id:string|undefined,sandbox:ReturnType<typeof useSandb
     }
     setup(false);
     const events=logs[logs.length-1]?.events??[];
-    if(solved(puzzle,events,!!view.players[0].field.vanguard.length) && (puzzle.id!=="breach" || view.winner===0)){
+    if(solved(puzzle,events,view.players[0].field.vanguard[0]?.instanceId) && (puzzle.id!=="breach" || view.winner===0)){
       setDone(true);
       save(puzzleProgress(account,puzzle.id,true));
     }

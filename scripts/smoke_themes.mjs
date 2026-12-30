@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // node scripts/smoke_themes.mjs [path/to/playwright] [path/to/chrome] [--screenshots]
 // Isolated local preview. No account or admin submissions.
+import { quickSetting } from "./browser/settings.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -16,7 +17,7 @@ const selectors = {
   settings: ".hra-theme-picker",
   help: "main header h1",
   chat: "main input[type=text]",
-  admin: "main form input[type=password]",
+  admin: ".hra-shell[data-page=admin] form input[type=password]",
 };
 const toggle = "[data-theme-toggle]";
 const picker = ".hra-theme-picker [data-mode]";
@@ -40,7 +41,7 @@ async function checkPreference(context, page) {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     await checkMode(page, colorScheme);
   }
-  await page.locator(toggle).click();
+  await quickSetting(page,toggle);
   await checkMode(page, "light");
   await page.reload();
   await page.locator(selectors.home).waitFor();
@@ -52,7 +53,7 @@ async function checkPreference(context, page) {
     await other.locator(picker + '[data-mode="dark"]').click();
     await checkMode(other, "dark");
     await checkMode(page, "dark");
-    await page.locator(toggle).click();
+    await quickSetting(page,toggle);
     await checkMode(other, "light");
   } finally {
     await other.close();
@@ -62,7 +63,8 @@ async function checkPreference(context, page) {
 async function inspect(page, screen, locale, width, mode) {
   await checkMode(page, mode);
   const label = [locale, width, screen, mode].join("-");
-  await page.waitForFunction(() => {
+  if (screen === "admin") await page.locator('.hra-shell header a[href="/battle"]').waitFor();
+  else await page.waitForFunction(() => {
     const marks = Array.from(document.querySelectorAll('img[src="/hra.svg"]'));
     return marks.length > 0 && marks.every(img => img.alt === "HeroRushArena" &&
       img.complete && img.naturalWidth > 0 && img.getBoundingClientRect().width >= 55);
@@ -87,8 +89,8 @@ async function inspect(page, screen, locale, width, mode) {
   }
   const result = await page.locator(".hra-shell").evaluate(async shell => {
     await document.fonts.ready;
-    const frame = shell.querySelector(":scope > main");
-    const panel = frame.firstElementChild;
+    const frame = shell.querySelector(":scope > main") ?? shell;
+    const panel = frame === shell ? shell.querySelector("form") : frame.firstElementChild;
     const overflow = [];
     // Nav and topic rails scroll by design. Inspect the page, clipped panels,
     // and the controls themselves so hidden overflow doesn't hide regressions.
@@ -145,12 +147,23 @@ async function scenario(locale, width, height) {
     await context.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     await context.routeWebSocket(url => url.origin !== "ws://127.0.0.1:5177", ws => ws.close());
     context.on("weberror", e => errors.push([locale, width, e.error().message]));
-    const page = await context.newPage();
+    let page = await context.newPage();
     await page.goto(origin);
     await page.locator(selectors.home).waitFor();
     await checkPreference(context, page);
     let mode = "light";
     for (const [screen, ready] of Object.entries(selectors)) {
+      if (screen === "admin") {
+        // The preview owner opens the dashboard directly. Test sign-in with a clean guest profile.
+        const guest = await browser.newContext({locale,viewport:{width,height},hasTouch:mobile,isMobile:mobile,serviceWorkers:"block"});
+        await guest.route("**/*",r=>new URL(r.request().url()).origin === origin ? r.continue() : r.abort());
+        guest.on("weberror",e=>errors.push([locale,width,e.error().message]));
+        page = await guest.newPage();
+        await page.addInitScript(initial=>{
+          sessionStorage.setItem("hra:preview-user","guest");
+          localStorage.setItem("hero-rush:theme",initial);
+        },mode);
+      }
       if (screen === "battle") await page.locator(selectors.home).click();
       else if (screen !== "home") await page.goto(origin + "/" + screen);
       await page.locator(ready).waitFor();
@@ -158,12 +171,21 @@ async function scenario(locale, width, height) {
       const first = await inspectMode();
       mode = mode === "light" ? "dark" : "light";
       const button = page.locator(screen === "settings" ? picker + '[data-mode="' + mode + '"]' : toggle);
-      if (mobile) await button.tap();
+      if (screen === "admin") {
+        const other = await page.context().newPage();
+        await other.addInitScript(()=>sessionStorage.setItem("hra:preview-user","guest"));
+        try {
+          await other.goto(origin+"/settings");
+          await quickSetting(other,toggle,mobile);
+        } finally { await other.close(); }
+      } else if (screen !== "settings") await quickSetting(page,toggle,mobile);
+      else if (mobile) await button.tap();
       else await button.click();
       const second = await inspectMode();
       assert.notEqual(first.paper, second.paper, screen);
       assert.notEqual(first.ink, second.ink, screen);
       assert.notEqual(first.surface, second.surface, screen);
+      if (screen === "admin") await page.context().close();
     }
     // /login now opens a modal on home. Use an isolated guest, not the signed-in preview.
     const guest = await browser.newContext({locale, viewport:{width,height}, serviceWorkers:"block"});

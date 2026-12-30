@@ -1,3 +1,4 @@
+import { signalCardV2 } from "../cardSignals";
 import { otherPlayerV2 } from "../invariants";
 import type { CommandResultV2, GameEventV2, GameStateV2 } from "../model";
 import { attackTargetsV2 } from "../battleAdmission";
@@ -54,7 +55,7 @@ export function advanceAutomaticFlowV2(state: GameStateV2): CommandResultV2 {
     const player = state.players[actor];
     const drawn = player.deck.slice(0, 2);
     const nextPlayer = { ...player, hand: [...player.hand, ...drawn], deck: player.deck.slice(drawn.length) };
-    const events: GameEventV2[] = [{ type: "TURN_CARDS_DRAWN", actor, count: drawn.length }];
+    const events: GameEventV2[] = [signalCardV2({ type: "TURN_CARDS_DRAWN", actor, count: drawn.length }, { drawn })];
     if (nextPlayer.deck.length === 0) {
       const checked = applyVictoryConditionsV2({
         ...state,

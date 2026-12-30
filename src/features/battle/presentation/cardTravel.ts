@@ -48,6 +48,11 @@ export function trackMotion(animations: Animation[]) {
 
 type Plan = ReturnType<typeof travelPlan>;
 
+export function deckAnchor(board:Element,seat:number,kind:"deck"|"rush"){
+  return board.closest(".hra-match")?.querySelector<HTMLElement>(
+    `article[data-seat="${seat}"] [data-pile="${kind}"], [data-deck-seat="${seat}"] [data-pile="${kind}"]`);
+}
+
 // Only paint into the existing, non-interactive feedback layer. Coordinates
 // are divided by the stage scale once, so the path also works on phones.
 export function playTravel(layer: HTMLElement, plan: Plan, back: string|((seat:0|1)=>string), lite = false) {
@@ -73,7 +78,8 @@ export function playTravel(layer: HTMLElement, plan: Plan, back: string|((seat:0
     const tile = stop.id && cards.get(stop.id);
     if (tile) return tile;
     if (stop.area === "hand") return side?.querySelector<HTMLElement>("[data-hand-edge]");
-    if (["deck","retreat","void"].includes(stop.area)) {
+    if(stop.area==="deck")return deckAnchor(layer,stop.seat,"deck")?.querySelector("img");
+    if (["retreat","void"].includes(stop.area)) {
       const pile = side?.querySelector<HTMLElement>(`[data-pile="${stop.area}"]`);
       return pile?.querySelector("img") ?? pile;
     }

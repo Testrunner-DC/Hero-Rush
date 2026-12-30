@@ -1,4 +1,7 @@
 import { costume } from "../rewards/shop.js";
+import { TableSeats, type TournamentStart } from "../tournament/TableSeats.js";
+import { settleTable } from "../tournament/settlement.js";
+import { EventError } from "../tournament/event.js";
 import { FriendRooms } from "./FriendRooms.js";
 import type { RoomSettingsV2, LiveTableV2 } from "@hero-rush/protocol";
 import { nearestOpponentV2, type MatchCriteriaV2 } from "./opponentSelectionV2.js";
@@ -54,11 +57,12 @@ export class MatchCoordinatorV2 {
   private readonly matchmakingPool?: (userId:string)=>string;
   private readonly queue: WaitingEntryV2[] = [];
   private readonly codes = new Map<string,string>();
+  private readonly tournamentSeats: TableSeats;
   private readonly privateRooms: FriendRooms;
   private readonly rematches = new PrivateRematchesV2(
     (ws, message) => this.send(ws, message),
     (selection,session) => this.resolveDeck(selection,session),
-    (first, second, previous) => this.startMatch(first, second, "private", previous),
+    (first, second, previous) => this.startMatch(first, second, "private", {previousMatchId:previous}),
   );
   private readonly matches = new Map<string, MatchRoomV2>();
   private readonly matchSessions = new Map<string, Set<ClientSession>>();
@@ -82,6 +86,7 @@ export class MatchCoordinatorV2 {
     this.catalog = options.catalog;
     this.onSettled=options.onSettled;
     this.store = options.store;
+    this.tournamentSeats=new TableSeats(this.store.tournaments);
     this.rankedPrints = rankedPrintsV2(options.catalog);
     this.rankings = new RankedSeasonV2(options.store, this.rankedPrints);
     this.connections = options.connections;
@@ -89,14 +94,14 @@ export class MatchCoordinatorV2 {
     this.onOperationalEvent = options.onOperationalEvent;
     this.receiverPolicy = options.receiverPolicy ?? new ReceiverAccessPolicyV2();
     this.privateRooms = new FriendRooms((ws,msg)=>this.send(ws,msg), (deck,session)=>this.resolveDeck(deck,session),
-      session=>this.removeWaiting(session), (a,b,settings,code)=>this.startMatch(a,b,"private",undefined,settings,code),
+      session=>this.removeWaiting(session), (a,b,settings,code)=>this.startMatch(a,b,"private",{settings,code}),
       ()=>this.receiverPolicy.publicEnabled, code=>this.codes.has(code), this.disconnectGraceMs);
   }
 
-  handleMessage(session: ClientSession, message: RoutedMessageV2): void {
+  handleMessage(session: ClientSession, message: RoutedMessageV2, maintenance?:()=>string): void {
     if (!session.authenticated) return this.error(session.ws,"AUTH_REQUIRED","请先登录","requestId" in message ? message.requestId : undefined);
     if (session.matchId && (
-      message.type === "QUEUE_JOIN_V2" || message.type === "PRIVATE_ROOM_CREATE_V2"
+      message.type === "TOURNAMENT_ENTER_V2" || message.type === "QUEUE_JOIN_V2" || message.type === "PRIVATE_ROOM_CREATE_V2"
       || message.type === "PRIVATE_ROOM_JOIN_V2" || message.type === "PRIVATE_ROOM_ACTION_V2"
       || (message.type === "RESUME_MATCH_V2" && message.matchId !== session.matchId)
     )) {
@@ -104,6 +109,10 @@ export class MatchCoordinatorV2 {
       return;
     }
     switch (message.type) {
+      case "TOURNAMENT_ENTER_V2":
+        this.removeWaiting(session);
+        void this.enterTable(session,message,maintenance);
+        return;
       case "QUEUE_JOIN_V2":
         this.joinQueue(session, message);
         return;
@@ -209,9 +218,24 @@ export class MatchCoordinatorV2 {
     }
   }
 
-  isClosedTable(id:string){
-    const room=this.matches.get(id);
-    return room?.mode==="private" && !Array.from(this.codes.values()).includes(id) && !room.observerCount;
+  private async enterTable(session:ClientSession,message:Extract<RoutedMessageV2,{type:"TOURNAMENT_ENTER_V2"}>,maintenance?:()=>string) {
+    const {requestId}=message;
+    try {
+      const result=await this.tournamentSeats.enter(session,message,maintenance);
+      if(!result)return;
+      if(result.resume)return this.resumeMatch(session,result.resume,requestId);
+      if(result.entries){
+        const [first,second]=result.entries;
+        return this.startMatch(first,second,"private",{tournament:result.tournament});
+      }
+      this.send(session.ws,{type:"TOURNAMENT_WAITING_V2",protocolVersion:PROTOCOL_VERSION_V2,requestId});
+    }catch(error){
+      this.error(session.ws,"TABLE_UNAVAILABLE",error instanceof EventError?error.message:"比赛房间暂不可用，请刷新重试",requestId);
+    }
+  }
+
+  tournamentWaitingSince(eventId:string,tableNo:number,player:string) {
+    return this.tournamentSeats.waitingSince(eventId,tableNo,player);
   }
 
   getMatch(matchId: string): MatchRoomV2 | undefined {
@@ -255,7 +279,7 @@ export class MatchCoordinatorV2 {
           recoveryGraceMs: Math.max(0, record.recoveryDeadline - Date.now()),
           recovery,
           rankedDecks: this.classifyDecks(record.creation.mode, players),
-          onFinished: (id, fact) => { this.rankings.finished(fact); this.handleMatchFinished(id); this.onSettled?.(fact); },
+          onFinished: (id, fact) => { this.rankings.finished(fact); this.handleMatchFinished(id,fact); this.onSettled?.(fact); },
           onOperationalEvent: (level, event, context) => this.onOperationalEvent?.(level, event, context),
         });
         this.matches.set(matchId, room);
@@ -374,8 +398,9 @@ export class MatchCoordinatorV2 {
     first: Omit<WaitingEntryV2, "mode"> | WaitingEntryV2,
     second: Omit<WaitingEntryV2, "mode"> | WaitingEntryV2,
     mode: "casual" | "ranked" | "private",
-    previousMatchId?: string,
-    settings?: RoomSettingsV2, code?: string,
+    {previousMatchId,settings,code,tournament}: {
+      previousMatchId?:string; settings?:RoomSettingsV2; code?:string; tournament?:TournamentStart;
+    } = {},
   ): void {
     if (!first.session.userId || !second.session.userId) return;
     // A grant may have been revoked since this queue or friend room was joined.
@@ -413,6 +438,7 @@ export class MatchCoordinatorV2 {
     ];
     const room = new MatchRoomV2({
       id: randomUUID(),
+      tournament,
       mode,
       catalog: this.catalog,
       players,
@@ -423,7 +449,7 @@ export class MatchCoordinatorV2 {
       persistence: this.store,
       connections: this.connections,
       disconnectGraceMs: this.disconnectGraceMs,
-      onFinished: (id, fact) => { this.rankings.finished(fact); this.handleMatchFinished(id); this.onSettled?.(fact); },
+      onFinished: (id, fact) => { this.rankings.finished(fact); this.handleMatchFinished(id,fact); this.onSettled?.(fact); },
       onOperationalEvent: (level, event, context) => this.onOperationalEvent?.(level, event, context),
     });
     this.matches.set(room.id, room);
@@ -446,6 +472,8 @@ export class MatchCoordinatorV2 {
       classifyRankedDeckV2(players[1].deck, this.rankedPrints),
     ] as const;
   }
+
+  ownsSandbox(session:ClientSession){return this.sandboxBySession.has(session);}
 
   private createSandbox(
     session: ClientSession,
@@ -589,11 +617,16 @@ export class MatchCoordinatorV2 {
     this.onOperationalEvent?.("info", "match.observer_left", { matchId });
   }
 
-  private handleMatchFinished(matchId: string): void {
+  private handleMatchFinished(matchId: string,fact:import("../facts/matchFactsV2.js").MatchFactV2): void {
     this.onOperationalEvent?.("info", "match.finished", { matchId });
     const room = this.matches.get(matchId);
     const sessions = this.matchSessions.get(matchId);
-    if (room?.mode === "private" && sessions) this.rematches.offer(matchId, room.players, sessions);
+    if(room?.eventId){
+      void settleTable(this.store.tournaments,room.eventId,fact).catch(()=>{
+        this.onOperationalEvent?.("warn","tournament.result_deferred",{matchId});
+      });
+    }
+    if (room?.mode === "private" && !room.eventId && sessions) this.rematches.offer(matchId, room.players, sessions);
     this.releaseMatch(matchId);
   }
 
@@ -621,6 +654,7 @@ export class MatchCoordinatorV2 {
   }
 
   private removeWaiting(session: ClientSession, disconnected=false): void {
+    this.tournamentSeats.leave(session);
     this.pendingRanked.delete(session);
     this.rematches.leave(session);
     for (let index = this.queue.length - 1; index >= 0; index -= 1) {

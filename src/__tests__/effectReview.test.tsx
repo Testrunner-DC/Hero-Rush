@@ -5,7 +5,7 @@ import type { CardDatabase } from "@hero-rush/game-core/card";
 import { LocaleProvider } from "../i18n/locale";
 import { deckLabel } from "../i18n/deck";
 import CardDetailSidebar from "../components/CardDetailSidebar";
-import { rulingsFor } from "../components/CardRulings";
+import { rulingsFor } from "../features/rulings";
 import { impact, indexEffects, matches } from "../components/review/effectIndex";
 
 const db = JSON.parse(readFileSync(new URL("../../public/cards.json", import.meta.url), "utf8")) as CardDatabase;

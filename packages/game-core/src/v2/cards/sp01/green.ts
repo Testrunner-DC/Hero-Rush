@@ -252,7 +252,7 @@ export const greenEffects: EffectDefinitionV2[] = [
   },
   {
     cardNo: "SP01-062",
-    effectId: "hell-lord-mephisto-place",
+    effectId: "hell-lord-mephisto-place", follows: "hell-lord-mephisto-banish-draw",
     contract: {
       cost: "none", target: "effectless-hand-character-at-banished-level-and-open-battle-zone",
       resolution: "place-from-hand-in-battle", duration: "instant",
@@ -329,6 +329,7 @@ export const greenEffects: EffectDefinitionV2[] = [
     usage: "turn_once",
     sourceZones: ["field"],
     ruleRefs: ["301.13", "301.23", "301.32", "304.2"],
+    destinationHint: "discard-count-zone",
     ...multiversePlacement("repair"),
   },
   {
@@ -432,6 +433,7 @@ export const greenEffects: EffectDefinitionV2[] = [
     optional: true,
     ruleRefs: ["301.12", "301.13", "301.15", "301.32", "304.1", "305.6"],
     eventFilter: (state, actor, _source, context) => ownPrunedCharacters(state, actor, context).some(id => hasFeature(state, id, "蛛网")),
+    destinationHint: "discard-count-zone",
     ...multiversePlacement("sense"),
   },
   {
@@ -522,7 +524,7 @@ export const greenEffects: EffectDefinitionV2[] = [
     buildOperations: (_state, _actor, source, selected) => [{ kind: "BANISH", cardIds: [selected[0]], sourceCardId: source }, { kind: "MARK_EFFECT_USED", key: useKey(source, "spider-nemesis-jackal-banish"), requiresPreviousSuccess: true }],
   },
   {
-    cardNo: "SP01-075", effectId: "spider-nemesis-jackal-place", label: "蜘蛛宿敌·同名角色入场", trigger: "CARDS_BANISHED", sourceZones: ["field"], optional: true, ruleRefs: ["301.12", "301.32", "304.1"],
+    cardNo: "SP01-075", effectId: "spider-nemesis-jackal-place", follows: "spider-nemesis-jackal-banish", label: "蜘蛛宿敌·同名角色入场", trigger: "CARDS_BANISHED", sourceZones: ["field"], optional: true, ruleRefs: ["301.12", "301.32", "304.1"],
     contract: {
       cost: "none", target: "same-name-own-character-in-hand-or-retreat-and-open-battle-zone-or-base",
       resolution: "place-chosen-character-in-field", duration: "instant",

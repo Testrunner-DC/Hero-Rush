@@ -25,3 +25,6 @@
   font:1000 clamp(32px,6vw,82px)/1 Arial,sans-serif; letter-spacing:-.1em; color:#ffdf37;
   text-shadow:3px 4px 0 #10142a,-2px -2px #121629;
 }
+/* Tournament portraits align the two eye lines across the diagonal. */
+.hra-duel[data-tournament] .hra-cover-slice {width:max(164cqw,212cqh);transform:translate(-56%,-19.7%)}
+.hra-duel[data-tournament] > div + div .hra-cover-slice {width:max(154cqw,212cqh);transform:translate(-54%,-18.6%)}

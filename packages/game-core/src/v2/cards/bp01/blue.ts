@@ -171,7 +171,7 @@ export const blueEffects: EffectDefinitionV2[] = [
     buildOperations: (_state, _actor, source, selected) => [{ kind: "BANISH", cardIds: [selected[0]], sourceCardId: source }],
   },
   {
-    cardNo: "BP01-085", effectId: "void-exile-witch-move", label: "虚空放逐·战基移动", trigger: "CARDS_BANISHED", sourceZones: ["field", "base"], ruleRefs: ["301.23", "301.32", "304.1"],
+    cardNo: "BP01-085", effectId: "void-exile-witch-move", follows: "void-exile-witch-banish", label: "虚空放逐·战基移动", trigger: "CARDS_BANISHED", sourceZones: ["field", "base"], ruleRefs: ["301.23", "301.32", "304.1"],
     ...moveAfterBanish("选择我方 1 张可移动角色及其合法战基移动目的地", "必须选择可移动角色及其对应合法目的地"),
   },
   {

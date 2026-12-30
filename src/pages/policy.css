@@ -1,0 +1,21 @@
+.hra-policy-contact {
+  color:#184da3; font-weight:800; text-decoration:underline; text-underline-offset:3px;
+  padding:3px 2px;
+}
+:root[data-theme=dark] .hra-policy-contact { color:#9ecbff }
+.hra-policy-contact:hover { text-decoration-thickness:2px }
+.hra-policy { height:100%; overflow:auto; padding:clamp(12px,3vw,42px); background:var(--facets),var(--paper) }
+.hra-policy > :is(article,footer) { width:min(100%,820px); margin:auto; overflow-wrap:anywhere }
+.hra-policy article { background:var(--surface); box-shadow:0 8px 30px #08102e12; margin-bottom:24px }
+.hra-policy article header {
+  padding:22px clamp(18px,5vw,56px); color:white; border-bottom:4px solid var(--gold);
+  background:linear-gradient(115deg,#111835 60%,#202e5e 60% 80%,#161e42 80%);
+}
+.hra-policy header a { color:var(--gold); font-weight:800; font-size:14px }
+.hra-policy header h1 { font-size:clamp(25px,4vw,36px); font-weight:900; margin:10px 0 2px }
+.hra-policy header time { color:#c9d4f0; font-size:13px }
+.hra-policy-body { color:var(--ink); font-size:15px; line-height:1.85; padding:24px clamp(18px,5vw,56px) 36px }
+.hra-policy-body > p { font-size:16px; font-weight:650 }
+.hra-policy-body section { margin-top:24px; padding-top:18px; border-top:1px solid var(--line) }
+.hra-policy-body h2 { display:flex; gap:10px; align-items:baseline; margin-bottom:6px; font-size:18px; line-height:1.5; font-weight:850 }
+.hra-policy-body h2 span { background:var(--gold); color:#12182f; font-size:13px; font-weight:900; transform:skewX(-8deg); padding:1px 7px }

@@ -1,3 +1,4 @@
+import { registrationProblem } from '../utils/authIdentifier';
 import { RecoveryForm } from "./RecoveryForm";
 import "../design/workspace.css";
 import { useEffect, useId, useRef, useState } from 'react';
@@ -15,6 +16,9 @@ interface AuthModalProps {
 type Translate = ReturnType<typeof useLocale>['t'];
 
 function authError(message: string, t: Translate) {
+  if (message === 'usernameLength') return t('Use 3–16 characters.', '账号名长度为 3–16 位。', 'ใช้ 3–16 ตัวอักษร');
+  if (message === 'usernameFormat') return t('Start with A–Z. Use letters and digits, separated only by single _ or -.', '以英文字母开头，只用英文字母和数字，中间可用单个 _ 或 - 分隔。', 'เริ่มด้วย A–Z ใช้ตัวอักษรอังกฤษและตัวเลข คั่นด้วย _ หรือ - ทีละตัว');
+  if (message === 'usernameReserved') return t('Reserved name. Choose another.', '这是系统保留名，请换一个。', 'ชื่อนี้สงวนไว้ โปรดใช้ชื่ออื่น');
   if (message === 'missingCredentials') {
     return t('Enter your username and password.', '请填写用户名和密码。', 'กรุณากรอกชื่อผู้ใช้และรหัสผ่าน');
   }
@@ -58,6 +62,7 @@ function AuthForm({ onSuccess, onClose, recovery }: { onSuccess: () => void; onC
   const [submitting, setSubmitting] = useState(false);
   const [recoveryLink] = useState(recovery);
 
+  const problem = register && identifier ? registrationProblem(identifier) : null;
   const action = register ? t('Sign up', '注册', 'สมัครสมาชิก') : t('Sign in', '登录', 'เข้าสู่ระบบ');
 
   async function handleSubmit(e: React.FormEvent) {
@@ -66,6 +71,7 @@ function AuthForm({ onSuccess, onClose, recovery }: { onSuccess: () => void; onC
       setError('missingCredentials');
       return;
     }
+    if (problem) return;
     if (register && !nickname.trim()) {
       setError('missingNickname');
       return;
@@ -74,7 +80,7 @@ function AuthForm({ onSuccess, onClose, recovery }: { onSuccess: () => void; onC
     setSubmitting(true);
     try {
       const result = register
-        ? await signUp(identifier.trim(), password, nickname.trim())
+        ? await signUp(identifier, password, nickname.trim())
         : await signIn(identifier.trim(), password);
       if (result.error) setError(result.error.message);
       else onSuccess();
@@ -103,7 +109,7 @@ function AuthForm({ onSuccess, onClose, recovery }: { onSuccess: () => void; onC
       {(["preview", "rival"] as const).map((player, i) => <button key={player} type="button" data-preview-login={player}
         disabled={submitting} className="rounded bg-slate-900 px-4 py-3 font-bold text-white" onClick={() => void enter(player)}>
         {i ? t("Play as Rival", "以对手身份体验 · Rival", "เล่นเป็นคู่แข่ง · Rival")
-          : t("Enter as a player", "进入玩家体验账号", "เข้าสู่บัญชีผู้เล่นทดลอง")}
+          : t("Play as Admin", "进入体验账号 · Admin", "เล่นเป็น Admin")}
       </button>)}
       {error && <p role="alert">{authError(error,t)}</p>}
       <Link className="rounded border border-slate-400 px-4 py-3 text-center font-bold" to="/admin" replace>
@@ -135,12 +141,17 @@ function AuthForm({ onSuccess, onClose, recovery }: { onSuccess: () => void; onC
               id={id + '-user'}
               type="text"
               value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)}
-              placeholder={t('3–24 characters', '3–24 位用户名', '3–24 ตัวอักษร')}
+              onChange={(e) => { setIdentifier(e.target.value); setError(null); }}
+              autoCapitalize="none" spellCheck={false}
+              aria-invalid={!!problem} aria-describedby={register ? id + '-help' : undefined}
+              placeholder={register ? 'Hero_01' : t('Enter username', '请输入账号名', 'กรอกชื่อผู้ใช้')}
               className="auth-input"
               autoComplete="username"
-              maxLength={64}
             />
+            {register && <div id={id + '-help'} className="mt-1 text-xs leading-relaxed" aria-live="polite">
+              {t('3–16 characters · case insensitive', '3–16 位 · 不区分大小写', '3–16 ตัว · ไม่แยกตัวพิมพ์ใหญ่เล็ก')}
+              <div className={problem ? 'text-red-500' : ''}>{authError(problem ?? 'usernameFormat', t)}</div>
+            </div>}
           </div>
 
           <div>
@@ -181,7 +192,13 @@ function AuthForm({ onSuccess, onClose, recovery }: { onSuccess: () => void; onC
             </p>
           )}
 
-          <button type="submit" disabled={submitting} className="auth-btn">
+          {register && <p className="text-xs leading-5 text-stone-600">
+            {t("Before signing up, read: ", "注册前请阅读：", "ก่อนสมัคร โปรดอ่าน ")}
+            <a className="underline" target="_blank" rel="noopener noreferrer" href="/terms">{t("Terms of Service","服务条款","ข้อกำหนดการใช้บริการ")}</a>
+            {" · "}
+            <a className="underline" target="_blank" rel="noopener noreferrer" href="/privacy">{t("Privacy Policy","隐私政策","นโยบายความเป็นส่วนตัว")}</a>
+          </p>}
+          <button type="submit" disabled={submitting || !!problem} className="auth-btn">
             {submitting ? t('Please wait…', '处理中…', 'โปรดรอสักครู่…') : action}
           </button>
         </form>

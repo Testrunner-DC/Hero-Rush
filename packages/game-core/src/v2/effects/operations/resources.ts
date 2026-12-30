@@ -1,3 +1,4 @@
+import { signalCardV2 } from "../../cardSignals";
 import { bonusOperations } from "./bonuses";
 import { nextRandom } from "../../random";
 import type { GameEventV2, GameStateV2, PlayerStateV2 } from "../../model";
@@ -31,7 +32,7 @@ export const resourcesOperations = {
     state = { ...state, players };
     // Only the automatic turn draw has no source. Some effects provide it on the queue entry.
     const sourceCardId = operation.sourceCardId ?? effectSourceCardId;
-    events.push({ type: "TURN_CARDS_DRAWN", actor: operation.actor, count: drawn.length, ...(sourceCardId ? { sourceCardId } : {}), ...(operation.contextValue !== undefined ? { contextValue: operation.contextValue } : {}) });
+    events.push(signalCardV2({ type: "TURN_CARDS_DRAWN", actor: operation.actor, count: drawn.length, ...(sourceCardId ? { sourceCardId } : {}), ...(operation.contextValue !== undefined ? { contextValue: operation.contextValue } : {}) }, { drawn }));
     operationSucceeded = drawn.length === operation.count;
     return { state, operationSucceeded };
   },

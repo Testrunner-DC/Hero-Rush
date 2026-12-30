@@ -15,7 +15,10 @@ function translatedEventText(
   cardText: ReturnType<typeof useCardText>,
   t: ReturnType<typeof useLocale>["t"],
 ): string {
-  const label = battleLabel(event.type, t);
+  const label = event.type === "CARDS_RETREATED" && event.reason === "summon_payment"
+    ? t("Retreated for summon", "因号召撤退", "ถอยเพื่ออัญเชิญ")
+    : event.type === "CARDS_DISCARDED" ? t("Discarded by effect", "因效果舍弃", "ทิ้งโดยเอฟเฟกต์")
+    : battleLabel(event.type, t);
   if (label === event.type) return "";
   const actor = "actor" in event && (event.actor === 0 || event.actor === 1) ? view.players[event.actor].name : "";
   const name = (id?: string) => {
@@ -75,8 +78,9 @@ function battleEventText(input: unknown, view: BattleViewV2, definitions: Readon
     case "ORDER_CHOSEN": return actorName(event.actor) + "获得选择权，选择" + (event.actor === event.firstPlayer ? "先攻" : "后攻");
     case "MULLIGAN_SUBMITTED": return `${actorName(event.actor)}完成起始手牌调度，换回 ${event.replacedCount} 张卡牌`;
     case "TURN_CARDS_DRAWN": return `${actorName(event.actor)}抽取 ${event.count} 张卡牌`;
-    case "CARDS_DISCARDED": return `${cardList(event.cardIds)}被舍弃`;
-    case "CARDS_RETREATED": return `${cardList(event.cardIds)}进入撤退区`;
+    case "CARDS_DISCARDED": return `${cardList(event.cardIds)}因效果舍弃`;
+    case "CARDS_RETREATED": return event.reason === "summon_payment"
+      ? `${cardList(event.cardIds)}因号召撤退` : `${cardList(event.cardIds)}进入撤退区`;
     case "CARDS_BANISHED": return `${cardList(event.cardIds)}被裁剪至虚空区`;
     case "CARDS_REVEALED": return `展示了${event.cards.map((item) => definitions.get(item.definitionId)?.name ?? "一张卡牌").join("、")}`;
     case "CARDS_COVERED": return `${event.cardIds.length} 张卡牌被盖伏`;

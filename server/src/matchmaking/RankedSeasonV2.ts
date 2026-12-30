@@ -1,3 +1,5 @@
+import type {BroadcastRules} from "@hero-rush/protocol";
+import {RankedNews,tiers,tier as rankTier} from "./RankedNews.js";
 import type { MatchFactV2 } from "../facts/matchFactsV2.js";
 import type { MatchPersistencePortV2 } from "../ports/matchPersistencePortV2.js";
 import { RankedEnvironmentV2 } from "./RankedEnvironmentV2.js";
@@ -20,7 +22,7 @@ export class Standings {
   private readonly seen = new Set<string>();
   private lastKey = "";
   private readonly environment: RankedEnvironmentV2;
-  constructor(readonly season: string, prints: RankedPrintMap = new Map(), private range?:{start:string;end:string}) {
+  constructor(readonly season: string, prints: RankedPrintMap = new Map(), private range?:{start:string;end:string}, readonly news?:RankedNews) {
     this.environment = new RankedEnvironmentV2(prints);
   }
 
@@ -48,6 +50,8 @@ export class Standings {
       else score.losses++;
       this.scores.set(player.userId, score);
     }
+    const top=result===1?first:second;
+    this.news?.record(fact,top.points,top.wins+top.losses+top.draws,top.delta);
     return true;
   }
 
@@ -58,7 +62,7 @@ export class Standings {
       y.points - x.points || y.wins - x.wins || (a < b ? -1 : a > b ? 1 : 0));
     const row = (rank: number, score: Score) => {
       const remaining=Math.max(0,5-score.wins-score.losses-score.draws);
-      const tier=remaining?"定级中":score.points>=1700?"大师":score.points>=1600?"钻石":score.points>=1500?"黄金":"白银";
+      const tier=tiers[rankTier(score.points,score.wins+score.losses+score.draws)];
       return {rank,...score,tier,remaining};
     };
     const mine = sorted.findIndex(([key]) => key === id);
@@ -75,6 +79,14 @@ export class RankedSeasonV2 {
   private current?: Standings;
   private loading?: Promise<Standings>;
   private generation = 0;
+  private rules?:BroadcastRules;
+  async feed(rules:BroadcastRules){
+    if(JSON.stringify(this.rules)!==JSON.stringify(rules)){
+      this.rules=rules;
+      this.invalidate();
+    }
+    return (await this.standings()).news!.feed();
+  }
   constructor(
     private readonly store: Pick<MatchPersistencePortV2, "loadMatchFacts"|"reviews">,
     private readonly prints: RankedPrintMap,
@@ -113,7 +125,7 @@ export class RankedSeasonV2 {
 
   private async load(bounds: ReturnType<typeof seasonBounds>,cache=true) {
     const version = this.generation;
-    const standings = new Standings(bounds.season, this.prints,bounds);
+    const standings = new Standings(bounds.season, this.prints,bounds,cache && this.rules ? new RankedNews(this.rules) : undefined);
     let after: { finishedAt: string; matchId: string } | undefined;
     for (;;) {
       const page = await this.store.loadMatchFacts({ limit: pageSize, rankedSeason: { ...bounds, after } });

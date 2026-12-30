@@ -102,6 +102,9 @@ export default function EffectPrompt({ prompt, card, submit, pitch }: {
           <strong>{copy?.name ?? t("Card effect", "卡牌效果", "เอฟเฟกต์การ์ด")}</strong>
           {excerpt && <p>{excerpt}</p>}
         </div>
+        {optional?.continuation.effect.noLegalTarget && <small className="hra-no-target">
+          {t("No legal target", "无法合法目标", "ไม่มีเป้าหมายที่เลือกได้")}
+        </small>}
         {choices.length > 1 && <div className="hra-cast-options">
           {choices.map((c, i) => <button key={i} type="button" aria-pressed={entry === c}
             onClick={() => choose(c.type === "ACTIVATE_KEYWORD" ? "intercept" : c.effectId)}>{i+1} · {label(c)}</button>)}

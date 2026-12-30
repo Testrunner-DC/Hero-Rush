@@ -11,7 +11,7 @@ const fixture = await testBattleSocket();
 const [playwrightPath = process.env.PLAYWRIGHT_PATH, chrome = process.env.CHROME_PATH] = process.argv.slice(2);
 const { chromium } = createRequire(import.meta.url)(playwrightPath ? resolve(playwrightPath) : "playwright");
 const scenarios = [
-  ["zh-CN", 1440, "standard", "自由练习", "开始练习", "不调度", "撤销", "GM 面板"],
+  ["zh-CN", 1440, "standard", "练习", "开始练习", "不调度", "撤销", "GM 面板"],
   ["en-US", 375, "easy", "Practice", "Start practice", "Keep hand", "Undo", "GM controls"],
   ["th-TH", 320, "advanced", "ฝึกเล่น", "เริ่มฝึก", "เก็บมือเดิม", "ย้อนกลับ", "แผง GM"],
 ];

@@ -11,6 +11,13 @@
   container-type: inline-size;
 }
 
+.hr-compact-card__name {
+  position:absolute; left:0; right:0; bottom:22%; padding:1.2% 3%;
+  text-align:left; font-size:12cqw; line-height:1.13; font-weight:850; letter-spacing:-.03em;
+  background:linear-gradient(90deg,#101325fa,#101325bd); color:#fff;
+  overflow:hidden; white-space:nowrap; text-overflow:ellipsis; pointer-events:none;
+}
+@container (min-width:106px) { .hr-compact-card__name { bottom:18%; font-size:10.5cqw } }
 .hr-rush-art {
   display: block;
   width: 100%;

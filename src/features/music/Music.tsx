@@ -78,7 +78,7 @@ export function useMusicScene(name?: Track) {
   }, [pathname, name, setScene]);
 }
 
-export function MusicToggle() {
+export function MusicToggle({menu=false}:{menu?:boolean}) {
   const { settings, update } = useMusic();
   const { t } = useLocale();
   const on = settings.enabled && settings.volume > 0;
@@ -90,6 +90,6 @@ export function MusicToggle() {
       <path d="M9 17V6l11-2v11M9 10l11-2" />
       <ellipse cx="6" cy="17.5" rx="3" ry="2.5" /><ellipse cx="17" cy="15.5" rx="3" ry="2.5" />
       {!on && <><path d="m3 3 18 18" stroke="white" strokeWidth="5"/><path d="m3 3 18 18"/></>}
-    </svg>
+    </svg>{menu && label}
   </button>;
 }

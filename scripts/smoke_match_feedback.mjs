@@ -41,6 +41,7 @@ async function client(width) {
   });
   const page = await context.newPage();
   page.setDefaultTimeout(13000);
+  await page.addLocatorHandler(page.locator("dialog.hra-login-award[open]"), award => award.locator("button").first().click());
   page.on("pageerror", e => errors.push(e.message));
   return page;
 }
@@ -96,11 +97,12 @@ try {
   await replay.getByText(/工单号/).waitFor();
   console.log("Player replay report selected event 2.1");
   const admin = await client(1366);
+  await admin.addInitScript(()=>sessionStorage.setItem("hra:preview-user","rival"));
   await admin.goto(origin + "/admin");
   await admin.locator('[autocomplete="username"]').fill("archive-test");
   await admin.locator('input[type=password]').fill(password);
   await button(admin,"登录后台").click();
-  await admin.getByText("对局档案", {exact:true}).click();
+  await admin.locator("main a[href='/admin/matches/archive']").first().click();
   await admin.locator('input[name="matchId"]').first().fill(id);
   await button(admin,"查询").click();
   await button(admin,"查看回放").waitFor();

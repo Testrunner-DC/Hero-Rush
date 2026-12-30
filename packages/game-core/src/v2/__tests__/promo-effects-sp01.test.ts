@@ -637,6 +637,9 @@ describe("SP01 结附/放置事件批次", () => {
     if (full) expect(pending.decision!.choices).toEqual([red]);
     else {
       expect(pending.decision!.choices).toContain("zone:rear");
+      const view = projectBattleViewV2(pending, actor, "test");
+      expect(view.decisionCards.find(c => c.instanceId === red)?.placementOptions)
+        .toEqual(placed ? [[red, "zone:rear"]] : [[red]]);
       expect(submitDecision(pending, placed ? [red] : [red, "zone:rear"])).toMatchObject({ ok: false, code: "INVALID_TARGET" });
     }
     const result = answer(pending, placed ? [red, "zone:rear"] : [red]);

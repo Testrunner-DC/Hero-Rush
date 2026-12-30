@@ -118,9 +118,11 @@ export interface BattleViewV2 {
     paymentValue?: number;
     /** For a grouped placement cost, choose one card per decision-local group. */
     costGroup?: number;
+    /** Select this role, the listed number of hand cards, and one zone. */
+    requiredDiscards?: number;
     destinationChoices?: string[];
     partnerChoices?: string[];
-    /** Exact selections for conditional costs, with the zone always last. */
+    /** Exact selections for conditional costs, with a required zone last, or just the card for reveal-only. */
     placementOptions?: string[][];
   }>;
   battle: BattleContextV2 | null;
@@ -327,7 +329,8 @@ function projectDecisionCards(state: GameStateV2, decision: PendingDecisionV2): 
   const resume = decision.continuation;
   const effect = resume.kind === "RESUME_TRIGGER_EFFECT_TARGETS" ? resume.effect : resume;
   const definition = getEffectForCardInstanceV2(state, effect.sourceCardId, effect.effectId);
-  if (optionalPlacement && definition?.destinationHint !== "cost-hand-zone") return cards;
+  if (optionalPlacement && definition?.destinationHint !== "cost-hand-zone"
+      && definition?.destinationHint !== "distinct-names-zone") return cards;
   const validate = definition?.validateTargets;
   if (!validate) return cards;
   const zones = decision.choices.filter(id => id.startsWith("zone:"));
@@ -338,6 +341,28 @@ function projectDecisionCards(state: GameStateV2, decision: PendingDecisionV2): 
     ...card, partnerChoices: decision.choices.filter(id => id !== card.instanceId && accepts([card.instanceId, id])),
   }));
   if (!zones.length) return cards;
+  // A reveal can require a free slot for one card and forbid it for
+  // another. Export legal tuples only, using the same predicate as submission.
+  if (definition.destinationHint === "reveal-zone") {
+    return cards.map(card => {
+      const id = card.instanceId;
+      const options = [[id], ...zones.map(zone => [id, zone])];
+      return { ...card, placementOptions: options.filter(accepts) };
+    });
+  }
+  if (definition.destinationHint === "discard-count-zone") {
+    // Hand payments and open zones are interchangeable for this strategy.
+    // Probe a single representative per count, never the powerset of the hand.
+    const hand = new Set(state.players[controller].hand);
+    const payments = decision.choices.filter(id => hand.has(id));
+    return cards.map(card => {
+      if (hand.has(card.instanceId)) return card;
+      for (let n = decision.min - 2; n <= decision.max - 2 && n <= payments.length; n++) {
+        if (accepts([...payments.slice(0, n), card.instanceId, zones[0]])) return { ...card, requiredDiscards: n };
+      }
+      return card;
+    });
+  }
   if (definition.destinationHint === "distinct-names-zone") {
     // 201.7: match canonical names across printings without enumerating every triple.
     const groups = new Map<string, number>();

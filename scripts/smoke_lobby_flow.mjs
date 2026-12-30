@@ -13,6 +13,7 @@ async function tab(name,isolated=false){
   const page=await browser.newPage({locale:"zh-CN",serviceWorkers:"block"});
   page.setDefaultTimeout(8000);
   page.on("pageerror",e=>errors.push(e.message));
+  await page.addLocatorHandler(page.locator("dialog.hra-login-award[open]"),notice=>notice.locator("button").first().click());
   await page.route("**/*",r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
   if(isolated) await fixture.connect(page.context(),{routed:false});
   if(name) await page.addInitScript(n=>sessionStorage.setItem("hra:preview-user",n),name);
@@ -21,7 +22,7 @@ async function tab(name,isolated=false){
 const button=(p,name)=>p.getByRole("button",{name,exact:true});
 try {
   const guest=await tab("guest");
-  for(const path of ["/battle","/battle/sandbox","/observe/ABCDEF","/replays"]){
+  for(const path of ["/battle","/tournaments","/battle/sandbox","/observe/ABCDEF","/replays"]){
     await guest.goto(origin+path);
     await guest.getByRole("dialog",{name:"账号"}).waitFor();
     assert.equal(await guest.locator(".hra-lobby").count(),0);
@@ -50,7 +51,7 @@ try {
   for(const width of [1440,375,980,320]){
     await p.setViewportSize({width,height:width===980?450:844});
     if(width===375){
-      await p.locator(".hra-spectator-score").waitFor();
+      await p.locator(".hra-touch-player").nth(1).waitFor();
       await card.hover();
       await button(p,"查看卡牌").click();
       await p.getByRole("dialog",{name:"卡牌详情"}).waitFor();
@@ -113,8 +114,8 @@ try {
   await p.goto(origin+"/chat");
   await p.getByText(/Rival 提议/).waitFor();
   await p.goto(origin+"/battle");
-  await button(p,"教学").click();
-  await p.locator('option[value="opening"]').filter({hasText:"✓"}).waitFor({state:"attached"});
+  await p.locator('.hra-mast a[href="/help"]').click();
+  await p.locator('.hra-lesson-list button').first().filter({hasText:"✓"}).waitFor();
   await p.evaluate(()=>localStorage.setItem("hero-rush:locale","th"));
   await p.goto(origin+"/search");
   await p.locator('article b').filter({hasText:/[ก-๙]/}).first().waitFor();

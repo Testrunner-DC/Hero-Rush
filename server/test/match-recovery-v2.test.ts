@@ -297,6 +297,14 @@ describe("P3 match recovery", () => {
     const record = (await store.loadRecoverableMatches())[0];
     expect(recoverMatchV2(record, catalog, new GameCoreKernelPortV2()).state).toEqual(room.snapshot);
 
+    const restored = recoverMatchV2(record, catalog, new GameCoreKernelPortV2());
+    const full = recoverMatchV2({...record,checkpoints:record.checkpoints.slice(0,1)},catalog,new GameCoreKernelPortV2());
+    expect(restored.study).toEqual(full.study);
+    expect(restored.study).toMatchObject({opening:3,revision:room.currentRevision});
+    expect(restored.study?.incomplete).toBeUndefined();
+    expect(restored.study?.seats[first][room.snapshot.cards[firstCharacter].cardNo].counts).toMatchObject({placed:1,summon:1});
+    expect(JSON.stringify(record.commandResults)).not.toContain('"retained"');
+    expect(restored.state).not.toHaveProperty("study");
     const oldCheckpoint = structuredClone(record);
     const latest = oldCheckpoint.checkpoints.at(-1)!;
     const kernel = new GameCoreKernelPortV2();

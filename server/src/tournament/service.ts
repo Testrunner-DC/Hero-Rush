@@ -1,3 +1,5 @@
+import {recoverResults} from "./settlement.js";
+import {personalNotices} from "./notices.js";
 import type {CardDatabase} from "@hero-rush/game-core";
 import type {PublicBoardV2} from "@hero-rush/protocol";
 import type {MatchCoordinatorV2} from "../matchmaking/MatchCoordinatorV2.js";
@@ -20,18 +22,34 @@ export class DelayFeed {
 
 export class TournamentService{
  private feed=new DelayFeed();
- constructor(private port:MatchPersistencePortV2,private rooms:Pick<MatchCoordinatorV2,"getMatch"|"isClosedTable">,
+ constructor(private port:MatchPersistencePortV2,private rooms:Pick<MatchCoordinatorV2,"getMatch"|"tournamentWaitingSince">,
   private catalog:CardDatabase,private canWatch:()=>boolean){}
  async handle(a:Actor,b:Intent,premium=false,owned?:readonly string[]){
   const store=this.port.tournaments;
+  const live=(id:string)=>this.rooms.getMatch(id)?.isEnded===false;
+  if(b.action==="notices"){
+   requireEvent(!a.staff);
+   const mine=await store.list(a.id);
+   await recoverResults(this.port,mine,live);
+   const groups=mine.map(d=>personalNotices(d,a.id,
+    (no,opponent)=>this.rooms.tournamentWaitingSince(d.id,no,opponent)));
+   const items=groups.flat().sort((a,b)=>b.at-a.at).slice(0,60);
+   const ids=items.map(n=>n.id);
+   const read=b.read??[];
+   requireEvent(Array.isArray(read)&&read.length<=60&&read.every(id=>typeof id==="string"));
+   // A waiting opponent may leave between rendering the inbox and opening it.
+   const seen=await store.readNotices(a.id,ids,ids.filter(id=>read.includes(id)));
+   return {notices:items.map(item=>({...item,read:seen.has(item.id)}))};
+  }
   const docs=await store.list();
-  const list=()=>({me:a.id,events:docs.map(d=>eventView(d,a))});
+  if(b.action==="list")await recoverResults(this.port,docs,live);
+  const list=()=>({me:a.id,events:docs.map(d=>eventView(d,a,live,this.canWatch()))});
   if(b.action==="list")return list();
   const d=b.action==="create"?createEvent(b,a.staff):docs.find(x=>x.id===b.id);
   requireEvent(d);
   const t=d.tables.find(x=>x.no===b.no);
   if(b.action==="watch"){
-   requireEvent(this.canWatch()&&d.broadcast&&d.phase==="playing"&&t?.match&&!t.players.includes(a.id),"本桌未开放观战");
+   requireEvent(this.canWatch()&&d.broadcast&&d.phase==="playing"&&t?.round===d.round&&t.match&&!t.winner&&!t.players.includes(a.id),"本桌未开放观战");
    const room=this.rooms.getMatch(t.match);
    const frame=this.feed.read(t.match,Date.now(),room?.broadcastBoard(),t.cast??"");
    return {frame};
@@ -44,25 +62,10 @@ export class TournamentService{
    if("error" in deck)requireEvent(false,deck.error);
    input.deck=deck;
   }
-  if(b.action==="bind"){
-   requireEvent(t&&typeof b.match==="string"&&(a.staff||t.players.includes(a.id)));
-   const room=this.rooms.getMatch(b.match);
-   requireEvent(room&&this.rooms.isClosedTable(b.match)&&!room.isEnded,"请使用禁止凭码观战的进行中私人房");
-   const same=(u:string[],v:string[])=>JSON.stringify([...u].sort())===JSON.stringify([...v].sort());
-   for(const id of t.players){
-    const current=room.players.find(p=>p.userId===id);
-    const locked=d.players.find(p=>p.id===id)!.locked;
-    requireEvent(current&&same(current.deck,locked.deck)&&same(current.rushDeck,locked.rushDeck),"账号或卡组与报名快照不符");
-   }
-   // Public board and seat labels must follow the actual room, not pairing order.
-   t.players=room.players.map(player=>player.userId);
-   input.match=room.id;
-  }
-  if(b.action==="confirm"||b.action==="rule"&&b.winner&&t?.match){
+  if(b.action==="rule"&&b.winner&&t?.match){
    requireEvent(t?.match&&(a.staff||t.players.includes(a.id)));
    const replay=await this.port.loadReplay(t.match);
    requireEvent(replay,"对局未完成或录像不可用");
-   if(replay.fact.winnerSeat!==null)input.won=replay.creation.players[replay.fact.winnerSeat].userId;
   }
   update(d,a,b,input);
   const save=async()=>{requireEvent(await store.save(d),"状态已更新或对局已用于其他赛事");};

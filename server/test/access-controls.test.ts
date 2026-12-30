@@ -1,3 +1,4 @@
+import {accessAt, initialPolicy, defaults} from "../src/admin/sitePolicy.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
@@ -10,7 +11,7 @@ import { InMemoryMatchStoreV2 } from "../src/store/matchStoreV2.js";
 
 function fixture() {
   const account = {id:"account1",username:"pilot",nickname:"Pilot",restricted:false};
-  let live = "", expires = 0, notice = "";
+  let live = "", expires = 0, notice = initialPolicy();
   const log:Awaited<ReturnType<AccountPort["history"]>> = [];
   let premium=false;
   const port:AccountPort = {
@@ -67,6 +68,11 @@ it("separates staff capabilities, audits bans and resumes real matchmaking after
   try {
     const support=await login("support"),ops=await login("operations"),ref=await login("referee"),effects=await login("effects");
     expect((await api("admin/operations",support)).status).toBe(403);
+    for(const token of [support,ref,effects]){
+      expect((await api("admin/analytics/cards",token)).status).toBe(403);
+    }
+    expect((await api("admin/analytics/cards",ops)).status).toBe(200);
+    expect((await api("admin/rewards",ops,{user:"pilot"})).status).toBe(403);
     expect((await api("admin/analytics",support)).status).toBe(403);
     expect(await (await api("admin/analytics",ops)).json()).toEqual({sample:0,excluded:0,groups:[],truncated:false});
     expect((await api("admin/replays",effects)).status).toBe(403);
@@ -94,29 +100,73 @@ it("separates staff capabilities, audits bans and resumes real matchmaking after
     const join={type:"QUEUE_JOIN_V2",protocolVersion,mode:"casual",requestId:"join",
       deckSelection:{deck,rushDeck:Array(9).fill("SD01-019-U")}};
     const next=async(ws:WebSocket)=>JSON.parse((await once(ws,"message"))[0].toString());
-    for(const seat of [0,1]){
+    for(const seat of [0,1,2]){
       const ws=new WebSocket("ws://127.0.0.1:"+server.port);
       sockets.push(ws);
       await once(ws,"open");
       ws.send(JSON.stringify({type:"HELLO_V2",protocolVersion,accessToken:"test-seat-"+seat}));
       expect((await next(ws)).type).toBe("READY_V2");
     }
-    const [a,b]=sockets;
+    const [a,b,practice]=sockets;
+    const create={type:"SANDBOX_CREATE_V2",protocolVersion,requestId:"practice",seed:"admin-check",
+      players:["A","B"].map(name=>({name,deckSelection:join.deckSelection}))};
+    practice.send(JSON.stringify(create));
+    const sandbox=await next(practice);
+    expect(sandbox.type).toBe("SANDBOX_CREATED_V2");
+    const pending=next(practice);
     a.send(JSON.stringify(join));
     expect((await next(a)).type).toBe("QUEUE_STATUS_V2");
-    const paused=sockets.map(next);
-    expect((await api("admin/maintenance",support,edit)).status).toBe(403);
-    expect((await api("admin/maintenance",ops,edit)).status).toBe(200);
+    const immediate={action:"immediate",enabled:true,reason:"review",revision:0,hours:2};
+    expect((await api("admin/maintenance",support)).status).toBe(403);
+    expect(await (await api("admin/maintenance",ops)).json()).toMatchObject({revision:0});
+    const paused=[a,b].map(next);
+    expect((await api("admin/maintenance",support,immediate)).status).toBe(403);
+    expect((await api("admin/maintenance",ops,immediate)).status).toBe(200);
     for(const message of await Promise.all(paused)) expect(message.code).toBe("MAINTENANCE");
-    expect(await (await api("access")).json()).toEqual({notice:"review"});
+    expect(await (await api("access")).json()).toMatchObject({notice:"review",phase:"immediate"});
+    practice.send(JSON.stringify({type:"SANDBOX_RESUME_V2",protocolVersion,requestId:"return",matchId:sandbox.matchId,lastRevision:sandbox.revision}));
+    expect((await pending).type).toBe("SANDBOX_CREATED_V2");
+    b.send(JSON.stringify(create));
+    expect((await next(b)).code).toBe("MAINTENANCE");
     b.send(JSON.stringify(join));
     expect((await next(b)).code).toBe("MAINTENANCE");
-    expect((await api("admin/maintenance",ops,{...edit,enabled:false})).status).toBe(200);
+    expect((await api("admin/maintenance",ops,{...immediate,revision:1,enabled:false})).status).toBe(200);
     b.send(JSON.stringify(join));
     expect((await next(b)).type).toBe("QUEUE_STATUS_V2");
-    const matched=sockets.map(next);
+    const matched=[a,b].map(next);
     a.send(JSON.stringify(join));
     for(const message of await Promise.all(matched))expect(message.type).toBe("MATCH_FOUND_V2");
     expect((await api("admin/audit",ops)).status).toBe(200);
   } finally {sockets.forEach(s=>s.terminate());await server.close();}
+});
+
+it("locks one hour before maintenance even after restart; immediate overrides never time out",async()=>{
+  vi.useFakeTimers();
+  const {port}=fixture();
+  const controls=new AccessControls(port);
+  const hour=3600000, start=Date.now()+3*hour, end=start+hour;
+  const change=(action:string,extra:object)=>controls.change("ops","maintenance",{action,enabled:true,revision:controls.policy.revision,reason:"维护",...extra});
+  try {
+    await change("schedule",{start,end,hours:2});
+    expect(accessAt(controls.policy).phase).toBe("open");
+    controls.dispose();
+    await controls.load();
+    controls.onChange=vi.fn();
+    vi.advanceTimersByTime(hour);
+    expect(accessAt(controls.policy)).toMatchObject({phase:"scheduled",notice:"",message:"维护"});
+    vi.advanceTimersByTime(hour);
+    expect(controls.onChange).toHaveBeenCalledOnce();
+    expect(controls.notice).toBe("维护");
+    expect(accessAt(controls.policy,start).phase).toBe("active");
+    expect(accessAt(controls.policy,end).phase).toBe("open");
+    await change("immediate",{hours:1});
+    vi.advanceTimersByTime(3*hour);
+    expect(accessAt(controls.policy).phase).toBe("immediate");
+    await change("immediate",{enabled:false});
+    expect(controls.notice).toBe("");
+    await expect(change("broadcast",{broadcast:{...defaults,interval:0}})).rejects.toThrow();
+    await expect(change("broadcast",{broadcast:defaults,revision:0})).rejects.toThrow();
+    await change("broadcast",{broadcast:{...defaults,streakMin:3}});
+    expect(controls.policy.broadcast.streakMin).toBe(3);
+  }finally{controls.dispose();vi.useRealTimers();}
 });

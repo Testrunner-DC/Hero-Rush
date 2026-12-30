@@ -38,6 +38,7 @@ try{
    const p=await browser.newPage({locale:"zh-CN",serviceWorkers:"block"});
    p.setDefaultTimeout(16000);
    p.on("pageerror",e=>errors.push(e.message));
+  await p.addLocatorHandler(p.locator("dialog.hra-login-award[open]"),notice=>notice.locator("button").first().click());
    await fixture.connect(p.context(),{routed:false});
    await p.route("**/*",route);
    await p.addInitScript(n=>sessionStorage.setItem("hra:preview-user",n),name);
@@ -61,7 +62,8 @@ try{
  await a.getByRole("log").getByText(/hello-social/).waitFor();
  await click(a,"标为已读");
  await a.goto(origin+"/battle");
- await click(a,"赛事中心");await a.getByText("暂无赛事").waitFor();await click(a,"关闭");
+ await a.getByRole("link",{name:"赛事",exact:true}).click();await a.getByText("暂无赛事",{exact:true}).waitFor();
+ await a.getByRole("link",{name:"对战",exact:true}).click();
  await click(a,"创建房间");await open(a,"邀请好友");await click(a,"邀请入房");
  await a.getByText(/已发送邀请/).waitFor();
  await b.reload();await open(b);await click(b,"接受");

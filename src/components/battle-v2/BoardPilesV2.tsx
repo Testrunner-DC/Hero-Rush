@@ -35,7 +35,7 @@ export function TimelineZone({ cards, ...common }: SharedCardProps & { cards: Vi
   return (
     <section className="relative h-full min-h-0 overflow-visible bg-slate-900/[.035] p-1" data-ui-contract="hero-rush-v2-timeline-stack">
       <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600"><span>{t("Timeline", "时间线", "ไทม์ไลน์")}</span><b className="text-[13px] tabular-nums text-slate-800">{cards.length}</b></div>
-      {cards.map((card, index) => <div key={card.instanceId} className="absolute left-1/2 origin-center overflow-visible" style={{ top: 30 + index * 18, transform: common.narrow ? "translateX(-50%) rotate(90deg) scale(.73)" : "translateX(-50%) rotate(90deg)", zIndex: index + 1 }} data-timeline-index={index}><CardTile card={card} definition={common.cardByDefinitionId.get(card.definitionId)} selected={common.selectedCardIds.has(card.instanceId)} selectable={common.selectableCardIds.has(card.instanceId)} emphasis={common.cardEmphasis.get(card.instanceId)} onClick={() => common.onCardClick?.(card.instanceId)} onFocus={() => common.onCardFocus?.(card)} /></div>)}
+      {cards.map((card, index) => <div key={card.instanceId} className="absolute left-1/2 origin-center overflow-visible" style={{ top: 35 + index * 15, transform: "translateX(-50%) rotate(90deg)", zIndex: index + 1 }} data-timeline-index={index}><CardTile card={card} definition={common.cardByDefinitionId.get(card.definitionId)} selected={common.selectedCardIds.has(card.instanceId)} selectable={common.selectableCardIds.has(card.instanceId)} emphasis={common.cardEmphasis.get(card.instanceId)} onClick={() => common.onCardClick?.(card.instanceId)} onFocus={() => common.onCardFocus?.(card)} /></div>)}
     </section>
   );
 }

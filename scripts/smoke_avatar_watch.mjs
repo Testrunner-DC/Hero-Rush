@@ -42,9 +42,13 @@ try{
  assert.equal(await p.locator("[data-hand-edge] [data-card-id]").count(),0);
  for(const width of [375,320]){
    await p.setViewportSize({width,height:800});
-   const score=p.locator(".hra-spectator-score");
+   const score=p.locator(".hra-touch-player");
    await score.locator("img").nth(1).waitFor();
-   assert.ok(await score.evaluate(el=>[...el.querySelectorAll("bdi")].every(b=>b.clientWidth>=20)&&el.getBoundingClientRect().right<=innerWidth));
+   await p.waitForFunction(w=>document.querySelector(".hra-touch-player")?.getBoundingClientRect().right<=w,width);
+   const strips=await score.evaluateAll(els=>els.map(el=>({
+     name:el.querySelector("bdi").clientWidth,right:el.getBoundingClientRect().right,left:el.getBoundingClientRect().left
+   })));
+   assert.ok(strips.length===2&&strips.every(el=>el.name>=20&&el.right<=width&&el.left>=0),JSON.stringify(strips));
    await p.locator('[data-viewers="1"]').click();
    await p.locator('dialog[open] img[src$="'+avatars[1]+'.jpg"]').waitFor();
    await p.keyboard.press("Escape");

@@ -202,6 +202,25 @@ describe("SD05 · Soul", () => {
     expect(entry(source).decision).toBeNull();
   });
 
+  it("009 can retreat itself alone against Lv2 and Lv6 in battle even with Lv3 in the enemy base", () => {
+    const { state, own, put, actor, foe, enemy } = fixture();
+    const source = put(own.field.rear, 9);
+    put(foe.field.flankLeft, 11, enemy);
+    put(foe.field.vanguard, 2, enemy);
+    put(foe.baseCards, 7, enemy);
+    const offered = trigger(state, { type: "END_TRIGGERS_PROCESSED", actor: enemy });
+    expect(projectBattleViewV2(offered, actor, "test").pendingDecision).toMatchObject({
+      continuation: { effect: { noLegalTarget: true } },
+    });
+    expect(projectBattleViewV2(offered, enemy, "test").pendingDecision).toBeNull();
+    expect(answer(offered, "skip").players[actor].retreat).toEqual([]);
+    const done = accept(offered);
+    expect(done.decision).toBeNull();
+    expect(done.players[actor].retreat).toEqual([source]);
+    expect(done.players[enemy].retreat).toEqual([]);
+    expect(done.players[enemy].field).toEqual(foe.field);
+  });
+
   it("009 independent triggers distinguish entry from the opponent's end and exactly Lv3", () => {
     const { state, own, put, actor, foe, enemy, entry } = fixture();
     const source = put(own.baseCards, 9);
@@ -211,7 +230,9 @@ describe("SD05 · Soul", () => {
     put(foe.baseCards, 12, enemy);
     expect(accept(entry(source)).players[actor].retreat).toEqual([own.deck[0]]);
     expect(trigger(state, { type: "END_TRIGGERS_PROCESSED", actor }).decision).toBeNull();
-    const select = accept(trigger(state, { type: "END_TRIGGERS_PROCESSED", actor: enemy }));
+    const offer = trigger(state, { type: "END_TRIGGERS_PROCESSED", actor: enemy });
+    expect(projectBattleViewV2(offer, actor, "test").pendingDecision).not.toHaveProperty("continuation.effect.noLegalTarget");
+    const select = accept(offer);
     expect(select.decision?.choices).toEqual([target]);
     const done = answer(select, target);
     expect(done.players[actor].retreat).toEqual([source]);

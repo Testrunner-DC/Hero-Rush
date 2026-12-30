@@ -39,12 +39,12 @@ function Icon({ dark }: { dark: boolean }) {
       <><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></>}
   </svg>;
 }
-export function ThemeToggle() {
+export function ThemeToggle({menu=false}:{menu?:boolean}) {
   const { t } = useLocale();
   const dark = useTheme() === "dark";
   const label = dark ? t("Switch to light", "切换至亮色", "เปลี่ยนเป็นธีมสว่าง") : t("Switch to dark", "切换至暗色", "เปลี่ยนเป็นธีมมืด");
   return <button type="button" data-theme-toggle="" className="grid size-9 shrink-0 place-items-center hover:opacity-75" title={label} aria-label={label}
-    onClick={() => setTheme(dark ? "light" : "dark")}><Icon dark={!dark}/></button>;
+    onClick={() => setTheme(dark ? "light" : "dark")}><Icon dark={!dark}/>{menu && label}</button>;
 }
 export function ThemePicker() {
   const { t } = useLocale();

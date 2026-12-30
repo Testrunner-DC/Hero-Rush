@@ -1,5 +1,5 @@
 import type { BattleViewV2 } from "@hero-rush/game-core";
-import { trackMotion } from "./cardTravel";
+import { deckAnchor, trackMotion } from "./cardTravel";
 
 // A snapshot can award several points together. Animate the net change once,
 // even when the same combat also produces a breach and a victory event.
@@ -14,7 +14,7 @@ export function playTimelineTravel(layer: HTMLElement, before: BattleViewV2, aft
     const change = count - before.players[seat].timeline.length;
     if (!change) continue;
     const board = layer.parentElement?.querySelector('article[data-seat="'+seat+'"]');
-    const deck = board?.querySelector('[data-pile="rush"]');
+    const deck = deckAnchor(layer,seat,"rush");
     const track = board?.querySelector('.hra-timeline-stack,[data-ui-contract$="timeline-stack"]');
     if (!deck || !track) continue;
     const bounds = layer.getBoundingClientRect();

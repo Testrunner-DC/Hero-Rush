@@ -72,6 +72,11 @@ try{
    await modal.locator("[data-receipt]").waitFor();
    if(!animate)assert.equal(await modal.evaluate(el=>el.getAnimations({subtree:true}).length),0);
    assert.equal(await modal.locator("[data-receipt] >div").count(),run==="art"||run==="rush"?3:1);
+   if(run==="rush"){
+     const numbers=await modal.locator("[data-receipt] >div>b").allTextContents();
+     for(const no of numbers)assert.match(no,/^[A-Z]{2}\d{2}-\d{3}$/);
+     assert.doesNotMatch(await modal.innerText(),/低罕|高罕/);
+   }
    assert.ok(await modal.evaluate(el=>el.scrollWidth<=innerWidth&&el.clientHeight===innerHeight));
    await p.waitForTimeout(430);
    await shot("result-"+run);

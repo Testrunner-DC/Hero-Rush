@@ -115,7 +115,7 @@ export const yellowEffects: EffectDefinitionV2[] = [
     buildOperations: (_state, actor, source, selected) => [{ kind: "RETREAT", cardIds: [selected[0]], sourceCardId: source }, { kind: "DRAW", actor, count: 1, sourceCardId: source, requiresPreviousSuccess: true }],
   },
   {
-    cardNo: "BP01-043", effectId: "unload-rearm-place", label: "卸载重装·机械入场", trigger: "TURN_CARDS_DRAWN", sourceZones: ["field", "base"], optional: true, ruleRefs: ["301.12", "301.32", "304.1"],
+    cardNo: "BP01-043", effectId: "unload-rearm-place", follows: "unload-rearm-vision", label: "卸载重装·机械入场", trigger: "TURN_CARDS_DRAWN", sourceZones: ["field", "base"], optional: true, ruleRefs: ["301.12", "301.32", "304.1"],
     contract: { cost: "none", duration: "instant" },
     eventFilter: (_state, actor, source, context) => { const event = eventOf(context, "TURN_CARDS_DRAWN"); return event?.actor === actor && event.count === 1 && event.sourceCardId === source; }, condition: (state, actor) => boardPlacementChoices(state, actor).length > 0 && state.players[actor].hand.some((id) => effectiveValueV2(state, id, "level") <= 3 && state.cards[id]?.features.some((feature) => feature.includes("机械"))),
     targeting: (state, actor) => ({ choices: [...state.players[actor].hand.filter((id) => effectiveValueV2(state, id, "level") <= 3 && state.cards[id]?.features.some((feature) => feature.includes("机械"))), ...boardPlacementChoices(state, actor)], min: 2, max: 2, prompt: "选择手牌 1 张 Lv3 或以下机械，再选择放置进战区或基地", choiceKind: "mixed" as const }),
@@ -128,7 +128,7 @@ export const yellowEffects: EffectDefinitionV2[] = [
     eventFilter: (state, actor, source, context) => { const event = eventOf(context, "CHARACTER_PLACED"); return Boolean(state.activePlayer === actor && event?.actor === opponentOf(actor) && event.cardId !== source); }, buildOperations: (_state, _actor, source) => [{ kind: "RETREAT", cardIds: [source], sourceCardId: source }],
   },
   {
-    cardNo: "BP01-044", effectId: "leave-cover-swap", label: "脱离掩护·钢铁侠替换", trigger: "CARDS_RETREATED", sourceZones: ["retreat"], optional: true, ruleRefs: ["301.23", "301.32", "304.1"],
+    cardNo: "BP01-044", effectId: "leave-cover-swap", follows: "leave-cover-retreat", label: "脱离掩护·钢铁侠替换", trigger: "CARDS_RETREATED", sourceZones: ["retreat"], optional: true, ruleRefs: ["301.23", "301.32", "304.1"],
     contract: { cost: "none", duration: "instant" },
     eventFilter: (_state, _actor, source, context) => { const event = eventOf(context, "CARDS_RETREATED"); return event?.reason === "effect" && event.sourceCardId === source && event.cardIds.includes(source); },
     ...pairedTargets((state, actor) => [
@@ -159,7 +159,7 @@ export const yellowEffects: EffectDefinitionV2[] = [
     buildOperations: (state, actor, source) => [{ kind: "REVEAL", cardIds: state.players[actor].deck.slice(0, 3), sourceCardId: source }, { kind: "MARK_EFFECT_USED", key: useKey(source, "agent-foresight-reveal"), requiresPreviousSuccess: true }],
   },
   {
-    cardNo: "BP01-048", effectId: "agent-foresight-reorder", label: "特工预感·顶底排序", trigger: "CARDS_REVEALED", sourceZones: ["field"], ruleRefs: ["301.13", "301.32", "304.1"],
+    cardNo: "BP01-048", effectId: "agent-foresight-reorder", follows: "agent-foresight-reveal", label: "特工预感·顶底排序", trigger: "CARDS_REVEALED", sourceZones: ["field"], ruleRefs: ["301.13", "301.32", "304.1"],
     contract: { cost: "none", duration: "instant" },
     eventFilter: (_state, _actor, source, context) => eventOf(context, "CARDS_REVEALED")?.sourceCardId === source,
     targeting: (_state, _actor, _source, context) => { const shown = eventOf(context, "CARDS_REVEALED")!.cards.map((item) => item.instanceId); return { choices: [...shown, ...Array.from({ length: shown.length + 1 }, (_, count) => `split:${count}`)], min: shown.length + 1, max: shown.length + 1, prompt: "调整展示卡顺序，并选择其中多少张放回卡组顶；其余按所定顺序放回卡组底", choiceKind: "deck_reorder" as const }; },

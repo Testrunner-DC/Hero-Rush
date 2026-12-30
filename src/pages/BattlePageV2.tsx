@@ -1,3 +1,5 @@
+import {usePaused} from "../components/MaintenanceNotice";
+import RankedBroadcast from "../components/battle-v2/RankedBroadcast";
 import "../design/workspace.css";
 import { LobbyCover, ModeMark, WaitingPair } from "../components/battle-v2/LobbyArt";
 import "../components/battle-v2/lobby.css";
@@ -20,26 +22,24 @@ import { localBattleDecksV2, practiceBattleDecksV2 } from "../battle-v2/decksV2"
 import { loadStarters, practiceStarters } from "../features/decks/starters";
 import { usePrintAccess } from "../hooks/usePrintAccess";
 import type { SandboxLaunchStateV2 } from "../battle-v2/sandboxLaunchV2";
-import { puzzles } from "../battle-v2/puzzles";
-import { puzzleProgress } from "../battle-v2/usePuzzle";
 import { useAuth } from "../hooks/useAuth";
 
 import DeckPicker from "../components/battle-v2/DeckPicker";
 import RankedPanel from "../components/battle-v2/RankedPanel";
 const FriendLobby = lazy(()=>import("../components/battle-v2/FriendLobby"));
 const WatchLobby = lazy(()=>import("../components/battle-v2/WatchLobby"));
-import Tournaments from "../components/Tournaments";
 import Social from "../components/Social";
 import { pastedRoomCode, roomCodeFromHash } from "../features/battle/presentation/roomInvite";
 
 const loadBoard = () => import("../components/battle-v2/BattleScreenV2");
 const BattleScreenV2 = lazy(loadBoard);
 
-type LobbyMode = "ranked" | "casual" | "friend" | "sandbox" | "lesson" | "watch";
+type LobbyMode = "ranked" | "casual" | "friend" | "sandbox" | "watch";
 
 export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardDatabase; savedDecks: Deck[]; cardMap: Map<string, Card> }) {
   const { t } = useLocale();
   const { user, session } = useAuth();
+  const paused=usePaused();
   const online = useOnlineBattleV2(db, session?.user.id);
   useEffect(() => {
     // A room or queue is the first point where the match is imminent.
@@ -57,13 +57,12 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
   const [openingOrder, setOpeningOrder] = useState<SandboxLaunchStateV2["openingOrder"]>("choice");
   const [opponent, setOpponent] = useState<SandboxLaunchStateV2["opponent"]>();
   const [guided, setGuided] = useState(false);
-  const [exercise,setExercise]=useState("");
   const { hash } = useLocation();
   const [roomCode, setRoomCode] = useState("");
   const [invalidInvite, setInvalidInvite] = useState(false);
   const [choice, setMode] = useState<LobbyMode>("friend");
   const mode = online.room ? "friend" : online.queueMode ?? choice;
-  const practice = mode === "sandbox" || mode === "lesson";
+  const practice = mode === "sandbox";
   const [loadedStarters, setLoadedStarters] = useState<{ db: CardDatabase; decks: Awaited<ReturnType<typeof loadStarters>> }>();
   useEffect(() => {
     if (!practice) return;
@@ -71,7 +70,7 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
     loadStarters(db).then(decks => { if (!cancelled) setLoadedStarters({ db, decks }); }).catch(() => {});
     return () => { cancelled = true; };
   }, [db, practice]);
-  const group = mode==="sandbox"?"friend":mode==="casual"||mode==="ranked"?"match":mode;
+  const group = mode==="casual"||mode==="ranked"?"match":mode;
   useEffect(()=>{
     if (online.room) setMode("friend");
     if (online.queueMode) setMode(online.queueMode);
@@ -108,14 +107,16 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
   const warning = disconnected
     ? t("Connection lost. Stay here while we reconnect.", "连接中断，请留在此页等待自动重连。", "การเชื่อมต่อหลุด โปรดรอที่หน้านี้เพื่อเชื่อมต่ออีกครั้ง")
     : online.battle.lastError && battleError(online.battle.lastError.message, t, online.battle.lastError.code);
-  const canEnter = Boolean(selectedDeck && selectedDeck.mainDeck.length === 50 && selectedDeck.rushDeck.length === 9);
+  const canEnter = !paused && Boolean(selectedDeck && selectedDeck.mainDeck.length === 50 && selectedDeck.rushDeck.length === 9);
   const canEnterSandbox = Boolean(canEnter
     && sandboxOpponentDeck
     && sandboxOpponentDeck.mainDeck.length === 50
     && sandboxOpponentDeck.rushDeck.length === 9);
   const surrender = () => { if (window.confirm(t("Concede and end this match?", "确定投降并结束本局对战吗？", "ยอมแพ้และจบเกมนี้หรือไม่"))) online.surrender(); };
 
-  const rematch = online.status === "ended" && online.rematch ? (
+  const rematch = online.status === "ended" && online.eventId ? (
+    <Link className="hra-return-event" to={"/tournaments?tab=mine&event="+online.eventId} onClick={online.returnToLobby}>{t("Return to event","返回赛事","กลับไปที่การแข่งขัน")}</Link>
+  ) : online.status === "ended" && online.rematch ? (
     <RematchControlsV2 cardMap={cardMap} key={online.battle.matchId} status={online.rematch} decks={deckOptions}
       pending={online.submitting} error={warning || null} onReady={online.requestRematch} />
   ) : null;
@@ -123,8 +124,8 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
   const times = online.status === "ended" && online.clock && online.battle.seat !== null
     ? <ResultTimes clock={online.clock} seat={online.battle.seat} /> : null;
   const report=online.status==="ended" && session && online.battle.matchId
-    ? <ResultReport key={session.user.id+online.battle.matchId} token={session.access_token} id={online.battle.matchId}
-      mode={mode==="casual"||mode==="ranked"?mode:undefined}/> : null;
+    ? <ResultReport facing={online.battle.seat??0} key={session.user.id+online.battle.matchId} token={session.access_token} id={online.battle.matchId}
+      mode={!online.eventId&&(mode==="casual"||mode==="ranked")?mode:undefined}/> : null;
 
   if (disconnected && online.battle.view) {
     return <main role="status" className="grid h-full place-items-center p-6 text-center text-sm">{warning}</main>;
@@ -147,10 +148,7 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
       : <DisconnectNotice deadline={online.reconnectDeadline} />;
     return (
       <div className="relative h-full">
-        {session&&online.status==="inGame"&&online.battle.matchId&&<>
-          <Social game={online.battle.matchId}/>
-          <div className="absolute top-2 right-44 z-[79]"><Tournaments token={session.access_token} match={online.battle.matchId}/></div>
-        </>}
+        {session&&online.status==="inGame"&&online.battle.matchId&&<Social game={online.battle.matchId}/>}
         {notice && <div role="status" className="pointer-events-none absolute left-1/2 top-3 z-[70] -translate-x-1/2 rounded-lg bg-amber-100 px-4 py-2 text-xs font-medium text-amber-950 shadow">{notice}</div>}
         {online.battle.view.status !== "finished" && <button disabled={online.submitting} onClick={surrender} className="absolute right-2 top-2 z-[80] h-8 rounded-md bg-white px-3 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">{t("Concede", "投降", "ยอมแพ้")}</button>}
         <BattleScreenV2 spectators={online.spectators} spectatorAvatars={online.spectatorAvatars} key={online.battle.matchId} feedbackToken={online.feedbackToken} clock={online.clock} resultActions={report || times || rematch ? <>{report}{times}{rematch}</> : null} view={online.battle.view} db={db} events={online.battle.events} submitting={online.submitting} onSubmitMulligan={online.submitMulligan} onSubmitGameCommand={online.submitGameCommand} onReturnToLobby={online.returnToLobby} />
@@ -166,11 +164,8 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
     if (!selectedDeck || !sandboxOpponentDeck || !canEnterSandbox) return;
     const state: SandboxLaunchStateV2 = {
       source: "battle-lobby",
-      guided:mode==='lesson'||guided,
-      opponent:mode==="lesson"&&exercise?undefined:opponent,
-      openingOrder:mode==="lesson"&&exercise?"first":openingOrder,
-      puzzle:mode==="lesson"?exercise:undefined,
-      seed:mode==="lesson"&&exercise?"lesson:"+exercise:`hero-rush-sandbox-${Date.now()}`,
+      guided, opponent, openingOrder,
+      seed:`hero-rush-sandbox-${Date.now()}`,
       players: [
         { name: playerName.trim(), deckName: selectedDeck.name, deckArt:selectedDeck.deckArt, deck: selectedDeck.mainDeck, rushDeck: selectedDeck.rushDeck },
         { name: opponent ? t("Practice bot", "陪练", "บอตฝึกซ้อม") : "Player 2", deckName: sandboxOpponentDeck.name, deckArt:sandboxOpponentDeck.deckArt, deck: sandboxOpponentDeck.mainDeck, rushDeck: sandboxOpponentDeck.rushDeck },
@@ -184,12 +179,10 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
     {key:"match",label:t("Match","匹配","จับคู่"),mode:"casual"},
     {key:"friend",label:t("Friend room","好友房","ห้องเพื่อน"),mode:"friend"},
     {key:"watch",label:t("Watch","观战","รับชม"),mode:"watch"},
-    {key:"lesson",label:t("Tutorial","教学","สอนเล่น"),mode:"lesson"},
+    {key:"sandbox",label:t("Practice","练习","ฝึกเล่น"),mode:"sandbox"},
   ] as const;
   const choices = group==="match" ? [
     ["ranked",t("Ranked","排位","จัดอันดับ")],["casual",t("Casual","休闲匹配","ทั่วไป")],
-  ] as const : group==="friend" ? [
-    ["friend",t("Two players","双人对战","เล่นสองคน")],["sandbox",t("Practice","自由练习","ฝึกเล่น")],
   ] as const : null;
   const deckProblems = (practice ? [selectedDeck, sandboxOpponentDeck] : [selectedDeck])
     .flatMap(deck => deck?.problem ? [deck.name + " · " + problems[deck.problem]] : []);
@@ -226,10 +219,7 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
         <LobbyCover />
         <nav className="hra-lobby-modes" aria-label={t("Game mode", "对战模式", "โหมดการเล่น")}>
           {modes.map(item => (
-            <button key={item.key} aria-pressed={group === item.key} disabled={!!online.room || queuing || online.submitting} onClick={() => {
-              setMode(item.mode);
-              if (item.mode==="lesson") { setOpponent("easy"); setOpeningOrder("first"); }
-            }}>
+            <button key={item.key} aria-pressed={group === item.key} disabled={!!online.room || queuing || online.submitting} onClick={() => setMode(item.mode)}>
               <ModeMark mode={item.key} />
               {item.label}
             </button>
@@ -237,7 +227,7 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
         </nav>
         <div className="hra-lobby-desk">
           <div className="hra-lobby-heading"><h2>{currentMode.label}</h2>
-            {session&&<Tournaments key={session.user.id} token={session.access_token} deck={selectedDeck}/>}
+            {session&&!online.room&&<RankedBroadcast key={session.user.id} owner={session.user.id} token={session.access_token}/>}
           </div>
           {mode==="watch" ? <Suspense fallback={<p>…</p>}><WatchLobby signedIn={!!session} page={online.tables}
             list={online.status==="connected"?online.listTables:undefined}/></Suspense> : online.room ?
@@ -304,13 +294,6 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
                 : mode === "friend"
                   ? t("Create a room and share the code, or enter a code to join a friend.", "创建房间邀请好友，或输入房间码加入。", "สร้างห้องแล้วส่งรหัสให้เพื่อน หรือใส่รหัสของเพื่อนเพื่อเข้าห้อง")
                   : t("Casual games do not affect your rating.","休闲对战不影响排位积分。","การเล่นทั่วไปไม่มีผลต่อคะแนนอันดับ")}</p>
-              {mode==="lesson" && <label className="hra-lobby-hint">教学内容
-                <select className="hra-lobby-field" value={exercise} onChange={e=>setExercise(e.target.value)}>
-                  <option value="">入门陪练 · 自由引导</option>
-                  {puzzles.map(p=><option key={p.id} value={p.id}>{puzzleProgress(user?.id??"local",p.id)?"✓ ":""}{p.label}</option>)}
-                </select>
-                <span className="block">{puzzles.find(p=>p.id===exercise)?.goal??"先攻，对战入门陪练。每一步都有操作引导。"}</span>
-              </label>}
               {mode==="sandbox" && <label className="mt-4 flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
                 <input type="checkbox" className="size-4 accent-red-700" checked={guided} onChange={event => setGuided(event.target.checked)} />
                 {t("Guide me through each move", "开启新手操作引导", "แนะนำการเล่นทีละขั้น")}
@@ -335,7 +318,7 @@ export default function BattlePageV2({ db, savedDecks, cardMap }: { db: CardData
                 </div>
               ) : (
                 <button disabled={practice ? !canEnterSandbox : !canEnter || waitingForConnection} onClick={practice ? enterSandbox : joinQueue} className={primary}>
-                  {mode==="lesson" ? t("Start tutorial","开始教学","เริ่มบทเรียน") : practice ? t("Start practice", "开始练习", "เริ่มฝึก") : mode === "ranked" ? t("Find ranked match", "开始排位", "เริ่มจัดอันดับ") : t("Find a match", "进入休闲匹配", "ค้นหาคู่แข่ง")}
+                  {practice ? t("Start practice", "开始练习", "เริ่มฝึก") : mode === "ranked" ? t("Find ranked match", "开始排位", "เริ่มจัดอันดับ") : t("Find a match", "进入休闲匹配", "ค้นหาคู่แข่ง")}
                 </button>
               )}
               {mode === "friend" && (invalidInvite || (roomCode.length === 6 && !hasRoomCode)) &&

@@ -35,7 +35,8 @@ action("dislodge-blocker", "Push Interceptor", "击退拦截者", "ผลัก�
 action("wing-support", "Attach and weaken", "结附并削弱", "ผูกแล้วลดพลัง");
 action("machine-recycle", "Recycle for R+1", "回底并获 R+1", "คืนใต้เด็ค รับ R+1");
 action("web-counter", "Send to deck bottom", "敌方回卡组底", "ส่งศัตรูใต้เด็ค");
-action("mutant-recall spider-sense-return-yellow", "Return to hand", "角色回手", "นำตัวละครคืนมือ");
+action("mutant-recall", "Return to hand", "角色回手", "นำตัวละครคืนมือ");
+action("spider-sense-return-yellow", "Prune self", "裁剪自身", "ตัดการ์ดนี้");
 action("machine-recruit", "Deploy Machine", "机械增援", "ส่งจักรกลเสริม");
 action("hulk-counter", "Discard Hulk to draw", "弃浩克抽卡", "ทิ้งฮัลค์เพื่อจั่ว");
 action("level-four-link ghost-attach", "Attach", "结附角色", "ผูกกับตัวละคร");
@@ -106,7 +107,7 @@ action("watch-beloved-attachment-swap", "Swap with host", "替换被结附角色
 action("watch-beloved-hand-swap", "Swap from hand", "手牌替换", "สลับจากมือ");
 action("spider-mecha-attach", "Attach for R+1", "结附并获 R+1", "ผูกแล้วรับ R+1");
 action("multiverse-invitation-action-draw spider-ally-daredevil-draw", "Draw 1", "抽一张卡", "จั่ว 1 ใบ");
-action("ultimate-mode-response-boost", "Boost host +1000", "被结附角色 +1000", "ผู้รับผูก +1000");
+action("ultimate-mode-response-boost", "Prune 1 Web", "裁剪一张蛛网", "ตัดใยแมงมุม 1 ใบ");
 action("suppression-device-hulk", "Prune Hulk to enter", "裁剪浩克进场", "ตัดฮัลค์เพื่อลงสนาม");
 action("spider-nemesis-green-goblin-infiltrate", "Draw 2 and infiltrate", "抽两张并潜入", "จั่ว 2 แล้วแทรกซึม");
 action("spider-nemesis-kingpin", "Send Nemesis", "宿敌增援", "ส่งคู่ปรับเสริม");

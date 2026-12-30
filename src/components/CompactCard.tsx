@@ -17,6 +17,12 @@ function statColor(value: number, printed: number) {
   return value > printed ? "#8bffc7" : value < printed ? "#ff928b" : "#fff";
 }
 
+// Leave the name a 3% inset on either side of the artwork.
+function shortNameSize(name: string) {
+  const units = Array.from(name).reduce((total, c) => total + (c.charCodeAt(0) < 128 ? 0.56 : 1), 0);
+  return `${Math.min(12, 94 / Math.max(1, units))}cqw`;
+}
+
 /** Crop the existing card twice. Both slices use the same resolver, intent and cache entry. */
 export default function CompactCard({
   card, alt = card.name, intent, className = "", effectivePower, effectiveRange, level,
@@ -37,6 +43,8 @@ export default function CompactCard({
     <span className={`hr-compact-card ${className}`} role="img" aria-label={label} data-card-no={card.card_no} data-rarity={card.rarity_code}>
       <CardImage {...image} alt="" className="hr-compact-card__footer" />
       <CardImage {...image} alt="" className="hr-compact-card__art" />
+      <span aria-hidden="true" className="hr-compact-card__name" title={alt}
+        style={{ fontSize: shortNameSize(alt) }}>{alt}</span>
       <svg aria-hidden="true" className="hr-compact-card__stats" viewBox="0 0 746 759" preserveAspectRatio="none">
         <g className="hr-compact-card__battle">
           <g className="hr-compact-card__level" data-printed={currentLevel === card.cost}>

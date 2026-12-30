@@ -1,4 +1,5 @@
 // In-memory fixture for scripts/preview_local.mjs only. No external client or database.
+import {AdminAuthService} from "../server/dist/admin/adminAuth.js";
 import {previewSocial} from "./preview_social.mjs";
 import { randomUUID } from "node:crypto";
 
@@ -28,11 +29,21 @@ export function previewAccounts(origin) {
       groups:example?[{opponent:"美队应对",n:7,wins:4},{opponent:"钢铁侠装甲",n:5,wins:3}]:[]};
   }
   const avatars = new Map(), commands = new Map();
-  for (const name of ["preview", "rival", "orion", "lyra", "atlas", "nova", "echo", "vega"]) {
+  for (const name of ["preview", "rival", "orion", "lyra", "atlas", "nova", "echo", "vega", "selene", "luna", "kai", "ash", "ray", "max"]) {
     const id = randomUUID();
     profiles.set(id, { id, email: name + "@users.hero-rush.local", nickname: name === "preview" ? "Admin" : name[0].toUpperCase()+name.slice(1),
       bio: name==="preview"?"本地审阅账号 · 练习组牌与对战复盘":"", avatar_url: null, version: 1, created_at: now(), updated_at: now() });
   }
+  const ownerId=[...profiles.values()].find(p=>p.email==="preview@users.hero-rush.local").id;
+  const adminAuth=new class extends AdminAuthService {
+    issueForPlayer(token){
+      const active=()=>sessions.get(token)?.interactive===true && verifySession(token)?.id===ownerId;
+      if(!active())return null;
+      const prior=sessions.get(token).admin;
+      if(prior && this.authorize("Bearer "+prior.token))return prior;
+      return sessions.get(token).admin=this.createSession("Admin","owner",active);
+    }
+  }();
   const user = p => ({ id: p.id, role: "authenticated", aud: "authenticated", email: p.email, created_at: p.created_at,
     user_metadata: { nickname: p.nickname, username: p.email.split("@")[0] }, app_metadata: { provider: "email" } });
   function verifySession(token) {
@@ -130,6 +141,10 @@ export function previewAccounts(origin) {
       if (path === "rest/v1/favorites") return send(200, [...favorites.values()].filter(f => f.user_id === profile.id));
       return fail(404);
     }
+    if(path==="admin/session"){
+      const session=adminAuth.issueForPlayer(token);
+      return session ? send(200,session) : fail(403);
+    }
     if (path === "auth/v1/logout") {
       sessions.delete(token);
       return send(204);
@@ -159,7 +174,7 @@ export function previewAccounts(origin) {
       const access_token = randomUUID();
       for (const [key,s] of sessions) if (s.expires<=Date.now()) sessions.delete(key);
       if (sessions.size >= 128) sessions.delete(sessions.keys().next().value);
-      sessions.set(access_token, { id: player.id, expires: Date.now() + 86400000 });
+      sessions.set(access_token, { id: player.id, interactive:true, expires: Date.now() + 86400000 });
       return send(200, { access_token, token_type: "bearer", expires_in: 86400, refresh_token: randomUUID(), user: user(player) });
     }
     if (!profile) return fail(401);
@@ -187,6 +202,7 @@ export function previewAccounts(origin) {
   }
 
   return {
+    adminAuth,
     attachSocial(store){ trialStore=store;social=previewSocial(profiles,store); },
     async seedSocial(roomCode){
       const admin=this.player("preview").id;
@@ -210,6 +226,7 @@ export function previewAccounts(origin) {
       };
     },
     issueBotToken(name) {
+      for(const [key,s] of sessions)if(s.expires<=Date.now())sessions.delete(key);
       const token=randomUUID();
       sessions.set(token,{id:this.player(name).id,expires:Date.now()+60000});
       return token;

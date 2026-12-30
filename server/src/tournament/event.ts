@@ -2,20 +2,28 @@ import {randomUUID} from "node:crypto";
 import type {ValidatedDeckV2} from "../matchmaking/deckValidationV2.js";
 
 type Player={id:string;name:string;locked:ValidatedDeckV2;ready:boolean;drop:boolean};
-type Table={no:number;round:number;players:string[];winner?:string;match?:string;paused?:boolean;appeal?:string;note?:string;cast?:string;confirmed:string[]};
+type Table={no:number;round:number;players:string[];winner?:string;match?:string;paused?:boolean;appeal?:string;note?:string;cast?:string;needsRuling?:boolean};
 export type EventDoc={
  id:string;version:number;title:string;format:"swiss"|"knockout";round:number;limit:number;
  phase:"open"|"playing"|"closed";broadcast:boolean;players:Player[];tables:Table[];
  log:{by:string;at:number;action:string;no?:number;note?:string}[]; awards:{player:string;title:string;id:string}[];
 };
 export interface EventStore{
- list():Promise<EventDoc[]>;
+ list(playerId?:string):Promise<EventDoc[]>;
+ readNotices(playerId:string,ids:string[],mark?:string[]):Promise<Set<string>>;
  save(doc:EventDoc):Promise<boolean>;
 }
 export function memoryEvents():EventStore{
  const docs=new Map<string,EventDoc>();
+ const receipts=new Map<string,Set<string>>();
  return {
-  list:async()=>structuredClone([...docs.values()]),
+  list:async player=>structuredClone([...docs.values()].filter(d=>!player||d.players.some(p=>p.id===player))),
+  readNotices:async(player,ids,mark=[])=>{
+   const seen=receipts.get(player)??new Set<string>();
+   for(const id of mark)seen.add(id);
+   if(mark.length)receipts.set(player,seen);
+   return new Set(ids.filter(id=>seen.has(id)));
+  },
   save:async doc=>{
    if((docs.get(doc.id)?.version??0)!==doc.version-1)return false;
    const taken=new Set([...docs.values()].filter(d=>d.id!==doc.id).flatMap(d=>d.tables.map(t=>t.match)));
@@ -47,7 +55,7 @@ function pair(d:EventDoc){
  requireEvent(ids.length>=2&&complete(d)&&(d.format!=="swiss"||d.round<d.limit),"人数不足、尚有争议或需结赛");
  d.phase="playing";d.round++;
  const add=(players:string[])=>d.tables.push({players,round:d.round,no:d.tables.length+1,
-   winner:players.length===1?players[0]:undefined,confirmed:[]});
+   winner:players.length===1?players[0]:undefined});
  const byes=d.format==="swiss"?ids.length%2:2**Math.ceil(Math.log2(ids.length))-ids.length;
  for(let i=0;i<byes;i++){
    const eligible=ids.filter(id=>!d.tables.some(t=>t.players.length===1&&t.winner===id));
@@ -63,7 +71,7 @@ function pair(d:EventDoc){
 }
 export type Actor={id:string;name:string;staff:boolean};
 export type Intent={action:string;id?:string;version?:number;title?:string;format?:string;broadcast?:boolean;
- no?:number;reason?:string;winner?:string;match?:string;deck?:string[];rushDeck?:string[];limit?:number};
+ no?:number;reason?:string;winner?:string;read?:string[];deck?:string[];rushDeck?:string[];limit?:number};
 export function createEvent(b:Intent,staff:boolean):EventDoc{
  requireEvent(staff&&typeof b.title==="string"&&b.title.trim().length>0&&b.title.length<=60);
  requireEvent(b.format==="swiss"||b.format==="knockout");
@@ -72,7 +80,7 @@ export function createEvent(b:Intent,staff:boolean):EventDoc{
    round:0,limit:b.limit!,players:[],log:[],tables:[],awards:[]};
 }
 
-export function update(d:EventDoc,a:Actor,b:Intent,input:{deck?:ValidatedDeckV2;match?:string;won?:string}={}){
+export function update(d:EventDoc,a:Actor,b:Intent,input:{deck?:ValidatedDeckV2;match?:string}={}){
  requireEvent(d.phase!=="closed");
  const me=d.players.find(p=>p.id===a.id);
  const t=d.tables.find(t=>t.no===b.no&&t.round===d.round&&t.players.length===2);
@@ -95,7 +103,7 @@ export function update(d:EventDoc,a:Actor,b:Intent,input:{deck?:ValidatedDeckV2;
   me.drop=true;break;
  }
  case "next":requireEvent(a.staff);pair(d);break;
- case "bind":requireEvent(t&&(playing||a.staff)&&input.match&&!t.match&&!t.winner&&!d.tables.some(x=>x.match===input.match));t.match=input.match;break;
+ case "startTable":requireEvent(t&&playing&&input.match&&!t.match&&!t.winner&&!t.appeal&&!t.paused&&!d.tables.some(x=>x.match===input.match));t.match=input.match;break;
  case "pause":case "resume":
   requireEvent(a.staff&&t&&t.match&&!t.winner&&note&&!!t.paused!==(b.action==="pause"));
   t.paused=b.action==="pause";break;
@@ -106,11 +114,7 @@ export function update(d:EventDoc,a:Actor,b:Intent,input:{deck?:ValidatedDeckV2;
  case "rule":
   requireEvent(a.staff&&t&&note&&(!b.winner||t.players.includes(b.winner))&&!t.paused);
   t.appeal=undefined;t.note=note;
-  if(b.winner)t.winner=b.winner;break;
- case "confirm":
-  requireEvent(playing&&t&&t.match&&!t.appeal&&!t.paused&&!t.winner&&input.won&&t.players.includes(input.won));
-  if(!t.confirmed.includes(a.id))t.confirmed.push(a.id);
-  if(t.confirmed.length===2)t.winner=input.won;break;
+  if(b.winner){t.winner=b.winner;t.needsRuling=undefined;}break;
  case "close":{
   requireEvent(a.staff&&d.phase==="playing"&&complete(d)&&(live(d).length<=1||d.format==="swiss"&&d.round===d.limit));
   const winners=standings(d).filter(p=>!p.drop).slice(0,3);
@@ -123,12 +127,12 @@ export function update(d:EventDoc,a:Actor,b:Intent,input:{deck?:ValidatedDeckV2;
  d.version++;
  d.log.push({at:Date.now(),by:a.id,action:b.action,no:t?.no,note:note||undefined});
 }
-export function eventView(d:EventDoc,a:Actor){
- return {...d,log:a.staff?d.log:undefined,standings:standings(d),
+export function eventView(d:EventDoc,a:Actor,isLive:(id:string)=>boolean=()=>false,canWatch=true){
+ return {...d,broadcast:d.broadcast&&canWatch,log:a.staff?d.log:undefined,standings:standings(d),
   players:d.players.map(({locked,...p})=>({...p,locked:(p.id===a.id&&!a.staff)||d.awards.some(w=>w.player===p.id)?locked:undefined})),
   tables:d.tables.map(t=>{
    const allowed=a.staff||t.players.includes(a.id);
-   return {...t,match:allowed?t.match:undefined,linked:!!t.match,appeal:allowed?t.appeal:undefined,
-     note:allowed?t.note:undefined,confirmed:allowed?t.confirmed:[],cast:undefined};
+   return {...t,match:allowed?t.match:undefined,linked:!!t.match,live:!!t.match&&isLive(t.match),appeal:allowed?t.appeal:undefined,
+     note:allowed?t.note:undefined,cast:undefined};
   })};
 }

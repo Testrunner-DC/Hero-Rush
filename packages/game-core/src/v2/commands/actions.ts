@@ -1,3 +1,4 @@
+import { signalCardV2 } from "../cardSignals";
 import { settleValueTransitionV2 } from "../effects/valueLifecycle";
 import type { CommandEnvelopeV2, CommandResultV2, GameStateV2, PlayerIndex, PlayerStateV2 } from "../model";
 import { resetFieldStateV2 } from "../effects/fieldState";
@@ -45,7 +46,7 @@ export function executeActionCommandV2(state: GameStateV2, envelope: CommandEnve
       },
     };
     const covered = resetFieldStateV2(nextState, new Set([command.cardId]));
-    const checked = applyVictoryConditionsV2(covered, [{ type: "BASE_DEPLOYED", actor, cardId: command.cardId, drawnCount: 1 }]);
+    const checked = applyVictoryConditionsV2(covered, [signalCardV2({ type: "BASE_DEPLOYED", actor, cardId: command.cardId, drawnCount: 1 }, { drawn: [drawn] })]);
     return successV2(checked.state, checked.events);
   }
 

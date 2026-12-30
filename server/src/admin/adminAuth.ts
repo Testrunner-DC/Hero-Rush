@@ -5,6 +5,7 @@ const SESSION_TTL_MS = 8 * 60 * 60_000;
 export type StaffRole = "owner" | "support" | "referee" | "effects" | "operations";
 interface AdminSession {
   role: StaffRole;
+  active?: () => boolean;
   username: string;
   expiresAt: number;
 }
@@ -48,10 +49,14 @@ export class AdminAuthService {
   login(username: string, password: string): AdminLoginResult | null {
     const entry = username && username === this.username ? {role:"owner" as const,hash:this.passwordScrypt} : this.staff.get(username);
     if (!entry || !verifyScryptPassword(password, entry.hash)) return null;
+    return this.createSession(username,entry.role);
+  }
+
+  protected createSession(username:string,role:StaffRole,active?:()=>boolean):AdminLoginResult {
     this.prune();
     const token = randomBytes(32).toString("base64url");
     const expiresAt = Date.now() + SESSION_TTL_MS;
-    this.sessions.set(token, { username, expiresAt, role:entry.role });
+    this.sessions.set(token, { username, expiresAt, role, active });
     return { token, username, expiresAt };
   }
 
@@ -59,7 +64,7 @@ export class AdminAuthService {
     const token = header?.match(/^Bearer\s+(.+)$/i)?.[1];
     if (!token) return null;
     const session = this.sessions.get(token);
-    if (!session || session.expiresAt <= Date.now()) {
+    if (!session || session.expiresAt <= Date.now() || session.active?.()===false) {
       if (session) this.sessions.delete(token);
       return null;
     }
@@ -73,6 +78,6 @@ export class AdminAuthService {
 
   private prune(): void {
     const now = Date.now();
-    for (const [token, session] of this.sessions) if (session.expiresAt <= now) this.sessions.delete(token);
+    for (const [token, session] of this.sessions) if (session.expiresAt <= now || session.active?.()===false) this.sessions.delete(token);
   }
 }

@@ -1,3 +1,4 @@
+import {MobileDeckCounts} from "./MobileDeckCounts";
 import { useLocale } from "../../i18n/locale";
 import { battleLabel } from "../../i18n/battle";
 import { useState } from "react";
@@ -13,6 +14,7 @@ import { ZoneContentsModal, TimelineZone, InspectableZone, DeckPile, WideTimelin
 import { HandArea } from "./HandAreaV2";
 
 interface PlayerBoardV2Props {
+  timer?: React.ReactNode;
   player: PlayerViewV2;
   db: CardDatabase;
   playerSeat: PlayerIndex;
@@ -26,6 +28,8 @@ interface PlayerBoardV2Props {
   cardEmphasis?: ReadonlyMap<string, CardEmphasisV2>;
   fieldPower?: SharedCardProps["fieldPower"];
   onCardClick?: (instanceId: string) => void;
+  onHandInspect?: (card:VisibleCardV2)=>void;
+  onHandPlay?: (id:string)=>void;
   onCardFocus?: (card: VisibleCardV2) => void;
   targetableDestinations?: ReadonlySet<BattleBaseLocationV2>;
   targetableBreachZones?: ReadonlySet<FieldZoneV2>;
@@ -81,14 +85,15 @@ function Zone({ zone, label, cards, attachments, attachedById, mirrored = false,
   );
 }
 
-export default function PlayerBoardV2({ player, playerSeat, viewerOwnsBoard, perspective, activeTurn, cardByDefinitionId, attachments = {}, selectedCardIds = new Set(), selectableCardIds = new Set(), cardEmphasis = new Map(), onCardClick, onCardFocus, fieldPower, targetableDestinations = new Set(), targetableBreachZones = new Set(), onZoneClick, onBreachClick, zoneActions, narrow = false, openingHandPending = false }: PlayerBoardV2Props) {
+export default function PlayerBoardV2({ player, timer, playerSeat, viewerOwnsBoard, perspective, activeTurn, cardByDefinitionId, attachments = {}, selectedCardIds = new Set(), selectableCardIds = new Set(), cardEmphasis = new Map(), onCardClick, onCardFocus, onHandInspect, onHandPlay, fieldPower, targetableDestinations = new Set(), targetableBreachZones = new Set(), onZoneClick, onBreachClick, zoneActions, narrow = false, openingHandPending = false }: PlayerBoardV2Props) {
   const { t } = useLocale();
-  const compactBattleCards = useBattleCompactCards();
+  const preferredShortCards = useBattleCompactCards();
+  const compactBattleCards = narrow || preferredShortCards;
   const common = { landingSeat: playerSeat, narrow, compactBattleCards, cardByDefinitionId, selectedCardIds, selectableCardIds, cardEmphasis, onCardClick, onCardFocus, fieldPower, exhaustedCardIds: new Set(player.exhaustedCardIds) };
   const [inspectedZone, setInspectedZone] = useState<"retreat" | "void" | "timeline" | null>(null);
   const attachedById = new Map(player.attached.map((card) => [card.instanceId, card]));
   const mirrored = perspective === "opponent";
-  const hand = <HandArea player={player} hidden={!viewerOwnsBoard} openingPending={openingHandPending} edge={mirrored ? "top" : "bottom"} {...common} />;
+  const hand = <HandArea inspect={onHandInspect} play={onHandPlay} player={player} hidden={!viewerOwnsBoard} openingPending={openingHandPending} edge={mirrored ? "top" : "bottom"} {...common} />;
   const fieldZones = (
     <div className="grid min-h-0 grid-cols-[repeat(3,minmax(0,160px))] grid-rows-4 justify-center gap-1" data-compact={compactBattleCards || undefined} data-ui-contract="hero-rush-v2-mirrored-field">
       {!narrow && <Formation field={player.field} mirrored={mirrored} />}
@@ -113,18 +118,17 @@ export default function PlayerBoardV2({ player, playerSeat, viewerOwnsBoard, per
     <>
     <article aria-label={`${player.name} · ${perspective === "self" ? t("Your field", "我方战场", "สนามของคุณ") : t("Opponent field", "对手战场", "สนามคู่แข่ง")}`} data-perspective={perspective} data-seat={playerSeat} data-active-turn={activeTurn || undefined} data-board-layout={mirrored ? "mirrored-top" : "bottom"} className={`relative h-full min-h-0 overflow-visible transition-[filter] duration-200 ${activeTurn ? "brightness-100" : "brightness-[.96]"}`}>
       <FieldInk />
-      {narrow ? <div className="grid h-full min-h-0 gap-1.5 p-1.5 grid-cols-[68px_minmax(0,1fr)_68px]">
-        <div className="grid min-h-0 grid-rows-3 gap-1.5" data-layout-column="timeline-rush">
-          {mirrored && rushDeck}
-          <div className="row-span-2 min-h-0"><TimelineZone cards={player.timeline} {...common} /></div>
-          {!mirrored && rushDeck}
+      {narrow ? <div className="hra-touch-side">
+        <TimelineZone cards={player.timeline} {...common} />
+        <div data-layout-column="hand-field-base">
+          {mirrored ? <>{baseZone}{fieldZones}</> : <>{fieldZones}{baseZone}</>}
         </div>
-        <div className={`grid min-h-0 min-w-0 grid-cols-1 gap-1.5 ${mirrored ? "grid-rows-[110px_94px_minmax(0,1fr)]" : "grid-rows-[minmax(0,1fr)_94px_110px]"}`} data-layout-column="hand-field-base">
-          {mirrored ? <>{hand}{baseZone}{fieldZones}</> : <>{fieldZones}{baseZone}{hand}</>}
+        <div className="hra-touch-piles">
+          {mirrored ? <>{pile("retreat")}{pile("void")}</> : <>{pile("void")}{pile("retreat")}</>}
         </div>
-        <div className="grid min-h-0 min-w-0 grid-cols-1 grid-rows-3 gap-1.5" data-layout-column="void-retreat-deck">
-          {mirrored ? <>{mainDeck}{pile("retreat")}{pile("void")}</> : <>{pile("void")}{pile("retreat")}{mainDeck}</>}
-        </div>
+        <MobileDeckCounts player={player} timer={timer} hidden={!viewerOwnsBoard}>
+          {mirrored&&rushDeck}{hand}{mirrored&&mainDeck}
+        </MobileDeckCounts>
       </div> : <div className="hra-wide-side">
         {baseZone}
         <div className="hra-squad">

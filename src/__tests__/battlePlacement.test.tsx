@@ -106,6 +106,22 @@ describe("rendered battle workspace", () => {
     expect(lines[0]).toContain("Winner77");
   });
 
+  it.each(["zh","en","th"] as const)("distinguishes payment, effect discard and hand limit in %s", locale=>{
+    const cardIds = ["id"];
+    const rows = formatBattleLog([
+      {type:"CARDS_RETREATED",reason:"summon_payment",cardIds},
+      {type:"CARDS_DISCARDED",cardIds},
+      {type:"CARDS_DISCARDED_TO_LIMIT",actor:0,cardIds},
+    ],effectView(),[],new Map(),vi.fn(),{locale,t:translator(locale)});
+    expect(rows).toHaveLength(3);
+    expect(new Set(rows).size).toBe(3);
+    if (locale==="zh") {
+      expect(rows[0]).toContain("上限");
+      expect(rows[1]).toContain("因效果舍弃");
+      expect(rows[2]).toContain("因号召撤退");
+    }
+  });
+
   it("pairs log labels by source and effect without exposing internal identifiers", () => {
     const source = { actor: 0, sourceCardId: "private-instance", effectId: "private-effect" };
     const events = [

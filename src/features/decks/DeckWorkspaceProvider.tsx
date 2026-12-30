@@ -68,7 +68,7 @@ export function DeckWorkspaceProvider({ children }: { children: ReactNode }) {
   const { db, cardMap } = useCardCatalog();
   const { t } = useLocale();
   const { pathname, search, hash } = useLocation();
-  const needsDecks = /^\/(?:builder|plaza)\/?$/i.test(pathname) || /^\/battle(?:\/|$)/i.test(pathname);
+  const needsDecks = /^\/(?:builder|plaza|tournaments)\/?$/i.test(pathname) || /^\/battle(?:\/|$)/i.test(pathname);
   const untitled = t("Untitled deck", "未命名卡组", "เด็คไม่มีชื่อ");
   const [draft] = useState(initialDraft);
   const [customName, setDeckName] = useState<string | null>(draft?.name ?? null);

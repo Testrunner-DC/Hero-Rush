@@ -76,7 +76,7 @@ export type PhaseRailStepV2 = {
   role?: "phase" | "reminder";
 };
 
-export function PhaseRailV2({ view, steps, selfSeat }: { view: BattleViewV2; steps: readonly PhaseRailStepV2[]; selfSeat: PlayerIndex }) {
+export function PhaseRailV2({ view, steps, selfSeat, narrow = false }: { narrow?: boolean; view: BattleViewV2; steps: readonly PhaseRailStepV2[]; selfSeat: PlayerIndex }) {
   const { t } = useLocale();
   const kind = view.flow.kind;
   const current = kind === "BATTLE_ADJUST" ? "调整" : kind === "ACTION" ? "行动"
@@ -85,8 +85,8 @@ export function PhaseRailV2({ view, steps, selfSeat }: { view: BattleViewV2; ste
   const activeSide = view.activePlayer === selfSeat ? "self" : "opponent";
   return (
     <section className="hra-phase-strip" data-active-side={activeSide} data-ui-contract="hero-rush-v2-phase-strip">
-      <h2>{t("Turn", "回合", "เทิร์น")} {view.turnNumber}</h2>
-      {view.combat?.target ? <CombatSummary combat={view.combat} view={view} /> : <ol aria-label={battleLabel(flowLabel(kind), t)}>
+      {!narrow && <h2>{t("Turn", "回合", "เทิร์น")} {view.turnNumber}</h2>}
+      {!narrow && view.combat?.target ? <CombatSummary combat={view.combat} view={view} /> : <ol aria-label={battleLabel(flowLabel(kind), t)}>
         {steps.map(step => (
           <li key={step.label} aria-current={current === step.label ? "step" : undefined}
             data-phase-role={step.role ?? "phase"}>
@@ -94,7 +94,7 @@ export function PhaseRailV2({ view, steps, selfSeat }: { view: BattleViewV2; ste
           </li>
         ))}
       </ol>}
-      <strong>{battleLabel(flowLabel(kind), t)}</strong>
+      {!narrow && <strong>{battleLabel(flowLabel(kind), t)}</strong>}
     </section>
   );
 }

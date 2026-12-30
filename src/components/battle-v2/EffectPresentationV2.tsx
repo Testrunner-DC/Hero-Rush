@@ -8,7 +8,7 @@ import { effectExcerpt } from "../../features/battle/presentation/effectExcerpt"
 import { playEffectSound } from "../../features/battle/presentation/battleSound";
 import { useBattleFeedback, useBattleMotion } from "../../hooks/useBattleFeedback";
 import { effectOrigin, useEffectEntrance } from "./useEffectEntrance";
-import { effectBeats, isOwnActivation, openPrints, pendingEffect, type EffectBeat } from "../../features/battle/presentation/effectHistory";
+import { effectBeats, selectionOnly, presentationEvents, openPrints, pendingEffect, type EffectBeat } from "../../features/battle/presentation/effectHistory";
 import { newBattleEvents } from "../../features/battle/presentation/newBattleEvents";
 import { KEYWORD_LABELS } from "../../features/battle/presentation/cardStatus";
 import "./effectTrace.css";
@@ -38,7 +38,7 @@ function useEffectPlayback(watching:boolean, events: readonly unknown[], view: B
       setBeats(current => current.length ? [] : current);
       return;
     }
-    const incoming = effectBeats(newBattleEvents(previous.events, events)).filter(beat => watching || !isOwnActivation(beat, view.viewer));
+    const incoming = effectBeats(presentationEvents(newBattleEvents(previous.events, events), view, watching));
     if (!incoming.length) return;
     setBeats(current => {
       // Obsolete events already evicted from the rolling log must not extend
@@ -46,7 +46,7 @@ function useEffectPlayback(watching:boolean, events: readonly unknown[], view: B
       const next = [...current, ...incoming];
       return next.length > events.length ? next.slice(-events.length) : next;
     });
-  }, [watching, events, view.revision, view.status, view.viewer]);
+  }, [watching, events, view]);
 
   useEffect(() => {
     if (!active || waiting) return;
@@ -85,7 +85,7 @@ export default function EffectPresentationV2({ watching=false, events, db, view,
     heard.current = active;
     if (sound) void playEffectSound(active.activation, volume);
   }, [active, waiting, sound, volume]);
-  if (!active || hidden) return null;
+  if (!active || hidden || (waiting && !watching && selectionOnly(view))) return null;
 
   const card = db.cards.find(item => item.id === active.definitionId);
   const display = card && cardText(card);

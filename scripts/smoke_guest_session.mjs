@@ -54,6 +54,17 @@ try {
     if (!token) {
       await page.getByRole("dialog",{name:"Account"}).waitFor();
       assert.equal(await page.locator(".hra-lobby").count(),0);
+      await page.getByRole("button",{name:/New here/}).click();
+      const form=page.locator("dialog[open] form");
+      await form.locator("input[type=text]").first().fill("Reader01");
+      for(const path of ["/terms","/privacy"]){
+        const popup=page.waitForEvent("popup");
+        await form.locator('a[href="'+path+'"]').click();
+        const doc=await popup;
+        await doc.locator(".hra-policy h1").waitFor();
+        await doc.close();
+        assert.equal(await form.locator("input[type=text]").first().inputValue(),"Reader01");
+      }
       assert.equal(hellos.length,count);
       await page.keyboard.press("Escape");
       await page.locator(".hra-welcome").waitFor();

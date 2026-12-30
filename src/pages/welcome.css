@@ -150,16 +150,7 @@
   @keyframes hra-arrive {from{opacity:0;translate:-2% 0}}
 
 }
-.hra-explore footer {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  color: var(--muted);
-  font-size: 12px;
-  margin-top: clamp(24px, 4vh, 52px);
-  gap: 8px;
-}
-.hra-explore footer a { text-decoration: underline; text-underline-offset: 3px; }
+.hra-explore .hra-site-footer { margin-top:clamp(24px,4vh,52px) }
 @media (prefers-reduced-motion: no-preference) and (hover: hover) {
   .hra-launch a, .hra-shortcuts a, .hra-launch svg, .hra-shortcuts svg:last-child { transition: transform .16s ease-out; }
   .hra-launch a:hover, .hra-shortcuts a:hover { transform: translateY(-3px); }

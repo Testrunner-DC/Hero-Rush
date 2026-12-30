@@ -28,6 +28,8 @@ export interface EffectDefinitionV2 {
   optional?: boolean;
   /** A later step of the same printed effect, before any derived triggers (304.1.h). */
   continuation?: true;
+  /** The preceding part of this printed clause. Presentation only, never a scheduling priority. */
+  follows?: string;
   /** Who answers this effect's targeting prompt; effect operations still resolve for the source controller. */
   targetingActor?: "controller" | "opponent";
   /** The choice only supplies information, e.g. copying a printed value. */
@@ -37,7 +39,7 @@ export interface EffectDefinitionV2 {
   /** 304.1.l: reconsider a mandatory hand requirement even when initially empty. */
   mandatoryHandCheck?: true;
   /** Select the projection strategy explicitly. Movement and placement can both be card/zone pairs. */
-  destinationHint?: "cost-hand-zone" | "battle-base" | "cost-target-zone" | "distinct-names-zone";
+  destinationHint?: "cost-hand-zone" | "battle-base" | "cost-target-zone" | "distinct-names-zone" | "reveal-zone" | "discard-count-zone";
   usage?: "turn_once";
   /** 可逐项替换默认描述；未声明的维度会在能力报告中标记为 derived/embedded。 */
   contract?: EffectSemanticContractV2;

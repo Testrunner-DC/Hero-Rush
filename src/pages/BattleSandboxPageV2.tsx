@@ -11,8 +11,11 @@ import type { GameCommandV2Message } from "@hero-rush/protocol";
 import BattleScreenV2 from "../components/battle-v2/BattleScreenV2";
 import { practiceGuide, practiceText } from "../features/battle/presentation/practiceGuide";
 import { practiceStepDelay } from "../features/battle/presentation/practicePacing";
-import { isSandboxLaunchStateV2 } from "../battle-v2/sandboxLaunchV2";
+import { tutorialFromSearch, tutorialLaunch, type Tutorial } from "../battle-v2/tutorialLaunch";
+import { usePaused } from "../components/MaintenanceNotice";
+import { isSandboxLaunchStateV2, type SandboxLaunchStateV2 } from "../battle-v2/sandboxLaunchV2";
 import { useSandboxBattleV2 } from "../hooks/useSandboxBattleV2";
+import { exerciseGuide, ExercisePicker } from "../components/battle-v2/ExerciseGuide";
 import { usePuzzle } from "../battle-v2/usePuzzle";
 import { useAuth } from "../hooks/useAuth";
 import { matchMusic } from "../features/music/score";
@@ -21,9 +24,33 @@ import { useMusicScene } from "../features/music/Music";
 export default function BattleSandboxPageV2({ db }: { db: CardDatabase }) {
   const { t } = useLocale();
   const location = useLocation();
-  const reviewId = location.state?.source === "issue-review" && typeof location.state.issueId === "string"
+  const { user } = useAuth();
+  const paused = usePaused();
+  const lesson = tutorialFromSearch(location.search);
+  const name = user?.nickname || user?.username || "Player";
+  const partner = lesson === "guided" ? t("Practice bot","陪练","บอตฝึกซ้อม") : t("Player 2","玩家 2","ผู้เล่น 2");
+  const training = useMemo(() => lesson ? tutorialLaunch(db, lesson, name, partner) : null, [db, lesson, name, partner]);
+  if (lesson === null) return <Navigate to="/help" replace/>;
+  if (lesson && (!training || paused)) return <main className="grid h-full place-content-center gap-4 text-center">
+    <p role="alert">{paused ? t("New matches paused","暂停新对局","ระงับเกมใหม่") : t("Training deck unavailable","练习卡组暂不可用","ไม่พบเด็คฝึกเล่น")}</p>
+    <Link to="/help">{t("Lessons","返回教学","บทเรียน")}</Link>
+  </main>;
+  const launch = training ?? (isSandboxLaunchStateV2(location.state) ? location.state : null);
+  return <SandboxSession key={lesson ?? "practice"} db={db} launch={launch} tutorial={lesson}/>;
+}
+
+function SandboxSession({db, launch, tutorial}: {
+  db: CardDatabase;
+  launch: Omit<SandboxLaunchStateV2, "source"> | null;
+  tutorial?: Tutorial;
+}) {
+  const { t } = useLocale();
+  const location = useLocation();
+  const exit = tutorial && tutorial!=="guided" ? "/help#"+tutorial : tutorial ? "/help" : "/battle";
+  const exitLabel = tutorial ? t("Lessons","返回教学","บทเรียน") : t("Lobby", "返回大厅", "กลับห้องต่อสู้");
+  const reviewId = !tutorial && location.state?.source === "issue-review" && typeof location.state.issueId === "string"
     ? location.state.issueId as string : undefined;
-  const launch = isSandboxLaunchStateV2(location.state) ? location.state : null;
+  const archive="/admin/matches/archive"+(reviewId&&typeof location.state?.returnMatch==="string"?"?matchId="+encodeURIComponent(location.state.returnMatch):"");
   const [seedDraft, setSeedDraft] = useState<string | null>(null);
   const [guided, setGuided] = useState(launch?.guided ?? false);
   const [paused, setPaused] = useState(false);
@@ -34,7 +61,7 @@ export default function BattleSandboxPageV2({ db }: { db: CardDatabase }) {
   const sandbox = useSandboxBattleV2(reviewId);
   const events = useMemo(() => sandbox.logs.flatMap(log => log.events), [sandbox.logs]);
   const {user}=useAuth();
-  const {puzzle,loading,done,saved}=usePuzzle(launch?.puzzle,sandbox,user?.id??"local");
+  const {puzzle,loading,done,saved}=usePuzzle(tutorial,sandbox,user?.id??"local");
   useMusicScene(matchMusic("inGame", sandbox.view?.status === "finished", sandbox.view, sandbox.view?.winner, "practice"));
 
   useEffect(() => {
@@ -164,8 +191,8 @@ export default function BattleSandboxPageV2({ db }: { db: CardDatabase }) {
                 </div>
               ))}
             </div>
-            {reviewId && <Link className="block py-3 font-semibold" to="/admin">{t("Return to archive","返回对局档案","กลับคลังการแข่งขัน")}</Link>}
-            <Link to="/battle" className="mt-7 inline-block text-sm font-medium text-red-700 hover:underline">{t("Cancel and return to lobby", "取消并返回大厅", "ยกเลิกและกลับห้องต่อสู้")}</Link>
+            {reviewId && <Link className="block py-3 font-semibold" to={archive}>{t("Return to archive","返回对局档案","กลับคลังการแข่งขัน")}</Link>}
+            <Link to={exit} className="mt-7 inline-block text-sm font-medium text-red-700 hover:underline">{tutorial ? exitLabel : t("Cancel and return to lobby", "取消并返回大厅", "ยกเลิกและกลับห้องต่อสู้")}</Link>
           </div>
         </main>
       )}
@@ -175,9 +202,9 @@ export default function BattleSandboxPageV2({ db }: { db: CardDatabase }) {
         if (pick && !(e.target as HTMLElement).closest("[data-gm-land]")) { e.preventDefault(); e.stopPropagation(); }
       }}>
       {view && loading && <div className="grid h-full place-content-center text-center text-sm">
-        {notice||"正在准备教学局面…"}
-        {notice && <button onClick={()=>reset(activeSeed)}>重试</button>}
-        <Link className="mt-3 text-red-700" to="/battle">返回大厅</Link>
+        {notice||t("Preparing exercise…","正在准备教学局面…","กำลังเตรียมแบบฝึก…")}
+        {notice && <button onClick={()=>reset(activeSeed)}>{t("Retry","重试","ลองใหม่")}</button>}
+        <Link className="mt-3 text-red-700" to={exit}>{exitLabel}</Link>
       </div>}
       {view && !loading && <BattleScreenV2
         key={sandbox.positionKey}
@@ -186,7 +213,7 @@ export default function BattleSandboxPageV2({ db }: { db: CardDatabase }) {
         practiceSeat={opponent && !gmOpen && !paused && !blocked ? 0 : undefined}
         omniscient={!opponent}
         submitting={busy || acting}
-        resultActions={puzzle?<button disabled={busy} onClick={()=>reset(activeSeed)}>{done?"挑战完成 · ":""}重试本题</button>:restartActions}
+        resultActions={<>{tutorial && <Link replace to={exit} className="font-bold underline">{exitLabel}</Link>}{puzzle?<button disabled={busy} onClick={()=>reset(activeSeed)}>{done?"✓ ":""}{t("Retry","重试本题","ลองใหม่")}</button>:restartActions}</>}
         orientationSeat={0}
         guide={acting ? () => ({
           cards: [],
@@ -206,9 +233,7 @@ export default function BattleSandboxPageV2({ db }: { db: CardDatabase }) {
               </button>
             </>}
           </div>,
-        }) : puzzle ? ()=>({cards:[],content:<div className="bg-teal-50 p-2 text-xs text-teal-900">
-          <strong>{puzzle.label} · </strong>{done?(saved?"挑战完成，已保存进度":"挑战完成，本机存储不可用"):puzzle.goal}
-        </div>}) : guided ? selected => {
+        }) : puzzle ? exerciseGuide(puzzle,view,done,saved,t) : guided ? selected => {
           const hint = practiceGuide(view, selected);
           if (!hint) return null;
           const side = view.viewer === 0 ? t("Bottom", "下方", "ล่าง") : t("Top", "上方", "บน");
@@ -237,8 +262,9 @@ export default function BattleSandboxPageV2({ db }: { db: CardDatabase }) {
       </button>}
 
       {view && !loading && puzzle && <div className="absolute right-2 top-2 z-[80] flex h-8 items-center gap-2 rounded bg-white px-2 text-xs">
-        <button disabled={busy} className="text-red-700" onClick={()=>reset(activeSeed)}>{done?"✓ ":""}重试本题</button>
-        <Link to="/battle">返回大厅</Link>
+        <ExercisePicker puzzle={puzzle} disabled={busy}/>
+        <button disabled={busy} className="text-red-700" onClick={()=>reset(activeSeed)}>{done?"✓ ":""}{t("Retry","重试本题","ลองใหม่")}</button>
+        <Link replace to={exit}>{exitLabel}</Link>
       </div>}
       {view && !puzzle && <div className="absolute right-2 top-2 z-[80] flex h-8 items-center gap-1">
         {(["undo", "redo"] as const).map(direction => {
@@ -253,12 +279,12 @@ export default function BattleSandboxPageV2({ db }: { db: CardDatabase }) {
             </svg>
           </button>;
         })}
-        <Link to={reviewId ? "/admin" : "/battle"} className="inline-flex h-8 items-center rounded-md bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100">{reviewId ? t("Archive","对局档案","คลังการแข่งขัน") : t("Lobby", "返回大厅", "กลับห้องต่อสู้")}</Link>
+        <Link to={reviewId ? archive : exit} className="inline-flex h-8 items-center rounded-md bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100">{reviewId ? t("Archive","对局档案","คลังการแข่งขัน") : exitLabel}</Link>
         <button onClick={() => setGmOpen(true)} className="h-8 rounded-md bg-[#d83c30] px-3 text-xs font-semibold text-white hover:bg-[#bd3027]" aria-label={t("GM controls", "GM 面板", "แผง GM")} aria-keyshortcuts="T">GM</button>
       </div>}
 
       {view && gmOpen && <aside className="absolute inset-y-0 right-0 z-[90] flex w-full max-w-sm flex-col overflow-hidden bg-white text-slate-900 shadow-xl" aria-label={t("GM controls", "GM 面板", "แผง GM")}>
-        <header className="flex items-center justify-between border-b border-slate-200 px-4 py-3"><div><p className="text-xs font-bold tracking-[.16em] text-red-600">{t("Practice", "自由练习", "ฝึกเล่น")}</p><h1 className="text-base font-bold">{t("GM controls", "GM 面板", "แผง GM")}</h1></div><button onClick={() => setGmOpen(false)} className="rounded border border-slate-200 px-2 py-1 text-xs">{t("Close · T", "关闭 · T", "ปิด · T")}</button></header>
+        <header className="flex items-center justify-between border-b border-slate-200 px-4 py-3"><div><p className="text-xs font-bold tracking-[.16em] text-red-600">{t("Practice", "练习", "ฝึกเล่น")}</p><h1 className="text-base font-bold">{t("GM controls", "GM 面板", "แผง GM")}</h1></div><button onClick={() => setGmOpen(false)} className="rounded border border-slate-200 px-2 py-1 text-xs">{t("Close · T", "关闭 · T", "ปิด · T")}</button></header>
         <div className="flex-1 space-y-4 overflow-y-auto p-4 scrollbar-thin">
           <section className="space-y-2">
             {turns.length > 1 && <div role="group" aria-label={t("Positions", "练习存点", "จุดบันทึก")} className="grid grid-cols-3 gap-1">

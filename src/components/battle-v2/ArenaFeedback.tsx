@@ -1,4 +1,4 @@
-import { isOwnActivation } from "../../features/battle/presentation/effectHistory";
+import { isOwnActivation, presentationEvents } from "../../features/battle/presentation/effectHistory";
 import { travelPlan } from "../../features/battle/presentation/travelPlan";
 import { playTravel } from "../../features/battle/presentation/cardTravel";
 import { playTimelineTravel } from "../../features/battle/presentation/timelineTravel";
@@ -120,7 +120,7 @@ export default function ArenaFeedback({ view, events, bottomSeat, neutral, watch
     const added = newBattleEvents(before.events, events);
     const manual = !watching && added.find(e => isOwnActivation(e, view.viewer));
     if (manual && sound) void playEffectSound(manual.activation, volume);
-    const feedback = manual ? added.filter(e => !isOwnActivation(e, view.viewer)) : added;
+    const feedback = presentationEvents(added, view, watching);
     const plan = travelPlan(before.view, view, added, neutral);
     if (reviewingSeat !== undefined) {
       plan.flights = plan.flights.filter(flight => flight.to.seat !== reviewingSeat || flight.to.area !== "hand");

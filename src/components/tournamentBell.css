@@ -1,0 +1,12 @@
+.ev-inbox {background:var(--surface);color:var(--ink);}
+.ev-inbox>div {display:flex;align-items:center;justify-content:space-between;gap:10px;background:linear-gradient(115deg,#191f3e 63%,#263052 63%);color:white;border-bottom:3px solid var(--gold);padding:8px 14px;position:sticky;top:0;z-index:1}
+.ev-inbox button {font-size:13px;color:var(--gold);min-height:32px;font-weight:800}
+.ev-inbox button:disabled {opacity:.55}
+.ev-inbox>button,.ev-inbox>p {padding:16px;color:var(--muted);width:100%;text-align:center}
+.ev-notice {position:relative;display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 10px;border-bottom:1px solid var(--line);padding:14px 12px 14px 24px;font-size:14px;overflow-wrap:anywhere}
+.ev-notice span,.ev-notice time {font-size:12px;color:var(--muted)}
+.ev-notice span {grid-column:1/-1}
+.ev-notice[data-unread=true]::before {position:absolute;left:9px;top:21px;content:"";background:var(--brand);width:8px;height:8px;border-radius:50%}
+.ev-notice:is(:hover,:focus-visible),.ev-notice[data-unread=true] {background:var(--raised)}
+.ev-notice:hover {box-shadow:inset 4px 0 var(--gold)}
+.ev-alert{position:fixed;top:64px;right:3vw;width:min(384px,94vw);box-shadow:0 14px 38px #050a2366;z-index:2}

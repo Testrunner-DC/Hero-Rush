@@ -1,0 +1,49 @@
+.hra-battle-report{
+ --home:#ff647b;--away:#69c6ff;--rule:#a9c0ef2b;
+ display:grid;grid-template-columns:minmax(0,1fr);min-width:0;container-type:inline-size;
+ color:#f7f9ff;background:linear-gradient(110deg,#1c213d,#10172e 48%,#14213e);
+ border:1px solid #4a577a;border-top:0;position:relative;margin:10px 0;font-variant-numeric:tabular-nums;
+ font-weight:700;font-size:14px;line-height:1.35;text-align:left;
+}
+.hra-battle-report:before{content:"";position:absolute;inset:0 0 auto;height:2px;background:linear-gradient(105deg,var(--home) 0%,#921f47 48%,#226fbc 52%,var(--away))}
+.hr-comparison,.hr-rush{min-width:0;padding:12px 18px}
+.hra-battle-report h3{display:flex;align-items:center;gap:8px;color:#fff;font-size:14px;font-weight:850;min-height:23px;margin-bottom:5px}
+.hr-comparison h3 bdi{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hr-comparison h3 bdi:first-child,.hr-rush b:first-child{color:var(--home)}
+.hr-comparison h3 bdi:last-child,.hr-rush b:last-child{color:var(--away);text-align:right}
+.hr-metric{display:grid;grid-template-columns:2em 1fr 6.4em 1fr 2em;align-items:center;gap:4px;text-align:center;min-height:24px}
+.hr-metric b{font-size:16px;font-weight:900;line-height:1.2}
+.hr-metric b:first-child{text-align:left}
+.hr-metric b:last-child{text-align:right}
+.hr-metric>span,.hr-rush h3 span,.hr-rewatch nav span{color:#c2d1ee;font-size:13px}
+.hr-metric i{height:6px;background:#ffffff17;transform:skewX(-16deg)}
+.hr-metric i span{display:block;height:100%;background:linear-gradient(90deg,#286bcb,var(--away))}
+.hr-metric i:first-of-type span{margin-left:auto;background:linear-gradient(90deg,var(--home),#cd2143)}
+.hr-rush{border-top:1px solid var(--rule)}
+.hr-rush h3 span{margin-left:auto;font-size:12px}
+.hr-rush strong{font-size:17px;color:#8f9abb}
+.hr-plot{cursor:crosshair;height:89px;margin:3px 5px 0;touch-action:pan-y}
+.hr-plot svg{width:100%;height:100%;overflow:visible}
+.hr-rewatch{grid-column:1/-1;border-top:1px solid var(--rule);display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:9px 16px;background:#070d2059}
+.hr-rewatch nav,.hr-rewatch nav div,.hr-rewatch button,.hr-rewatch a{display:flex;align-items:center;gap:6px}
+.hr-rewatch nav{flex:1 1 200px;min-width:0;gap:12px}
+.hr-rewatch nav span{white-space:nowrap}
+.hr-rewatch nav div{overflow-x:auto;scrollbar-width:none;padding:3px}
+.hr-rewatch nav button{min-width:28px;padding:0;color:#e4eaff;border-color:#4a577a;background:#1e2949;font-size:20px}
+.hr-rewatch nav button:disabled{opacity:.45;cursor:default}
+.hr-rewatch>button:only-child{margin:auto;min-width:48%}
+.hr-rewatch nav:has(button){gap:5px}
+.hr-rewatch a,.hr-rewatch button{justify-content:center;color:#fff;min-width:34px;min-height:34px;border:1px solid #46567b;background:#243050;border-radius:4px;font-weight:850;text-decoration:none}
+.hr-rewatch>button{padding:0 12px;color:#ffdf66;border-color:#ffdf6666;background:#ffdf660d;margin-left:auto}
+.hr-rewatch :is(button,a):not(:disabled):is(:hover,:focus-visible){color:#10152b;background:#ffe05a;border-color:#ffe05a}
+@container (min-width:620px){
+ .hr-rush+.hr-rewatch{grid-column:1/3}
+ .hr-rush{grid-column:2;grid-row:1;border-top:none;border-left:1px solid var(--rule);width:40cqw}
+}
+@container (max-width:420px){
+ .hr-comparison,.hr-rush,.hr-rewatch{padding:10px 12px}
+ .hr-metric{grid-template-columns:1.6em 1fr 5.3em 1fr 1.6em}
+ .hr-plot{height:65px}
+ .hr-rewatch nav{flex-basis:100%}
+ .hr-rewatch>button{width:100%;min-height:38px}
+}

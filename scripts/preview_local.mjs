@@ -32,7 +32,7 @@ const trialArt=accounts?await import("./audit_reward_prints.mjs")
   .then(async m=>(await m.auditRewardPrints()).review.map(c=>c.id))
   .catch(()=>{console.warn("Trial art unavailable: check local assets");return [];}):undefined;
 const game = await createGameServer({
-  trialArt,previewCredit:!!accounts,
+  trialArt,previewCredit:!!accounts,previewAdmin:accounts?.adminAuth,
   host,
   port,
   enableBattleV2: true,

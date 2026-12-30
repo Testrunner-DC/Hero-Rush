@@ -9,11 +9,12 @@ const require = createRequire(import.meta.url);
 const [playwrightPath = process.env.PLAYWRIGHT_PATH, chrome = process.env.CHROME_PATH] = process.argv.slice(2);
 const { chromium } = require(playwrightPath ? resolve(playwrightPath) : "playwright");
 const deck = [...require("../public/precon_sd01.json").cards];
+deck[33] = "SP01-014-R";
 deck[34] = "SP01-076-R";
 deck[7] = "PB01-011-PR";
 const deckSelection = { deck, rushDeck: Array(9).fill("SD01-019-U") };
 const locales = [
-  ["zh-CN", 1440, "自由练习", "开始练习", "不调度", "起动效果", "取消发动", "撤退区", "虚空区", "确认目标"],
+  ["zh-CN", 1440, "练习", "开始练习", "不调度", "起动效果", "取消发动", "撤退区", "虚空区", "确认目标"],
   ["en-US", 375, "Practice", "Start practice", "Keep hand", "Activate", "Cancel effect", "Retreat", "Void", "Confirm targets"],
   ["th-TH", 375, "ฝึกเล่น", "เริ่มฝึก", "เก็บมือเดิม", "ใช้งาน", "ยกเลิกเอฟเฟกต์", "กองถอยทัพ", "วอยด์", "ยืนยันเป้าหมาย"],
 ];
@@ -22,13 +23,15 @@ const locales = [
 function setupBoard(view) {
   const id = print => "p" + view.viewer + "-main-" + String(deck.indexOf(print)).padStart(3, "0");
   const costs = [id("SP01-076-R"), id("SD01-002-GR")];
-  const missing = costs.filter(key => !view.players[view.viewer].hand.some(card => card.instanceId === key));
+  const missing = [...costs, id("SP01-014-R")].filter(key => !view.players[view.viewer].hand.some(card => card.instanceId === key));
   return {
     type: "SANDBOX_COMMAND_V2", protocolVersion: 2, requestId: "zone-fixture", commandId: "zone-fixture",
     matchId: view.matchId, expectedRevision: view.revision,
     payload: { kind: "ATOMIC", operations: [
       ...(missing.length ? [{ kind: "MOVE_TO_HAND", cardIds: missing }] : []),
       { kind: "DISCARD", cardIds: costs },
+      { kind: "MOVE_TO_BASE", cardId: id("SD01-018-R"), face: "down" },
+      { kind: "MOVE_TO_BASE", cardId: id("SD01-017-R"), face: "down" },
       { kind: "BANISH", cardIds: [id("PB01-011-PR")] },
       { kind: "PLACE_FIELD", cardId: id("SD01-012-R"), destination: "vanguard" },
     ] },
@@ -43,6 +46,7 @@ async function check(browser, [locale, width, practice, start, keep, activate, c
   });
   context.setDefaultTimeout(10000);
   const page = await context.newPage();
+  await page.addLocatorHandler(page.locator("dialog.hra-login-award[open]"),notice=>notice.locator("button").first().click());
   const sent = [];
   const selected = [];
   const errors = [];
@@ -90,6 +94,26 @@ async function check(browser, [locale, width, practice, start, keep, activate, c
     }
     const guide = page.locator('[data-ui-contract="hero-rush-v2-match-controls"] [data-ui-contract="hero-rush-v2-practice-guide"]');
     if (!mobile) await guide.waitFor();
+    const bolt = page.locator("[data-hand-edge] .hra-power-button");
+    await bolt.first().waitFor();
+    const hero = last.players[last.viewer].hand.find(c=>c.definitionId==="SP01-014-R").instanceId;
+    const tile = page.locator('[data-hand-edge] [data-card-id="'+hero+'"]');
+    const power = page.locator('[data-hand-edge] [data-card-id="'+hero+'"] + .hra-power-button');
+    await press(tile);
+    assert.equal(await page.locator("[data-ability],.hra-cast").count(),0);
+    await press(power);
+    await press(page.locator("[data-decline-effect]"));
+    assert.deepEqual(selected,[]);
+    await press(power);
+    await press(page.locator("[data-confirm-effect]"));
+    await button(page, cancel).waitFor();
+    assert.deepEqual(selected,[{type:"ACTIVATE_EFFECT",sourceCardId:hero,effectId:"shadow-rescue-covered-return"}]);
+    assert.equal(await bolt.count(),0);
+    const target = last.pendingDecision.choices[1];
+    await press(page.locator('[data-zone="base"] [data-card-id="'+target+'"]'));
+    await press(button(page, confirm));
+    await page.locator('[data-hand-edge] [data-card-id="'+target+'"]').waitFor();
+    assert.ok(last.players[last.viewer].retreat.some(c=>c.instanceId===hero));
     const piles = page.locator('button[aria-description="' + activate + '"]');
     async function open(zone) {
       await press(piles.and(page.locator('[aria-label$="' + zone + '"]')));
@@ -109,7 +133,7 @@ async function check(browser, [locale, width, practice, start, keep, activate, c
       await press(button(page, cancel));
       await piles.nth(1).waitFor();
     }
-    assert.deepEqual(selected.map(c => c.effectId), ["spider-nemesis-morbius-return", "astral-visitor"]);
+    assert.deepEqual(selected.map(c => c.effectId), ["shadow-rescue-covered-return", "spider-nemesis-morbius-return", "astral-visitor"]);
     async function place(zone, source, field) {
       await open(zone);
       await press(page.locator(source).first());
@@ -155,7 +179,7 @@ async function check(browser, [locale, width, practice, start, keep, activate, c
     assert.equal(await activeMatch(), null);
     assert.deepEqual(sent.filter(m => m.type === "SANDBOX_CLOSE_V2").map(m => m.matchId), [match]);
     assert.deepEqual(errors, []);
-    console.log(locale + " 撤退区及虚空区起动、取消、重新选择和实际放置通过。");
+    console.log(locale + " 手牌闪电、撤退区及虚空区起动、取消、重新选择和实际放置通过。");
   } finally {
     await context.close();
   }

@@ -1,0 +1,34 @@
+.hra-preferences {position:relative}
+.hra-preferences>[data-settings-toggle] {
+  display:grid;place-items:center;position:relative;width:40px;height:42px;
+  border-radius:4px;color:white;
+}
+.hra-preferences>[aria-expanded=true] {color:var(--gold);background:#242d49}
+.hra-gear-dot,.hra-log-dot {
+  display:block;background:#f02c47;border-radius:50%;width:9px;height:9px;
+}
+.hra-gear-dot {position:absolute;right:5px;top:6px;box-shadow:0 0 0 2px #080a12}
+.hra-quick-panel {
+  position:absolute;top:calc(100% + 8px);right:-32px;z-index:3;
+  width:min(330px,calc(100vw - 16px));max-height:calc(100dvh - 76px);
+  overflow:auto;overscroll-behavior:contain;background:var(--surface);color:var(--ink);
+  box-shadow:0 14px 38px #050a2366;border:1px solid var(--line);border-top:4px solid var(--gold);
+  font-size:14px;font-weight:750;
+}
+.hra-setting-row,.hra-setting-controls>button,.hra-setting-controls>label {
+  display:flex;align-items:center;gap:14px;width:100%;min-height:46px;height:auto;
+  text-align:left;padding:9px 18px;background:transparent;color:var(--ink);
+  border-radius:0;border:none;font:inherit;
+}
+.hra-setting-controls {padding:4px 0;border-block:1px solid var(--line)}
+.hra-setting-controls svg,.hra-setting-row svg {width:20px;height:20px;flex:none}
+.hra-setting-controls select {flex:1;margin:0;color:inherit;background:var(--surface);font:inherit}
+.hra-setting-controls select option {color:var(--ink);background:var(--surface)}
+.hra-setting-row>span,.hra-setting-row>b,.hra-log-dot {margin-left:auto}
+.hra-setting-row>b {background:#c81435;color:white;min-width:22px;text-align:center;padding:2px 6px;font-size:12px;border-radius:15px}
+.hra-quick-panel :is(button,a,select):focus-visible {outline-offset:-3px}
+.hra-quick-panel .hra-setting-row:hover,.hra-setting-controls>button:hover {background:var(--raised);opacity:1}
+.hra-quick-panel:has(.ev-inbox){width:min(390px,calc(100vw - 16px))}
+@media(max-width:600px) {
+  .hra-quick-panel {position:fixed;right:8px;top:54px;max-height:calc(100dvh - 64px)}
+}

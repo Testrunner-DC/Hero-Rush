@@ -833,6 +833,21 @@ function targets(view: Input, d: TargetDecision, level: PracticeLevel, material:
 
   // These tuples come from the same validation predicates as the kernel.
   // Never enumerate the powerset of a hand, discard pile or deck.
+  if (cards.some(card => card.requiredDiscards !== undefined)) {
+    const payments = ranked(options.filter(hand), cost);
+    const role = ranked(cards.filter(card => card.requiredDiscards !== undefined).map(c => c.instanceId), value)[0];
+    const zone = ranked(options.filter(id => id.startsWith("zone:")), zoneScore)[0];
+    return [...payments.slice(0, cards.find(c => c.instanceId === role)!.requiredDiscards), role, zone];
+  }
+  if (d.min === 1 && cards.some(card => card.costGroup !== undefined)) {
+    const zone = ranked(options.filter(id => id.startsWith("zone:")), zoneScore)[0];
+    const selected = new Map<number, string>();
+    for (const id of ranked(cards.map(card => card.instanceId), value)) {
+      const group = cards.find(c => c.instanceId === id)?.costGroup;
+      if (group !== undefined && !selected.has(group)) selected.set(group, id);
+    }
+    return [zone, ...selected.values()];
+  }
   const pairs: string[][] = [];
   const reinforcement = d.min === 1 && d.max === 3
     ? best(cards.filter(c => !c.destinationChoices && hand(c.instanceId)), strength)?.instanceId : undefined;
@@ -856,6 +871,12 @@ function targets(view: Input, d: TargetDecision, level: PracticeLevel, material:
       return hand(id) || base(id) ? cost(id) : priority(id);
     };
     return level === "easy" ? pairs[0] : best(pairs, ids => ids.reduce((v, id) => v + score(id), 0))!;
+  }
+  // When placement is optional, a standalone answer can only be a
+  // projected payment. A hand card or an empty slot cannot pay the cost.
+  if (d.min === 1 && d.max === 3) {
+    const payments = cards.filter(card => card.destinationChoices !== undefined);
+    if (payments.length) return ranked(payments.map(card => card.instanceId), cost).slice(0, 1);
   }
   if (d.min > 2) {
     // Compound costs with a fixed number of cards from each zone.

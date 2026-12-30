@@ -61,7 +61,7 @@ try {
     await page.setViewportSize({width,height});
     await page.locator(width===1680?'[data-ui-contract$="match-controls"]':'[data-ui-contract$="mobile-controls"]').waitFor();
     await tile(hero).locator('[data-keyword=combo][data-state=gained]').waitFor();
-    assert.equal(await tile(hero).getAttribute("data-short"),short?"true":null);
+    assert.equal(await tile(hero).getAttribute("data-short"),short||width<1024?"true":null);
     for(const kind of ["up","down","extra"]) assert.equal(await tile(hero).locator('[data-mark="'+kind+'"]').count(),1);
     assert.equal(await tile(base).locator("[data-state=inactive]").count(),1);
     assert.match(await tile(blocked).getAttribute("title"), /已失去|lost|สูญเสีย/);
@@ -78,7 +78,7 @@ try {
     const issues = await page.locator(".hra-card-status").evaluateAll(nodes=>nodes.flatMap(el=>{
       const box=el.getBoundingClientRect();
       const list=[...el.querySelectorAll(".hra-card-marks > span,.hra-card-words > b")];
-      const obstacles=[...el.parentElement.querySelectorAll(":scope > .font-mono"),...el.parentElement.parentElement.parentElement.querySelectorAll(".hra-power-button svg")];
+      const obstacles=[...el.parentElement.querySelectorAll(":scope > .font-mono, .hr-compact-card__name"),...el.parentElement.parentElement.parentElement.querySelectorAll(".hra-power-button svg")];
       return list.flatMap((item,i)=>{
         const b=item.getBoundingClientRect();
         const overlap=[...obstacles,...list.slice(i+1)].some(node=>{

@@ -47,9 +47,8 @@
 .hra-mast nav a:is(:hover,[aria-current])::before {background:linear-gradient(transparent,#ffde371a);border-bottom:4px solid var(--gold)}
 .hra-mast nav a span {color:inherit}
 .hra-tools>button[data-login]{background:var(--gold);color:var(--edge);font-weight:900;clip-path:polygon(8px 0,100% 0,100% 100%,0 100%);border-radius:0;padding:9px 14px 9px 18px}
-.hra-tools > button,.hra-tools > label {color:white;border-radius:3px}
-.hra-tools > label,.hra-tools > button:hover {background:#232837;border-color:#48526a}
-.hra-mast .hra-tools select {color:white;background:#232837}
+.hra-tools > button {color:white;border-radius:3px}
+.hra-tools > button:hover {background:#232837;border-color:#48526a}
 .hra-tools>div>button span{color:white}
 .hra-tools>div>button:hover{background:#30384d}
 .hra-mast > a {white-space:nowrap}
@@ -66,13 +65,30 @@
  .hra-mast>a{flex-shrink:1}
  .hra-tools>button[data-login]{padding:8px 6px 8px 12px}
  .hra-tools>button{padding-inline:5px}
- .hra-tools>label{padding-inline:3px}
- .hra-tools>label svg{display:none}
 }
 .hra-failure{color:var(--ink);background:var(--dots),var(--paper);border-top:4px solid var(--brand)}
 .hra-failure button{background:var(--gold);color:var(--edge);font-weight:900;padding:10px 22px;box-shadow:3px 3px var(--edge)}
 .hra-wait{place-content:center;gap:12px}
 .hra-wait::before{content:"";width:56px;height:9px;transform:skew(-25deg);background:linear-gradient(90deg,var(--brand) 65%,transparent 65% 72%,var(--ink) 72% 86%,transparent 86% 92%,var(--ink) 92%)}
 .hra-tools>button[data-login]:hover{background:#fff483;color:var(--edge)}
-
+.hra-maintenance{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 16px;padding:6px 12px;background:#282239;color:white;border-bottom:2px solid #ffcd38;font-size:13px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;max-height:15dvh;overflow:auto}
+.hra-maintenance strong{color:#ffdc34}
+.hra-shell:has(.hra-match,.hra-result-scene) .hra-maintenance{display:none}
+@media(max-width:460px){
+ .hra-mast{padding-inline:4px;column-gap:1px}
+ .hra-mast .hra-tools{gap:0}
+ .hra-mast .hra-tools>button.size-9{width:28px;padding-inline:2px}
+}
+.hra-news-dialog{margin:auto;width:min(92vw,550px);max-height:80dvh;background:var(--surface);color:var(--ink);border:0;padding:0;box-shadow:0 18px 72px #05061c70;border-radius:6px}
+.hra-news-dialog::backdrop{background:#090e27a6}
+.hra-news-dialog header{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:linear-gradient(115deg,#151d43 62%,#253363 62% 78%,#141c38 78%);border-bottom:4px solid #ffda31;color:white;padding:14px 22px;z-index:1}
+.hra-news-dialog header strong{font-size:21px;font-weight:900;font-style:italic}
+.hra-news-dialog header button{width:36px;height:36px;font-size:24px;color:white}
+.hra-news-dialog article{padding:18px 22px;line-height:1.65;font-size:14px;overflow-wrap:anywhere}
+.hra-news-dialog article+article{border-top:1px solid var(--line)}
+.hra-news-dialog article h3{font-weight:900;font-size:17px;margin-bottom:10px}
+.hra-news-dialog article p{margin-top:8px}
+.hra-news-dialog article b{display:inline-block;padding:1px 7px;background:#27396c;color:white;font-size:12px;margin-right:8px;transform:skew(-6deg)}
+.hra-news-dialog article:first-of-type b{background:#b41430}
+.hra-news-dialog time{color:var(--muted);font-size:12px}
 .hra-shell:has(.hra-match) > .hra-mast {display:none}

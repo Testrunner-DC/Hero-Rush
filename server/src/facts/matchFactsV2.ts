@@ -36,6 +36,7 @@ export interface CardUsageFactV2 {
 export interface MatchFactV2 {
   waitMs?: number[];
   disconnected?: boolean;
+  study?: import("./cardStudy.js").CardStudy;
   observed?: {seat:PlayerIndex;no:string;kind:"placed"|"effect"}[];
   schemaVersion: typeof MATCH_FACT_SCHEMA_VERSION_V2;
   matchId: string;

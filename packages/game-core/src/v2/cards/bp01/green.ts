@@ -71,7 +71,7 @@ export const greenEffects: EffectDefinitionV2[] = [
   },
   banishRetreatedSelf("BP01-092", "quantum-superposition-banish", "量子叠加·自身裁剪"),
   {
-    cardNo: "BP01-092", effectId: "quantum-superposition-place", label: "量子叠加·复仇者入基地", trigger: "CARDS_BANISHED", sourceZones: ["void"], optional: true, ruleRefs: ["301.12", "301.32", "304.1"],
+    cardNo: "BP01-092", effectId: "quantum-superposition-place", follows: "quantum-superposition-banish", label: "量子叠加·复仇者入基地", trigger: "CARDS_BANISHED", sourceZones: ["void"], optional: true, ruleRefs: ["301.12", "301.32", "304.1"],
     contract: { cost: "none", duration: "instant" },
     eventFilter: (_state, _actor, source, context) => eventOf(context, "CARDS_BANISHED")?.sourceCardId === source,
     condition: (state, actor) => baseCardCount(state, actor) >= 4 && state.players[actor].baseCards.length + state.players[actor].baseCovered.length < 6 && state.players[actor].hand.some((id) => state.cards[id]?.features.some((feature) => feature.includes("复仇者联盟"))),
@@ -164,7 +164,7 @@ export const greenEffects: EffectDefinitionV2[] = [
     buildOperations: (_state, _actor, source, selected) => [{ kind: "RETREAT", cardIds: [...selected], sourceCardId: source }, { kind: "MARK_EFFECT_USED", key: useKey(source, "split-arrow-retreat-base"), requiresPreviousSuccess: true }],
   },
   {
-    cardNo: "BP01-101", effectId: "split-arrow-place", label: "分导箭·原本等级入场", trigger: "CARDS_RETREATED", sourceZones: ["field", "base", "retreat"], optional: true, ruleRefs: ["301.12", "301.32", "304.1"],
+    cardNo: "BP01-101", effectId: "split-arrow-place", follows: "split-arrow-retreat-base", label: "分导箭·原本等级入场", trigger: "CARDS_RETREATED", sourceZones: ["field", "base", "retreat"], optional: true, ruleRefs: ["301.12", "301.32", "304.1"],
     contract: { cost: "none", duration: "instant" },
     eventFilter: (_state, _actor, source, context) => { const event = eventOf(context, "CARDS_RETREATED"); return event?.reason === "effect" && event.sourceCardId === source && splitArrowCount(event) >= 1 && splitArrowCount(event) <= 3; },
     condition: (state, actor, _source, context) => { const x = splitArrowCount(eventOf(context, "CARDS_RETREATED")!); return state.players[actor].hand.some((id) => state.cards[id]?.level === x) && openFieldZones(state, actor).length > 0; },
@@ -174,7 +174,7 @@ export const greenEffects: EffectDefinitionV2[] = [
   },
   banishRetreatedSelf("BP01-102", "quantum-collapse-self", "量子坍塌·自身裁剪"),
   {
-    cardNo: "BP01-102", effectId: "quantum-collapse-enemy-base", label: "量子坍塌·低阶基地裁剪", trigger: "CARDS_BANISHED", sourceZones: ["void"], ruleRefs: ["301.15", "301.32", "304.1"],
+    cardNo: "BP01-102", effectId: "quantum-collapse-enemy-base", follows: "quantum-collapse-self", label: "量子坍塌·低阶基地裁剪", trigger: "CARDS_BANISHED", sourceZones: ["void"], ruleRefs: ["301.15", "301.32", "304.1"],
     contract: { cost: "none", duration: "instant" },
     eventFilter: (_state, _actor, source, context) => eventOf(context, "CARDS_BANISHED")?.sourceCardId === source,
     condition: (state, actor) => state.players[opponentOf(actor)].baseCards.some((id) => effectiveValueV2(state, id, "level") <= 3),
@@ -243,7 +243,7 @@ export const greenEffects: EffectDefinitionV2[] = [
   },
   banishRetreatedSelf("BP01-111", "quantum-gate-banish", "量子门·自身裁剪"),
   {
-    cardNo: "BP01-111", effectId: "quantum-gate-move", label: "量子门·战基移动", trigger: "CARDS_BANISHED", sourceZones: ["void"], ruleRefs: ["301.23", "301.32", "304.1"],
+    cardNo: "BP01-111", effectId: "quantum-gate-move", follows: "quantum-gate-banish", label: "量子门·战基移动", trigger: "CARDS_BANISHED", sourceZones: ["void"], ruleRefs: ["301.23", "301.32", "304.1"],
     ...moveAfterBanish("选择我方场上 1 张角色及其合法战基移动目的地", "必须选择可移动角色及其合法目的地"),
   },
   {
@@ -278,7 +278,7 @@ export const greenEffects: EffectDefinitionV2[] = [
     buildOperations: (_state, _actor, source, selected) => [{ kind: "MOVE_BATTLE_BASE", cardId: selected[0], destination: "base", sourceCardId: source }],
   },
   {
-    cardNo: "BP01-116", effectId: "rear-guard-evacuation-move", label: "殿后撤离·猎鹰战基移动", trigger: "BATTLE_BASE_MOVED", sourceZones: ["field", "base"], ruleRefs: ["301.23", "301.32", "304.1"],
+    cardNo: "BP01-116", effectId: "rear-guard-evacuation-move", follows: "rear-guard-evacuation-base", label: "殿后撤离·猎鹰战基移动", trigger: "BATTLE_BASE_MOVED", sourceZones: ["field", "base"], ruleRefs: ["301.23", "301.32", "304.1"],
     contract: { cost: "none", duration: "instant" },
     eventFilter: (_state, _actor, source, context) => eventOf(context, "BATTLE_BASE_MOVED")?.sourceCardId === source,
     condition: (state, actor, source) => battleBaseMoveChoices(state, actor, source).length > 0,
@@ -307,7 +307,7 @@ export const greenEffects: EffectDefinitionV2[] = [
   },
   banishRetreatedSelf("BP01-120", "quantum-tunneling-banish", "量子隧穿·自身裁剪"),
   {
-    cardNo: "BP01-120", effectId: "quantum-tunneling-return", label: "量子隧穿·虚空角色回顶", trigger: "CARDS_BANISHED", sourceZones: ["void"], ruleRefs: ["301.13", "301.32", "304.1"],
+    cardNo: "BP01-120", effectId: "quantum-tunneling-return", follows: "quantum-tunneling-banish", label: "量子隧穿·虚空角色回顶", trigger: "CARDS_BANISHED", sourceZones: ["void"], ruleRefs: ["301.13", "301.32", "304.1"],
     contract: { cost: "none", duration: "instant" },
     eventFilter: (_state, _actor, source, context) => eventOf(context, "CARDS_BANISHED")?.sourceCardId === source,
     condition: (state, actor, source) => state.players[actor].void.some((id) => id !== source && state.cards[id]?.level === 3 && !state.cards[id]?.name.includes("蚁人")),

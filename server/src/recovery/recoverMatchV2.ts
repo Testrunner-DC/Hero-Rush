@@ -1,3 +1,4 @@
+import { StudyTracker, type CardStudy } from "../facts/cardStudy.js";
 import type { CardDatabase, CreateGameInputV2, GameStateV2 } from "@hero-rush/game-core";
 import { isDeepStrictEqual } from "node:util";
 import type { KernelPortV2 } from "../ports/kernelPortV2.js";
@@ -12,6 +13,7 @@ import {
 } from "./recoveryContractV2.js";
 
 export interface RecoveredMatchV2 {
+  study?: CardStudy;
   input: CreateGameInputV2;
   state: GameStateV2;
   journal: Array<{
@@ -119,7 +121,8 @@ export function recoverMatchV2(
     );
   }
 
-  const state = rebuildGameV2WithEvents(structuredClone(checkpoint.state), replay, kernel);
+  const tracker=new StudyTracker(checkpoint.revision,checkpoint.study);
+  const state = rebuildGameV2WithEvents(structuredClone(checkpoint.state), replay, kernel, undefined, tracker);
   if (
     state.revision !== record.currentRevision
     || kernel.hash(state) !== record.currentStateHash
@@ -141,6 +144,7 @@ export function recoverMatchV2(
       command: structuredClone(entry.command),
       stateHash: entry.stateHash,
     })),
+    study:tracker.data,
     processedCommands: structuredClone(record.commandResults),
   };
 }
@@ -210,6 +214,7 @@ export function rebuildGameV2WithEvents(
   replay: readonly PersistedCommandResultV2[],
   kernel: KernelPortV2,
   onVerifiedStep?: (state: GameStateV2, hash: string) => void,
+  tracker?: StudyTracker,
 ): GameStateV2 {
   const matchId = initial.match.matchId;
   let state = initial;
@@ -244,6 +249,7 @@ export function rebuildGameV2WithEvents(
         `${matchId} 命令 ${entry.commandId} 的状态哈希不一致`,
       );
     }
+    tracker?.accept(state,result.state,result.events,entry.command);
     state = result.state;
     onVerifiedStep?.(state, result.stateHash);
   }

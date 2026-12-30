@@ -1,4 +1,5 @@
 // Exercise real MP3 downloads, decoder, gain graph and scene transitions on the existing preview.
+import { openSettings, quickSetting } from "./browser/settings.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -13,6 +14,7 @@ try {
     await context.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     await context.routeWebSocket(url => url.origin !== "ws://127.0.0.1:5177", ws => ws.close());
     const page = await context.newPage();
+    await page.addLocatorHandler(page.locator("dialog.hra-login-award[open]"), d=>d.locator("button").first().click());
     const errors = [], requests = [];
     page.on("pageerror", e => errors.push(e.message));
     page.on("request", req => {
@@ -20,6 +22,7 @@ try {
       if (path.endsWith(".mp3")) requests.push(path.split("/").at(-1).split(".")[0]);
     });
     await page.addInitScript(() => {
+      sessionStorage.setItem("hra:preview-user","preview");
       const original = AudioBufferSourceNode.prototype.start;
       window.voices = [];
       AudioBufferSourceNode.prototype.start = function (...args) {
@@ -37,14 +40,17 @@ try {
     const nav = url => click(page.locator('nav a[href="' + url + '"]'));
     const toggle = page.locator("[data-music-toggle]");
     await page.goto(origin + "/");
-    await toggle.waitFor();
+    await page.locator("[data-settings-toggle]").waitFor();
     assert.equal(requests.length, 0);
     await page.keyboard.press("Shift");
     await audible(30);
     await nav("/search");
     await audible(32);
-    await nav("/builder");
-    await nav("/settings");
+    await nav("/plaza");
+    await click(page.locator(".hra-plaza header button"));
+    await page.waitForURL(origin+"/builder");
+    await openSettings(page,width<600);
+    await click(page.locator('.hra-quick-panel a[href="/settings"]'));
     const sw = page.getByRole("switch", {name: label, exact: true});
     await sw.waitFor();
     assert.deepEqual(requests, ["skyline", "atelier"]);
@@ -69,7 +75,7 @@ try {
     assert.equal(await sw.getAttribute("aria-checked"), "false");
     await page.keyboard.press("Shift");
     assert.equal(requests.length, 2);
-    await click(toggle);
+    await quickSetting(page,"[data-music-toggle]",width<600);
     await audible(32);
     const slider = page.locator("[data-music-volume]");
     await slider.fill("0");
@@ -78,14 +84,14 @@ try {
     await audible(32);
     await nav("/battle");
     await audible(27.692);
-    await toggle.waitFor();
+    await page.locator("[data-settings-toggle]").waitFor();
     if (width === 1440) {
-      await page.getByRole("button", {name:"自由练习",exact:true}).click();
+      await page.getByRole("button", {name:"练习",exact:true}).click();
       await page.getByRole("button", {name:"开始练习",exact:true}).click();
       await audible(32);
       await page.waitForFunction(() => window.voices.filter(v => !v.ended).length === 1);
       assert.equal(requests.at(-1), "duel");
-      assert.ok(await toggle.evaluate(el => el.getBoundingClientRect().right <= el.closest("header").getBoundingClientRect().right));
+      assert.ok(await toggle.evaluate(el => el.getBoundingClientRect().right <= (el.closest("header")?.getBoundingClientRect().right ?? window.innerWidth)));
     }
     assert.deepEqual(errors, []);
     console.log(locale, width, "scene changes, independent mute, pause/resume, volume and persistence passed");

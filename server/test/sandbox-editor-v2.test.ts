@@ -67,7 +67,19 @@ describe("manual editor", () => {
         break;
       }
     }
-    expect(solved(puzzle,g.now.events,!!g.p.field.vanguard.length)).toBe(true);
+    expect(solved(puzzle,g.now.events,g.p.field.vanguard[0]?.instanceId)).toBe(true);
+    if (puzzle.event==="CARD_ATTACHED") {
+      expect(solved(puzzle,g.now.events,"different-host")).toBe(false);
+    }
+  });
+  it("does not grant lesson progress for a different seat or a different action",()=>{
+    const topic=(id:typeof puzzles[number]["id"])=>puzzles.find(p=>p.id===id)!;
+    expect(solved(topic("opening"),[{type:"MULLIGAN_SUBMITTED",actor:1,replacedCount:1}],undefined)).toBe(false);
+    expect(solved(topic("opening"),[{type:"MULLIGAN_SUBMITTED",actor:0,replacedCount:0}],undefined)).toBe(false);
+    expect(solved(topic("call"),[{type:"CHARACTER_SUMMONED",actor:0,cardId:"a",destination:"vanguard",
+      paymentCardIds:[],summonKind:"turn_response"}],"a")).toBe(false);
+    expect(solved(topic("move"),[{type:"BATTLE_BASE_MOVED",actor:0,cardId:"a",from:"base",destination:"vanguard",
+      sourceCardId:"effect"}],"a")).toBe(false);
   });
   it("preserves a pending Scarlet Witch selection, both destinations, deck order and RNG across rooms", async () => {
     const g = await practice();

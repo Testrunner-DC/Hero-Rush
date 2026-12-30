@@ -1,0 +1,45 @@
+.adm{display:grid;grid-template-columns:202px minmax(0,1fr);height:100%;overflow:hidden;background:var(--msa-bg);color:var(--msa-text-primary);font-size:14px;font-variant-numeric:tabular-nums;--line:var(--msa-border);--paper:var(--msa-surface);--ink:var(--msa-text-primary);--muted:var(--msa-text-muted)}
+.adm nav{background:#101733;color:#d9e1fa;padding:23px 12px;overflow:auto}
+.adm nav a{display:flex;align-items:center;gap:12px;padding:12px 14px;font-weight:700}
+.adm nav a:hover{background:#27365e}
+.adm nav .adm-brand{font-style:italic;font-size:24px;font-weight:950;letter-spacing:-1px;margin-bottom:20px;color:white}
+.adm-brand span,.adm nav small{color:#ffdb43}
+.adm nav small{font-size:11px;font-family:monospace}
+.adm-group[aria-current]{background:#263761;border-left:3px solid #ffcf20}
+.adm nav .adm-sub{font-size:13px;padding:10px 10px 10px 43px}
+.adm-sub[aria-current]{color:#ffda3d}
+.adm-main{overflow:auto;min-width:0}
+.adm-top,.adm-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.adm-top{padding:13px 3%;background:var(--paper);border-bottom:1px solid var(--line);font-size:13px}
+.adm-top span{margin-left:auto;color:var(--muted)}
+.adm-top>select{display:none}
+.adm-top button,.adm-actions button,.adm-actions a{padding:8px 13px;border:1px solid var(--line);border-radius:5px;font-weight:700}
+.adm-actions a:hover,.adm-grid a:hover,.adm-actions a[aria-current]{box-shadow:inset 0 -3px #ffc830}
+.adm-actions button{background:#263a82;color:white}
+.adm-actions button:disabled{opacity:.5}
+.adm main{max-width:1650px;padding:26px 3% 80px;margin:auto;display:block}
+.adm main>small,.adm main small{font-size:12px;color:var(--muted)}
+.adm main>h1{font-weight:900;letter-spacing:-.04em;font-size:clamp(23px,2vw,32px);margin:3px 0 22px}
+.adm main>h2,.adm-box>h2{font-weight:800;font-size:17px;margin:15px 0}
+.adm-metrics,.adm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(166px,100%),1fr));gap:12px;margin:16px 0}
+.adm-box,.adm-grid a,.adm-metrics article,.adm-scroll{border:1px solid var(--line);background:var(--paper);border-radius:7px;min-width:0}
+.adm-box,.adm-grid a,.adm-metrics article{padding:16px}
+.adm-grid a b,.adm-metrics strong,.adm-scroll small{display:block}
+.adm-metrics article{color:var(--muted);font-size:13px}
+.adm-metrics strong{font-size:clamp(17px,1.4vw,24px);margin:6px 0;color:var(--ink)}
+.adm-box{margin-bottom:16px}
+.adm-box summary{cursor:pointer;font-weight:bold;overflow-wrap:anywhere}
+.adm-actions{margin:15px 0;align-items:end}
+.adm-actions label{display:grid;gap:6px;font-size:12px;max-width:100%;color:var(--muted)}
+.adm-actions :is(input,select),.adm-top>select{max-width:100%;min-width:0;border-radius:4px;color:var(--ink);background:var(--msa-bg);padding:8px;border:1px solid var(--line);font-size:14px;height:39px}
+.adm-actions input[type=number]{width:90px}
+.adm-note{color:var(--muted);font-size:13px;padding:5px 12px;border-left:3px solid #f4af18;margin:12px 0}
+.adm-scroll{overflow:auto}
+.adm-scroll table{width:100%;white-space:nowrap;border-collapse:separate;border-spacing:0;font-size:13px;text-align:right}
+.adm-scroll :is(td,th){padding:10px 13px;border-bottom:1px solid var(--line);text-align:right}
+.adm-scroll :is(td,th):first-child{position:sticky;left:0;background:var(--paper);text-align:left;white-space:normal;min-width:154px;max-width:245px;overflow-wrap:anywhere}
+.adm-scroll th,.adm-scroll th:first-child{background:var(--msa-bg-alt);color:var(--muted)}
+.adm-scroll a:hover,.adm-evidence a:hover{text-decoration:underline}
+.adm-scroll i{display:inline-block;width:10px;height:10px;border-radius:50%}
+.adm-evidence{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;overflow-wrap:anywhere;padding:10px 0;border-top:1px solid var(--line)}
+@media(max-width:900px){.adm{display:block}.adm nav{display:none}.adm-main{height:100%}.adm-top>select{display:block}.adm-top span{font-size:11px}.adm main{padding-top:15px}.adm-metrics,.adm-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.adm-box,.adm-grid a,.adm-metrics article{padding:10px}.adm-scroll :is(td,th):first-child{min-width:112px;max-width:145px}.adm-scroll :is(td,th){padding:9px 7px}.adm-actions{gap:7px}.adm-actions label{flex:1 1 125px;min-width:0}}

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Usage: node scripts/smoke_deck_prints.mjs [path/to/playwright] [path/to/chrome]
 // Isolated headless smoke. The only endpoint used is the existing loopback preview.
+import { openSettings } from "./browser/settings.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
@@ -70,7 +71,11 @@ try {
     }
     return info[0];
   };
-  const language = page.locator(".hra-tools select");
+  const language = async locale => {
+    await openSettings(page);
+    await page.locator(".hra-quick-panel select").selectOption(locale);
+    await page.keyboard.press("Escape");
+  };
   await page.goto(origin + "/builder#deck=" + token);
   await button("Save").waitFor();
   await page.waitForFunction(value => document.querySelector(".hra-cards-title input")?.value === value, title);
@@ -95,17 +100,17 @@ try {
   const add = reprint.locator(".hra-quantity button").last();
   assert.ok(await add.isDisabled());
   const english = await face(reprint, "en", hawkeye);
-  await language.selectOption("th");
+  await language("th");
   await button("บันทึก").waitFor();
   assert.equal(await face(reprint, "en"), english);
-  await language.selectOption("zh");
+  await language("zh");
   await button("保存").waitFor();
   assert.notEqual(await face(reprint, "zh", hawkeye), english, "LP01-042 has a verified Chinese face");
   await card("SD03-002");
   await unrelated.locator(".hra-quantity button").last().click();
   const original = await card("SD03-006");
   const chinese = await face(original, "zh");
-  await language.selectOption("en");
+  await language("en");
   await button("Save").waitFor();
   assert.notEqual(await face(original, "en"), chinese);
   await original.locator(".hra-quantity button").first().click();

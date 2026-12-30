@@ -1,4 +1,5 @@
 // Single-use isolated preview. No requests to external services.
+import { quickSetting } from "./browser/settings.mjs";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 import {loadEnv} from "vite";
@@ -73,7 +74,7 @@ try{
  async function banner(p){
    const heading=p.locator(".rq-banner h1");
    for(const theme of ["light","dark"]){
-     if(await p.locator("html").getAttribute("data-theme")!==theme)await p.locator("[data-theme-toggle]:visible").first().click();
+     if(await p.locator("html").getAttribute("data-theme")!==theme)await quickSetting(p,"[data-theme-toggle]");
      await p.locator('html[data-theme="'+theme+'"]').waitFor();
      const {color,accent}=await heading.evaluate(el=>({color:getComputedStyle(el).color,accent:getComputedStyle(el,"::before").backgroundColor}));
      assert.equal(color,"rgb(255, 255, 255)",theme+" banner text");

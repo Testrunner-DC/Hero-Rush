@@ -11,6 +11,7 @@ try {
     page.setDefaultTimeout(10000);
     await page.route("**/*", r => new URL(r.request().url()).origin === origin ? r.continue() : r.abort());
     await page.routeWebSocket(url => url.origin !== "ws://127.0.0.1:5177", ws => ws.close());
+    await page.addLocatorHandler(page.locator("dialog.hra-login-award[open]"),notice=>notice.locator("button").first().click());
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     page.on("response", r => {
@@ -23,6 +24,14 @@ try {
     await page.goto(origin + "/profile");
     await menu.waitFor();
     assert.ok((await menu.innerText()).includes(nickname));
+    await menu.click();
+    const admin = page.getByRole("button", { name: "管理后台", exact:true });
+    if(name==="preview"){
+      await admin.click();
+      await page.locator("nav a[href='/admin/tournaments']").first().click();
+      await page.getByRole("button",{name:"赛事管理与裁判席"}).click();
+      await page.getByText(/雷霆杯/).first().waitFor();
+    }else assert.equal(await admin.count(),0);
     const response = page.waitForResponse(r => new URL(r.url()).pathname === "/api/replays");
     await page.goto(origin + "/replays");
     assert.ok((await response).ok());

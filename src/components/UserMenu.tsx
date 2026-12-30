@@ -6,6 +6,7 @@
  *          下拉菜单项：个人资料（→/profile）、登出
  */
 
+import {isPreviewOwner} from "../services/authService";
 import {avatar} from "../utils/outfit";
 import {usePrintAccess} from "../hooks/usePrintAccess";
 import {rewardTrial} from '../transport/http/rewards';
@@ -105,9 +106,9 @@ export default function UserMenu() {
             {t('Profile', '个人资料', 'โปรไฟล์')}
           </button>
 
+          {isPreviewOwner(user)&&<button className="w-full px-3 py-2 text-left text-sm text-stone-600 hover:bg-stone-50"
+            onClick={()=>{setMenuOpen(false);navigate("/admin");}}>{t("Operations","管理后台","จัดการระบบ")}</button>}
           {rewardTrial&&<button className="w-full px-3 py-2 text-left text-sm text-stone-600 hover:bg-stone-50" onClick={()=>{setMenuOpen(false);navigate("/rewards?tab=closet");}}>{t("Collection","我的外观","ของสะสม")}</button>}
-          {rewardTrial&&<button className="w-full text-left px-3 py-2 text-sm text-stone-600 hover:bg-stone-50"
-            onClick={()=>{setMenuOpen(false);navigate('/rewards');}}>{t("Mission log","任务日志","บันทึกภารกิจ")}</button>}
           <button
             onClick={handleSignOut}
             className="w-full text-left px-3 py-2 text-sm text-red-500 hover:bg-red-50 transition flex items-center gap-2 border-t border-stone-100"

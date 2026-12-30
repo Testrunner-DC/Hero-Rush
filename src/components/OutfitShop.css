@@ -127,7 +127,7 @@
 .rq-week strong{font-size:15px;color:var(--ink)}
 .rq-edition{font-weight:800;font-size:12px;line-height:18px;margin-top:8px;letter-spacing:.04em;color:#fff0d4}
 .rq-goods[data-row=rush]{margin-top:15px;padding-top:15px;border-top:1px solid #f7ce8f55}
-.rq-edition:is([data-tier=rushHigh],[data-tier=premium],[data-tier=SEC]){color:#ffe16c}
+.rq-edition:is([data-tier=premium],[data-tier=SEC]){color:#ffe16c}
 .rq-open .rq-edition+.rq-ticket{margin-top:3px}
 .rq-open [data-rare=premium] img{border-color:#ffdf52;box-shadow:0 0 0 3px #51194d,0 0 0 5px #ecbc55,0 0 18px #ffd65499}
 .rq-open [data-box=art] img{width:min(86%,14.6vh,138px);aspect-ratio:.72;object-fit:contain}

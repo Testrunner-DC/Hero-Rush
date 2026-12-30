@@ -1,3 +1,5 @@
+import type { SitePolicy } from "@hero-rush/protocol";
+import { initialPolicy, accessAt, revise } from "./sitePolicy.js";
 import { createHash, randomBytes } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
@@ -13,7 +15,7 @@ export interface AccountPort {
   reset(id:string, password:string):Promise<string>;
   audit(row:Audit):Promise<void>;
   history():Promise<Audit[]>;
-  maintenance(value?:string):Promise<string>;
+  maintenance(value?:SitePolicy):Promise<SitePolicy>;
 }
 
 function checked<T extends {data:unknown;error:unknown}>(result:T):T["data"] {
@@ -72,11 +74,15 @@ export class SupabaseAccounts implements AccountPort {
     return checked(await this.db.from("access_audit_v2").select("actor,action,target,reason,created_at")
       .order("id",{ascending:false}).limit(30)) ?? [];
   }
-  async maintenance(value?:string) {
+  async maintenance(value?:SitePolicy):Promise<SitePolicy> {
     const table = this.db.from("match_maintenance_v2");
-    const query = value === undefined ? table.select("notice").eq("singleton",true)
-      : table.update({notice:value}).eq("singleton",true).select("notice");
-    return checked(await query.single())!.notice as string;
+    const fields="notice,revision,config";
+    const query = !value ? table.select(fields).eq("singleton",true)
+      : table.update({notice:value.notice,revision:value.revision,config:{
+        estimate:value.estimate,schedule:value.schedule,broadcast:value.broadcast,
+      }}).eq("singleton",true).eq("revision",value.revision-1).select(fields);
+    const row=checked(await query.single())!;
+    return {...initialPolicy(),...row.config,notice:row.notice,revision:row.revision};
   }
 }
 export function configuredAccounts() {
@@ -88,13 +94,25 @@ export function configuredAccounts() {
 
 const hash = (token:string) => createHash("sha256").update(token).digest("hex");
 export class AccessControls {
-  notice = "";
+  policy=initialPolicy();
+  get notice(){ return accessAt(this.policy).notice; }
+  private timer?:ReturnType<typeof setTimeout>;
+  dispose(){clearTimeout(this.timer);}
+  private arm(){
+    this.dispose();
+    const plan=this.policy.schedule;
+    if(this.policy.notice || !plan || Date.now()>=plan.end)return;
+    const wait=plan.start-3600000-Date.now();
+    if(wait<=0){this.onChange(); return;}
+    this.timer=setTimeout(()=>this.arm(),Math.min(wait,2_000_000_000));
+    this.timer.unref();
+  }
   private changes:Promise<unknown> = Promise.resolve();
   private trail:Audit[] = [];
   onChange:(userId?:string)=>void = ()=>{};
   onPrint:(id:string,enabled:boolean)=>void=()=>{};
   constructor(readonly port?:AccountPort) {}
-  async load() { this.notice = await this.port?.maintenance() ?? ""; }
+  async load() { this.policy = await this.port?.maintenance() ?? initialPolicy(); this.arm(); }
   async record(actor:string,action:string,target:string,reason:string) {
     const item = {actor,action,target,reason};
     if (this.port) await this.port.audit(item);
@@ -132,12 +150,15 @@ export class AccessControls {
       const reason = typeof input.reason === "string" ? input.reason.trim() : "";
       if (!reason || reason.length>160 || typeof input.enabled !== "boolean") throw Error();
       if (kind === "maintenance") {
-        const value = input.enabled ? reason : "";
-        await this.record(actor,input.enabled?"申请维护":"申请解除维护","matchmaking",reason);
-        this.notice = await this.port?.maintenance(value) ?? value;
-        if (value) this.onChange();
-        await this.record(actor,input.enabled?"已维护":"已解除维护","matchmaking",reason);
-        return {notice:this.notice};
+        const {next,label}=revise(this.policy,input,reason);
+        await this.record(actor,"申请"+label,"site:"+next.revision,reason);
+        this.policy=await this.port?.maintenance(next) ?? next;
+        if(input.action!=="broadcast"){
+          if(this.policy.notice){this.dispose();this.onChange();}
+          else this.arm();
+        }
+        await this.record(actor,label,"site:"+next.revision,reason);
+        return this.policy;
       }
       if (!["restriction","print"].includes(kind) || typeof input.username!=="string" || !/^[\w-]{3,24}$/.test(input.username)) throw Error();
       const account = await this.port?.lookup(input.username);

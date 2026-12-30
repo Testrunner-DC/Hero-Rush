@@ -1,3 +1,4 @@
+import { signalCardV2 } from "../cardSignals";
 import { shuffleDeterministic } from "../random";
 import { assertStateInvariantsV2, otherPlayerV2 } from "../invariants";
 import type { CommandEnvelopeV2, CommandResultV2, GameStateV2, PlayerIndex, PlayerStateV2 } from "../model";
@@ -109,6 +110,6 @@ export function executeMulliganCommandV2(
     ok: true,
     state: nextState,
     stateHash: hashStateV2(nextState),
-    events: [{ type: "MULLIGAN_SUBMITTED", actor: envelope.actor, replacedCount: selected.length }],
+    events: [signalCardV2({ type: "MULLIGAN_SUBMITTED", actor: envelope.actor, replacedCount: selected.length }, { drawn, retained: retainedHand, returned: selected })],
   };
 }

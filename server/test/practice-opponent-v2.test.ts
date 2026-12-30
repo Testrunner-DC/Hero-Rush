@@ -719,6 +719,11 @@ describe("practice opponent", () => {
     expect(pick("suppression-device-hulk", [y, x, "zone:rear"], 2, 3)).toMatchObject({ cardIds: [x, y, "zone:rear"] });
     view.decisionCards = [{ ...one, destinationChoices: ["zone:rear"] }, two];
     expect(pick("place", [x, y, "zone:rear"], 1, 3)).toMatchObject({ cardIds: [x, y, "zone:rear"] });
+    for (const level of ["easy", "standard", "advanced"] as const) {
+      expect(choosePracticeCommand(view, level)).toMatchObject({ cardIds: level === "advanced" ? [x, y, "zone:rear"] : [x] });
+    }
+    view.decisionCards = [{ ...one, placementOptions: [[x, "zone:rear"]] }];
+    expect(pick("reveal", [x, "zone:rear"], 1, 2)).toMatchObject({ cardIds: [x, "zone:rear"] });
     view.decisionCards = [{ ...one, partnerChoices: [y] }, two];
     expect(pick("pair", [y, x], 2, 2)).toMatchObject({ cardIds: [x, y] });
     view.decisionCards = [one, two];

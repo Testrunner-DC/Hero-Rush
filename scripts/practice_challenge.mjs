@@ -41,9 +41,34 @@ export function assertActionRules(state, view) {
   const { usage } = state;
   const occupied = own.baseCards.length + own.baseCovered.length;
   const actionPhase = state.flow.kind === "ACTION";
+  const mine = view.players[seat], enemy = view.players[1-seat];
+  if (enemy.hand.length || enemy.baseCovered.length || enemy.handCount !== state.players[1-seat].hand.length)
+    throw Error("301.21 / 302.13 hidden zones");
+  if (state.decision && state.decision.actor !== seat && (view.pendingDecision || view.decisionCards.length))
+    throw Error("304 leaked foreign choice");
+  if (occupied > 6 || Object.values(own.field).some(row => row.length > 1)) throw Error("302.3–6 capacity");
+  if (actionPhase && seat !== state.activePlayer && view.legalActions.length) throw Error("303.2.a.3 action ownership");
   const limit = state.turnNumber === 1 && state.firstPlayer === seat ? 1 : 3;
   if (usage.summonsThisTurn[seat] > limit) throw Error("303.2.a.3.1.2 excess action calls");
   for (const option of view.legalActions) {
+    if (option.type === "SUMMON_CHARACTER") {
+      const card = mine.hand.find(c => c.instanceId === option.cardId);
+      if (!card || Boolean(option.requiresPayment) !== (card.effectiveLevel >= 4)) throw Error("301.19 call payment");
+      if (!actionPhase) {
+        const window = state.flow.kind === "BATTLE_RESPONSE" ? state.battle : state.turnResponse;
+        if (!window || window.responseSummoned[seat] || state.flow.priority !== seat)
+          throw Error("303.2.a.4–5 response seat or count");
+      }
+    }
+    if (option.type === "DECLARE_ATTACK") {
+      const attacker = Object.values(mine.field).flat().find(c => c.instanceId === option.attackerId);
+      if (state.turnNumber === 1 || !attacker?.effectiveRange || !option.targets.length)
+        throw Error("303.2.a.4 first turn or missing attack target");
+      for (const target of option.targets) {
+        if (target.kind === "character" && !Object.values(enemy.field).flat().some(c => c.instanceId === target.cardId))
+          throw Error("303.2.a.4.3.1 attack outside opposing battle zone");
+      }
+    }
     if (option.type === "DEPLOY_BASE" && (!actionPhase || usage.baseDeployedThisTurn
         || occupied >= 6 || !own.hand.includes(option.cardId))) throw Error("303.2.a.3.1.1 illegal deployment");
     if (option.type === "SUMMON_CHARACTER" && actionPhase && usage.summonsThisTurn[seat] >= limit)
@@ -61,9 +86,14 @@ export function assertActionRules(state, view) {
       throw Error("301.24 / 302.3–6 illegal move destination");
   }
   if (view.pendingDecision?.kind === "SUMMON_PAYMENT") {
+    const reachable = new Set([0]);
     for (const card of view.decisionCards) {
+      if (![...own.baseCards,...own.baseCovered,...Object.values(own.field).flat()].includes(card.instanceId))
+        throw Error("301.19 non-field payment");
       if (own.baseCovered.includes(card.instanceId) && card.paymentValue !== 1)
         throw Error("301.21.g face-down payment must count as one");
+      for (const sum of [...reachable]) reachable.add(sum + card.paymentValue);
     }
+    if (!reachable.has(view.pendingDecision.requiredLevel)) throw Error("301.19 exact payment impossible");
   }
 }

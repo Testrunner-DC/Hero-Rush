@@ -90,7 +90,7 @@ function Ticket({ item, busy, review, update }: { item: ManagedIssue; busy: bool
     <p className="break-all text-xs">{[p.assignee,p.commit,p.mergedInto,p.result,p.updatedBy,p.updatedAt && new Date(p.updatedAt).toLocaleString()].filter(Boolean).join(" · ")}</p>
     <div className="mt-1 flex flex-wrap gap-3 text-xs font-semibold">
       {match && <button className="min-h-9 text-blue-700" disabled={busy} onClick={() => navigate("/battle/sandbox",
-        { state: { source: "issue-review", issueId: item.id } })}>{t("Retry in sandbox","沙盒复现","ลองในห้องทดสอบ")}</button>}
+        { state: { source: "issue-review", issueId: item.id, returnMatch:match.matchId } })}>{t("Retry in sandbox","沙盒复现","ลองในห้องทดสอบ")}</button>}
       <details><summary className="cursor-pointer py-2">{t("Manage","处理工单","จัดการ")}</summary>
         <form className="flex flex-wrap gap-2" onSubmit={async event => {
           event.preventDefault();

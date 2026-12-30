@@ -1,0 +1,180 @@
+/* 510–720 × 430 per side: 12 padding + 204 field + 80 base + 126 hand + 8 gaps.
+   The phase rail occupies the entire gap between the two boards. */
+.hra-pitch:not([data-wide-arena]) { row-gap:34px }
+.hra-pitch:not([data-wide-arena]) .hra-phase-strip { height:30px; line-height:30px; font-size:17px }
+.hra-pitch:not([data-wide-arena]) .hra-phase-strip ol {
+  width:100%; display:grid; grid-template-columns:1.3fr 1fr 1fr 1fr 1fr 1.15fr 1.3fr;
+  text-align:center; align-items:stretch;
+}
+.hra-pitch:not([data-wide-arena]) .hra-phase-strip li { padding:0; line-height:30px }
+.hra-pitch:not([data-wide-arena]) .hra-phase-strip li[aria-current] {
+  color:white; background:linear-gradient(110deg,var(--phase-team) 81%,#ffdb49 82% 88%,var(--phase-team) 89%);
+  clip-path:polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%);
+}
+.hra-touch-side {
+  display:grid; padding:6px; gap:4px 6px;
+  grid-template-columns:54px minmax(0,1fr) 54px;
+  grid-template-rows:204px 80px 126px;
+  grid-template-areas:"time field piles" "base base base" "hand hand hand";
+}
+[data-perspective=opponent] .hra-touch-side {
+  grid-template-rows:126px 80px 204px;
+  grid-template-areas:"hand hand hand" "base base base" "time field piles";
+}
+/* Short landscape: keep the field on the left, with both hands and bases
+   on the right. Nothing in either row depends on the number of cards. */
+.hra-pitch[data-landscape] .hra-touch-side {
+  grid-template-columns:54px minmax(378px,1fr) 54px minmax(510px,1.15fr);
+  grid-template-rows:80px 126px;
+  grid-template-areas:"time field piles base" "time field piles hand";
+}
+.hra-pitch[data-landscape] [data-perspective=opponent] .hra-touch-side {
+  grid-template-rows:126px 80px;
+  grid-template-areas:"time field piles hand" "time field piles base";
+}
+.hra-pitch[data-landscape] .hra-touch-side > [data-ui-contract$=timeline-stack],
+.hra-pitch[data-landscape] .hra-touch-piles { align-self:center; height:204px }
+.hra-pitch[data-landscape] .hra-touch-side [data-ui-contract$=mirrored-field] { align-self:center }
+.hra-pitch[data-landscape] .hra-phase-strip ol { max-width:780px }
+.hra-touch-side > [data-ui-contract$=timeline-stack] { grid-area:time }
+.hra-touch-side [data-layout-column] { display:contents }
+.hra-touch-side [data-ui-contract$=mirrored-field] {
+  grid-area:field; grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-rows:repeat(4,48px); gap:4px 6px;
+  --unit-width:92px; --unit-height:94px;
+}
+.hra-touch-side [data-ui-contract$=mirrored-field] [data-short] { width:var(--unit-width) }
+.hra-touch-side [data-slot] { width:100px }
+.hra-touch-side [data-zone=base] { grid-area:base; --unit-width:62px; --unit-height:64px; padding-block:0 }
+.hra-touch-side [data-zone=base] > div:last-child { display:grid; grid-auto-flow:column; grid-auto-columns:var(--unit-width); gap:6px; align-items:center }
+.hra-touch-side [data-zone=base][data-compact] > div:last-child [data-short] { width:var(--unit-width) }
+.hra-touch-side [data-zone=base] :is([data-ui-contract$=hidden-base-resource],[aria-pressed]:not([data-ui-contract],[data-short])) { width:46px; justify-self:center }
+.hra-touch-side [data-zone=base] > div:first-child { top:0; bottom:auto; line-height:13px }
+.hra-touch-side [data-zone=base] > div:last-child { margin-top:10px }
+.hra-touch-side [data-attachment-host] { max-width:100% }
+.hra-touch-side [data-attachment-host]:focus-within { z-index:65 }
+.hra-touch-side [data-zone=base] [data-attachment-host] { width:var(--unit-width)!important }
+.hra-touch-piles { grid-area:piles; display:grid; grid-template-rows:100px 100px; gap:4px }
+.hra-touch-piles [data-pile] { gap:2px; background:rgb(var(--team)/.055); border-radius:5px }
+.hra-touch-piles [data-pile] > div { flex-direction:column; line-height:13px; gap:0; padding:0; white-space:nowrap }
+.hra-touch-piles [data-pile] > div span { font-size:12px }
+.hra-touch-piles [data-pile] > div b { font-size:15px; line-height:16px }
+.hra-touch-piles [data-pile] > :is(.hr-full-face,span[aria-hidden]) { width:46px; flex:none }
+.hra-touch-strip {
+  grid-area:hand; display:grid; grid-template-columns:48px minmax(0,1fr) 48px; gap:0 5px;
+  grid-template-rows:94px 32px; grid-template-areas:"rush cards main" "player player player";
+  align-items:center; background:linear-gradient(90deg,rgb(var(--team)/.13),transparent 40% 60%,rgb(var(--team)/.13));
+}
+[data-perspective=opponent] .hra-touch-strip { grid-template-rows:32px 94px; grid-template-areas:"player player player" "rush cards main" }
+.hra-touch-player { grid-area:player; height:32px; display:flex; align-items:center; gap:8px; background:linear-gradient(108deg,#8f1636,#1b203c 65%); color:white; padding:0 9px; font-size:16px; font-weight:800 }
+[data-perspective=opponent] .hra-touch-player { background:linear-gradient(108deg,#16469e,#1b203c 65%) }
+.hra-touch-player bdi { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.hra-touch-player > img { width:26px; height:26px; border-radius:50% }
+.hra-touch-player span { white-space:nowrap; flex:none }
+.hra-match .hra-touch-player [data-clock-seat] { margin-left:auto; color:white }
+.hra-match .hra-touch-player [data-running=true] { color:#83f8ce }
+.hra-touch-strip [data-pile=rush] { grid-area:rush }
+.hra-touch-strip [data-pile=deck] { grid-area:main }
+:is(.hra-touch-strip,.hra-dock-ends) [data-pile] > img { width:44px }
+:is(.hra-touch-strip,.hra-dock-ends) [data-pile] > div { position:absolute; bottom:7px; left:2px; width:44px; height:24px; justify-content:center; background:#111835eb; z-index:3; border-radius:3px }
+:is(.hra-touch-strip,.hra-dock-ends) [data-pile] > div span { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
+.hra-match :is(.hra-touch-strip,.hra-dock-ends) [data-pile] b { font-size:18px; color:white }
+.hra-touch-strip > [data-hand-edge],.hra-touch-hand { grid-area:cards; min-width:0; height:94px }
+.hra-touch-strip > [data-hand-edge] > div { height:84px }
+.hra-touch-hand { display:grid; grid-template-columns:minmax(0,1fr) 50px; gap:4px }
+[data-perspective=self] .hra-touch-strip { grid-template-columns:minmax(0,1fr); grid-template-areas:"cards" "player" }
+.hra-touch-hand section { scrollbar-width:none }
+.hra-touch-hand [data-card-id]:not([data-short]) { width:58px }
+.hra-expand-hand {
+  display:grid; align-self:center; height:74px; justify-items:center; align-content:center; gap:3px;
+  color:var(--arena-text); background:rgb(var(--team) / .12); border:1px solid rgb(var(--team) / .42);
+  border-radius:7px; font-size:18px; font-variant-numeric:tabular-nums;
+}
+.hra-expand-hand:disabled { visibility:hidden }
+.hra-hand-shade { position:fixed; inset:0; z-index:127; display:grid; align-items:end; background:#060b25a8 }
+.hra-hand-sheet { display:flex; flex-direction:column; max-height:84dvh; width:min(100%,760px); margin:auto auto 0;
+  border-radius:12px 12px 0 0; overflow:hidden; background:var(--paper); color:var(--ink); outline:none }
+.hra-hand-sheet header { display:flex; align-items:center; justify-content:space-between; color:white; background:#192044;
+  padding:0 6px 0 16px; border-bottom:3px solid #f6c936; flex:none }
+.hra-hand-sheet header button { width:44px; height:44px; font-size:24px }
+.hra-hand-gallery { display:grid; grid-template-columns:repeat(auto-fill,minmax(112px,1fr)); gap:12px 8px;
+  overflow:auto; overscroll-behavior:contain; padding:14px 8px max(20px,env(safe-area-inset-bottom)); background:var(--dots) }
+.hra-hand-gallery>div { width:100%; max-width:164px; justify-self:center; align-self:center }
+
+/* Fixed 48 + 86 physical pixels, independent of action text, guide or selection. */
+.hra-match:has(.hra-touch-dock) .hra-match-bar { height:48px; min-height:48px }
+.hra-touch-dock {
+  flex:none; position:relative; display:flex; justify-content:space-evenly; align-items:center;
+  gap:4px; padding:26px 54px 0; height:86px; min-height:86px; max-height:86px;
+}
+.hra-dock-ends { position:absolute; inset:0 4px; display:flex; justify-content:space-between; align-items:center; pointer-events:none }
+.hra-dock-ends [data-pile] { width:46px; height:82px; }
+.hra-touch-dock .hra-dock-ends [data-pile] > div { left:1px; bottom:4px }
+.hra-touch-context { display:flex; align-items:start; justify-content:center; position:absolute; top:0; left:54px; right:54px; height:30px; background:#151c39; color:white; overflow:auto; scrollbar-width:thin }
+.hra-touch-context [data-ui-contract$=practice-guide] { min-height:30px; align-items:start }
+.hra-touch-context:empty { background:none }
+
+.hra-touch-context .hra-touch-inspect { flex:none; margin-left:auto; padding-inline:8px; height:30px; background:#283964; color:white; font-size:12px; font-weight:800; position:sticky; top:0 }
+.hra-touch-context > :first-child:not(button) { min-width:0; flex:1 }
+.hra-touch-context [data-ui-contract$=opponent] { padding-block:0; flex-wrap:nowrap }
+.hra-touch-context [data-ui-contract$=opponent] button { min-height:30px }
+.hra-touch-context [data-ui-contract$=practice-guide] { width:auto }
+.hra-touch-dock .hra-touch-context:has(.hra-combat-score) .hra-touch-inspect { margin-left:0 }
+@media(max-width:400px){
+  .hra-touch-dock { padding-inline:43px; gap:2px }
+  .hra-touch-context { left:43px; right:43px }
+  .hra-dock-ends [data-pile] { width:34px }
+  .hra-dock-ends [data-pile] > img { width:34px }
+  .hra-touch-dock .hra-dock-ends [data-pile] > div { width:34px; left:0; bottom:6px }
+  .hra-touch-dock [data-ui-contract$=action-controls] button { padding-inline:6px; font-size:12px;max-width:106px;line-height:15px }
+  .hra-touch-dock [data-ui-contract$=action-info-lane] [data-counter] { min-width:0; gap:1px }
+  .hra-touch-dock [data-counter] span { white-space:nowrap }
+  .hra-touch-dock [data-counter] svg { width:15px }
+}
+.hra-touch-dock:has(.hra-touch-context:empty) { padding-top:0; background-image:linear-gradient(90deg,transparent,#151c3909,transparent) }
+.hra-touch-side :is(.text-slate-600,.text-slate-800) { color:var(--arena-text) }
+.hra-touch-side [data-ui-contract$=timeline-stack] > div:first-child { flex-direction:column; line-height:1.05; text-align:center; gap:2px }
+.hra-touch-side [data-ui-contract$=timeline-stack] b { font-size:21px; line-height:1; font-weight:950; font-variant-numeric:tabular-nums }
+.hra-touch-side [data-ui-contract$=timeline-stack] [data-timeline-index] { line-height:0 }
+.hra-touch-side [data-timeline-index] button { width:35px; vertical-align:top }
+.hra-touch-context [data-ui-contract$=practice-guide] button { height:30px; position:sticky; top:0 }
+.hra-touch-context .hra-combat-score.bg-slate-900 { margin:0; min-height:30px; padding:3px; clip-path:none; font-size:11px }
+.hra-touch-context .hra-combat-score > span { display:none }
+.hra-touch-context .hra-combat-score > div { font-size:12px }
+.hra-touch-orders { display:contents }
+.hra-touch-dock [data-ui-contract$=card-actions] { min-width:0; flex-wrap:nowrap; justify-content:safe center; overflow-x:auto; scrollbar-width:none }
+.hra-touch-dock [data-ui-contract$=card-actions] button { flex:none }
+.hra-touch-dock [data-ui-contract$=action-controls],.hra-touch-dock [data-ui-contract$=response-controls] { flex:none; max-width:100%; padding:0 }
+.hra-touch-dock [data-ui-contract$=response-controls] > div { flex-wrap:nowrap; max-height:54px; overflow:auto; justify-content:safe center }
+.hra-touch-dock [data-ui-contract$=response-controls] button { flex:none }
+.hra-touch-dock [data-ui-contract$=action-info-lane] { min-width:120px }
+.hra-touch-dock [data-counter] { gap:2px }
+.hra-touch-dock [data-counter] svg { width:19px }
+.hra-touch-dock > aside { padding:0 4px; font-size:12px; max-height:52px; overflow:auto }
+.hra-touch-dock > aside p { display:none }
+.hra-touch-dock .hra-arrange { max-width:100% }
+.hra-touch-dock .hra-arrange > span { min-width:0; max-height:48px; overflow:auto }
+.hra-touch-dock .hra-touch-orders > :is([data-ui-contract$=decision-dock],[data-ui-contract$=direct-location-choice],[data-ui-contract$=effect-target-controls],[data-ui-contract$=summon-destination-controls]) {
+  position:absolute; z-index:85; bottom:0; width:min(100%,520px); max-height:min(40dvh,240px); overflow:auto;
+  overscroll-behavior:contain; box-shadow:0 -3px 14px #0c143339;
+}
+.hra-touch-dock .hra-touch-orders > .hra-decision-dock:has(.hra-touch-discard) {
+  width:min(calc(100% - 86px), 420px); max-height:84px;
+}
+.hra-touch-discard { display:flex; align-items:center; justify-content:space-between; gap:4px }
+.hra-touch-discard button { padding-inline:6px }
+@media(max-width:430px) {
+  .hra-touch-dock .hra-arrange > span { display:none }
+  .hra-touch-dock .hra-arrange button { padding-inline:7px }
+  .hra-touch-dock [data-ui-contract$=card-actions] button { padding-inline:6px }
+  .hra-touch-dock [data-ui-contract$=action-controls] > div { flex-wrap:nowrap; gap:2px }
+  .hra-touch-dock [data-ui-contract$=action-controls] button { max-width:96px }
+  .hra-touch-dock .hra-spectators { min-width:0; max-width:28%; overflow:auto }
+
+}
+.hra-hand-actions { display:grid; grid-template-columns:1fr 1fr; gap:3px; margin-top:5px }
+.hra-hand-actions button { min-height:40px; border-radius:4px; color:white; background:#28365d; font-size:13px; font-weight:800 }
+.hra-hand-actions button:last-child { color:#171832; background:#ffda38 }
+.hra-hand-actions button:disabled { color:#dadce6; background:#545b70 }
+.hra-hand-gallery [data-hand-print]:has(button:disabled) .hr-full-face { filter:brightness(.7) }
+.hra-hand-gallery .hr-full-face { display:block }
+.hra-hand-gallery [data-hand-print] { min-width:0 }

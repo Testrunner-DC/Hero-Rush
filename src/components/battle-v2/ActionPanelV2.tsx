@@ -163,22 +163,25 @@ export default function ActionPanelV2({
 
   if (decision?.kind === "DISCARD_TO_LIMIT") {
     const ready = !busy && selected.length === decision.min;
+    const discardTitle = t("Discard down to 9", "结束阶段：弃至 9 张", "ทิ้งจนเหลือ 9 ใบ");
     return (
-      <DecisionDock host={inlineHost} title={battleLabel("结束阶段弃牌", t)}>
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <strong className="text-[13px] font-semibold">{t("Discard down to 9", "结束阶段：弃至 9 张", "ทิ้งจนเหลือ 9 ใบ")}</strong>
-            <p className="mt-1 text-[13px] leading-5 text-slate-600">{battlePrompt(decision, t)}</p>
+      <DecisionDock host={inlineHost} title={narrow ? discardTitle : battleLabel("结束阶段弃牌", t)}>
+        <div className={narrow ? "hra-touch-discard" : undefined}>
+          <div className="flex items-start justify-between gap-3">
+            {!narrow && <div>
+              <strong className="text-[13px] font-semibold">{discardTitle}</strong>
+              <p className="mt-1 text-[13px] leading-5 text-slate-600">{battlePrompt(decision, t)}</p>
+            </div>}
+            <span className={countLabel}>{selected.length} / {decision.min}</span>
           </div>
-          <span className={countLabel}>{selected.length} / {decision.min}</span>
-        </div>
-        <div className={modalActions}>
-          <button type="button" onClick={selected.length > 1 ? () => onToggleCard(selected[selected.length-1]) : onClear} className={secondaryButton}>{selected.length > 1 ? t("Undo last", "撤回上一步", "ย้อนกลับ") : t("Clear", "清空", "ล้าง")}</button>
-          <SpaceAction
-            disabled={!ready}
-            onClick={() => onSubmit(decisionAnswer(decision, selected))}
-            className={primaryButton}
-          >{t("Discard", "确认舍弃", "ทิ้งการ์ด")}</SpaceAction>
+          <div className={narrow ? "flex items-center gap-1" : modalActions}>
+            <button type="button" onClick={selected.length > 1 ? () => onToggleCard(selected[selected.length-1]) : onClear} className={secondaryButton}>{selected.length > 1 ? t("Undo last", "撤回上一步", "ย้อนกลับ") : t("Clear", "清空", "ล้าง")}</button>
+            <SpaceAction
+              disabled={!ready}
+              onClick={() => onSubmit(decisionAnswer(decision, selected))}
+              className={primaryButton}
+            >{t("Discard", "确认舍弃", "ทิ้งการ์ด")}</SpaceAction>
+          </div>
         </div>
       </DecisionDock>
     );

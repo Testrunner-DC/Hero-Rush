@@ -103,6 +103,7 @@ export const redEffects: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-002",
     effectId: "spider-nemesis-mysterio-illusion",
+    destinationHint: "reveal-zone",
     contract: {
       cost: "resolution-first:reveal-red-hand", target: "one-red-hand-and-open-battle-zone-if-levels-match",
       resolution: "place-revealed-card-if-same-level", duration: "instant",
@@ -406,7 +407,7 @@ export const redEffects: EffectDefinitionV2[] = [
   },
   {
     cardNo: "SP01-010",
-    effectId: "spider-ally-jessica-cover",
+    effectId: "spider-ally-jessica-cover", follows: "spider-ally-jessica-random-reveal",
     contract: {
       cost: "none", target: "own-retreat-character-at-revealed-level",
       resolution: "place-face-down-in-own-base", duration: "instant",

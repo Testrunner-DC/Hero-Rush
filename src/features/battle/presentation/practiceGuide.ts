@@ -44,7 +44,7 @@ export function practiceGuide(view: Pick<BattleViewV2,
 }
 
 const steps = {
-  keep: ["Try Keep hand. You control both players.", "试试“不调度”。这局由你依次操作双方。", "ลองเก็บมือเดิม คุณเล่นสลับกันทั้งสองฝ่าย"],
+  keep: ["Try Keep hand.", "试试“不调度”。", "ลองเก็บมือเดิม"],
   replace: ["Replace the selected cards or tap them again to keep them.", "确认调度可换掉选中的牌，再点一次可取消选择。", "เปลี่ยนการ์ดที่เลือก หรือแตะอีกครั้งเพื่อเก็บไว้"],
   chooseBase: ["Pick a marked hand card to deploy face down.", "选一张标记的手牌，试着把它盖放到基地。", "เลือกการ์ดในมือที่มีเครื่องหมายเพื่อวางคว่ำที่ฐาน"],
   either: ["Deploy face down or use Call to play this card face up.", "点“基地部署”盖放，或选“号召”明置这张牌。", "วางฐานเพื่อคว่ำการ์ด หรือเรียกเพื่อลงการ์ดหงาย"],
@@ -61,7 +61,7 @@ const steps = {
   target: ["Tap an available target to attack.", "点击可选目标发起攻击。", "แตะเป้าหมายที่เลือกได้เพื่อโจมตี"],
   skip: ["No target available. Skip this attack.", "没有可选目标，点“放弃攻击机会”。", "ไม่มีเป้าหมาย ให้ข้ามการโจมตี"],
   respond: ["Review your response options or pass.", "查看可用的应对，也可以跳过。", "ดูตัวเลือกโต้กลับหรือกดผ่าน"],
-  pass: ["No response available. Tap Pass.", "没有可用应对，点“否，跳过应对”。", "ไม่มีตัวเลือกโต้กลับ ให้กดผ่าน"],
+  pass: ["No response available. Tap Pass.", "没有可用应对，点“跳过应对”。", "ไม่มีตัวเลือกโต้กลับ ให้กดผ่าน"],
 } as const;
 
 export function practiceText(step: keyof typeof steps, t: Translate) {

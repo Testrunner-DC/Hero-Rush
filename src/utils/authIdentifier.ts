@@ -1,6 +1,21 @@
 const USERNAME_EMAIL_DOMAIN = 'users.hero-rush.local';
 const USERNAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{2,23}$/;
 
+const RESERVED = /^(admin|administrator|root|system|support|moderator|official|gm|gamemaster|herorush|hra)[0-9]*$/;
+
+export function registrationProblem(name: string) {
+  if (name.length < 3 || name.length > 16) return 'usernameLength';
+  if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(name) || /[_-](?:[_-]|$)/.test(name)) return 'usernameFormat';
+  if (RESERVED.test(name.toLowerCase().replace(/[_-]/g, ''))) return 'usernameReserved';
+  return null;
+}
+
+export function resolveRegistration(name: string) {
+  const problem = registrationProblem(name);
+  if (problem) throw new Error(problem);
+  return resolveAuthIdentifier(name);
+}
+
 export interface ResolvedAuthIdentifier {
   email: string;
   username: string;
@@ -29,9 +44,13 @@ export function getPublicAccountLabel(
   email?: string | null,
   metadataUsername?: unknown,
 ): string {
+  if (isInternalUsernameEmail(email)) {
+    const account = email!.split('@')[0];
+    return typeof metadataUsername === 'string' && metadataUsername.toLowerCase() === account.toLowerCase()
+      ? metadataUsername : account;
+  }
   if (typeof metadataUsername === 'string' && metadataUsername.trim()) {
     return metadataUsername.trim();
   }
-  if (isInternalUsernameEmail(email)) return email!.split('@')[0];
   return '';
 }

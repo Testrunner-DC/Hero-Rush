@@ -64,17 +64,6 @@
   background: radial-gradient(circle,rgb(var(--team) / .18) 1px,transparent 1.25px) 0 0/6px 6px;
   clip-path: polygon(0 39%,26% 0,53% 0,0 75%,0 100%,100% 100%,100% 20%,52% 100%,64% 100%,100% 45%,100% 100%,0 100%);
 }
-.hra-pitch [data-ui-contract$=battle-divider] {
-  height: 4px;
-  background: linear-gradient(90deg,#2852be 35%, #191e3e 40% 60%, #c51642 65%);
-}
-.hra-pitch [data-ui-contract$=battle-divider]::after {
-  content: "";
-  position: absolute;
-  inset: -5px 0;
-  background: linear-gradient(105deg, transparent 27%, #222946 27% 38%, #ffc92c 38% 39%, #222946 39% 61%, #ffc92c 61% 62%, #222946 62% 73%, transparent 73%);
-  clip-path: polygon(25% 50%,38% 0,41% 35%,59% 35%,62% 0,75% 50%,62% 100%,59% 65%,41% 65%,38% 100%);
-}
 .hra-match [data-ui-contract$=mirrored-field] { position: relative; }
 .hra-pitch [data-layout-column=hand-field-base] [data-ui-contract$=mirrored-field]::before {
   content: "";

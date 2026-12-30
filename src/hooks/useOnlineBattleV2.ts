@@ -22,6 +22,8 @@ export function useOnlineBattleV2(_db: CardDatabase, accountId?: string) {
   const board = state.battle.view;
   return {
     ...state,
+    enterTournament: session?.enterTournament,
+    leaveTournament: session?.leaveTournament,
     joinQueue: (deck: string[], rushDeck: string[], mode: "casual" | "ranked" = "casual",wardrobeKey?:string,deckArt?:string[]) => session?.joinQueue(deck, rushDeck, mode,wardrobeKey,deckArt),
     createPrivateRoom: (deck: string[], rushDeck: string[],wardrobeKey?:string,deckArt?:string[]) => session?.createPrivateRoom(deck, rushDeck,wardrobeKey,deckArt),
     joinPrivateRoom: (code: string, deck: string[], rushDeck: string[],wardrobeKey?:string,deckArt?:string[]) => session?.joinPrivateRoom(code, deck, rushDeck,wardrobeKey,deckArt),

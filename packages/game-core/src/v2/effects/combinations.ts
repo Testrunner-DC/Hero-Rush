@@ -142,7 +142,7 @@ export function drawThenDiscard({ cardNo, sourceZones, draw, discard, match, pro
       buildOperations: (_state, actor, sourceCardId) => [{ kind: "DRAW", actor, count: 1, sourceCardId }],
     },
     {
-      cardNo, ...discard, sourceZones: [...sourceZones], trigger: "TURN_CARDS_DRAWN",
+      cardNo, ...discard, follows: draw.effectId, sourceZones: [...sourceZones], trigger: "TURN_CARDS_DRAWN",
       contract: {
         condition: `drawn-by-${match}-with-nonempty-hand`, cost: "none", target: "one-from-current-hand",
         resolution: "discard-selected-card", duration: "instant", visibility: "private-choice-public-discard",

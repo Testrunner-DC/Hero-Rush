@@ -31,6 +31,8 @@ try{
  const row=p.locator('[data-shelf="art"] [data-row="rush"]');
  const weekly=await row.locator("[data-product]").evaluateAll(nodes=>nodes.map(n=>({id:n.dataset.product,price:n.querySelector(".rq-ticket").textContent.trim(),y:n.getBoundingClientRect().bottom})));
  assert.deepEqual(weekly.map(x=>x.price),["80","80","80","80","120","120","180"]);
+ assert.deepEqual(await row.locator(".rq-edition").allTextContents(),
+   [...weekly.slice(0,6).map(x=>x.id.split("-").slice(0,2).join("-")),"随机冲击包"]);
  assert.equal(weekly[6].id,"rush-pack");
  assert.equal(new Set(weekly.map(x=>x.y)).size,1);
  await row.getByText("随机冲击包",{exact:true}).waitFor();
@@ -136,8 +138,7 @@ try{
  await p.getByText("兑换 · 随机冲击包",{exact:true}).waitFor();
  await p.getByText("兑换 · "+featuredName,{exact:true}).waitFor();
  await p.goto(origin+"/battle");
- if(!await p.getByRole("button",{name:"自由练习",exact:true}).count())await click("好友房");
- await click("自由练习");await click("开始练习");
+ await click("练习");await click("开始练习");
  await p.locator('.hra-score img[src$="/'+face+'.jpg"]').first().waitFor();
  await p.locator('article[data-seat="0"] '+skin("main")).first().waitFor();
  await p.locator('article[data-seat="0"] '+skin("rush")).first().waitFor();

@@ -87,7 +87,7 @@ export function BaseZone({ player, viewerOwnsBoard, mirrored, attachments, attac
             <span className={hasCardChoices ? "" : "sr-only"}>{t("Base", "基地", "ฐาน")}</span>}
         </button>
       )}
-      <div className={`flex min-w-0 max-h-full max-w-full items-center justify-center gap-1 overflow-visible ${common.narrow ? hasCardChoices ? "scale-[.72]" : "scale-[.80]" : ""}`}>
+      <div className="flex min-w-0 max-h-full max-w-full items-center justify-center gap-1 overflow-visible">
         {player.baseCards.map((card) => <CardWithAttachments base key={card.instanceId} card={card} attachmentIds={attachments[card.instanceId] ?? []} attachedById={attachedById} {...common} />)}
         {viewerOwnsBoard ? player.baseCovered.map((card) => <KnownBaseResource key={card.instanceId} card={card} {...common} />) : Array.from({ length: player.baseCoveredCount }, (_, index) => {
           const choice = hidden.find(item => item.position === index + 1);

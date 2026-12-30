@@ -6,7 +6,7 @@
   font-weight:850; color:#fff; line-height:1.15; letter-spacing:0;
 }
 .hra-card-status[data-small] { --mark-size:14px; --word-size:9px; --word-base:25% }
-[data-short] .hra-card-status[data-small] { --word-base:17% }
+[data-short] .hra-card-status { --word-base:39% }
 .hra-card-marks,.hra-card-words { position:relative; bottom:var(--word-base); left:1px; display:flex; gap:1px; align-items:center; max-width:calc(100% - 2px) }
 .hra-card-marks > span {
   flex:none; display:flex; align-items:center; justify-content:center; min-width:var(--mark-size); height:var(--mark-size);

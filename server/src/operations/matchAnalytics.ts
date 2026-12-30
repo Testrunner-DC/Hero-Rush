@@ -18,7 +18,7 @@ export function analyze(facts:MatchFactV2[],catalog:CardDatabase){
     const dates=new Map<string,Set<string>>();
     const waits:number[]=[];
     const totals=new Map<string,number>();
-    const cards=new Map<string,{name:string;no:string;carried:number;placed:number;activated:number;observed:number}>();
+    const cards=new Map<string,{name:string;no:string;carried:number;placed:number;presented:number;observed:number}>();
     const opponents=new Map<string,{name:string;games:number;wins:number;draws:number}>();
     let first=0,second=0,complete=0,turns=0,known=0,dropped=0,tracked=0;
     for(const f of items){
@@ -47,13 +47,18 @@ export function analyze(facts:MatchFactV2[],catalog:CardDatabase){
           if(!no)continue;
           for(const label of ["全部",name]){
             const id=label+":"+no;
-            const row=cards.get(id)??{name:label,no,carried:0,placed:0,activated:0,observed:0};
+            const row=cards.get(id)??{name:label,no,carried:0,placed:0,presented:0,observed:0};
             row.carried++;
-            if(f.observed){
+            if(f.study?.version===1&&!f.study.incomplete&&f.study.revision===f.finalRevision){
+              row.observed++;
+              const counts=f.study.seats[p.seat][no]?.counts;
+              if(counts?.placed)row.placed++;
+              if(counts?.presented)row.presented++;
+            }else if(f.observed){
               row.observed++;
               const actions=f.observed.filter(a=>a.seat===p.seat && effectNumberV2(a.no)===no);
               if(actions.some(a=>a.kind==="placed"))row.placed++;
-              if(actions.some(a=>a.kind==="effect"))row.activated++;
+              if(actions.some(a=>a.kind==="effect"))row.presented++;
             }
             cards.set(id,row);
           }

@@ -140,17 +140,28 @@ export function CardTile({ card, board, definition, selected, selectable, emphas
   );
 }
 
+export function CardPowerButton({ definition, onClick }: { definition?: Card; onClick: () => void }) {
+  const { t } = useLocale();
+  const copy = useCardText();
+  const label = [t("Activate", "发动效果", "ใช้เอฟเฟกต์"), definition && copy(definition).name].filter(Boolean).join(" · ");
+  return (<button type="button" className="hra-power-button" title={label} aria-label={label}
+    aria-haspopup="dialog" onClick={onClick}>
+    <svg viewBox="0 0 32 32" aria-hidden="true">
+      <path d="M8 1H31L27 23 20 31H1L4 8Z" fill="#101831" stroke="#fece46" strokeWidth="1.5"/>
+      <path d="M17 5H25L18 14H24L9 28 13 18H7Z" fill="#ffdb59"/>
+      <path d="M17 5H25L18 14H11Z" fill="#fff0a5"/>
+    </svg>
+  </button>);
+}
+
 export function CardWithAttachments({ card, attachmentIds, attachedById, base = false, ...common }: SharedCardProps & {
   card: VisibleCardV2;
   attachmentIds: readonly string[];
   attachedById: ReadonlyMap<string, VisibleCardV2>;
   base?: boolean;
 }) {
-  const { t } = useLocale();
-  const copy = useCardText();
   const start = common.fieldPower?.(card.instanceId);
   const definition = common.cardByDefinitionId.get(card.definitionId);
-  const label = start && [t("Activate", "发动效果", "ใช้เอฟเฟกต์"), definition && copy(definition).name].filter(Boolean).join(" · ");
   const useShortFace = common.compactBattleCards;
   const width = useShortFace && !base ? 86 : BATTLE_CARD_WIDTH;
   const height = useShortFace ? Math.ceil(width * 759 / 746) : 92;
@@ -160,14 +171,7 @@ export function CardWithAttachments({ card, attachmentIds, attachedById, base = 
       {attachedCards.map((attached, index) => <div key={attached.instanceId} className="absolute left-0 top-0" style={{ transform: `translateX(${(index + 1) * ATTACHMENT_OFFSET}px)`, zIndex: index + 1, "--spread": Math.min(44, 95 / attachedCards.length)*(index+1)+"px" } as React.CSSProperties} data-ready-link={!!common.fieldPower?.(attached.instanceId) || undefined} data-attached-to={card.instanceId}><CardTile card={attached} definition={common.cardByDefinitionId.get(attached.definitionId)} selected={common.selectedCardIds.has(attached.instanceId)} selectable={common.selectableCardIds.has(attached.instanceId)} emphasis={common.cardEmphasis.get(attached.instanceId)} onClick={() => common.onCardClick?.(attached.instanceId)} onFocus={() => common.onCardFocus?.(attached)} useShortFace={useShortFace} exhausted={common.exhaustedCardIds.has(attached.instanceId)} /></div>)}
       {attachedCards.length > 0 && <span className="hra-link-total">+{attachedCards.length}</span>}
       <div className="absolute left-0 top-0 z-40"><CardTile card={card} board={{ small: base || common.narrow, linked: !!attachedCards.length }} definition={definition} selected={common.selectedCardIds.has(card.instanceId)} selectable={common.selectableCardIds.has(card.instanceId)} emphasis={common.cardEmphasis.get(card.instanceId)} onClick={() => common.onCardClick?.(card.instanceId)} onFocus={() => common.onCardFocus?.(card)} useShortFace={useShortFace} exhausted={common.exhaustedCardIds.has(card.instanceId)} />
-        {start && <button type="button" className="hra-power-button" title={label} aria-label={label}
-          aria-haspopup="dialog" onClick={start}>
-          <svg viewBox="0 0 32 32" aria-hidden="true">
-            <path d="M8 1H31L27 23 20 31H1L4 8Z" fill="#101831" stroke="#fece46" strokeWidth="1.5"/>
-            <path d="M17 5H25L18 14H24L9 28 13 18H7Z" fill="#ffdb59"/>
-            <path d="M17 5H25L18 14H11Z" fill="#fff0a5"/>
-          </svg>
-        </button>}
+        {start && <CardPowerButton definition={definition} onClick={start} />}
       </div>
     </div>
   );

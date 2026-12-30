@@ -1,3 +1,6 @@
+import {accessAt} from "./sitePolicy.js";
+import { cardReport } from "../operations/cardAnalytics.js";
+import { InvalidStudy } from "../operations/studyScope.js";
 import {TournamentService} from "../tournament/service.js";
 import {EventError,type Actor,type Intent} from "../tournament/event.js";
 import type { AccessControls } from "./accountControls.js";
@@ -15,6 +18,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   ATOMIC_OPERATION_CATALOG_V2,
   CARD_IMPLEMENTATIONS_V2,
+  CARD_DATA_VERSION_V2,
   ENGINE_VERSION_V2,
   RULESET_VERSION_V2,
   effectRegistrySnapshotV2,
@@ -32,6 +36,7 @@ import { ReceiverAccessPolicyV2 } from "../access/receiverPolicyV2.js";
 import {parseIntent,ShopConflict,type Wardrobe} from "../rewards/shop.js";
 import { RewardConflict,type RewardService } from "../rewards/service.js";
 interface AdminApiOptions {
+  adminAuth?: AdminAuthService;
   rewards?:RewardService;
   onWardrobe?:(owner:string,shop:Wardrobe)=>void;
   controls: AccessControls;
@@ -79,7 +84,7 @@ function allowOrigin(request: IncomingMessage, response: ServerResponse, allowed
 }
 
 export function createAdminRequestHandler(options: AdminApiOptions) {
-  const auth = new AdminAuthService();
+  const auth = options.adminAuth ?? new AdminAuthService();
   const resets = new Map<string,{until:number;n:number}>();
   const issues = options.persistence.issues;
   const feedbackRequests = new Map<string, number>();
@@ -135,7 +140,7 @@ export function createAdminRequestHandler(options: AdminApiOptions) {
       return;
     }
     if (url.pathname === "/api/access" && request.method === "GET") {
-      return json(response,200,{notice:options.controls.notice});
+      return json(response,200,accessAt(options.controls.policy));
     }
     if (request.method === "POST" && ["/api/recovery/issue","/api/recovery/reset"].includes(url.pathname)) {
       const remote = request.socket.remoteAddress ?? "local";
@@ -207,6 +212,7 @@ export function createAdminRequestHandler(options: AdminApiOptions) {
       const identity = await authenticatePlayer(request, options.identityVerifier);
       if (!identity) return json(response, 401, { error: "AUTH_REQUIRED" });
       try {
+        if(url.searchParams.has("broadcasts"))return json(response,200,await options.coordinatorV2.rankings.feed(options.controls.policy.broadcast));
         const period=url.searchParams.get("period");
         if(period)return json(response,200,{...await options.coordinatorV2.rankings.period(period,identity.userId),attributes:options.catalog.attributes});
         const standings = await options.coordinatorV2.rankings.standings();
@@ -346,8 +352,8 @@ export function createAdminRequestHandler(options: AdminApiOptions) {
     const role = session.role;
     const can = (...roles:typeof session.role[]) => role === "owner" || roles.includes(role);
     const path = url.pathname;
-    const gate = path === "/api/admin/overview" ||
-      (path==="/api/admin/analytics" && can("operations")) ||
+    const gate = (role==="owner"&&path==="/api/admin/rewards") || path === "/api/admin/overview" ||
+      ((path==="/api/admin/analytics"||path.startsWith("/api/admin/analytics/")) && can("operations")) ||
       (path==="/api/admin/tournaments" && can("referee")) ||
       (path==="/api/admin/ranked" && can("referee")) ||
       (path === "/api/admin/accounts" && can("support")) ||
@@ -360,6 +366,35 @@ export function createAdminRequestHandler(options: AdminApiOptions) {
     const controls = options.controls;
     if(path==="/api/admin/tournaments"&&request.method==="POST"){
       return tournament(request,response,{staff:true,id:"admin:"+session.username,name:session.username});
+    }
+    const report=path.match(/^\/api\/admin\/analytics\/(global|cards)(?:\/([A-Za-z0-9-]+))?$/);
+    if(report && request.method==="GET"){
+      const controller=new AbortController();
+      response.once("close",()=>controller.abort());
+      try{
+        if(report[1]==="global"&&report[2])throw new InvalidStudy();
+        const data=await cardReport(options.persistence,options.catalog,url.searchParams,report[2]??report[1],role==="owner",controller.signal);
+        if(role==="owner"&&data.detail?.evidence.length)await controls.record(session.username,"查询单卡证据",report[2],data.snapshot.slice(0,16));
+        return json(response,200,data);
+      }catch(e){
+        if(controller.signal.aborted)return;
+        return json(response,e instanceof InvalidStudy?400:503,{error:"请检查筛选范围，导出前请刷新数据"});
+      }
+    }
+    if(path==="/api/admin/rewards"&&request.method==="POST"&&role==="owner"){
+      try{
+        const {user}=await readJson(request);
+        if(typeof user!=="string"||!user||user.length>100)throw Error();
+        await controls.record(session.username,"查询奖励",user,"只读核查");
+        const store=options.persistence.rewards;
+        const wallet=await store.load(user);
+        if(!wallet)return json(response,200,null);
+        if(wallet.schema!==1||wallet.catalog!==CARD_DATA_VERSION_V2)throw Error();
+        const history=(await store.history(user,0)).slice(0,30).map(({slot,id,delta,balance,at})=>({slot,id,delta,balance,at}));
+        return json(response,200,{balance:wallet.balance,earned:wallet.earned,history,
+          inconsistent:history.some((r,i)=>r.balance!==(i?history[i-1].balance-history[i-1].delta:wallet.balance)),
+          tasks:wallet.items.filter(i=>!i.replacedAt&&(i.end===null||i.end>Date.now())).map(({slot,id,current,credited})=>({slot,id,current,credited}))});
+      }catch{return json(response,400,{error:"请检查用户 ID"});}
     }
     if(path==="/api/admin/analytics" && request.method==="GET"){
       try{return json(response,200,await operationSample(options.persistence,options.catalog));}
@@ -379,6 +414,7 @@ export function createAdminRequestHandler(options: AdminApiOptions) {
       }catch{return json(response,409,{error:"请核对排位对局号、原因和处理版本"});}
     }
     if (request.method === "GET" && path === "/api/admin/audit") return json(response,200,await controls.history());
+    if(path==="/api/admin/maintenance" && request.method==="GET")return json(response,200,controls.policy);
     if (path === "/api/admin/accounts" || path === "/api/admin/maintenance") {
       try {
         if (request.method !== "POST") return json(response,405,{error:"只接受 POST"});
@@ -398,9 +434,13 @@ export function createAdminRequestHandler(options: AdminApiOptions) {
       } catch { return json(response,400,{error:"操作失败，请核对账号、原因和最新状态"}); }
     }
     if (request.method === "GET" && url.pathname === "/api/admin/overview") {
-      const registry = effectRegistrySnapshotV2();
+      const summary=url.searchParams.has("summary");
+      const backlog=summary&&can("referee")?await issues.search({status:"open"}).then(rows=>rows.length).catch(()=>null):null;
+      const health=summary&&can("operations")?await options.persistence.inspectOperationalState().catch(()=>null):null;
+      const rules=can("effects")&&!url.searchParams.has("summary");
       json(response, 200, {
-        username: session.username,
+        username: session.username, expiresAt:session.expiresAt,
+        ...(summary?{backlog,health}:{}),
         role, notice:controls.notice, persistent:Boolean(controls.port),
         service: {
           battleV2Enabled: options.battleV2Enabled,
@@ -410,9 +450,9 @@ export function createAdminRequestHandler(options: AdminApiOptions) {
           ...options.coordinatorV2.getStats(),
         },
         effects: {
-          atoms: can("effects") ? ATOMIC_OPERATION_CATALOG_V2 : [],
-          registeredEffects: can("effects") ? registry : [],
-          implementedCards: can("effects") ? CARD_IMPLEMENTATIONS_V2 : [],
+          atoms: rules ? ATOMIC_OPERATION_CATALOG_V2 : [],
+          registeredEffects: rules ? effectRegistrySnapshotV2() : [],
+          implementedCards: rules ? CARD_IMPLEMENTATIONS_V2 : [],
         },
       });
       return;
@@ -428,6 +468,16 @@ export function createAdminRequestHandler(options: AdminApiOptions) {
         telemetry: options.telemetry.snapshot(),
       });
       return;
+    }
+    const ticket=request.method==="POST"&&path.match(/^\/api\/admin\/replays\/([a-f0-9-]+)\/issue$/);
+    if(ticket){
+      if(role!=="owner")return json(response,403,{error:"仅主管理员可从档案新建工单"});
+      try{
+        const body=await readJson(request).catch(()=>{throw new FeedbackError(400);});
+        const doc=await replay.load(ticket[1],{kind:"admin"},"feedback");
+        await issues.recordRead({matchId:ticket[1],role:"admin",viewer:session.username,readAt:new Date().toISOString()});
+        return json(response,200,await submitFeedback(issues,"admin:"+session.username,feedbackContext(doc.fact,doc.events),body,cardNumbers));
+      }catch(error){return respondReplayError(response,error);}
     }
     const edit = request.method === "POST" && url.pathname.match(/^\/api\/admin\/issues\/([a-f0-9-]+)(\/review)?$/);
     if (edit) {

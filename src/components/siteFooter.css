@@ -1,0 +1,24 @@
+.hra-site-footer [data-site-support] span { color:var(--brand); margin-right:5px }
+.hra-site-footer .hra-support header strong { color:white }
+.hra-site-footer .hra-support article > div { display:flex; gap:10px; flex-wrap:wrap; margin:18px 0 }
+.hra-site-footer .hra-support article a {
+  flex:1 1 120px; justify-content:center; gap:8px; min-height:46px; background:var(--gold);
+  color:#101632; text-decoration:none; font-size:16px; font-weight:900; border-radius:4px;
+}
+.hra-support article p:last-child { color:var(--muted); font-size:13px }
+.hra-site-footer {
+  border-top:1px solid var(--line); padding:16px 0 8px;
+  color:var(--muted); font-size:13px; line-height:1.7; overflow-wrap:anywhere;
+}
+.hra-site-footer p { text-wrap:pretty }
+.hra-site-footer strong { color:var(--ink); font-weight:850 }
+.hra-site-footer nav { display:flex; flex-wrap:wrap; gap:0 22px; margin-top:4px }
+.hra-site-footer nav :is(a,button) {
+  display:flex; align-items:center; min-height:40px; font-size:13px; font-weight:750;
+  color:var(--ink); text-decoration:underline; text-decoration-color:var(--line); text-underline-offset:5px;
+}
+.hra-site-footer nav :is(a,button):hover { text-decoration-color:var(--brand) }
+@media(max-width:480px) {
+  .hra-site-footer nav { column-gap:16px }
+  .hra-site-footer nav :is(a,button) { min-height:44px }
+}

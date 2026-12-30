@@ -63,7 +63,7 @@ try {
       Element.prototype.animate=function(...args) {
         const animation=animate.apply(this,args);
         if (this.matches(".hra-cutting > img")) {
-          window.openingCuts.push([Number(this.closest("article").dataset.seat),this.parentElement.dataset.pile]);
+          window.openingCuts.push([Number(this.closest("[data-deck-seat]")?.dataset.deckSeat??this.closest("article").dataset.seat),this.parentElement.dataset.pile]);
           const stack=this.parentElement;
           const lower=stack.getAnimations({subtree:true}).find(clip=>clip.animationName==="hra-split");
           if(lower){
@@ -113,7 +113,7 @@ try {
     }
     await page.goto(origin+"/battle");
     const click = name=>page.getByRole("button",{name,exact:true}).first().click();
-    await click("自由练习");
+    await click("练习");
     if (mode==="choice") assert.equal(await page.locator('[data-opening-order="choice"]').getAttribute("aria-pressed"),"true");
     else await page.locator('[data-opening-order="'+mode+'"]').click();
     await click("开始练习");

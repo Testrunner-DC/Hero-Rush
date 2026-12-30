@@ -1,3 +1,4 @@
+import SiteFooter from "../components/SiteFooter";
 import { Link } from "react-router-dom";
 import { useLocale } from "../i18n/locale";
 import { HeroLineup } from "../design/HeroLineup";
@@ -19,7 +20,7 @@ export default function WelcomePage() {
       hint: t("Explore shared decks and revisit yours.", "浏览分享卡组，管理本地收藏。", "ดูเด็คที่แชร์และจัดการเด็คที่บันทึกไว้"),
       icon: "M3 4h4v16H3zM9 4h4v16H9zM15 6l4-1 3 14-4 1z",
     }, {
-      to: "/help", title: t("How to play", "玩法指南", "วิธีเล่น"),
+      to: "/help", title: t("Tutorial", "教学", "สอนเล่น"),
       hint: t("Learn the basics before your first match.", "了解构筑要求和对战流程。", "เรียนรู้กติกาก่อนเริ่มเกมแรก"),
       icon: "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5Q17 3 12 6Zm0 0v14",
     },
@@ -47,10 +48,7 @@ export default function WelcomePage() {
           <Arrow />
         </Link>)}
       </div>
-      <footer>
-        <span>{t("Fan project · Latest official rules, English preferred for the same edition", "玩家自建项目 · 最新官方规则优先，同版优先英文", "โปรเจกต์แฟนเกม · ยึดกฎล่าสุด หากเป็นรุ่นเดียวกันให้ใช้ภาษาอังกฤษ")}</span>
-        <a href="/THIRD_PARTY_NOTICES.txt">{t("Open-source credits", "开源致谢", "เครดิตโอเพนซอร์ส")}</a>
-      </footer>
+      <SiteFooter />
     </section>
   </div>;
 }

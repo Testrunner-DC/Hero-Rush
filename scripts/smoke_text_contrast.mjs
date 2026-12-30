@@ -1,4 +1,5 @@
 // Render the real controls; sample the pixels behind the text, including gradients.
+import { quickSetting } from "./browser/settings.mjs";
 import assert from "node:assert/strict";
 import {battlePage, openBrowser} from "./battle_browser.mjs";
 import {fixture} from "./browser/boardPosition.mjs";
@@ -78,7 +79,7 @@ try {
   const rush = ".hra-pool .hra-print > button[aria-pressed=false]";
   await page.locator(rush).first().waitFor();
   for (const mode of ["light","dark"]) {
-    if (await page.locator("html").getAttribute("data-theme") !== mode) await page.locator("[data-theme-toggle]").click();
+    if (await page.locator("html").getAttribute("data-theme") !== mode) await quickSetting(page,"[data-theme-toggle]");
     await page.locator("html[data-theme="+mode+"]").waitFor();
     const minimum = await readable(page,[rush,".hra-deck-list > header > b"]);
     console.log("builder",mode,"minimum contrast",minimum.toFixed(2));

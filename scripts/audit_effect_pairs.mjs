@@ -4,6 +4,7 @@ import { createGameV2, effectiveValueV2, effectiveKeywordsV2, printedAbilitiesV2
   executeAuthoritativeCommandV2, validateStateInvariantsV2, ENGINE_VERSION_V2 } from "@hero-rush/game-core";
 
 const { cards } = JSON.parse(readFileSync(new URL("../public/cards.json", import.meta.url)));
+const allBattles = process.argv.includes("--all-battles");
 const pool = [...new Map(cards.filter(c => c.card_type === 1).map(c => [c.card_no, c])).values()];
 if (pool.length < 531) throw Error("Incomplete character catalog");
 const deck = { name: "probe", mainDeck: [...new Map(pool.map(c => [c.name, c.id])).values()].slice(0, 50),
@@ -52,7 +53,7 @@ function checkCard(card) {
 }
 
 // Every ordered pair is probed for characteristics, including zero range and
-// zero power positions before state checks. Sample response passes include
+// zero power positions before state checks. Response passes include
 // attacks invalidated by a distance change or an attack prohibition.
 for (const [i, a] of attackers.entries()) {
   state.cards[attackerId] = a;
@@ -63,7 +64,7 @@ for (const [i, a] of attackers.entries()) {
       tally.pairs++;
       if (left.changed || right.changed) tally.modified++;
       if (!left.range || !left.power || !right.power) { tally.noAttack++; continue; }
-      if (i !== j && (i + 1) % defenders.length !== j && !["BP01-082", "SP01-052", "BP02-034", "BP02-058"].includes(b.cardNo)) continue;
+      if (!allBattles && i !== j && (i + 1) % defenders.length !== j && !["BP01-082", "SP01-052", "BP02-034", "BP02-058"].includes(b.cardNo)) continue;
       const result = executeAuthoritativeCommandV2(state, {
         actor, expectedRevision: state.revision, commandId: "pair-" + i + "-" + j, command: { type: "PASS_PRIORITY" },
       });
@@ -106,4 +107,5 @@ for (const [i, a] of attackers.entries()) {
   }
 }
 if (tally.pairs !== pool.length ** 2 || !tally.modified || !tally.passed) throw Error("Incomplete probe");
-console.log(JSON.stringify({ engine: ENGINE_VERSION_V2, characters: pool.length, ...tally }));
+if (allBattles && tally.passed + tally.invalidated + tally.noAttack !== tally.pairs) throw Error("Missing battle verdict");
+console.log(JSON.stringify({ allBattles, engine: ENGINE_VERSION_V2, characters: pool.length, ...tally }));

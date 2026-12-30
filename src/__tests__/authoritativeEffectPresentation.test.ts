@@ -579,6 +579,25 @@ describe("authoritative effect presentation", () => {
     expect(effectSelectionAnswer(view, toggleEffectSelection(view, changed, "c"))?.cardIds).toEqual(["b", "c"]);
   });
 
+  it("requires a slot only when the selected reveal can place a character", () => {
+    const view = {
+      pendingDecision: { ...decision, min: 1, max: 2, choices: ["same", "other", "zone:rear"] },
+      decisionCards: [
+        { ...card, instanceId: "same", placementOptions: [["same", "zone:rear"]] },
+        { ...card, instanceId: "other", placementOptions: [["other"]] },
+      ],
+    };
+    const selected = new Set(["same"]);
+    expect(effectSelectionReady(view, selected)).toBe(false);
+    expect(effectSelectionReady(view, new Set(["zone:rear"]))).toBe(false);
+    expect(effectDestinations(view, selected)).toEqual(["rear"]);
+    const placed = toggleEffectSelection(view, selected, "zone:rear");
+    expect(effectSelectionReady(view, placed)).toBe(true);
+    const changed = toggleEffectSelection(view, placed, "other");
+    expect(effectDestinations(view, changed)).toEqual([]);
+    expect(effectSelectionAnswer(view, changed)?.cardIds).toEqual(["other"]);
+  });
+
   it("only offers the post-payment slot with the matching follow-up when applicable", () => {
     const view = {
       pendingDecision: { ...decision, min: 2, max: 3, choices: ["cost", "other", "target", "zone:rear", "zone:vanguard"] },

@@ -28,6 +28,38 @@ export function isOwnActivation(event: unknown, viewer: number): event is Presen
     (e.activation === "action" || e.activation === "response" || e.confirmed === true);
 }
 
+function currentTrigger(view: BattleViewV2) {
+  const d = view.pendingDecision;
+  if (d?.actor !== view.viewer) return;
+  if (d.kind === "OPTIONAL_EFFECT") return d.continuation.effect;
+  if (d.kind === "EFFECT_TARGETS" && d.continuation.kind === "RESUME_TRIGGER_EFFECT_TARGETS") {
+    return d.continuation.effect;
+  }
+}
+
+export function selectionOnly(view: BattleViewV2) {
+  return view.pendingDecision?.kind === "EFFECT_TARGETS" && currentTrigger(view)?.selectionOnly === true;
+}
+
+// A first, automatic step can open an interactive continuation in the same
+// batch. Match only its latest exact source and effect, never a sibling trigger.
+export function presentationEvents(events: readonly unknown[], view: BattleViewV2, watching: boolean) {
+  if (watching) return events;
+  const step = currentTrigger(view);
+  let preceding = -1;
+  if (step?.precedingEffectId && step.sourceCardId) {
+    for (let i = events.length - 1; i >= 0; i--) {
+      const e = events[i] as GameEventV2 | undefined;
+      if (e?.type === "EFFECT_PRESENTED" && e.actor === view.viewer &&
+          e.sourceCardId === step.sourceCardId && e.effectId === step.precedingEffectId) {
+        preceding = i;
+        break;
+      }
+    }
+  }
+  return events.filter((event, i) => i !== preceding && !isOwnActivation(event, view.viewer));
+}
+
 // The receiver may strip sourceCardId and internal queue markers. Never infer
 // future triggers or replay operations from EFFECT_QUEUED or surrounding text.
 export function effectBeats(events: readonly unknown[]) {

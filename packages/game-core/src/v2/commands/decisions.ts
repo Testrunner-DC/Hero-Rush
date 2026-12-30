@@ -1,3 +1,4 @@
+import { signalCardV2 } from "../cardSignals";
 import { applyValueOrderV2 } from "../effects/valueOrder";
 import type { BattleBaseLocationV2, CommandEnvelopeV2, CommandResultV2, GameEventV2, GameStateV2, PlayerStateV2 } from "../model";
 import { availableSummonDestinationsV2, paymentLevelV2 } from "../summonRules";
@@ -213,12 +214,12 @@ export function executeDecisionCommandV2(
       ? prepareTriggerResolutionV2(resumed, effect.deferredTriggers, effects)
       : prepareEffectResolutionV2(resumed, effects);
     if (prepared.limitExceeded) return rejectTriggerLoopV2(state);
-    return successV2(prepared.state, [{
+    return successV2(prepared.state, [signalCardV2({
       type: "OPTIONAL_EFFECT_CHOSEN",
       actor: envelope.actor,
       effectInstanceId: effect.id,
       resolved: resolve,
-    }, ...prepared.events]);
+    }, { effect, result: resolve ? "accept" : "skip" }), ...prepared.events]);
   }
   return rejectV2(state, "INVALID_FLOW", "当前决策不能由通用回答命令处理");
 }

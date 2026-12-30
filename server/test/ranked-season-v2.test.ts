@@ -1,3 +1,4 @@
+import {defaults} from "../src/admin/sitePolicy.js";
 import { describe, expect, it } from "vitest";
 import { readFile } from "node:fs/promises";
 import { RankedSeasonV2, seasonBounds, Standings } from "../src/matchmaking/RankedSeasonV2.js";
@@ -30,7 +31,7 @@ describe("monthly ranked standings", () => {
       observed:undefined,waitMs:undefined,disconnected:undefined};
     const [group]=analyze([base,older,base],db);
     expect(group).toMatchObject({games:2,waitSeats:2,waitMs:300,first:2,second:0,participants:2,returning:2,tracked:1,dropped:1,known:4});
-    expect(group.cards[0]).toMatchObject({carried:4,observed:2,placed:1,activated:1,total:4});
+    expect(group.cards[0]).toMatchObject({carried:4,observed:2,placed:1,presented:1,total:4});
     expect(JSON.stringify(group)).not.toContain("private-name");
     expect(JSON.stringify(group)).not.toContain("deckSnapshot");
     store.facts.set(base.matchId,base);store.facts.set(older.matchId,older);
@@ -194,4 +195,24 @@ describe("monthly ranked standings", () => {
     restored.record(compact);
     expect(restored.board("a")).toEqual(original.board("a"));
   });
+});
+
+it("broadcasts only valid ranked streaks, streak breakers and promotions; replays decisions",async()=>{
+  const store=new InMemoryMatchStoreV2();
+  const service=new RankedSeasonV2(store,new Map());
+  for(let n=1;n<=8;n++){
+    const row=fact(n,n===7?{mode:"casual"}:n===8?{winnerSeat:1}:{});
+    store.facts.set(row.matchId,row);
+  }
+  const news=await service.feed(defaults);
+  expect(news.items.map(x=>[x.kind,x.count])).toEqual([["breaker",6],["streak",6],["streak",5]]);
+  expect(news.items[0]).toMatchObject({name:"B",opponent:"A"});
+  expect(JSON.stringify(news)).not.toMatch(/userId|matchId/);
+  await review(store,"judge",true,{matchId:"000006",action:"void",version:0,reason:"test"});
+  service.invalidate();
+  expect((await service.feed(defaults)).items[0].count).toBe(5);
+  expect((await service.feed({...defaults,enabled:false})).items).toEqual([]);
+  expect((await service.feed({...defaults,tier:4})).items).toEqual([]);
+  for(let n=9;n<89;n++)service.finished(fact(n));
+  expect((await service.feed({...defaults,tier:4})).items).toHaveLength(5);
 });

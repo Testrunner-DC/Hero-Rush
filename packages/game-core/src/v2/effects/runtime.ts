@@ -1,3 +1,4 @@
+import { signalCardV2 } from "../cardSignals";
 import { applyAtomicOperationsV2, expireTurnEffectsV2 } from "./atomicOps";
 import { getEffectForCardInstanceV2, triggerLookupV2 } from "./registry";
 import { otherPlayerV2 } from "../invariants";
@@ -66,8 +67,8 @@ export function resolveEffectQueueV2(
         definitionId: sourceCard.definitionId,
         effectId: effect.effectId,
         effectLabel: definition?.label ?? effect.effectId,
-        // Optional triggers reach presentation only after their owner accepted.
-        ...(definition?.optional || definition?.continuation ? { confirmed: true as const } : {}),
+        // An accepted trigger or later part of the same clause needs no second owner presentation.
+        ...(definition?.optional || definition?.continuation || definition?.follows ? { confirmed: true as const } : {}),
         activation: effect.trigger === "manual"
           ? definition?.activation === "response" ? "response" : "action"
           : "trigger",
@@ -89,8 +90,14 @@ export function resolveEffectQueueV2(
       } };
       break;
     }
+    const steps = applied.trace.filter(step => step.kind !== "MARK_EFFECT_USED");
+    const result = resume || !steps.length ? "unknown"
+      : steps.every(step => step.succeeded && !step.partial) && applied.trace.length === effect.operations.length ? "complete"
+      : steps.some(step => step.succeeded || step.partial) ? "partial" : "failed";
+    const quantity = applied.events.reduce((n, e) =>
+      e.type === "CARDS_PLACED_IN_BASE" && e.face === "down" ? n + e.cardIds.length : n, 0);
     resume = undefined;
-    events.push({ type: "EFFECT_RESOLVED", effectInstanceId: effect.id });
+    events.push(signalCardV2({ type: "EFFECT_RESOLVED", effectInstanceId: effect.id }, { effect, result, quantity }));
     state = {
       ...state,
       effects: {
@@ -344,8 +351,8 @@ function resolveOneTrigger(
   // Keep the choice on this instance through other players' ordering and pauses.
   // Resolve it in sequence so any deferred triggers retain their timing.
   if (queuedEffect.declinedAtOrder && queuedEffect.optional) {
-    return { state, events: [{ type: "OPTIONAL_EFFECT_CHOSEN", actor: queuedEffect.controller,
-      effectInstanceId: queuedEffect.id, resolved: false }] };
+    return { state, events: [signalCardV2({ type: "OPTIONAL_EFFECT_CHOSEN", actor: queuedEffect.controller,
+      effectInstanceId: queuedEffect.id, resolved: false }, { effect: queuedEffect, result: "skip" })] };
   }
   let effect = queuedEffect;
   const definition = getEffectForCardInstanceV2(state, queuedEffect.sourceCardId, queuedEffect.effectId);

@@ -1,3 +1,8 @@
+import TutorialDuel from "../components/TutorialDuel";
+import TutorialCard from "../components/TutorialCard";
+import { tutorialUrl } from "../battle-v2/tutorialLaunch";
+import TutorialRange from "../components/TutorialRange";
+import TutorialLessons from "../components/TutorialLessons";
 import CoverArt from "../components/CoverArt";
 import "../design/guide.css";
 import "../design/workspace.css";
@@ -32,10 +37,10 @@ export default function HelpPage() {
       ),
     },
     {
-      title: t("Practice", "自由练习", "ฝึกเล่น"),
+      title: t("Practice", "练习", "ฝึกเล่น"),
       body: t(
         "Enable the guide in Practice or GM to see who plays next and which cards to try. Play both sides or choose Easy, Standard or Advanced. Advanced plans its opening hand, calls and responses using only the cards it can see. Pause and step through its moves. Take over in GM to reveal both hands and finish manually. Undo up to 16 moves. Save up to three positions in GM to try different lines. A new move or a restore clears redo. Replay the same opening or shuffle again. Both options clear all positions. Practice games stay out of match history.",
-        "在自由练习或 GM 面板开启新手引导，可查看当前操作方和可选卡牌。可以操作双方，也可选入门、标准或进阶陪练。进阶陪练会根据可见信息规划起手、号召和应对。陪练行动时能暂停或单步推进，在 GM 面板接管后可查看双方手牌并手动完成本局。支持撤销或重做最近 16 步。在 GM 面板最多保存三个局面，就能回到同一步尝试不同打法。改走其他路线或读档会清空重做记录。你可以重试同一开局或随机重开，两者都会清除存点。练习不计入战绩。",
+        "在练习或 GM 面板开启新手引导，可查看当前操作方和可选卡牌。可以操作双方，也可选入门、标准或进阶陪练。进阶陪练会根据可见信息规划起手、号召和应对。陪练行动时能暂停或单步推进，在 GM 面板接管后可查看双方手牌并手动完成本局。支持撤销或重做最近 16 步。在 GM 面板最多保存三个局面，就能回到同一步尝试不同打法。改走其他路线或读档会清空重做记录。你可以重试同一开局或随机重开，两者都会清除存点。练习不计入战绩。",
         "เปิดคำแนะนำในโหมดฝึกหรือแผง GM เพื่อดูฝ่ายที่เล่นและการ์ดที่เลือกได้ เล่นเองทั้งสองฝ่ายหรือเลือกบอตระดับง่าย มาตรฐาน หรือขั้นสูง บอตขั้นสูงวางแผนมือเริ่มต้น การเรียก และการตอบโต้จากข้อมูลที่มองเห็นเท่านั้น หยุดบอตและเดินทีละขั้นได้ เลือกเล่นแทนในแผง GM เพื่อเปิดมือและเล่นเองจนจบเกม ย้อนกลับหรือทำซ้ำได้สูงสุด 16 ขั้น บันทึกได้สามจุดในแผง GM เพื่อทดลองวิธีเล่นอื่น การเดินใหม่หรือโหลดจุดบันทึกจะล้างรายการทำซ้ำ เลือกเล่นซ้ำด้วยมือเดิมหรือสับไพ่ใหม่ได้ ทั้งสองแบบจะล้างจุดบันทึก เกมฝึกไม่บันทึกในประวัติ",
       ),
     },
@@ -46,40 +51,40 @@ export default function HelpPage() {
     ["≤ 3", t("Copies per full name", "每个完整卡名的张数", "จำนวนใบต่อชื่อเต็ม")],
     ["9", t("Rush cards added for play", "开局自动配备的冲击卡", "การ์ดรัชที่ระบบเพิ่มให้ตอนเล่น")],
   ];
-  const linkClass = "inline-flex items-center gap-1 rounded text-sm font-semibold text-red-700 hover:underline focus-visible:outline-red-600";
+  const linkClass = "text-sm font-bold underline";
 
   return (
-    <div className="h-full overflow-y-auto bg-slate-50 text-slate-900 scrollbar-thin">
-      <div className="mx-auto max-w-4xl space-y-6 px-4 py-7 sm:px-8 sm:py-10">
+    <div className="hra-teaching h-full overflow-y-auto scrollbar-thin">
+      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-8">
         <header className="hra-guide-head space-y-3">
           <div className="hra-guide-art" aria-hidden="true">
             <div><CoverArt cardId="BP01-072-MR" alt="" /></div>
             <div><CoverArt cardId="BP01-039-MR" alt="" /></div>
           </div>
-          <h1 className="text-3xl font-black tracking-tight">{t("Your first match", "开始第一局", "เริ่มเกมแรก")}</h1>
-          <p className="max-w-2xl text-sm leading-6 text-slate-600">
-            {t(
-              "Sign in and choose a mode. Click the deck cover to select one of your decks. Both players must ready up in a friend room.",
-              "登录后选择模式，点卡组封面从「我的卡组」里选一副。好友房双方都准备后开局。",
-              "ลงชื่อเข้าใช้ เลือกโหมดแล้วแตะปกเพื่อเลือกเด็คของฉัน ห้องเพื่อนเริ่มเมื่อทั้งคู่พร้อม",
-            )}
-          </p>
-          <Link to="/battle" className="inline-flex items-center gap-3 rounded-lg bg-red-700 px-5 py-3 text-sm font-bold text-white hover:bg-red-800">
-            {t("Open lobby", "进入对战大厅", "เปิดล็อบบี้")} <span aria-hidden="true">→</span>
-          </Link>
+          <h1>{t("Tutorial", "教学", "สอนเล่น")}</h1>
+          <p>{t("Attack empty positions to score. Fill your timeline with nine Rush cards to win. Try a guided match against a beginner bot.", "攻击空位，抢占时间线。先放满 9 张冲击卡就能获胜。跟着引导和入门陪练打一局。", "โจมตีช่องว่างเพื่อเพิ่มการ์ดรัชในไทม์ไลน์ ครบ 9 ใบก่อนก็ชนะ ลองเล่นกับบอตเริ่มต้นพร้อมคำแนะนำ")}</p>
+          <div className="hra-lesson-actions">
+            <Link to={tutorialUrl("guided")} className="hra-start-lesson">{t("Guided match","整局教学","ฝึกเต็มเกม")} →</Link>
+            <a href="https://www.bilibili.com/video/BV1dq7Q6SEmo/" target="_blank" rel="noopener noreferrer">
+              ▷ {t("Video · 中文","官方视频","วิดีโอ · 中文")} 07:43 ↗
+            </a>
+          </div>
         </header>
-
-        <ul className="grid gap-3 md:grid-cols-3">
-          {modes.map(({ title, body }) => (
-            <li key={title} className="rounded-xl border border-slate-200 bg-white p-5">
-              <h2 className="font-bold">{title}</h2>
-              <p className="mt-2 text-sm leading-6 text-slate-600">{body}</p>
-            </li>
-          ))}
-        </ul>
-
-        <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
-          <h2 className="text-lg font-bold">{t("Build your own deck", "组建自己的卡组", "จัดเด็คของคุณเอง")}</h2>
+        <div className="hra-reference">
+          <Link to="/rules">{t("Rulings & errata", "裁定与勘误", "คำตัดสินและคำแก้ไข")} →</Link>
+          <Link to="/search">{t("Card archive","查卡","การ์ด")} →</Link>
+        </div>
+        <TutorialLessons/>
+        <section className="hra-guide-basics">
+          <h2>{t("Read the card and the board","看懂卡面与战场","อ่านการ์ดและสนาม")}</h2>
+          <TutorialCard/>
+          <TutorialRange/>
+          <TutorialDuel/>
+        </section>
+        <h2>{t("More help", "更多帮助", "ข้อมูลเพิ่มเติม")}</h2>
+        {modes.map(({title,body}) => <details key={title}><summary>{title}</summary><p>{body}</p></details>)}
+        <details>
+          <summary>{t("Build your own deck", "组建自己的卡组", "จัดเด็คของคุณเอง")}</summary>
           <dl className="my-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
             {limits.map(([value, label]) => (
               <div key={label} className="flex flex-col-reverse justify-end border-l-2 border-red-200 pl-3">
@@ -106,9 +111,9 @@ export default function HelpPage() {
             <Link to="/search" className={linkClass}>{t("Find cards", "查找卡牌", "ค้นหาการ์ด")} →</Link>
             <Link to="/plaza" className={linkClass}>{t("Browse decks", "浏览卡组", "ดูเด็ค")} →</Link>
           </nav>
-        </section>
+        </details>
 
-        <section className="pb-6">
+        <section className="py-6">
           <h2 className="text-lg font-bold">{t("Card text and rulings", "卡效与规则判定", "ข้อความการ์ดและการตัดสิน")}</h2>
           <p className="mt-2 text-sm leading-6 text-slate-600">
             {t(

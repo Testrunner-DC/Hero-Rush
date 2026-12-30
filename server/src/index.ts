@@ -29,6 +29,7 @@ import { ReceiverAccessPolicyV2 } from "./access/receiverPolicyV2.js";
 export interface GameServerOptions {
   trialArt?:readonly string[];
   previewCredit?:boolean;
+  previewAdmin?: import("./admin/adminAuth.js").AdminAuthService;
   rewardEligible?: (userId:string)=>boolean;
   accountPort?: AccountPort;
   port?: number;
@@ -83,7 +84,12 @@ export async function createGameServer(options: GameServerOptions = {}) {
     disconnectGraceMs: options.disconnectGraceMs,
     onOperationalEvent: (level, event, context) => {
       telemetry.event(level, event, context);
+      if(event==="match.study_completed"&&typeof context?.bytes==="number"){
+        telemetry.observe("study.bytes",context.bytes);
+        if(context.complete===false)telemetry.increment("study.incomplete");
+      }
       if (event === "match.command_completed") {
+        if(typeof context?.collectionMs==="number")telemetry.observe("study.duration_ms",context.collectionMs);
         if (typeof context?.durationMs === "number") telemetry.observe("commands.duration_ms", context.durationMs);
         telemetry.increment(context?.accepted === true ? "commands.accepted" : "commands.rejected");
       }
@@ -95,7 +101,11 @@ export async function createGameServer(options: GameServerOptions = {}) {
     : { restored: 0, quarantined: 0 };
   if(recoverySummary.restored){
     for(const d of await storeV2.tournaments.list())for(const t of d.tables){
-      if(t.paused&&t.match)await coordinatorV2.getMatch(t.match)?.judge(true,async()=>{});
+      const room=t.match && coordinatorV2.getMatch(t.match);
+      if(room){
+        room.eventId=d.id;
+        if(t.paused)await room.judge(true,async()=>{});
+      }
     }
   }
   if (recoverySummary.restored > 0 || recoverySummary.quarantined > 0) {
@@ -127,12 +137,15 @@ export async function createGameServer(options: GameServerOptions = {}) {
         if (player.userId === id) player.ws.close(1008,"账号状态已变更，请重新登录");
       } else if (player.helloComplete && !player.matchId && !player.observedMatchId) {
         coordinatorV2.handleMessage(player,{type:"QUEUE_LEAVE_V2",protocolVersion:PROTOCOL_VERSION_V2,requestId:"maintenance"});
-        sendV2(player.ws,{type:"ERROR_V2",protocolVersion:PROTOCOL_VERSION_V2,code:"MAINTENANCE",message:controls.notice});
+        if(!coordinatorV2.ownsSandbox(player)&&!reviews.owns(player))
+          sendV2(player.ws,{type:"ERROR_V2",protocolVersion:PROTOCOL_VERSION_V2,code:"MAINTENANCE",message:controls.notice});
       }
     }
   };
 
   const { handle: adminHandler, reviews } = createAdminRequestHandler({
+    adminAuth: host==="127.0.0.1" && process.env.NODE_ENV!=="production" && storeV2 instanceof InMemoryMatchStoreV2
+      ? options.previewAdmin : undefined,
     rewards,
     onWardrobe:(owner,shop)=>{
       for(const player of clients)if(player.userId===owner){
@@ -312,13 +325,13 @@ export async function createGameServer(options: GameServerOptions = {}) {
           }
           return;
         }
-        if (controls.notice && (message.type === "QUEUE_JOIN_V2" || message.type.startsWith("PRIVATE_ROOM_")
+        if (controls.notice && (message.type === "SANDBOX_CREATE_V2" || message.type === "QUEUE_JOIN_V2" || message.type.startsWith("PRIVATE_ROOM_")
             || (message.type === "REMATCH_V2" && message.action === "ready"))) {
           sendV2(ws,{type:"ERROR_V2",protocolVersion:PROTOCOL_VERSION_V2,code:"MAINTENANCE",message:controls.notice,
             requestId:"requestId" in message ? message.requestId : undefined});
           return;
         }
-        coordinatorV2.handleMessage(session, message);
+        coordinatorV2.handleMessage(session, message, ()=>controls.notice);
         return;
     });
 
@@ -363,6 +376,7 @@ export async function createGameServer(options: GameServerOptions = {}) {
     port: actualPort,
     async close(): Promise<void> {
       clearInterval(heartbeatTimer);
+      controls.dispose();
       await coordinatorV2.prepareForShutdown();
       for (const ws of wss.clients) ws.terminate();
       await new Promise<void>((resolveClose) => wss.close(() => resolveClose()));

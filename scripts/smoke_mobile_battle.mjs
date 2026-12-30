@@ -12,7 +12,7 @@ const [playwrightPath = process.env.PLAYWRIGHT_PATH, chrome = process.env.CHROME
 const portrait = { width: 320, height: 568 };
 const landscape = { width: 667, height: 350 };
 const locales = [
-  ["zh-CN", "自由练习", "开始练习", "查看卡牌", "最小化", "恢复起始手牌调度", "不调度", "基地部署", "返回大厅"],
+  ["zh-CN", "练习", "开始练习", "查看卡牌", "最小化", "恢复起始手牌调度", "不调度", "基地部署", "返回大厅"],
   ["en-US", "Practice", "Start practice", "Card details", "Minimize", "Resume mulligan", "Keep hand", "Deploy", "Lobby"],
   ["th-TH", "ฝึกเล่น", "เริ่มฝึก", "ดูการ์ด", "ย่อ", "กลับไปเปลี่ยนมือ", "เก็บมือเดิม", "วางฐาน", "กลับห้องต่อสู้"],
 ];
@@ -34,6 +34,7 @@ async function center(locator, minimumSize = 0) {
 }
 
 async function swipeHand(page, hand) {
+  const before=await hand.evaluate(row=>row.scrollLeft);
   const { x, y, width, height } = await hand.boundingBox();
   const client = await page.context().newCDPSession(page);
   try {
@@ -49,10 +50,10 @@ async function swipeHand(page, hand) {
   } finally {
     await client.detach();
   }
-  await page.waitForFunction(selector => {
-    const row = document.querySelector(selector);
-    return row && row.scrollLeft > 0 && row.scrollWidth - row.scrollLeft - row.clientWidth < 2;
-  }, ui("touch-hand") + ':has([aria-disabled="false"])');
+  await page.waitForTimeout(650);
+  const [left,remaining]=await hand.evaluate(row=>[row.scrollLeft,row.scrollWidth-row.scrollLeft-row.clientWidth]);
+  if(left<=before)throw Error("Touch scroll stalled at "+left+"; remaining "+remaining);
+  if(remaining>2)await swipeHand(page,hand);
 }
 
 let stage = "检查本地 5177 对战预览";
@@ -68,6 +69,8 @@ async function checkMobile(browser, [locale, practice, start, details, minimize,
     await fixture.connect(context);
     await context.routeWebSocket(url => url.origin !== fixture.origin && url.origin !== "ws://127.0.0.1:5177", ws => ws.close());
     const page = await context.newPage();
+    await page.addLocatorHandler(page.locator("dialog.hra-login-award[open]"),notice=>notice.locator("button").first().click());
+    await page.addInitScript(()=>sessionStorage.setItem("hra:preview-user","rival"));
     const compact = locale !== "en-US";
     await page.addInitScript(value => localStorage.setItem("hero-rush:battle-compact-cards", String(value)), compact);
     // Hold a real acknowledgement while tapping twice, without changing its payload.
@@ -101,7 +104,7 @@ async function checkMobile(browser, [locale, practice, start, details, minimize,
         route.send(data);
       });
     });
-    step("启动自由练习");
+    step("启动练习");
     await page.goto(origin + "/battle", { waitUntil: "domcontentloaded" });
     await button(page, practice).tap();
     const guideLabel = locale === "zh-CN" ? "开启新手操作引导" : locale === "en-US" ? "Guide me through each move" : "แนะนำการเล่นทีละขั้น";
@@ -191,10 +194,10 @@ async function checkMobile(browser, [locale, practice, start, details, minimize,
     const hand = page.locator(ui("touch-hand")).filter({ has: page.locator('[data-card-id][aria-disabled="false"]') });
     await hand.waitFor();
     const cards = hand.locator("[data-card-id]");
-    if (await cards.locator(".hr-compact-card").count() !== (compact ? await cards.count() : 0)) throw new Error("Hand face mode");
+    if (await cards.locator(".hr-compact-card").count() !== await cards.count()) throw new Error("Hand face mode");
     await center(cards.first());
     const last = cards.last();
-    if (!await last.evaluate(el => el.getBoundingClientRect().left >= el.closest("section").getBoundingClientRect().right)) throw new Error();
+    if (!await last.evaluate(el => el.getBoundingClientRect().right > el.closest("section").getBoundingClientRect().right)) throw new Error();
     await swipeHand(page, hand);
     step("末张手牌触控");
     const target = await center(last);
@@ -218,7 +221,7 @@ async function checkMobile(browser, [locale, practice, start, details, minimize,
     await page.touchscreen.tap(point.x, point.y);
     await controls.locator('[data-counter="deploy"][aria-label$="0/1"]').waitFor();
     await page.locator(ui("known-base-resource")).waitFor();
-    if (await page.locator(ui("known-base-resource") + " .hr-compact-card").count() !== Number(compact)) throw new Error("Base face mode");
+    if (await page.locator(ui("known-base-resource") + " .hr-compact-card").count() !== 1) throw new Error("Base face mode");
     step("练习撤销并重做基地部署");
     const [undo, redo] = locale === "zh-CN" ? ["撤销", "重做"] : locale === "en-US" ? ["Undo", "Redo"] : ["ย้อนกลับ", "ทำซ้ำ"];
     await button(page, undo).tap();

@@ -31,7 +31,8 @@ export default function OutfitShop({view,db,send,disabled,ownedOnly,deck,initial
  const picked=deck?s.decks["deck:"+deck]??{}:s.equipped;
  const types={art:t("Alternate art","异画","ภาพพิเศษ"),avatar:t("Avatars","头像","อวตาร"),pair:t("Card backs","卡背","หลังการ์ด")};
  const titles=outfitNames(t);
- const tiers:Record<string,string>={rushLow:t("Low rarity","低罕","ทั่วไป"),rushHigh:t("High rarity","高罕","หายาก"),MR:"MR",SEC:"SEC",standard:t("Standard","普通","ทั่วไป"),premium:t("Mythic","秘稀","ระดับตำนาน"),exclusive:t("Special","特稀","พิเศษ")};
+ const rushTitle=t("Rush","冲击卡","การ์ดรัช");
+ const tiers:Record<string,string>={MR:"MR",SEC:"SEC",standard:t("Standard","普通","ทั่วไป"),premium:t("Mythic","秘稀","ระดับตำนาน"),exclusive:t("Special","特稀","พิเศษ")};
  const slots:Record<string,string>={main:t("Main","主卡背","เด็คหลัก"),rush:t("Rush","冲击卡背","เด็ครัช"),pair:t("Both","整套","ทั้งคู่")};
  const equip=(slot:string,id:string)=>{
    send({action:"equip",version:view.version,id,slot,deck});
@@ -43,7 +44,7 @@ export default function OutfitShop({view,db,send,disabled,ownedOnly,deck,initial
    const title=source?label(source).name.split("」").pop()!:p.names?t(p.names.en,p.names.zh,p.names.th):titles[p.id]??p.id;
    const slot=p.kind==="art"?"art:"+p.numbers[0]:p.kind;
    const owned=s.owned.includes(p.id);
-   return {p,card,title:card?.card_type===2?t("Rush","冲击卡","การ์ดรัช")+" "+card.card_no:card?label(card).name:title,slot,owned};
+   return {p,card,title:card?.card_type===2?rushTitle+" "+card.card_no:card?label(card).name:title,slot,owned};
  });
  type Item=typeof products[number];
  const direct=products.filter(({p})=>s.offers?.includes(p.id));
@@ -60,7 +61,7 @@ export default function OutfitShop({view,db,send,disabled,ownedOnly,deck,initial
  };
  const got=receipt?.rewards.flatMap(id=>products.filter(item=>item.p.id===id))??[];
  const hours=Math.max(0,Math.ceil((view.nextWeek-now)/3600000));
- const tier=(p:Product)=>p.tier?tiers[p.tier]:"";
+ const edition=({p,card}:Item)=>card?.card_type===2?card.card_no:p.tier?tiers[p.tier]:"";
  const packFace=(p:Pack)=><span className="rq-stage rq-mystery" data-box={p.kind}>
    <img src={wrapper(p.id)} alt=""/>
  </span>;
@@ -147,10 +148,10 @@ export default function OutfitShop({view,db,send,disabled,ownedOnly,deck,initial
        return <button key={p.id} data-product={p.id} data-active={!!active&&kind!=="art"} data-short={!owned&&view.balance<p.price}
          className="rq-open" onClick={()=>show(p.id)} aria-label={title+" · "+price}>
          {picture(item)}
-         {p.tier&&<span className="rq-edition" data-tier={p.tier}>{p.kind==="art"?p.set+" · ":""}{tier(p)}</span>}
+         {p.tier&&<span className="rq-edition" data-tier={p.tier}>{item.card?.card_type===1?p.set+" · ":""}{edition(item)}</span>}
          {!ownedOnly&&backs&&<span className="rq-edition">{t("Direct redemption","指定直兑","แลกโดยตรง")}</span>}
          <span className="rq-ticket">{owned?(active&&<Mark name="check"/>):<Coin/>}{price}</span>
-         <span className="rq-item-label">{title}{item.card&&<small>{p.id}</small>}</span>
+         <span className="rq-item-label">{title}{item.card?.card_type===1&&<small>{p.id}</small>}</span>
        </button>;
      })}
      {cards}
@@ -223,15 +224,15 @@ export default function OutfitShop({view,db,send,disabled,ownedOnly,deck,initial
     </footer>
   </RewardDialog>}
   {receipt&&got.length>0&&<PackOpening key={receipt.order} id={receipt.id} title={titles[receipt.id]} close={()=>setReceipt(undefined)}
-    items={got.map(item=>({id:item.p.id,tier:item.p.tier,label:tier(item.p),name:item.title,face:picture(item,true)}))}>
+    items={got.map(item=>({id:item.p.id,tier:item.p.tier,label:edition(item),name:item.card?.card_type===2?rushTitle:item.title,face:picture(item,true)}))}>
       {got[0].p.kind!=="art"?<button className="rq-primary" disabled={disabled} onClick={()=>{equip(got[0].p.kind,got[0].p.id);setReceipt(undefined);}}>{t("Equip","立即装备","สวมใส่")}</button>:
        <Link className="rq-build" to="/builder" state={{rush:receipt.id==="rush-pack"}}>{t("Choose in deck builder","前往组卡器选图","เลือกในตัวจัดเด็ค")}</Link>}
   </PackOpening>}
   {current&&<RewardDialog title={current.owned?t("Preview","外观预览","ดูตัวอย่าง"):t("Redeem","兑换外观","แลกของรางวัล")} close={()=>show(undefined)}>
     {picture(current,true)}
     <div className="rq-copy">
-     <h3>{current.title} {tier(current.p)}</h3>
-     {current.card&&<p>{current.p.id} · {t("Applies to","适用编号","ใช้กับ")} {current.p.numbers.join(" / ")}</p>}
+     <h3>{current.title}{current.card?.card_type!==2&&" "+edition(current)}</h3>
+     {current.card?.card_type===1&&<p>{current.p.id} · {t("Applies to","适用编号","ใช้กับ")} {current.p.numbers.join(" / ")}</p>}
      {current.card?.card_type===2?<p>{t("Select this Rush print in the deck builder to use all 9 copies.","在组卡器的「冲击卡」栏选择此异画，整组 9 张一起使用。","เลือกการ์ดรัชนี้ในตัวจัดเด็คเพื่อใช้ทั้ง 9 ใบ")}</p>:current.p.kind==="art"?<p>{t("Choose this art in the deck builder. Each deck saves its own selection.","在组卡器的「当前构筑」中选择异画，随卡组保存。","เลือกภาพในตัวจัดเด็ค บันทึกแยกตามเด็ค")}</p>:current.owned&&<p>{deck?deck+" · ":""}{t("Changes apply next game","换装从下一局生效","มีผลเกมถัดไป")}</p>}
      {!current.owned&&<>
        <div className="rq-line"><span>{t("Cost","消耗积分","ราคา")}</span><span className="rq-value"><Coin/>{current.p.price}</span></div>

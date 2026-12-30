@@ -158,7 +158,7 @@ const definitions: EffectDefinitionV2[] = [
     buildOperations: (s, a, source) => [{ kind: "REVEAL", cardIds: s.players[a].deck.slice(0, 3), sourceCardId: source }],
   },
   {
-    cardNo: "SD05-005", effectId: "einherjar-rebirth-place", label: "英灵重生·选择", sourceZones: field,
+    cardNo: "SD05-005", effectId: "einherjar-rebirth-place", follows: "einherjar-rebirth", label: "英灵重生·选择", sourceZones: field,
     trigger: "CARDS_REVEALED", continuation: true, ruleRefs: ["301.12", "301.15", "304.1"],
     contract: { cost: "none", target: "revealed-orange-level-three-human-or-asgard", resolution: "place-then-discard-rest", duration: "instant" },
     eventFilter: (s, a, source, c) => eventOf(c, "CARDS_REVEALED")?.sourceCardId === source && !!revealed(s, a, c).length,

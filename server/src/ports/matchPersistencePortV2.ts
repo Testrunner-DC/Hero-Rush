@@ -29,6 +29,7 @@ export interface PersistedCommandResultV2 {
 }
 
 export interface MatchCheckpointRecordV2 {
+  study?: import("../facts/cardStudy.js").CardStudy;
   matchId: string;
   revision: number;
   snapshotVersion: number;

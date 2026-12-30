@@ -285,7 +285,7 @@ const definitions: EffectDefinitionV2[] = [
   },
   {
     cardNo: "SD01-009",
-    effectId: "pulse-specialization-recover-pair",
+    effectId: "pulse-specialization-recover-pair", follows: "pulse-specialization-recovery",
     contract: {
       cost: "none", target: "two-own-retreated-characters-matching-revealed-level",
       resolution: "place-both-face-down-in-base", duration: "instant",

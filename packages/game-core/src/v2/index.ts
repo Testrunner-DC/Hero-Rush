@@ -40,3 +40,4 @@ export * from "./projection";
 export * from "./replay";
 export * from "./effects/index";
 export * from "./cards/index";
+export { cardSignalV2 } from "./cardSignals";

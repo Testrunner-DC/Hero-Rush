@@ -379,7 +379,7 @@ export const yellowEffects: EffectDefinitionV2[] = [
   },
   {
     cardNo: "SP01-031",
-    effectId: "stand-righteous-void-return",
+    effectId: "stand-righteous-void-return", follows: "stand-righteous-defeat-banish",
     contract: {
       cost: "none", target: "lowest-level-own-web-in-void-and-open-battle-zone",
       resolution: "place-web-in-battle", duration: "instant",
@@ -449,13 +449,18 @@ export const yellowEffects: EffectDefinitionV2[] = [
     label: "终极模式·应对增幅",
     activation: "response",
     usage: "turn_once",
-    sourceZones: ["attachment"],
-    ruleRefs: ["301.15", "301.25", "301.32", "301.41", "304.2"],
-    canActivate: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "ultimate-mode-response-boost")) && state.players[actor].retreat.some((id) => hasFeature(state, id, "蛛网")) && Boolean(Object.entries(state.attachments).find(([, cards]) => cards.includes(source))),
-    targeting: (state, actor) => ({ choices: state.players[actor].retreat.filter((id) => hasFeature(state, id, "蛛网")), min: 1, max: 1, prompt: "选择我方撤退区 1 张【蛛网】角色裁剪；如此做后宿主本回合战力 +1000" }),
+    sourceZones: ["attachment", "field", "base"],
+    ruleRefs: ["301.17", "301.25", "301.38", "301.41", "304.2"],
+    canActivate: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "ultimate-mode-response-boost")) && state.players[actor].retreat.some((id) => hasFeature(state, id, "蛛网")),
+    targeting: (state, actor) => ({ choices: state.players[actor].retreat.filter((id) => hasFeature(state, id, "蛛网")), min: 1, max: 1, prompt: "选择我方撤退区 1 张【蛛网】角色裁剪" }),
     buildOperations: (state, _actor, source, selected) => {
-      const host = Object.entries(state.attachments).find(([, cards]) => cards.includes(source))![0];
-      return [{ kind: "BANISH", cardIds: [selected[0]], sourceCardId: source }, { ...modifier(source, host, "power", 1000, "ultimate-mode"), requiresPreviousSuccess: true }, { kind: "MARK_EFFECT_USED", key: useKey(source, "ultimate-mode-response-boost"), requiresPreviousSuccess: true }];
+      // 304.2.c checks the prune before "if you do". Only the boost needs a host.
+      const host = Object.entries(state.attachments).find(([, cards]) => cards.includes(source))?.[0];
+      return [
+        { kind: "BANISH", cardIds: [selected[0]], sourceCardId: source },
+        ...(host ? [{ ...modifier(source, host, "power", 1000, "ultimate-mode"), requiresPreviousSuccess: true }] : []),
+        { kind: "MARK_EFFECT_USED", key: useKey(source, "ultimate-mode-response-boost"), requiresPreviousSuccess: true },
+      ];
     },
   },
   {
@@ -499,9 +504,19 @@ export const yellowEffects: EffectDefinitionV2[] = [
     usage: "turn_once",
     sourceZones: ["field", "base", "attachment"],
     ruleRefs: ["301.15", "301.25", "301.32", "304.2"],
-    canActivate: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-sense-return-yellow")) && faceUpRoles(state, actor).some((id) => id !== source && state.cards[id]?.attribute === 2 && hasFeature(state, id, "人类")),
-    targeting: (state, actor, source) => ({ choices: faceUpRoles(state, actor).filter((id) => id !== source && state.cards[id]?.attribute === 2 && hasFeature(state, id, "人类")), min: 1, max: 1, prompt: "裁剪此卡，并选择我方场上 1 张黄色【人类】角色移回手牌" }),
-    buildOperations: (_state, _actor, source, selected) => [{ kind: "BANISH", cardIds: [source], sourceCardId: source }, { kind: "RETURN_TO_HAND", cardIds: [selected[0]], requiresPreviousSuccess: true }, { kind: "MARK_EFFECT_USED", key: useKey(source, "spider-sense-return-yellow"), requiresPreviousSuccess: true }],
+    canActivate: (state, _actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "spider-sense-return-yellow")),
+    targeting: (state, actor, source) => {
+      const choices = faceUpRoles(state, actor)
+        .filter(id => id !== source && state.cards[id]?.attribute === 2 && hasFeature(state, id, "人类"))
+        .filter(effectTargetFilter(state, source));
+      const count = choices.length ? 1 : 0;
+      return { choices, min: count, max: count, prompt: "裁剪此卡，并选择我方场上 1 张黄色【人类】角色移回手牌" };
+    },
+    buildOperations: (_state, _actor, source, selected) => [
+      { kind: "BANISH", cardIds: [source], sourceCardId: source },
+      ...(selected[0] ? [{ kind: "RETURN_TO_HAND" as const, cardIds: [selected[0]], requiresPreviousSuccess: true }] : []),
+      { kind: "MARK_EFFECT_USED", key: useKey(source, "spider-sense-return-yellow"), requiresPreviousSuccess: true },
+    ],
   },
   {
     cardNo: "SP01-037",
@@ -537,7 +552,7 @@ export const yellowEffects: EffectDefinitionV2[] = [
   },
   {
     cardNo: "SP01-038",
-    effectId: "spider-nemesis-boomerang-draw",
+    effectId: "spider-nemesis-boomerang-draw", follows: "spider-nemesis-boomerang",
     contract: {
       cost: "none", target: "controller",
       resolution: "draw-one-on-retreat-caused-by-source", duration: "instant",

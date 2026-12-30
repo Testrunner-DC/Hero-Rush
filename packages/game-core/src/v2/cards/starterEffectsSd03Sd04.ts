@@ -139,7 +139,7 @@ const definitions: EffectDefinitionV2[] = [
     buildOperations: (_s, _a, source, targets) => [{ kind: "BANISH", cardIds: [targets[0]], sourceCardId: source }]
   },
   {
-    cardNo: "SD03-018", effectId: "void-exile-move", label: "虚空放逐·战基移动",
+    cardNo: "SD03-018", effectId: "void-exile-move", follows: "void-exile-banish", label: "虚空放逐·战基移动",
     contract: { cost: "none", target: "own-movable-role-and-destination", resolution: "battle-base-move-after-banish", duration: "instant" },
     trigger: "CARDS_BANISHED", sourceZones: ["field", "base"], ruleRefs: ["301.24", "301.32", "304.1"],
     eventFilter: (_s, _a, source, c) => eventOf(c, "CARDS_BANISHED")?.sourceCardId === source,

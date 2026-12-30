@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ChangeLogProvider } from "../components/ChangeLog";
 import BattlePageV2 from "../pages/BattlePageV2";
 import BattleSandboxPageV2 from "../pages/BattleSandboxPageV2";
 import { LocaleProvider } from "../i18n/locale";
@@ -24,9 +25,9 @@ function render(practice = false) {
   const state = { source: "battle-lobby", seed: "private-seed", players: [player, player] };
   return renderToStaticMarkup(
     <MemoryRouter initialEntries={[{ pathname: "/battle", state }]}>
-      <LocaleProvider>
+      <LocaleProvider><ChangeLogProvider owner="guest">
         {practice ? <BattleSandboxPageV2 db={db} /> : <BattlePageV2 db={db} savedDecks={[]} cardMap={new Map()} />}
-      </LocaleProvider>
+      </ChangeLogProvider></LocaleProvider>
     </MemoryRouter>,
   );
 }
@@ -61,7 +62,7 @@ describe("player-facing battle lobby", () => {
 
   it.each([
     ["en", "Practice", "Stay here", "Choose again"],
-    ["zh", "自由练习", "留在此页", "重新选择"],
+    ["zh", "练习", "留在此页", "重新选择"],
     ["th", "ฝึกเล่น", "โปรดรอที่หน้านี้", "โปรดเลือกใหม่"],
   ])("shows guidance only when needed in %s", (locale, practice, reconnect, invalidMove) => {
     vi.stubGlobal("localStorage", { getItem: () => locale });
@@ -70,11 +71,14 @@ describe("player-facing battle lobby", () => {
     expect(lobby).toContain('class="hra-duel"');
     expect(lobby).not.toContain('href="/"');
     expect(lobby).toContain(practice);
+    expect(lobby).not.toContain("hra-site-footer");
+    expect(lobby).not.toMatch(/href="\/(terms|privacy)"|>教学<|>Tutorial<|>สอนเล่น</);
     expect(lobby).not.toMatch(/role="status"|V2|连接|Connected|เชื่อมต่อ|服务器|server|快照|SANDBOX/i);
     online.status = "reconnecting";
     expect(render()).toContain(reconnect);
     const sandbox = render(true);
     expect(sandbox).toContain(invalidMove);
+    expect(sandbox).not.toContain("hra-site-footer");
     expect(sandbox).not.toMatch(/private detail|private-seed|STALE_REVISION|命令|状态哈希|state hash|Diagnostics|GM 面板|แผง GM/);
   });
 });

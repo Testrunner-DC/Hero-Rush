@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Use the running 5177 preview and the local Playwright/Chrome installation.
 // Exercise real private rooms, without matching anyone or touching the OS clipboard.
+import { quickSetting } from "./browser/settings.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -50,6 +51,7 @@ async function checkLobby(browser, [locale, width, height, friend]) {
     };
     await create.waitFor();
     assert.equal(await modes.count(), 4);
+    assert.equal(await page.locator(".hra-site-footer").count(),0);
     assert.equal(await modes.nth(1).getAttribute("aria-pressed"), "true");
     if (locale === "zh-CN") {
       assert.equal(await main.getByRole("button",{name:/^本局卡组/}).count(), 1);
@@ -68,7 +70,7 @@ async function checkLobby(browser, [locale, width, height, friend]) {
     await room.fill("cafe55");
     assert.equal(await join.isEnabled(), true);
     const before = await panelColor();
-    await page.locator(".hra-mast [data-theme-toggle]").click();
+    await quickSetting(page,"[data-theme-toggle]");
     assert.equal(await room.inputValue(), "CAFE55");
     assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
     assert.notEqual(await panelColor(), before);
@@ -87,8 +89,8 @@ async function checkLobby(browser, [locale, width, height, friend]) {
       await modes.nth(i).click();
       await main.locator(".hra-lobby-modes button[aria-pressed=true]").and(modes.nth(i)).waitFor({timeout:3500});
       assert.equal(await modes.nth(i).getAttribute("aria-pressed"), "true",String(i));
-      if (i === 1) {
-        await main.locator(".hra-lobby-options > .hra-lobby-levels:first-child button").last().click();
+      if (i === 1) assert.equal(await main.locator("[data-practice-level]").count(),0);
+      if (i === 3) {
         if (locale === "zh-CN") {
           for (const label of ["玩家 1 卡组", "玩家 2 卡组"]) {
             assert.equal(await main.getByRole("button",{name:new RegExp("^"+label)}).count(), 1);
@@ -137,7 +139,9 @@ async function checkAdmin(page) {
   });
   await page.evaluate(() => sessionStorage.setItem("hero-rush:admin-session", "local-fixture"));
   await page.goto(origin + "/admin");
-  for (const text of ["V2 服务", "规则 fixture", "效果原子目录", "抽取测试", "单卡效果与审核"]) {
+  for (const text of ["V2 服务","规则 fixture"]) await page.getByText(text,{exact:true}).waitFor();
+  await page.locator("nav a[href='/admin/cards/effects']").first().click();
+  for (const text of ["效果原子目录", "抽取测试", "单卡效果与审核"]) {
     await page.getByText(text, { exact: true }).waitFor();
   }
   await page.getByText(/1 个准入实现 · 1 个可执行效果/).waitFor();

@@ -100,13 +100,13 @@ export default {
     "[Spider Mentor] Spider-Man", "UNIQUE. AUTO [FIELD] The host gains R+1 and 1000 Power. AUTO [BATTLE ZONE] During your turn, if both BATTLE ZONES have equal character counts, your Web characters there each gain R+1 and 1000 Power.",
   ],
   "SP01-034": [
-    "[Ultimate Mode] Spider Suit", "TRIG [FIELD] When attached to a character on the FIELD, retreat all its other attachments. COUNTER · ACTI [FIELD, once per turn] PRUNE 1 Web character from your RETREAT to give the host +1000 Power this turn.",
+    "[Ultimate Mode] Spider Suit", "TRIG [FIELD] When attached to a character on the FIELD, retreat all its other attachments. COUNTER · ACTI [FIELD, once per turn] PRUNE 1 Web character from your RETREAT. If you do, the host, if any, gets +1000 Power this turn.",
   ],
   "SP01-035": [
     "[Mirror of Fate] Prowler", "TRIG [BATTLE ZONE] When your Human retreats from the BATTLE ZONE after losing a fight, you may PRUNE this card from the BATTLE ZONE to put 1 Lv3 character with Spider-Man in its name from your Void onto your FIELD.",
   ],
   "SP01-036": [
-    "[Spider-Sense] Spider-Boy", "AUTO [FIELD] The host gains 1000 Power. COUNTER · ACTI [FIELD, once per turn] PRUNE this card from the FIELD to return 1 yellow Human from your FIELD to your hand.",
+    "[Spider-Sense] Spider-Boy", "AUTO [FIELD] The host gains 1000 Power. COUNTER · ACTI [FIELD, once per turn] PRUNE this card from the FIELD. If you do, return 1 yellow Human from your FIELD to your hand.",
   ],
   "SP01-037": [
     "[Spider Mentor] Spider-Woman", "AUTO [BATTLE ZONE] The host gains R+2. TRIG [RETREAT] When this attachment follows its host from FIELD to RETREAT, you may put this from RETREAT into your BASE.",

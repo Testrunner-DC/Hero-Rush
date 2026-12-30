@@ -163,13 +163,17 @@ export function effectDestinations(view: EffectSelectionView, selection: Readonl
     const cards = [...selection].filter(choice => !choice.startsWith("zone:"));
     if (cards.length + 1 < decision.min || cards.length >= decision.max) return [];
     if (cards.some(id => !decision.choices.includes(id))) return [];
+    if (view.decisionCards.some(card => card.requiredDiscards !== undefined)) {
+      const roles = view.decisionCards.filter(card => selection.has(card.instanceId) && card.requiredDiscards !== undefined);
+      if (roles.length !== 1 || roles[0].requiredDiscards !== cards.length - 1) return [];
+    }
     if (view.decisionCards.some(card => card.costGroup !== undefined)) {
       const groups = new Set(view.decisionCards.filter(card => selection.has(card.instanceId)).map(card => card.costGroup));
       if (groups.has(undefined) || groups.size !== cards.length) return [];
     }
     if (view.decisionCards.some(card => card.placementOptions)) {
       const offered = new Set(view.decisionCards.flatMap(card => card.placementOptions ?? [])
-        .filter(option => option.length === cards.length + 1 && cards.every(id => option.includes(id)))
+        .filter(option => option[option.length - 1]?.startsWith("zone:") && option.length === cards.length + 1 && cards.every(id => option.includes(id)))
         .map(option => option[option.length - 1]));
       return zones.filter(zone => offered.has(zone)).map(zone => zone.slice(5) as BattleBaseLocationV2);
     }
@@ -211,7 +215,9 @@ export function effectSelectionReady(view: EffectSelectionView, selection: Reado
   if (decision?.kind !== "EFFECT_TARGETS" || selection.size < decision.min || selection.size > decision.max
     || [...selection].some(id => !decision.choices.includes(id))) return false;
   const [first, second] = selection;
-  if (view.decisionCards.some(card => card.placementOptions || card.costGroup !== undefined)) {
+  if (selection.size === 1 && view.decisionCards.some(card =>
+    card.placementOptions?.some(option => option.length === 1 && option[0] === first))) return true;
+  if (view.decisionCards.some(card => card.placementOptions || card.costGroup !== undefined || card.requiredDiscards !== undefined)) {
     return effectDestinations(view, selection).some(zone => selection.has(`zone:${zone}`));
   }
   const partners = view.decisionCards.find(card => card.instanceId === first)?.partnerChoices;
@@ -243,7 +249,13 @@ export function toggleEffectSelection(view: EffectSelectionView, current: Readon
   const isLocation = choice.startsWith("zone:");
   const removing = next.delete(choice);
   if (!removing && !isLocation) {
-    const group = view.decisionCards.find(card => card.instanceId === choice)?.costGroup;
+    const selected = view.decisionCards.find(card => card.instanceId === choice);
+    if (selected?.requiredDiscards !== undefined) {
+      for (const card of view.decisionCards) if (card.requiredDiscards !== undefined) next.delete(card.instanceId);
+      const payments = [...next].filter(id => !id.startsWith("zone:")).slice(0, selected.requiredDiscards);
+      return new Set([...payments, choice]);
+    }
+    const group = selected?.costGroup;
     if (group !== undefined) {
       // Choosing a different printing replaces the previous cost of that name.
       for (const card of view.decisionCards) if (card.costGroup === group) next.delete(card.instanceId);

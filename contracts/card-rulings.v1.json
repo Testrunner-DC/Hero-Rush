@@ -10,7 +10,7 @@
     ],
     "status": "已确认",
     "version": "1.04",
-    "source": "P49.2-A · 2026-12-30 项目经理确认",
+    "source": "P49.2-A · 2026-12-30",
     "zh": "敌方效果使角色战力降至 0 而撤退，算因敌方效果进入撤退区。满足其余条件时可以触发救援。",
     "en": "A character that retreats because an enemy effect reduced its power to 0 counts as having retreated due to an enemy effect. Rescue can trigger if all other conditions are met.",
     "th": "หากเอฟเฟกต์ของฝ่ายตรงข้ามทำให้พลังของตัวละครลดเหลือ 0 จนต้องถอย ถือว่าถอยจากเอฟเฟกต์ของฝ่ายตรงข้าม หากตรงตามเงื่อนไขอื่นครบก็ใช้เอฟเฟกต์ช่วยเหลือได้"
@@ -24,7 +24,7 @@
     ],
     "status": "暂行",
     "version": "1.04",
-    "source": "双语复核 · 问 4",
+    "source": "EN / ZH · Q4",
     "zh": "嚎叫在先锋区、托尼在后卫区，另有一名己方 Lv6 且敌方绯红女巫的应对生效时：减少 500 × 2 + 1000 − 500，合计减少 1500。",
     "en": "With Scream in front, Tony in rear, one allied Lv6 and the enemy Witch active: 500 × 2 + 1000 − 500 = 1500 loss.",
     "th": "เมื่อเงื่อนไขทั้งสี่ครบ คิดการลดพลังเป็น 500 × 2 + 1000 − 500 = 1500"
@@ -36,7 +36,7 @@
     ],
     "status": "已确认",
     "version": "1.04",
-    "source": "P49.2-C · 2026-12-30 项目经理确认",
+    "source": "P49.2-C · 2026-12-30",
     "zh": "X 按效果直接选中的卡牌数量计算。选中 2 张角色，另有 2 张结附卡跟随撤退，X 仍为 2。直接选中的结附卡计入 X。",
     "en": "X counts cards selected by the effect. Selecting two hosts gives X = 2 even if two attachments follow. An attachment selected directly counts toward X.",
     "th": "X เท่ากับจำนวนการ์ดที่เอฟเฟกต์เลือกโดยตรง หากเลือกตัวละคร 2 ใบแล้วมีการ์ดแนบถอยตามอีก 2 ใบ X ยังเป็น 2 ให้นับการ์ดแนบที่เลือกโดยตรงด้วย"
@@ -49,7 +49,7 @@
     ],
     "status": "已确认",
     "version": "1.04",
-    "source": "P49.2-D · 2026-12-30 项目经理确认",
+    "source": "P49.2-D · 2026-12-30",
     "zh": "盖卡不足时也可以发动，按实际可撤退的数量尽量结算。洛基的 X 为 3 时，只有 2 张就撤退 2 张，X 不变。黑客箭弃牌后，只有 1 张就撤退 1 张。",
     "en": "Both effects can be used with fewer set cards than required. Retreat as many as possible. With X = 3 and only two set cards, Loki retreats both without changing X. Hacker Arrow retreats the only set card after the discard.",
     "th": "ใช้เอฟเฟกต์ได้แม้จำนวนการ์ดคว่ำไม่ครบ ให้ถอยเท่าที่ทำได้ หาก X = 3 แต่มีการ์ดคว่ำเพียง 2 ใบ โลกิจะทำให้ทั้ง 2 ใบถอยโดยไม่เปลี่ยนค่า X ส่วนลูกศรเมื่อทิ้งการ์ดแล้ว หากเหลือการ์ดคว่ำเพียง 1 ใบ ให้ถอยใบนั้น"
@@ -61,7 +61,7 @@
     ],
     "status": "已确认",
     "version": "1.04",
-    "source": "P49.2-E · 2026-12-30 项目经理确认",
+    "source": "P49.2-E · 2026-12-30",
     "zh": "结附前已有至少两张时才可触发，即最早是第三张。弃牌后可以不解除结附。",
     "en": "At least two attachments must already be present before attaching. Detaching after discard is optional.",
     "th": "ต้องมีการ์ดแนบอยู่แล้วอย่างน้อยสองใบ หลังทิ้งเลือกไม่ปลดได้"
@@ -74,7 +74,7 @@
     ],
     "status": "暂行",
     "version": "1.04",
-    "source": "英文印刷、301.45 · 安妮",
+    "source": "EN · 301.45 · Q6",
     "zh": "安妮看效果发动时来源是否为蛛网角色。蛛丝作为结附卡发动，即使后来进入虚空区，也不满足此条件。",
     "en": "Annie checks for a Web character when the effect starts. Silk acting as an attachment does not qualify.",
     "th": "แอนนีตรวจว่าเป็นตัวละครใยแมงมุมตอนเริ่มเอฟเฟกต์ ซิลค์ที่เป็นการ์ดแนบไม่เข้าเงื่อนไข"
@@ -86,7 +86,7 @@
     ],
     "status": "已确认",
     "version": "1.04",
-    "source": "P43 · 转述答复 8",
+    "source": "P43 · Q8",
     "zh": "盖卡没有可检定的等级。起动前撤退区须已有能合法放回基地的 Lv1 角色，结算时重新选择。",
     "en": "Covered cards have no testable level. A legal Lv1 must already be in retreat; choose again on resolution.",
     "th": "การ์ดคว่ำไม่มีระดับให้ตรวจ ต้องมี Lv1 ที่ถูกต้องในเขตถอยก่อนเริ่ม แล้วเลือกใหม่เมื่อแก้ผล"
@@ -99,7 +99,7 @@
     ],
     "status": "已确认",
     "version": "1.04",
-    "source": "P43 · 转述答复 10",
+    "source": "P43 · Q10",
     "zh": "霹雳火在手牌展示时已经触发，随后进入战区不会取消该效果。结算仍需合法目标。",
     "en": "A hand reveal trigger survives placement into battle. A legal target is still required.",
     "th": "เอฟเฟกต์ที่เกิดเมื่อเปิดจากมือยังคงอยู่หลังลงสนาม แต่ยังต้องมีเป้าหมายที่ถูกต้อง"
@@ -111,7 +111,7 @@
     ],
     "status": "勘误",
     "version": "1.04",
-    "source": "P43 · 中文印刷 5",
+    "source": "P43 · ZH · Q5",
     "zh": "集束箭的减值只持续到本回合结束。英文印刷未注明期限。",
     "en": "The reduction lasts only this turn, as specified on the Chinese print.",
     "th": "การลดมีผลเฉพาะเทิร์นนี้ตามฉบับภาษาจีน"
@@ -123,7 +123,7 @@
     ],
     "status": "勘误",
     "version": "1.04",
-    "source": "双语复核 · 英文目录",
+    "source": "EN / ZH · SP01-065",
     "zh": "该印次沿用 EB01-014 的效果，英文目录误用了 SP01-064 的文字。",
     "en": "Use EB01-014. The English listing accidentally used SP01-064.",
     "th": "ใช้เอฟเฟกต์ EB01-014 รายการอังกฤษใช้ข้อความ SP01-064 ผิด"
@@ -135,9 +135,196 @@
     ],
     "status": "已确认",
     "version": "1.04",
-    "source": "项目裁定记录 · 号召支付",
+    "source": "HRA · 301.19 · 301.21.g",
     "zh": "基地正面的新黑豹在自身加成生效时按 Lv4 支付。盖卡只按 1 级支付，不是角色。",
     "en": "Face-up in base with the bonus active, pay as Lv4. A covered card pays only 1 and is not a character.",
     "th": "หงายที่ฐานเมื่อโบนัสทำงานจ่ายเป็น Lv4 การ์ดคว่ำจ่ายได้ 1 และไม่ใช่ตัวละคร"
+  },
+  {
+    "id": "suit",
+    "cards": [
+      "SP01-034"
+    ],
+    "status": "条文释义",
+    "version": "1.04",
+    "source": "301.38 · 304.2.c",
+    "zh": "蜘蛛战衣在战区或基地正面朝上时，可以裁剪撤退区的蛛网角色。没有宿主就不加战力，仍消耗本回合的起动次数。盖放时不能起动。",
+    "en": "A face-up Spider Suit in BATTLE or BASE can prune a Web character from RETREAT. Without a host there is no Power bonus. This still uses its activation for the turn. A covered card cannot activate.",
+    "th": "ชุดแมงมุมที่หงายในเขตต่อสู้หรือฐานใช้เอฟเฟกต์นำตัวละคร Web ในกองถอยออกได้ ถ้าไม่ได้ติดกับตัวละครใดจะไม่เพิ่มพลัง แต่ยังนับว่าใช้สิทธิ์ในเทิร์นนี้แล้ว การ์ดคว่ำใช้ไม่ได้"
+  },
+  {
+    "id": "spider-boy",
+    "cards": [
+      "SP01-036"
+    ],
+    "status": "条文释义",
+    "version": "1.04",
+    "source": "301.38 · 304.2.c",
+    "zh": "没有其他可回手的黄色人类时，蜘蛛仔仍可裁剪自己。有合法对象就须选一张，不能将已经裁剪的自己移回手牌。",
+    "en": "Spider-Boy can prune himself even without another eligible yellow Human. If one is available you must return one. He cannot return himself.",
+    "th": "สไปเดอร์บอยนำตัวเองออกได้แม้ไม่มีมนุษย์สีเหลืองใบอื่นที่เลือกได้ ถ้ามีต้องเลือกหนึ่งใบกลับขึ้นมือ เลือกตัวเองไม่ได้"
+  },
+  {
+    "id": "field",
+    "cards": [
+      "BP02-013",
+      "BP02-002",
+      "BP02-066"
+    ],
+    "status": "暂行",
+    "version": "1.04",
+    "source": "201.10.f · 301.25.k/o",
+    "zh": "这三张卡正面作为角色在场时可以按条件起动。作为结附卡时，HRA 暂不允许起动这些效果。",
+    "en": "These effects can activate when their conditions are met on a face-up character. HRA currently disallows these three activations while attached.",
+    "th": "เมื่อเป็นตัวละครหงายบนสนามและครบเงื่อนไข การ์ดทั้งสามใช้เอฟเฟกต์ได้ ขณะเป็นการ์ดติด HRA ยังไม่อนุญาตให้ใช้เอฟเฟกต์เหล่านี้"
+  },
+  {
+    "id": "wong",
+    "cards": [
+      "BP02-060"
+    ],
+    "status": "暂行",
+    "version": "1.04",
+    "source": "103.1.b · 301.38",
+    "zh": "王舍弃卡组最后一张牌时立即判负，来不及把自己移回卡组顶。若原有两张，则可完成回顶。",
+    "en": "If Wong discards the last card of your deck, you lose before he can return to the top. Starting with two cards lets him return.",
+    "th": "ถ้าหว่องทิ้งการ์ดใบสุดท้ายในเด็ค คุณแพ้ก่อนที่เขาจะกลับไปบนเด็ค ถ้าเริ่มด้วยสองใบเขาจะกลับได้"
+  },
+  {
+    "id": "annie",
+    "cards": [
+      "SP01-015"
+    ],
+    "status": "暂行",
+    "version": "1.04",
+    "source": "103.1.b · 301.2",
+    "zh": "安妮裁剪双方卡组顶各三张时，HRA 先处理发动方。双方都只剩三张时，发动方先空库并判负。",
+    "en": "When Annie prunes three from each deck, HRA resolves her controller’s deck first. If both have three left, her controller runs out and loses.",
+    "th": "เมื่อแอนนีนำการ์ดสามใบบนสุดของทั้งสองเด็คออก HRA จัดการเด็คของผู้ใช้ก่อน ถ้าทั้งคู่เหลือสามใบ ผู้ใช้จะหมดเด็คและแพ้ก่อน"
+  },
+  {
+    "id": "timeline",
+    "cards": [
+      "BP02-020",
+      "BP02-031"
+    ],
+    "status": "暂行",
+    "version": "1.04",
+    "source": "301.2 · 304.1.i · 305.8",
+    "zh": "猛袭一次攻破放两张冲击卡时，HRA 对每个符合条件的时间线增加效果只询问一次。第九张进入时间线即获胜。",
+    "en": "If Onslaught adds two cards from one successful breach, HRA prompts once per eligible Timeline increase effect. The ninth card wins the game immediately.",
+    "th": "เมื่อ Onslaught ทำให้เพิ่มสองใบจากการโจมตีช่องโหว่ครั้งเดียว HRA ถามหนึ่งครั้งต่อเอฟเฟกต์ที่เข้าเงื่อนไข เมื่อไทม์ไลน์มีเก้าใบจะชนะทันที"
+  },
+  {
+    "id": "base-one",
+    "cards": [
+      "SD01-006"
+    ],
+    "status": "卡文核对",
+    "version": "1.04",
+    "source": "EN · ZH · 302.6",
+    "zh": "我方基地要撤退一张卡，正面角色和盖卡都可以选。",
+    "en": "Retreat one card in your BASE. Both a face-up character and a covered card qualify.",
+    "th": "ถอยการ์ดหนึ่งใบในฐานของคุณ เลือกได้ทั้งตัวละครหงายและการ์ดคว่ำ"
+  },
+  {
+    "id": "base-two",
+    "cards": [
+      "BP01-061"
+    ],
+    "status": "卡文核对",
+    "version": "1.04",
+    "source": "EN · ZH · 302.6",
+    "zh": "替换前须撤退我方基地两张卡，正面角色和盖卡都能选。",
+    "en": "Retreat two of your BASE cards before swapping. Face-up characters and covered cards both qualify.",
+    "th": "ก่อนสลับให้ถอยการ์ดสองใบในฐานของคุณ เลือกได้ทั้งตัวละครหงายและการ์ดคว่ำ"
+  },
+  {
+    "id": "detach",
+    "cards": [
+      "SD02-006"
+    ],
+    "status": "卡文核对",
+    "version": "1.04",
+    "source": "EN · ZH · 301.26",
+    "zh": "将一张 Lv1 结附卡解除至我方基地。解除属于移动，直接进入基地。",
+    "en": "Detach one Lv1 attachment to your BASE. It moves directly there without entering RETREAT.",
+    "th": "ปลดการ์ดติด Lv1 หนึ่งใบไปยังฐานของคุณโดยตรง เป็นการเคลื่อนย้ายและไม่ผ่านกองถอย"
+  },
+  {
+    "id": "unique",
+    "cards": [
+      "BP01-032",
+      "SD02-001",
+      "SD02-002",
+      "PB01-003",
+      "SD03-006"
+    ],
+    "status": "卡文核对",
+    "version": "1.04",
+    "source": "EN · ZH · 305.6 · 301.21.e",
+    "zh": "唯一检查我方场上的同名卡牌，包括结附卡。盖卡的正面名称不参与判断。",
+    "en": "Unique checks your cards of the same name on the field, including attachments. Ignore the printed names of covered cards.",
+    "th": "Unique ตรวจการ์ดชื่อเดียวกันบนสนามของคุณ รวมถึงการ์ดติดด้วย ไม่นับชื่อด้านหน้าของการ์ดคว่ำ"
+  },
+  {
+    "id": "gwen",
+    "cards": [
+      "SP01-026"
+    ],
+    "status": "卡文核对",
+    "version": "1.04",
+    "source": "EN · ZH · 301.25.o",
+    "zh": "从手牌发动替换时，按我方场上卡牌的名称查找格温或幽灵蜘蛛。符合名称的结附卡也在范围内。",
+    "en": "The swap from HAND checks the names of your cards on the field for Gwen or Ghost-Spider. An attachment can qualify.",
+    "th": "การสลับจากมือให้ดูชื่อการ์ดบนสนามของคุณที่มี Gwen หรือ Ghost-Spider รวมถึงการ์ดติดที่ชื่อตรงเงื่อนไข"
+  },
+  {
+    "id": "archenemy",
+    "cards": [
+      "SP01-043"
+    ],
+    "status": "卡文核对",
+    "version": "1.04",
+    "source": "EN · ZH · 301.36",
+    "zh": "后卫效果舍弃手牌后，按角色名称查找「宿敌」，不用特征判断。",
+    "en": "After discarding for the Back effect, check for Archenemy in the character’s name only.",
+    "th": "หลังทิ้งการ์ดจากมือด้วยเอฟเฟกต์แนวหลัง ให้ดูคำว่า Archenemy ในชื่อตัวละครเท่านั้น"
+  },
+  {
+    "id": "level",
+    "cards": [
+      "PB02-015"
+    ],
+    "status": "卡文核对",
+    "version": "1.04",
+    "source": "EN · ZH · 302.1",
+    "zh": "裁剪成功后，可选任一方场上一张角色，本回合等级减一。",
+    "en": "After pruning, choose a character on either side of the field for Lv−1 this turn.",
+    "th": "เมื่อนำการ์ดออกสำเร็จ เลือกตัวละครบนสนามฝ่ายใดก็ได้หนึ่งใบให้ Lv ลดลง 1 ในเทิร์นนี้"
+  },
+  {
+    "id": "base-three",
+    "cards": [
+      "BP01-101"
+    ],
+    "status": "卡文核对",
+    "version": "1.04",
+    "source": "EN · ZH · 301.34",
+    "zh": "分导箭最多撤退我方基地三张卡。可以选择正面角色，也可以选择盖卡。",
+    "en": "Retreat up to three cards in your BASE. Both face-up characters and covered cards qualify.",
+    "th": "ถอยการ์ดในฐานของคุณได้สูงสุดสามใบ เลือกได้ทั้งตัวละครหงายและการ์ดคว่ำ"
+  },
+  {
+    "id": "ultron",
+    "cards": [
+      "BP01-054"
+    ],
+    "status": "卡文核对",
+    "version": "1.04",
+    "source": "EN · ZH · 301.36 · 301.37",
+    "zh": "舍弃手牌看「机械」特征。回收撤退区角色看名称含「奥创」，且须为 Lv4 或以上。",
+    "en": "Discard a character with the Machine feature. Recover a Lv4 or higher character with Ultron in its name.",
+    "th": "ทิ้งตัวละครที่มีคุณลักษณะ Machine แล้วนำตัวละคร Lv4 ขึ้นไปที่มี Ultron ในชื่อจากกองถอยกลับขึ้นมือ"
   }
 ]

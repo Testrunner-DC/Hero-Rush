@@ -9,7 +9,7 @@ const origin = "http://127.0.0.1:5177";
 const [playwrightPath = process.env.PLAYWRIGHT_PATH, chrome = process.env.CHROME_PATH] = process.argv.slice(2);
 const { chromium } = createRequire(import.meta.url)(playwrightPath ? resolve(playwrightPath) : "playwright");
 const scenarios = [
-  ["zh-CN", 1440, "自由练习", "开始练习", "不调度", "内置预组", "SD05 灵魂 · 练习构筑", "SD06 力量 · 练习构筑"],
+  ["zh-CN", 1440, "练习", "开始练习", "不调度", "内置预组", "SD05 灵魂 · 练习构筑", "SD06 力量 · 练习构筑"],
   ["en-US", 375, "Practice", "Start practice", "Keep hand", "Built-in starters", "SD06 Power · Practice", "SD05 Soul · Practice"],
   ["th-TH", 320, "ฝึกเล่น", "เริ่มฝึก", "เก็บมือเดิม", "เด็คเริ่มต้นในเกม", "SD05 วิญญาณ · ฝึกซ้อม", "SD06 พลัง · ฝึกซ้อม"],
 ];

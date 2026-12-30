@@ -244,6 +244,7 @@ export const CommandRejectedV2Schema = z.object({
 export const MatchFoundV2Schema = z.object({
   previousMatchId: IdSchemaV2.optional(),
   type: z.literal("MATCH_FOUND_V2"),
+  eventId: z.string().uuid().optional(),
   clock: ThinkingClockSchema.optional(),
   protocolVersion: z.literal(PROTOCOL_VERSION_V2),
   matchId: IdSchemaV2,
@@ -271,6 +272,7 @@ export const StateUpdatedV2Schema = z.object({
 
 export const ResumeOkV2Schema = z.object({
   type: z.literal("RESUME_OK_V2"),
+  eventId: z.string().uuid().optional(),
   clock: ThinkingClockSchema.optional(),
   protocolVersion: z.literal(PROTOCOL_VERSION_V2),
   requestId: IdSchemaV2,
@@ -462,6 +464,13 @@ export const ClientMessageV2Schema = z.discriminatedUnion("type", [
     accessToken: z.string().min(1).max(8192).optional(),
     resumeToken: z.string().min(16).max(256).optional(),
   }),
+  z.object({
+    type: z.literal("TOURNAMENT_ENTER_V2"),
+    protocolVersion: z.literal(PROTOCOL_VERSION_V2),
+    requestId: IdSchemaV2,
+    eventId: z.string().uuid(),
+    tableNo: z.number().int().positive(),
+  }).strict(),
   QueuePayloadV2Schema.extend({
     type: z.literal("QUEUE_JOIN_V2"),
     protocolVersion: z.literal(PROTOCOL_VERSION_V2),
@@ -575,6 +584,11 @@ export const ServerMessageV2Schema = z.discriminatedUnion("type", [
   ResumeOkV2Schema,
   ReadyV2Schema,
   QueueStatusV2Schema,
+  z.object({
+    type: z.literal("TOURNAMENT_WAITING_V2"),
+    protocolVersion: z.literal(PROTOCOL_VERSION_V2),
+    requestId: IdSchemaV2,
+  }),
   PrivateRoomStateV2Schema, TablesV2Schema, SpectatorsV2Schema,
   SandboxCreatedV2Schema,
   OpponentConnectionV2Schema,
