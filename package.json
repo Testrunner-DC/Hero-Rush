@@ -43,6 +43,8 @@
     "cards:reprints:check": "node scripts/import_verified_reprints.mjs",
     "performance:rooms": "node --expose-gc scripts/check_concurrent_rooms.mjs",
     "audit:effect-pairs": "node scripts/audit_effect_pairs.mjs",
+    "audit:experts": "npm run verify:batch && node scripts/audit_experts.mjs",
+    "audit:deep": "npm run verify:batch && node scripts/audit_deep.mjs",
     "practice:challenge": "node scripts/audit_practice_challenges.mjs",
     "practice:train": "python scripts/train_practice_opponent.py",
     "practice:catalog": "node scripts/practice_soak.mjs 1 0 --catalog",

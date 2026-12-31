@@ -251,7 +251,10 @@ export function executeBattleCommandV2(state: GameStateV2, envelope: CommandEnve
       },
       usage: recordAttackTargetV2(state.usage, command.target),
     };
-    return successV2(nextState, [{ type: "ATTACK_DECLARED", actor, attackerId: command.attackerId, target: command.target }]);
+    // 303.2.a.4.3.2.2: this is still the original attack. The previous
+    // target has already been invalidated; only the new target is known.
+    return successV2(nextState, [{ type: "ATTACK_TARGET_REDIRECTED", sourceCardId: command.attackerId,
+      attackerId: command.attackerId, target: command.target }]);
   }
 
   if (state.flow.kind === "BATTLE_RESPONSE" && command.type === "ACTIVATE_KEYWORD") {

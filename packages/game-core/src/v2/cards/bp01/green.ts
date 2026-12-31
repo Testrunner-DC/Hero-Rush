@@ -157,6 +157,7 @@ export const greenEffects: EffectDefinitionV2[] = [
   },
   {
     cardNo: "BP01-101", effectId: "split-arrow-retreat-base", label: "分导箭·撤退基地费用", trigger: "ATTACK_DECLARED", sourceZones: ["field", "base"], optional: true, usage: "turn_once", ruleRefs: ["301.12", "301.32", "304.1"],
+    onAttackTarget: true,
     contract: { cost: "resolution-first:retreat-one-to-three-own-base-cards", duration: "instant" },
     eventFilter: (_state, actor, _source, context) => { const event = eventOf(context, "ATTACK_DECLARED"); return Boolean(event && event.actor === opponentOf(actor) && event.target.kind === "breach"); },
     condition: (state, actor, source) => !state.usage.effectUseKeysThisTurn.includes(useKey(source, "split-arrow-retreat-base")) && state.players[actor].baseCards.length + state.players[actor].baseCovered.length > 0,

@@ -22,6 +22,10 @@ export interface EffectDefinitionV2 {
   ruleRefs?: string[];
   activation?: "action" | "response";
   trigger?: GameEventV2["type"];
+  /** 被攻击时: also check new targets of the same attack (301.51 / R-032). */
+  onAttackTarget?: true;
+  /** 【战区】触发且后续结算依赖此卡仍结附于同一角色。 */
+  requiresBattleHost?: true;
   /** Other events that represent the same printed timing (e.g. entering RETREAT). */
   additionalTriggers?: readonly GameEventV2["type"][];
   sourceZones?: Array<"hand" | "field" | "base" | "retreat" | "void" | "timeline" | "attachment">;

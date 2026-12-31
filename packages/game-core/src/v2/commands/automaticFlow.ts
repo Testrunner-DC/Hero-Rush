@@ -105,7 +105,9 @@ export function advanceAutomaticFlowV2(state: GameStateV2): CommandResultV2 {
       && consumedAttackOpportunitiesV2(state, pendingComboCardId) < attackOpportunityLimitV2(state, pendingComboCardId)) cursor--;
     while (cursor < battle.order.length) {
       if (cursor === 1 && cursor >= battle.cursor && battle.flankOrderChosen !== true) {
-        if (mayAttack(state.players[actor].field.flankLeft[0]) && mayAttack(state.players[actor].field.flankRight[0])) {
+        const left = mayAttack(state.players[actor].field.flankLeft[0]);
+        const right = mayAttack(state.players[actor].field.flankRight[0]);
+        if (left && right) {
           const nextState: GameStateV2 = {
             ...state,
             revision: state.revision + 1,
@@ -113,6 +115,15 @@ export function advanceAutomaticFlowV2(state: GameStateV2): CommandResultV2 {
             battle: { ...battle, cursor },
           };
           return successV2(nextState, []);
+        }
+        // 303.2.a.4.9: when only one wing is ready it goes first, not
+        // second after a skipped empty slot. Recheck the other one after
+        // the fight regardless of how a character arrived or gained range.
+        if (left || right) {
+          battle.order = left
+            ? ["vanguard", "flankLeft", "flankRight", "rear"]
+            : ["vanguard", "flankRight", "flankLeft", "rear"];
+          battle.flankOrderChosen = true;
         }
       }
       const zone = battle.order[cursor];

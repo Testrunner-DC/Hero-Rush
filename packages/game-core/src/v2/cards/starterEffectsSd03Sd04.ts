@@ -116,6 +116,7 @@ const definitions: EffectDefinitionV2[] = [
     cardNo: "SD03-016", effectId: "quantum-entanglement", label: "量子纠缠",
     contract: { cost: "none", target: "attacking-enemy", resolution: "attach-source-to-attacker", duration: "instant" },
     trigger: "ATTACK_DECLARED", sourceZones: ["hand"], optional: true, ruleRefs: ["301.25", "303.2.a.4", "304.1"],
+    onAttackTarget: true,
     eventFilter: (s, a, _source, c) => { const e = eventOf(c, "ATTACK_DECLARED"); return Boolean(e && e.actor === opponentOf(a) && e.target.kind === "character" && battleRoles(s, a).includes(e.target.cardId) && s.cards[e.target.cardId]?.attribute === 3); },
     buildOperations: (_s, _a, source, _t, c) => [{ kind: "ATTACH", cardId: source, hostCardId: eventOf(c, "ATTACK_DECLARED")!.attackerId }]
   },

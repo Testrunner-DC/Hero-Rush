@@ -31,6 +31,16 @@ function levelOneMachines(state: GameStateV2, actor: PlayerIndex): string[] {
   return state.players[actor].retreat.filter((id) => effectiveValueV2(state, id, "level") === 1 && hasFeature(state, id, "机械"));
 }
 
+// 304.1.d: the mandatory reveal is independent of what can be recovered afterwards.
+function pulseRecovery(state: GameStateV2, actor: PlayerIndex, context?: EffectContextV2) {
+  const covered = eventOf(context, "CARDS_REVEALED")?.cards[0]?.instanceId;
+  const level = covered && effectiveValueV2(state, covered, "level");
+  const choices = state.players[actor].retreat.filter((id) =>
+    state.cards[id]?.deckKind === "main" && effectiveValueV2(state, id, "level") === level);
+  const count = Math.min(2, choices.length, 6 - occupiedBaseSlots(state, actor));
+  return { choices, min: count, max: count, prompt: `打开撤退区，选择 ${count} 张与展示盖卡 Lv 相同的角色盖放进基地` };
+}
+
 function recoverMachineToBase(cardNo: string, effectId: string, label: string, scope: "battle" | "field"): EffectDefinitionV2 {
   return {
     cardNo, effectId, label,
@@ -268,7 +278,7 @@ const definitions: EffectDefinitionV2[] = [
     cardNo: "SD01-009",
     effectId: "pulse-specialization-recovery",
     contract: {
-      cost: "none", target: "one-own-covered-base-card-matching-two-retreated-characters",
+      cost: "none", target: "one-own-covered-base-card",
       resolution: "reveal-covered-card-without-flipping", duration: "instant",
     },
     label: "脉冲特化·展示",
@@ -276,33 +286,24 @@ const definitions: EffectDefinitionV2[] = [
     sourceZones: ["retreat"],
     ruleRefs: ["301.13", "301.18", "301.20", "301.27", "301.32", "304.1"],
     eventFilter: (_state, _actor, source, context) => eventOf(context, "CARDS_RETREATED")?.cardIds.includes(source) ?? false,
-    condition: (state, actor) => {
-      if (occupiedBaseSlots(state, actor) > 4) return false;
-      return state.players[actor].baseCovered.some((covered) => state.players[actor].retreat.filter((id) => state.cards[id]?.deckKind === "main" && effectiveValueV2(state, id, "level") === effectiveValueV2(state, covered, "level")).length >= 2);
-    },
-    targeting: (state, actor) => ({ choices: state.players[actor].baseCovered.filter((covered) => state.players[actor].retreat.filter((id) => state.cards[id]?.deckKind === "main" && effectiveValueV2(state, id, "level") === effectiveValueV2(state, covered, "level")).length >= 2), min: 1, max: 1, prompt: "选择己方基地 1 张盖卡展示" }),
+    condition: (state, actor) => state.players[actor].baseCovered.length > 0,
+    targeting: (state, actor) => ({ choices: state.players[actor].baseCovered, min: 1, max: 1, prompt: "选择己方基地 1 张盖卡展示" }),
     buildOperations: (_state, _actor, source, selected) => [{ kind: "REVEAL", cardIds: [selected[0]], sourceCardId: source }],
   },
   {
     cardNo: "SD01-009",
     effectId: "pulse-specialization-recover-pair", follows: "pulse-specialization-recovery",
     contract: {
-      cost: "none", target: "two-own-retreated-characters-matching-revealed-level",
-      resolution: "place-both-face-down-in-base", duration: "instant",
+      cost: "none", target: "as-many-as-fit-up-to-two-own-retreated-characters-matching-revealed-level",
+      resolution: "place-as-many-as-possible-face-down-in-base", duration: "instant",
     },
     label: "脉冲特化·盖放",
     trigger: "CARDS_REVEALED",
     sourceZones: ["retreat"],
     ruleRefs: ["301.20", "301.27", "301.32", "304.1"],
     eventFilter: (_state, _actor, source, context) => eventOf(context, "CARDS_REVEALED")?.sourceCardId === source,
-    condition: (state, actor, _source, context) => {
-      const covered = eventOf(context, "CARDS_REVEALED")?.cards[0]?.instanceId;
-      return Boolean(covered && state.players[actor].retreat.filter((id) => state.cards[id]?.deckKind === "main" && effectiveValueV2(state, id, "level") === effectiveValueV2(state, covered, "level")).length >= 2 && occupiedBaseSlots(state, actor) <= 4);
-    },
-    targeting: (state, actor, _source, context) => {
-      const covered = eventOf(context, "CARDS_REVEALED")!.cards[0].instanceId;
-      return { choices: state.players[actor].retreat.filter((id) => state.cards[id]?.deckKind === "main" && effectiveValueV2(state, id, "level") === effectiveValueV2(state, covered, "level")), min: 2, max: 2, prompt: "打开撤退区，选择 2 张与展示盖卡 Lv 相同的角色盖放进基地" };
-    },
+    condition: (state, actor, _source, context) => pulseRecovery(state, actor, context).min > 0,
+    targeting: (state, actor, _source, context) => pulseRecovery(state, actor, context),
     buildOperations: (_state, _actor, _source, selected) => selected.map((cardId) => ({ kind: "MOVE_TO_BASE" as const, cardId, face: "down" as const })),
   },
   {

@@ -5,8 +5,14 @@ import { createGameV2, effectiveValueV2, effectiveKeywordsV2, printedAbilitiesV2
 
 const { cards } = JSON.parse(readFileSync(new URL("../public/cards.json", import.meta.url)));
 const allBattles = process.argv.includes("--all-battles");
+const follow = process.argv.includes("--follow-decisions") ? await import("./audit_battle_followups.mjs") : null;
 const pool = [...new Map(cards.filter(c => c.card_type === 1).map(c => [c.card_no, c])).values()];
 if (pool.length < 531) throw Error("Incomplete character catalog");
+const shard = process.argv.find(arg => arg.startsWith("--shard="))?.slice(8) ?? "0/1";
+const [index, count] = shard.split("/").map(Number);
+if (!/^\d+\/\d+$/.test(shard) || count < 1 || count > 64 || index >= count || (count > 1 && !allBattles))
+  throw Error("Expected --all-battles --shard=0/8");
+const attackerNos = pool.filter((_, i) => i % count === index).map(c => c.card_no);
 const deck = { name: "probe", mainDeck: [...new Map(pool.map(c => [c.name, c.id])).values()].slice(0, 50),
   rushDeck: Array(9).fill(cards.find(c => c.card_type === 2).id) };
 const state = createGameV2({ matchId: "pairs", seed: "P41", players: [deck, deck], cardDefinitions: cards });
@@ -56,6 +62,7 @@ function checkCard(card) {
 // zero power positions before state checks. Response passes include
 // attacks invalidated by a distance change or an attack prohibition.
 for (const [i, a] of attackers.entries()) {
+  if (i % count !== index) continue;
   state.cards[attackerId] = a;
   for (const [j, b] of defenders.entries()) {
     state.cards[defenderId] = b;
@@ -100,12 +107,17 @@ for (const [i, a] of attackers.entries()) {
       }
       if (tied) tally.ties++;
       tally.passed++;
-      if (result.state.decision) tally.decisions++;
+      if (result.state.decision) {
+        tally.decisions++;
+        follow?.visit(result.state, a.cardNo + "/" + b.cardNo);
+      }
     } catch (error) {
       throw Error(a.cardNo + " vs " + b.cardNo + " — " + error.message, { cause: error });
     }
   }
 }
-if (tally.pairs !== pool.length ** 2 || !tally.modified || !tally.passed) throw Error("Incomplete probe");
+if (tally.pairs !== attackerNos.length * pool.length || !tally.modified || !tally.passed) throw Error("Incomplete probe");
 if (allBattles && tally.passed + tally.invalidated + tally.noAttack !== tally.pairs) throw Error("Missing battle verdict");
-console.log(JSON.stringify({ allBattles, engine: ENGINE_VERSION_V2, characters: pool.length, ...tally }));
+const partition = count === 1 ? {} : {shard, attackerNos};
+console.log(JSON.stringify({ allBattles, engine: ENGINE_VERSION_V2, characters: pool.length, ...partition, ...tally, followups: follow?.summary }));
+if (follow && (follow.summary.failed || !tally.decisions || follow.summary.started !== tally.decisions)) process.exitCode = 1;

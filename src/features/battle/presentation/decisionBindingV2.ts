@@ -17,6 +17,7 @@ export function decisionDraftKey(view: DecisionView): string {
   const choices = step === "deck_reorder" ? d.choices : [...d.choices].sort();
   const pairs = view.decisionCards.map(card => [
     card.instanceId, card.paymentValue, card.destinationChoices, card.placementOptions, card.partnerChoices, card.costGroup, card.requiredDiscards,
+    card.selectableAlone, card.selectionGroup?.id, card.selectionGroup?.required,
   ] as const).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
   return JSON.stringify([board, d.actor, d.kind, d.id, step, d.min, d.max, d.continuation, choices, pairs]);
 }

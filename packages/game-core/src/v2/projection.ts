@@ -10,6 +10,7 @@ import type {
   OfficialKeywordV2,
 } from "./model";
 import { getEffectForCardInstanceV2, implementedEffectIdsForCardInstanceV2 } from "./effects/registry";
+import { cardsInBase } from "./effects/baseCards";
 import type { ModifierStateV2 } from "./model";
 import { traceValueV2, effectiveValueV2 } from "./effects/effectiveValues";
 import { attackOpportunityLimitV2, effectiveKeywordsV2, OFFICIAL_KEYWORD_CATALOG_V2 } from "./effects/keywords";
@@ -122,6 +123,10 @@ export interface BattleViewV2 {
     requiredDiscards?: number;
     destinationChoices?: string[];
     partnerChoices?: string[];
+    /** A variable pair can have both valid solo and mandatory paired choices. */
+    selectableAlone?: boolean;
+    /** Disjoint public buckets for fixed mixed payments, local to this prompt. */
+    selectionGroup?: { id: number; required: number };
     /** Exact selections for conditional costs, with a required zone last, or just the card for reveal-only. */
     placementOptions?: string[][];
   }>;
@@ -323,22 +328,40 @@ function projectDecisionCards(state: GameStateV2, decision: PendingDecisionV2): 
   // Use the same pure predicate as ANSWER_DECISION. Variable mixed decisions
   // require an explicit strategy, since the number of choices cannot tell us their roles.
   if (decision.kind !== "EFFECT_TARGETS") return cards;
-  const cardPair = decision.min === 2 && decision.max === 2 && cards.length === decision.choices.length;
-  if (!cardPair && decision.choiceKind !== "mixed") return cards;
+  const cardPair = (decision.min === 1 || decision.min === 2) && decision.max === 2 && cards.length === decision.choices.length;
   const optionalPlacement = decision.min === 1 && decision.max === 3;
   const resume = decision.continuation;
   const effect = resume.kind === "RESUME_TRIGGER_EFFECT_TARGETS" ? resume.effect : resume;
   const definition = getEffectForCardInstanceV2(state, effect.sourceCardId, effect.effectId);
+  if (decision.min === 3 && decision.max === 3 && cards.length === decision.choices.length) {
+    // Roles here are disjoint by construction. Do not enumerate O(hand³)
+    // combinations or expose any private zone of the other player.
+    const own = state.players[decision.actor];
+    const base = new Set(cardsInBase(state, decision.actor));
+    const battle = new Set(Object.values(own.field).flat());
+    const groups = definition?.effectId === "widows-bite" ? [battle, base]
+      : definition?.effectId === "shadowing-panther" ? [base]
+      : definition?.effectId === "pym-arrow-hawkeye" ? [new Set(own.hand)] : null;
+    if (groups) return cards.map(card => {
+      const id = groups.findIndex(group => group.has(card.instanceId));
+      return { ...card, selectionGroup: { id, required: id === 0 && groups.length === 1 ? 2 : 1 } };
+    });
+  }
+  if (!cardPair && decision.choiceKind !== "mixed") return cards;
+  const optionalReinforcement = definition?.effectId === "spider-nemesis-kingpin";
   if (optionalPlacement && definition?.destinationHint !== "cost-hand-zone"
-      && definition?.destinationHint !== "distinct-names-zone") return cards;
+      && definition?.destinationHint !== "distinct-names-zone" && !optionalReinforcement) return cards;
   const validate = definition?.validateTargets;
   if (!validate) return cards;
   const zones = decision.choices.filter(id => id.startsWith("zone:"));
   const context = resume.kind === "RESUME_TRIGGER_EFFECT_TARGETS" ? { triggerEvent: resume.effect.triggerEvent } : undefined;
   const controller = resume.kind === "RESUME_TRIGGER_EFFECT_TARGETS" ? resume.effect.controller : decision.actor;
   const accepts = (ids: string[]) => !validate(state, controller, effect.sourceCardId, ids, context);
-  if (cardPair) return cards.map(card => ({
-    ...card, partnerChoices: decision.choices.filter(id => id !== card.instanceId && accepts([card.instanceId, id])),
+  if (cardPair || optionalReinforcement) return cards.map(card => ({
+    ...card,
+    ...(decision.min === 1 ? { selectableAlone: accepts([card.instanceId]) } : {}),
+    partnerChoices: cards.map(other => other.instanceId).filter(id => id !== card.instanceId &&
+      (optionalReinforcement ? zones.length > 0 && accepts([card.instanceId, id, zones[0]]) : accepts([card.instanceId, id]))),
   }));
   if (!zones.length) return cards;
   // A reveal can require a free slot for one card and forbid it for

@@ -163,6 +163,9 @@ export function effectDestinations(view: EffectSelectionView, selection: Readonl
     const cards = [...selection].filter(choice => !choice.startsWith("zone:"));
     if (cards.length + 1 < decision.min || cards.length >= decision.max) return [];
     if (cards.some(id => !decision.choices.includes(id))) return [];
+    const partners = view.decisionCards.find(card => card.instanceId === cards[0])?.partnerChoices;
+    if (decision.max === 3 && view.decisionCards.some(card => card.partnerChoices) && cards.length !== 2) return [];
+    if (partners && !partners.includes(cards[1])) return [];
     if (view.decisionCards.some(card => card.requiredDiscards !== undefined)) {
       const roles = view.decisionCards.filter(card => selection.has(card.instanceId) && card.requiredDiscards !== undefined);
       if (roles.length !== 1 || roles[0].requiredDiscards !== cards.length - 1) return [];
@@ -220,8 +223,23 @@ export function effectSelectionReady(view: EffectSelectionView, selection: Reado
   if (view.decisionCards.some(card => card.placementOptions || card.costGroup !== undefined || card.requiredDiscards !== undefined)) {
     return effectDestinations(view, selection).some(zone => selection.has(`zone:${zone}`));
   }
-  const partners = view.decisionCards.find(card => card.instanceId === first)?.partnerChoices;
-  if (partners) return partners.includes(second);
+  const primary = view.decisionCards.find(card => card.instanceId === first);
+  if (decision.max === 3 && view.decisionCards.some(card => card.partnerChoices) && !primary) return false;
+  if (primary?.selectionGroup) {
+    const chosen = view.decisionCards.filter(card => selection.has(card.instanceId));
+    return chosen.length === selection.size && chosen.every(({selectionGroup: group}) =>
+      group && chosen.filter(other => other.selectionGroup?.id === group.id).length === group.required);
+  }
+  if (primary?.partnerChoices) {
+    if (selection.size === 1) return primary.selectableAlone === true;
+    if (decision.max === 3) return selection.size === 3 &&
+      effectDestinations(view, selection).some(zone => selection.has(`zone:${zone}`));
+    return primary.partnerChoices.includes(second);
+  }
+  if (decision.choiceKind === "mixed" && decision.min === decision.max && decision.min >= 3 &&
+      decision.choices.some(choice => choice.startsWith("zone:"))) {
+    return effectDestinations(view, selection).some(zone => selection.has(`zone:${zone}`));
+  }
   if (requiresPairedDestination(view)) {
     const [card, zone] = [...selection];
     return Boolean(view.decisionCards.find(option => option.instanceId === card)?.destinationChoices?.includes(zone));

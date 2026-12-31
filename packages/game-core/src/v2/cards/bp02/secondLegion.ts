@@ -14,6 +14,7 @@ const battleLevels = (s: GameStateV2, a: PlayerIndex) =>
 const legionMember = (s: GameStateV2, card: string) =>
   hasFeature(s, card, "黑暗教团") || hasFeature(s, card, "秘密内阁");
 const recruit = fieldPlacement((s, a) => s.players[a].retreat.filter(card => isBotOrBuster(s.cards[card].name)));
+const onFieldCard: EffectDefinitionV2["sourceZones"] = ["field", "base", "attachment"];
 
 // Re-evaluate vacancies and uniqueness after every placement. The public event
 // carries the count for this activation only, including across a pending decision.
@@ -115,14 +116,20 @@ export const bpSecondLegion: EffectDefinitionV2[] = [
     (s, a) => enemyBattle(s, a).filter(card => value(s, card, "level") <= 3), "撤退敌方战区1张Lv3或以下角色",
     (_s, _a, id, target) => ({ kind: "RETREAT", cardIds: [target], sourceCardId: id }), "field"),
   {
-    cardNo: "BP02-077", effectId: "wreckage-barrier", label: "残骸屏障·增援", sourceZones: field,
-    trigger: "CHARACTER_PLACED", eventFilter: entry, optional: true, ruleRefs: ["301.2", "301.34", "304.1"],
+    cardNo: "BP02-077", effectId: "wreckage-barrier", label: "残骸屏障·增援", sourceZones: onFieldCard,
+    trigger: "CHARACTER_PLACED", additionalTriggers: ["CARD_ATTACHED"], optional: true,
+    ruleRefs: ["301.2", "301.25", "301.34", "304.1"],
+    eventFilter: (s, a, id, c) => {
+      // 此卡进场 includes a new attachment, not rebinding a card already in play.
+      const attached = eventOf(c, "CARD_ATTACHED");
+      return attached ? attached.enteredFor === a && attached.cardId === id : entry(s, a, id, c);
+    },
     contract: { cost: "none", target: "retreat-bot-or-buster", resolution: "place-up-to-three", duration: "instant" },
     condition: (s, a) => s.activePlayer !== a,
     ...recruit, buildOperations: recruitNext,
   },
   {
-    cardNo: "BP02-077", effectId: "wreckage-next", label: "残骸屏障·追加增援", sourceZones: field,
+    cardNo: "BP02-077", effectId: "wreckage-next", label: "残骸屏障·追加增援", sourceZones: onFieldCard,
     trigger: "CARD_PLACED_FIELD_BY_EFFECT", continuation: true, optional: true, ruleRefs: ["301.2", "301.34", "304.1"],
     contract: { cost: "none", target: "remaining-retreat-bot-or-buster", resolution: "continue-up-to-three", duration: "instant" },
     eventFilter: (_s, a, id, c) => {
@@ -133,7 +140,7 @@ export const bpSecondLegion: EffectDefinitionV2[] = [
     ...recruit, buildOperations: recruitNext,
   },
   {
-    cardNo: "BP02-077", effectId: "wreckage-recycle", label: "残骸屏障·回收", sourceZones: field,
+    cardNo: "BP02-077", effectId: "wreckage-recycle", label: "残骸屏障·回收", sourceZones: onFieldCard,
     trigger: "END_TRIGGERS_PROCESSED", ruleRefs: ["301.36", "301.38", "301.46", "304.1"],
     contract: { cost: "prune-all-non-doctor-doom", target: "own-battle", resolution: "bottom-all-void-bots", duration: "instant" },
     buildOperations(s, a, id) {

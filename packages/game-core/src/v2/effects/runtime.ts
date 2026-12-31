@@ -149,7 +149,16 @@ function appendTriggers(
     eventIndex++;
     const increase = baseIncrease(state, event);
     if (increase) appendTriggers(state, [increase], candidates, pending, cards);
-    const triggerEvent = event;
+    // 301.51 / R-032. Re-selection, redirection and interception establish a
+    // fresh target, not another attack. Adapt the context only for target
+    // listeners; never publish or count a second declaration.
+    const retarget = event.type === "ATTACK_TARGET_REDIRECTED" ? event
+      : event.type === "KEYWORD_ACTIVATED" && event.keyword === "intercept" && state.battle?.attackerId
+        ? { attackerId: state.battle.attackerId, target: { kind: "character" as const, cardId: event.sourceCardId } }
+        : null;
+    const triggerEvent: GameEventV2 = retarget
+      ? { type: "ATTACK_DECLARED", actor: state.activePlayer, attackerId: retarget.attackerId, target: retarget.target }
+      : event;
     if (event.type === "CARDS_PLACED_IN_BASE" && (event.swap || event.sameBase)) continue;
     const lookup = triggerLookupV2(state, triggerEvent.type);
     if (!lookup) continue;
@@ -163,7 +172,12 @@ function appendTriggers(
         const zone = effectSourceZoneV2(state, controller, card.instanceId);
         if (!zone) continue;
         for (const definition of definitions) {
+          if (retarget && !definition.onAttackTarget) continue;
           if (definition.sourceZones && !definition.sourceZones.includes(zone)) continue;
+          const requiredHostId = definition.requiresBattleHost
+            ? Object.values(state.players[controller].field).flat().find(id => state.attachments[id]?.includes(card.instanceId))
+            : undefined;
+          if (definition.requiresBattleHost && !requiredHostId) continue;
           if (definition.eventFilter && !definition.eventFilter(state, controller, card.instanceId, context)) continue;
           if (definition.condition && !definition.condition(state, controller, card.instanceId, context)) continue;
           if (definition.usage === "turn_once") {
@@ -183,6 +197,7 @@ function appendTriggers(
             : state.effects.resolvedEffectIds.length + candidates.length;
           candidates.push({
             id: `trigger:${state.revision}:${eventIndex}:${serial}`,
+            ...(requiredHostId ? { requiredHostId } : {}),
             sourceCardId: card.instanceId,
             controller,
             effectId: definition.effectId,
@@ -357,6 +372,11 @@ function resolveOneTrigger(
   let effect = queuedEffect;
   const definition = getEffectForCardInstanceV2(state, queuedEffect.sourceCardId, queuedEffect.effectId);
   const { sourceCardId, controller, triggerEvent } = queuedEffect;
+  // 301.25.k/o, 304.1: placement is tested at trigger time. When resolving,
+  // never address a former host or silently substitute a newly attached one.
+  if (queuedEffect.requiredHostId && !state.attachments[queuedEffect.requiredHostId]?.includes(sourceCardId)) {
+    return { state, events: [] };
+  }
   // A reveal trigger was earned in HAND at the reveal timing. Its source can
   // be placed by the revealing effect before this queued trigger resolves.
   const revealedInHand = triggerEvent?.type === "CARDS_REVEALED" && triggerEvent.fromHandCardIds?.includes(sourceCardId);

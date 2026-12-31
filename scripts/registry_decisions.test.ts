@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
 import { fixture, triggerSamples } from "../packages/game-core/src/v2/__tests__/registryFixture";
+import { fixture as board, accept, answer } from "../packages/game-core/src/v2/__tests__/expansionFixture";
 import {
+  applyAtomicOperationsV2,
   collectTriggeredEffectsV2, executeAuthoritativeCommandV2, implementedEffectDefinitionsV2, prepareTriggerResolutionV2,
   projectBattleViewV2, validateStateInvariantsV2, type GameStateV2, type GameCommandV2, type PlayerIndex,
 } from "../packages/game-core/src/v2";
@@ -11,6 +13,57 @@ function execute(state: GameStateV2, actor: PlayerIndex, command: GameCommandV2)
   return executeAuthoritativeCommandV2(state, {actor, commandId: "audit-" + state.revision,
     expectedRevision: state.revision, command});
 }
+
+it("SP01-070 two Silks can exchange more than once; every practice level can leave the loop", () => {
+  const {state,actor,own,putPrinted}=board();
+  const a=putPrinted(own.field.vanguard,"SP01-070");
+  const b=putPrinted(own.hand,"SP01-070");
+  const moved=applyAtomicOperationsV2(state,[{kind:"BANISH",cardIds:[b]}]);
+  let s=prepareTriggerResolutionV2(moved.state,collectTriggeredEffectsV2(moved.state,moved.events)).state;
+  for (const id of [b,a,b,a]) {
+    expect(s.players[actor].void).toEqual([id]);
+    const view=projectBattleViewV2(s,actor,"probe");
+    expect(view.players[actor].void[0].instanceId).toBe(id);
+    for (const level of ["easy","standard","advanced"] as const) {
+      const command=choosePracticeCommand(view,level);
+      expect(command).toMatchObject({type:"ANSWER_DECISION",cardIds:["skip"]});
+      const leave=execute(s,actor,command!);
+      if (!leave.ok) throw Error(leave.message);
+      expect(leave.state.decision).toBeNull();
+      expect(validateStateInvariantsV2(leave.state)).toEqual([]);
+    }
+    s=answer(accept(s),id,"zone:vanguard");
+    expect(s.players[actor].field.vanguard).toEqual([id]);
+  }
+});
+
+// A base host and its attachment occupy one slot but provide two payment cards.
+it.each(["widows-bite","shadowing-panther"])("%s counts attachments as base cards but not roles", effectId => {
+  const def = implementedEffectDefinitionsV2().find(d => d.effectId === effectId)!;
+  const {game,actor,source}=fixture(def,def.sourceZones![0],2);
+  const own=game.players[actor];
+  const host=own.baseCards[0];
+  const part=own.deck.pop()!;
+  game.attachments[host]=[part];
+  own.deck.push(...own.baseCovered.splice(0),...own.baseCards.splice(1));
+  const activated=execute(game,actor,{type:"ACTIVATE_EFFECT",sourceCardId:source,effectId});
+  if (!activated.ok) throw Error(activated.message);
+  const view=projectBattleViewV2(activated.state,actor,"probe");
+  const group=(id:string)=>view.decisionCards.find(card=>card.instanceId===id)?.selectionGroup;
+  expect(group(part)).toBeDefined();
+  expect(group(part)).toEqual(group(host));
+  for (const level of ["easy","standard","advanced"] as const) {
+    const answer=choosePracticeCommand(view,level);
+    if(answer?.type!=="ANSWER_DECISION") throw Error("missing answer");
+    if(effectId==="shadowing-panther") expect(answer.cardIds).toContain(part);
+    const ids=effectId==="widows-bite" ? answer.cardIds.map(id=>id===host ? part : id) : answer.cardIds;
+    expect(ids).toContain(part);
+    expect(effectSelectionReady(view,new Set(ids))).toBe(true);
+    const result=execute(activated.state,actor,{...answer,cardIds:ids});
+    if(!result.ok) throw Error(result.message);
+    expect(validateStateInvariantsV2(result.state)).toEqual([]);
+  }
+});
 
 // Feed the real chooser projection to all three policies. The original
 // fixture intentionally uses neutral supporting roles, never hidden cards.

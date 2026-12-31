@@ -5,13 +5,18 @@ import { createSandboxGameV2, executeAuthoritativeCommandV2, allowedCommandTypes
   projectBattleViewV2, hashStateV2, validateStateInvariantsV2 } from "@hero-rush/game-core";
 import { assertActionRules, createChallengePolicy, decisionLabel } from "./practice_challenge.mjs";
 import { cards, practiceDecks } from "./practice_decks.mjs";
+import { pairDecks } from "./joint_decks.mjs";
+import { themeDecks, exploreThemes } from "./theme_decks.mjs";
 import { choosePracticeCommand } from "../server/src/game/practiceOpponentV2.ts";
 
 const rounds = Number(process.argv[2] ?? 4);
 const offset = Number(process.argv[3] ?? 0);
 if (!Number.isSafeInteger(offset) || offset < 0 || offset > 10000) throw Error("Invalid seed offset");
 if (!Number.isSafeInteger(rounds) || rounds < 1 || rounds > 100) throw Error("Expected 1 to 100 rounds");
-const expanded = process.argv.includes("--catalog");
+const joint = process.argv.includes("--joint") ? pairDecks(cards) : null;
+const replaySeed = process.argv.find(x=>x.startsWith("--only-seed="))?.slice(12);
+const themes = process.argv.includes("--themes");
+const expanded = themes || !!joint || process.argv.includes("--catalog");
 const challenge = process.argv.includes("--challenge");
 const shard = process.argv.find(arg => arg.startsWith("--shard="))?.slice(8) ?? "0/1";
 if (!/^\d+\/\d+$/.test(shard)) throw Error("Use --shard=0/4 through --shard=3/4");
@@ -31,7 +36,9 @@ let presentations = 0;
 const byId = new Map(cards.map(c => [c.id, c]));
 const newStarters = process.argv.includes("--training");
 if (expanded && newStarters) throw Error("Choose either --catalog or --training");
-const decks = practiceDecks(newStarters ? "training" : expanded ? "catalog" : "precons");
+const decks = themes ? themeDecks(cards) : joint?.teams ?? practiceDecks(newStarters ? "training" : expanded ? "catalog" : "precons");
+const gamePairs = joint ? [] : null;
+const repeats = {};
 const matchups = [
   ["advanced", "advanced"], ["advanced", "standard"], ["standard", "advanced"],
   ["easy", "advanced"], ["advanced", "easy"], ["standard", "standard"],
@@ -42,13 +49,16 @@ let games = 0, commands = 0, maxMoves = 0, responses = 0, activations = 0, resol
 const failed = [];
 for (let round = offset; round < offset + rounds; round++) {
   const levels = matchups[round % matchups.length];
-  for (const a of decks) for (const b of decks) {
+  for (const [i,a] of decks.entries()) for (const b of joint ? [decks[(i+1+round*31)%decks.length]] : decks) {
     if (ordinal++ % workers !== index) continue;
-    const policy = challenge ? createChallengePolicy(choosePracticeCommand) : choosePracticeCommand;
+    const policy = themes ? exploreThemes(createChallengePolicy(choosePracticeCommand, id=>repeats[id]=(repeats[id]??0)+1),byId)
+      : challenge ? createChallengePolicy(choosePracticeCommand) : choosePracticeCommand;
     let decision, lastEffect;
     const seed = [a.name, b.name, round].join("-");
+    if (replaySeed && seed !== replaySeed) continue;
     let state = createSandboxGameV2({ matchId: "local", seed, players: [a,b], cardDefinitions: cards });
     for (const id of [...a.mainDeck, ...b.mainDeck]) seenDecks.add(byId.get(id).card_no);
+    const effects = [new Set(), new Set()];
     let step = 0;
     let hash = hashStateV2(state);
     try {
@@ -78,6 +88,7 @@ for (let round = offset; round < offset + rounds; round++) {
           if (!number) throw Error("Unknown presentation source " + event.definitionId);
           presentedNumbers.add(number);
           presentedEffects.add(number + "/" + event.effectId);
+          if (joint) effects[event.actor].add(number + "/" + event.effectId);
           presentations++;
         }
         state = result.state;
@@ -88,7 +99,9 @@ for (let round = offset; round < offset + rounds; round++) {
       }
       maxMoves = Math.max(maxMoves, step);
       games++;
+      if (joint) gamePairs.push([round, i, ...effects.map(items=>[...items])]);
     } catch (error) {
+      if (joint || themes) console.error(error.stack);
       const failure = { seed, step, phase: state.flow.kind, decision, lastEffect, error: error.message };
       console.error(failure);
       failed.push(failure);
@@ -99,13 +112,16 @@ for (let round = offset; round < offset + rounds; round++) {
   const p95 = bin === 500 ? ">=5ms" : "<" + ((bin + 1) / 100) + "ms";
   console.log({ games, levels, commands, maxMoves, activations, responses, resolves, targets, p95, failures: failed.length });
 }
-if (expanded) {
+if (joint) {
+  console.log("Joint",JSON.stringify({shard,games,commands,totalPairs:joint.totalPairs,teams:decks.length,gamePairs}));
+} else if (expanded) {
   const total = new Set(cards.filter(c => c.card_type === 1).map(c => c.card_no)).size;
   console.log({ total, inDecks: seenDecks.size, reachedHand: seenCards.size });
   console.log({ presentations, sourceNumbers: presentedNumbers.size, sourceEffectPairs: presentedEffects.size });
   if (workers > 1) console.log("Coverage", JSON.stringify({ shard, total, expectedGames: rounds * decks.length ** 2,
-    games, commands, activations, resolves, targets, presentations, decks: [...seenDecks], hands: [...seenCards], effects: [...presentedEffects] }));
-  if (workers === 1 && seenDecks.size !== total) throw Error("Catalog incomplete");
+    games, commands, activations, resolves, targets, presentations, repeats, decks: [...seenDecks], hands: [...seenCards], effects: [...presentedEffects] }));
+  if (!themes && !replaySeed && workers === 1 && seenDecks.size !== total) throw Error("Catalog incomplete");
 }
+if (replaySeed && !failed.length && games!==1) throw Error("Seed not found: "+replaySeed);
 if (failed.length) process.exitCode = 1;
 else if (digest) console.log("Behavior digest:", digest.digest("hex"));

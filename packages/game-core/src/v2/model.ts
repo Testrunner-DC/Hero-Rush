@@ -131,6 +131,7 @@ export type AtomicOperationV2 = (
 export type AtomicOperationKindV2 = AtomicOperationV2["kind"];
 
 export interface QueuedEffectV2 {
+  requiredHostId?: CardInstanceIdV2;
   declinedAtOrder?: true;
   /** 304.1.h: resolve the rest of the printed effect before ordering its triggers. */
   deferredTriggers?: QueuedEffectV2[];
@@ -531,7 +532,7 @@ export type GameEventV2 =
   | { type: "HIGH_LEVEL_SUMMON_PAYMENT_FORBIDDEN"; actor: PlayerIndex; minimumLevel: number }
   | { type: "CARD_EFFECTS_COPIED"; sourceCardId: CardInstanceIdV2; targetCardId: CardInstanceIdV2; copiedFromCardId: CardInstanceIdV2; copiedCardNo: string; grantId: string }
   | { type: "ADDITIONAL_CHARACTER_ATTACK_GRANTED"; cardId: CardInstanceIdV2 }
-  | { type: "ATTACK_TARGET_REDIRECTED"; sourceCardId: CardInstanceIdV2; attackerId: CardInstanceIdV2; previousTarget: AttackTargetV2; target: AttackTargetV2 }
+  | { type: "ATTACK_TARGET_REDIRECTED"; sourceCardId: CardInstanceIdV2; attackerId: CardInstanceIdV2; previousTarget?: AttackTargetV2; target: AttackTargetV2 }
   | { type: "BATTLE_PHASE_SKIP_MARKED"; actor: PlayerIndex; sourceCardId: CardInstanceIdV2 }
   | { type: "CARD_ATTACK_FORBIDDEN"; cardId: CardInstanceIdV2; sourceCardId?: CardInstanceIdV2 }
   | { type: "BASE_DEPLOYED"; actor: PlayerIndex; cardId: CardInstanceIdV2; drawnCount: number }

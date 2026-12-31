@@ -67,7 +67,7 @@ function board() {
     passes();
   }
   return {
-    ...setup, attempt, send, answer, activate, resolve, atom, attack, enemyTurn, endFirstTurn,
+    ...setup, attempt, send, answer, activate, resolve, atom, attack, enemyTurn, endFirstTurn, passes,
     get s() { return s; }, get mine() { return s.players[actor]; }, get theirs() { return s.players[opponent]; },
     value: (id: string, stat: "power" | "level" | "range") => effectiveValueV2(s, id, stat),
   };
@@ -435,6 +435,39 @@ it("BP02-074:legion-recall recalls only the newly pruned member, once per turn",
   b.atom({ kind: "BANISH", cardIds: [next] });
   expect(b.s.decision).toBeNull();
   expect(b.mine.void).toEqual([older, next]);
+});
+
+it("BP02-071:genius-burden → BP02-077:wreckage-barrier BP02-077:wreckage-next BP02-077:wreckage-recycle 敌方应对时从手牌结附进场，连续增援且不产生角色进场限制", () => {
+  const b = board();
+  const doom = b.putPrinted(b.own.field.rear, "BP02-071");
+  const bot = b.putPrinted(b.own.hand, "BP02-077");
+  const bots = ["BP02-092","BP02-083","BP02-093"].map(no=>b.putPrinted(b.own.retreat,no));
+  b.enemyTurn();
+  b.send({type:"END_ACTION_PHASE"});
+  if (b.s.flow.kind==="TURN_RESPONSE" && b.s.flow.priority!==b.actor) b.send({type:"PASS_PRIORITY"});
+  b.activate(doom,"genius-burden",bot);
+  expect(b.s.attachments[doom]).toContain(bot);
+  expect(b.s.usage.enteredThisTurn).not.toContain(bot);
+  for (const [index,zone] of (["vanguard","flankLeft","flankRight"] as const).entries()) {
+    if (index === 2) b.resolve("zone:"+zone); // The sole remaining card is implicit.
+    else b.resolve(bots[index],"zone:"+zone);
+    expect(b.mine.field[zone]).toEqual([bots[index]]);
+  }
+  expect(b.s.decision).toBeNull();
+  b.passes();
+  expect(b.mine.field.rear).toEqual([doom]);
+  expect(b.mine.deck).toEqual(expect.arrayContaining(bots));
+});
+
+it.each(["alreadyAttached","ownTurn"])("BP02-077:wreckage-barrier no reinforcement / %s", mode => {
+  const b=board();
+  const doom=b.putPrinted(b.own.field.rear,"BP02-071");
+  const first=b.put(b.own.field.vanguard);
+  const bot=b.putPrinted(mode==="ownTurn" ? b.own.hand : (b.s.attachments[first]=[]),"BP02-077");
+  b.putPrinted(b.own.retreat,"BP02-092");
+  if(mode!=="ownTurn") b.enemyTurn();
+  b.atom({kind:"ATTACH",cardId:bot,hostCardId:doom});
+  expect(b.s.decision).toBeNull();
 });
 
 it("BP02-077:wreckage-barrier BP02-077:wreckage-next BP02-077:wreckage-recycle recruit three, spare Doom, recycle only Doombots", () => {

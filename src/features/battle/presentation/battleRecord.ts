@@ -41,7 +41,8 @@ export function battleRecord(lines: RecordLine[], view: Pick<BattleViewV2, "turn
 
     const attack = fight?.main.event;
     if (fight && attack?.type === "ATTACK_DECLARED") {
-      const outcome = e.type === "BREACH_HIT" || e.type === "CHARACTER_BATTLE_RESOLVED" || e.type === "ATTACK_TARGET_INVALIDATED";
+      const outcome = e.type === "BREACH_HIT" || e.type === "CHARACTER_BATTLE_RESOLVED"
+        || (e.type === "ATTACK_TARGET_INVALIDATED" && !e.canReselect);
       if (!outcome) {
         fight.steps.push(main);
         continue;

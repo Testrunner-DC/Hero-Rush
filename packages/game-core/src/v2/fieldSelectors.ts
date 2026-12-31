@@ -1,4 +1,4 @@
-import type { FieldZoneV2, GameStateV2, PlayerIndex, PlayerStateV2 } from "./model";
+import type { BattleBaseLocationV2, FieldZoneV2, GameStateV2, PlayerIndex, PlayerStateV2 } from "./model";
 
 export const battleFieldZonesV2: readonly FieldZoneV2[] = ["vanguard", "flankLeft", "flankRight", "rear"];
 
@@ -12,6 +12,18 @@ export function opponentOf(actor: PlayerIndex): PlayerIndex {
 
 export function fieldZoneOf(state: GameStateV2, actor: PlayerIndex, cardId: string): FieldZoneV2 | null {
   return locateBattleFieldCardV2(state.players[actor], cardId);
+}
+
+/** 301.25.k/o: location of "this card" for AUTO only. Never use to select a character. */
+export function autoLocationV2(state: GameStateV2, actor: PlayerIndex, id: string): BattleBaseLocationV2 | null {
+  const player = state.players[actor];
+  const location = (card: string) => player.baseCards.includes(card) ? "base" : locateBattleFieldCardV2(player, card);
+  const direct = location(id);
+  if (direct) return direct;
+  for (const host in state.attachments) {
+    if (state.attachments[host].includes(id)) return location(host);
+  }
+  return null;
 }
 
 /** 301.25.k: attachments share their host's zone for AUTO effects, never character counts. */

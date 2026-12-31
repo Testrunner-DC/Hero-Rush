@@ -5,6 +5,43 @@ import { attackBlockedV2, movementBlockedV2 } from "../battleTargetRules";
 import { fixture } from "./expansionFixture";
 
 describe("301.25.k · attached AUTO sources follow the host's zone and controller", () => {
+  it("a foreign attached BP01-006 checks its controller's hand until its host is covered", () => {
+    const { state, own, foe, putPrinted, stat } = fixture();
+    const host = putPrinted(own.baseCards, "SD03-014");
+    const source = putPrinted(state.attachments[host] = [], "BP01-006", foe);
+    putPrinted(foe.hand, "SD03-014", foe);
+    expect([stat(source, "power"), stat(source, "range")]).toEqual([6000, 2]);
+    putPrinted(own.hand, "SD03-014");
+    expect([stat(source, "power"), stat(source, "range")]).toEqual([500, 4]);
+    const next = applyAtomicOperationsV2(state, [{ kind: "COVER", cardId: host }]).state;
+    expect(next.players[state.cards[source].owner].retreat).toContain(source);
+    expect(effectiveValueV2(next, source, "range")).toBe(2);
+  });
+
+  it("BP01-055 retains self range, not the host's character-only enemy debuff or front bonus", () => {
+    const { state, own, foe, putPrinted, stat } = fixture();
+    const host = putPrinted(own.field.vanguard, "SD03-014");
+    const source = putPrinted(state.attachments[host] = [], "BP01-055");
+    putPrinted(own.baseCards, "SD06-013");
+    putPrinted(foe.field.vanguard, "SD04-001", foe);
+    putPrinted(foe.field.rear, "BP01-107", foe);
+    expect([stat(host, "range"), stat(host, "power")]).toEqual([3, 1000]);
+    expect([stat(source, "range"), stat(source, "power")]).toEqual([3, 1000]);
+    state.usage.suppressedCardIds = [source];
+    expect(stat(source, "range")).toBe(1);
+  });
+
+  it("BP02-046 gains AIR STRIKE on entering battle as an attachment, not as its host", () => {
+    const { state, own, putPrinted } = fixture();
+    const host = putPrinted(own.baseCards, "BP02-047");
+    const source = putPrinted(state.attachments[host] = [], "BP02-046");
+    putPrinted(own.retreat, "SD02-013");
+    expect(effectiveKeywordsV2(state, source)).not.toContain("airRaid");
+    const moved = applyAtomicOperationsV2(state, [{ kind: "MOVE_BATTLE_BASE", cardId: host, destination: "rear" }]).state;
+    expect(effectiveKeywordsV2(moved, source)).toContain("airRaid");
+    expect(effectiveKeywordsV2(moved, host)).not.toContain("airRaid");
+  });
+
   it("SD06-013 switches from granting FRONT range to granting Black Order COUNTER when its host leaves BASE", () => {
     const { state, own, foe, putPrinted, stat } = fixture();
     const front = putPrinted(foe.field.vanguard, "SD03-014", foe);

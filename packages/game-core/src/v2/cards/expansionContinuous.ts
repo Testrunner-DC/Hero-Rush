@@ -28,7 +28,9 @@ export function expansionPowerDelta(state: GameStateV2, target: string, actor: P
     }
   } else if (field.flankLeft.includes(target) || field.flankRight.includes(target)) {
     for (const source of zoneCardsV2(state, field.rear)) if (live(source, "BP02-037")) add(source, "BP02-037", 500);
-  } else return;
+  }
+  // Caller checks the AUTO source is in battle. The following effects apply
+  // to the card itself, even when it does not occupy a character slot.
   const { hand } = state.players[actor];
   if (actor !== state.activePlayer && hand.length <= 5 && live(target, "BP02-095")) add(target, "BP02-095", hand.length * 1000);
   if (live(target, "PB02-014")) {

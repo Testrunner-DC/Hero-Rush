@@ -417,6 +417,41 @@ describe("SD01/SD02 规则 1.02 卡效", () => {
     expect(answered.state.decision).toBeNull();
   });
 
+  it.each([
+    { matches: 0, free: 4, count: 0 },
+    { matches: 1, free: 4, count: 1 },
+    { matches: 3, free: 1, count: 1 },
+    { matches: 3, free: 0, count: 0 },
+    { matches: 3, free: 4, count: 2 },
+  ])("SD01-009 必须先展示，再尽量盖放（同级 $matches，空位 $free，盖放 $count）", ({ matches, free, count }) => {
+    const state = actionState();
+    const actor = state.activePlayer;
+    const source = place(state, actor, "retreat", "SD01-009", { level: 4 });
+    const covered = place(state, actor, "covered", "COVERED-LV2", { level: 2 });
+    const other = place(state, actor, "covered", "COVERED-LV6", { level: 6 });
+    for (let i = 0; i < 4 - free; i++) place(state, actor, "base", "FILL-" + i);
+    const eligible = Array.from({ length: matches }, (_, i) => place(state, actor, "retreat", "LV2-" + i, { level: 2 }));
+    const triggers = collectTriggeredEffectsV2(state, [{ type: "CARDS_RETREATED", cardIds: [source], reason: "effect" }]);
+    const pending = prepareEffectResolutionV2(state, triggers).state;
+    expect(pending.decision).toMatchObject({ kind: "EFFECT_TARGETS", choices: [covered, other], min: 1, max: 1 });
+    const reveal = submit(pending, actor, { type: "ANSWER_DECISION", decisionId: pending.decision!.id, cardIds: [covered] });
+    if (!reveal.ok) throw new Error(reveal.message);
+    expect(reveal.events).toContainEqual(expect.objectContaining({
+      type: "CARDS_REVEALED", sourceCardId: source, cards: [expect.objectContaining({ instanceId: covered })],
+    }));
+    let current = reveal.state;
+    const chosen = eligible.slice(matches - count);
+    if (count > 0) {
+      expect(current.decision).toMatchObject({ kind: "EFFECT_TARGETS", choices: eligible, min: count, max: count });
+      const moved = submit(current, actor, { type: "ANSWER_DECISION", decisionId: current.decision!.id, cardIds: chosen });
+      if (!moved.ok) throw new Error(moved.message);
+      current = moved.state;
+    }
+    expect(current.decision).toBeNull();
+    expect(current.players[actor].baseCovered).toEqual([covered, other, ...chosen]);
+    expect(current.players[actor].retreat).toEqual([source, ...eligible.slice(0, matches - count)]);
+  });
+
   it("高风险复合效果的目标约束不允许跨区域伪造", () => {
     const state = actionState();
     const actor = state.activePlayer;

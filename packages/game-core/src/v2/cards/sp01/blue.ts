@@ -427,6 +427,7 @@ export const blueEffects: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-059",
     effectId: "genetic-backlash-end-banish",
+    requiresBattleHost: true,
     contract: {
       cost: "none", target: "host-that-did-not-attack",
       resolution: "banish-host-at-own-turn-end", duration: "instant",
@@ -440,7 +441,10 @@ export const blueEffects: EffectDefinitionV2[] = [
       const event = eventOf(context, "END_TRIGGERS_PROCESSED");
       return Boolean(host && event?.actor === actor && !(state.usage.attackedCardIdsByPlayer[actor] ?? []).includes(host));
     },
-    buildOperations: (state, _actor, source) => [{ kind: "BANISH", cardIds: [Object.entries(state.attachments).find(([, cards]) => cards.includes(source))![0]], sourceCardId: source }],
+    buildOperations: (state, _actor, source) => {
+      const host = Object.entries(state.attachments).find(([, cards]) => cards.includes(source))?.[0];
+      return host ? [{ kind: "BANISH", cardIds: [host], sourceCardId: source }] : [];
+    },
   },
   {
     cardNo: "SP01-060",

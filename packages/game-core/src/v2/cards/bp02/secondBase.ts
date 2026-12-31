@@ -79,6 +79,7 @@ export const bpSecondBase: EffectDefinitionV2[] = [
   {
     cardNo: "BP02-056", effectId: "assisted-strike", label: "协同突击", sourceZones: ["hand"],
     trigger: "ATTACK_DECLARED", optional: true, ruleRefs: ["301.3", "301.38", "304.1"],
+    onAttackTarget: true,
     contract: { cost: "place-self", target: "attacked-x-men", resolution: "return-defender-to-hand", duration: "instant" },
     eventFilter: (s, a, _id, c) => {
       const e = eventOf(c, "ATTACK_DECLARED");

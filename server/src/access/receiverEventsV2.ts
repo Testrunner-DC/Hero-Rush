@@ -11,6 +11,7 @@ const PUBLIC_REPLAY_EVENT_TYPES = new Set<GameEventV2["type"]>([
   "BATTLE_PHASE_STARTED",
   "BATTLE_LAYOUT_SUBMITTED",
   "ATTACK_DECLARED",
+  "ATTACK_TARGET_REDIRECTED",
   "CHARACTER_BATTLE_RESOLVED",
   "BREACH_HIT",
   "BATTLE_PHASE_ENDED",
@@ -84,7 +85,8 @@ function maskReferences(event: GameEventV2, hidden: Hidden): GameEventV2 {
     case "ATTACK_DECLARED":
       return { ...event, attackerId: mask(event.attackerId), target: target(event.target) };
     case "ATTACK_TARGET_REDIRECTED":
-      return { ...event, attackerId: mask(event.attackerId), target: target(event.target), previousTarget: target(event.previousTarget) };
+      return { ...event, sourceCardId: mask(event.sourceCardId), attackerId: mask(event.attackerId), target: target(event.target),
+        ...(event.previousTarget && { previousTarget: target(event.previousTarget) }) };
     case "CHARACTER_BATTLE_RESOLVED":
       return { ...event, attackerId: mask(event.attackerId), targetId: mask(event.targetId),
         winnerCardId: event.winnerCardId && mask(event.winnerCardId), defeatedCardIds: event.defeatedCardIds.map(mask) };

@@ -4,7 +4,7 @@ import { cardHasEffectIdentityV2, effectCardNosForInstanceV2 } from "../effects/
 import { isCardEffectSuppressedV2, isCardProtectedFromCharacterEffectV2 } from "../effects/suppression";
 import type { ContinuousSink, Stat } from "../effects/continuousValues";
 import { hasDoom } from "./bp02/names";
-import { zoneCardsV2 } from "../fieldSelectors";
+import { autoLocationV2, zoneCardsV2 } from "../fieldSelectors";
 
 const battle = (s: GameStateV2, a: PlayerIndex) => Object.values(s.players[a].field).flat();
 const gaps = (s: GameStateV2, a: PlayerIndex) => Object.values(s.players[a].field).filter(ids => !ids.length).length;
@@ -15,8 +15,9 @@ export function catalogContinuousV2(s: GameStateV2, id: string, stat: Stat, valu
   const a = cardControllerV2(s, id);
   if (a === null) return;
   const p = s.players[a], b = a === 0 ? 1 : 0;
-  const allies = battle(s, a), inBattle = allies.includes(id), base = p.baseCards.includes(id);
-  if (!inBattle && !base && !Object.values(s.attachments).some(ids => ids.includes(id))) return;
+  const location = autoLocationV2(s, a, id);
+  if (!location) return;
+  const allies = battle(s, a), inBattle = location !== "base";
   const power = stat === "power", range = stat === "range", level = stat === "level";
   const attachments = s.attachments[id] ?? [];
   if (!isCardEffectSuppressedV2(s, id)) {
@@ -26,7 +27,7 @@ export function catalogContinuousV2(s: GameStateV2, id: string, stat: Stat, valu
       switch (no) {
         case "BP02-011":
         case "BP02-044": if (power) add(attachments.length * 1000); break;
-        case "BP02-013": if (power && p.field.vanguard.includes(id)) add(controlledFaceUpCardsV2(s, a).filter(c => feature(s, c, "机械")).length * 1000); break;
+        case "BP02-013": if (power && location === "vanguard") add(controlledFaceUpCardsV2(s, a).filter(c => feature(s, c, "机械")).length * 1000); break;
         case "BP02-046":
           if (power && inBattle && named(s, p.retreat, "绯红女巫").length) {
             add([...allies, ...p.baseCards].reduce((sum, c) => sum + (id !== c && feature(s, c, "变种人") ? value(c, "power") : 0), 0));
@@ -36,7 +37,7 @@ export function catalogContinuousV2(s: GameStateV2, id: string, stat: Stat, valu
         case "BP02-056": if (level) sink.replace(id, no, 0); break;
         case "BP02-071": if (!power) add(attachments.length); break;
         case "BP02-032":
-        case "BP02-072": if (level && zoneCardsV2(s, p.baseCards).includes(id)) add(2); break;
+        case "BP02-072": if (level && location === "base") add(2); break;
         case "BP02-078": if (!level) scale(gaps(s, a) + gaps(s, b)); break;
         case "BP02-090": if (!level) scale(controlledFaceUpCardsV2(s, a).filter(c => hasDoom(s.cards[c].name)).length); break;
         case "PB02-003": if (inBattle && !level) scale(attachments.reduce((sum, c) => sum + value(c, "level"), 0)); break;
@@ -54,7 +55,7 @@ export function catalogContinuousV2(s: GameStateV2, id: string, stat: Stat, valu
       if (no === "BP02-082" && power) sink.add(att, no, 2000);
     }
   }
-  if (!inBattle) return;
+  if (!allies.includes(id)) return; // Only characters can receive the following grants.
   if (!level && p.hand.length < s.players[b].hand.length && s.cards[id].name.includes("浩克")) {
     for (const c of controlledFaceUpCardsV2(s, a)) {
       if (cardHasEffectIdentityV2(s, c, "BP02-018") && !isCardEffectSuppressedV2(s, c) && !isCardProtectedFromCharacterEffectV2(s, id, c, source => value(source, "level"))) sink.add(c, "BP02-018", power ? 1000 : 1);
@@ -80,7 +81,7 @@ export function catalogKeywordsV2(s: GameStateV2, id: string, effective: Set<Off
   const p = s.players[a];
   if (p.hand.includes(id) && cardHasEffectIdentityV2(s, id, "PB02-002")
     && p.void.some(c => /尼克·弗瑞|惊奇队长/.test(s.cards[c].name))) effective.add("counter");
-  if (cardHasEffectIdentityV2(s, id, "BP02-046") && battle(s, a).includes(id)
+  if (cardHasEffectIdentityV2(s, id, "BP02-046") && zoneCardsV2(s, battle(s, a)).includes(id)
     && named(s, p.retreat, "幻视").length) effective.add("airRaid");
   if (p.field.vanguard.includes(id) && feature(s, id, "银河护卫队") && zoneCardsV2(s, p.field.rear).some(c =>
     cardHasEffectIdentityV2(s, c, "PB02-005") && !isCardEffectSuppressedV2(s, c) && !isCardProtectedFromCharacterEffectV2(s, id, c, level))) effective.add("airRaid");

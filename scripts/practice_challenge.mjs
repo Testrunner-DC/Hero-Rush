@@ -1,15 +1,26 @@
 // Test driver only. Consume the same public seat projection as practice play.
 // Give rarely used activations a chance before ordinary strategic priorities.
-export function createChallengePolicy(fallback) {
+export function createChallengePolicy(fallback, onRepeat) {
   let turn = -1;
+  const positions = new Set();
   const tried = new Set();
   return (view, level) => {
     if (view.turnNumber !== turn) {
       turn = view.turnNumber;
       tried.clear();
+      positions.clear();
     }
     const decision = view.pendingDecision;
     if (decision?.kind === "OPTIONAL_EFFECT" && decision.actor === view.viewer) {
+      // A voluntary exchange can recreate exactly the same public position
+      // (two Silks in particular). Exercise the loop, then choose the legal exit.
+      const { sourceCardId, effectId } = decision.continuation.effect;
+      const key = JSON.stringify([view.viewer,sourceCardId,effectId,view.flow,view.players,view.attachments]);
+      if (positions.has(key)) {
+        onRepeat?.(effectId);
+        return {type:"ANSWER_DECISION",decisionId:decision.id,cardIds:["skip"]};
+      }
+      positions.add(key);
       return { type: "ANSWER_DECISION", decisionId: decision.id, cardIds: ["resolve"] };
     }
     if (!decision) {

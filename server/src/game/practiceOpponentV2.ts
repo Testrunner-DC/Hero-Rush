@@ -752,6 +752,8 @@ function targets(view: Input, d: TargetDecision, level: PracticeLevel, material:
   const value = (id: string) => values.get(id) ?? 0;
   const hand = contains(own.hand);
   const base = contains([...own.baseCovered, ...own.baseCards]);
+  const basePayment = new Set([...own.baseCovered, ...own.baseCards].flatMap(card =>
+    [card.instanceId, ...(view.attachments[card.instanceId] ?? [])]));
   const ally = contains(field(own));
   const opponent = contains([...field(other), ...other.baseCards]);
   const combat = view.combat;
@@ -827,7 +829,7 @@ function targets(view: Input, d: TargetDecision, level: PracticeLevel, material:
     return [first, ...ranked(options.filter(opponent), priority).slice(0, 1)];
   }
   if (effect === "widows-bite") {
-    return [ranked(options.filter(ally), cost)[0], ranked(options.filter(base), cost)[0],
+    return [ranked(options.filter(ally), cost)[0], ranked(options.filter(id => basePayment.has(id)), cost)[0],
       ranked(options.filter(opponent), priority)[0]];
   }
 
@@ -849,6 +851,8 @@ function targets(view: Input, d: TargetDecision, level: PracticeLevel, material:
     return [zone, ...selected.values()];
   }
   const pairs: string[][] = [];
+  const partnerZone = d.max === 3 && cards.some(card => card.partnerChoices)
+    ? ranked(options.filter(id => id.startsWith("zone:")), zoneScore)[0] : undefined;
   const reinforcement = d.min === 1 && d.max === 3
     ? best(cards.filter(c => !c.destinationChoices && hand(c.instanceId)), strength)?.instanceId : undefined;
   for (const card of cards) {
@@ -858,7 +862,11 @@ function targets(view: Input, d: TargetDecision, level: PracticeLevel, material:
       if (d.max === 2) pairs.push([id, to]);
       else if (advanced && reinforcement) pairs.push([id, reinforcement, to]);
     }
-    for (const otherId of card.partnerChoices ?? []) pairs.push([id, otherId]);
+    if (card.selectableAlone) pairs.push([id]);
+    for (const otherId of card.partnerChoices ?? []) {
+      if (d.max === 2) pairs.push([id, otherId]);
+      else if (partnerZone) pairs.push([id, otherId, partnerZone]);
+    }
   }
   if (pairs.length) {
     const score = (id: string) => {
@@ -882,7 +890,7 @@ function targets(view: Input, d: TargetDecision, level: PracticeLevel, material:
     // Compound costs with a fixed number of cards from each zone.
     const take = (filter: (id: string) => boolean, n: number) => ranked(options.filter(filter), cost).slice(0, n);
     if (effect === "pym-arrow-hawkeye") return [...take(hand, 2), ranked(options.filter(opponent), priority)[0]];
-    if (effect === "shadowing-panther") return [...take(base, 2), take(ally, 1)[0]];
+    if (effect === "shadowing-panther") return [...take(id => basePayment.has(id), 2), take(ally, 1)[0]];
     if (effect === "spider-nemesis-vulture-move") return take(hand, 3);
     const zone = ranked(options.filter(id => id.startsWith("zone:")), zoneScore)[0];
     if (zone && cards.some(card => card.costGroup !== undefined)) {
@@ -919,6 +927,9 @@ function worthwhileOptional(view: Input, effect: string, source: string) {
   const front = own.field.vanguard.some(c => c.instanceId === source);
   switch (effect) {
     case "mystic-reversal-retreat": return foes.some(c => c.effectiveLevel === 3);
+    // The public prompt hides the trigger payload. Avoid repeatedly
+    // exchanging Silk with another copy in the void.
+    case "multiverse-sense-void-return": return !own.void.some(c => c.definitionId.startsWith("SP01-070-"));
     case "banishing-judgment":
     case "giant-crash": return baseOpen(other) && foes.some(c => !c.moveRestriction && c.effectiveLevel <= 3);
     case "exile-judgment": return own.hand.length >= 2 && baseOpen(other)

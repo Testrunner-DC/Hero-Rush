@@ -1,18 +1,15 @@
 import type { ContinuousGrant } from "../effects/continuousValues";
 import { cardControllerV2, controlledFaceUpCardsV2 } from "../control";
-import { fieldZoneOf, zoneCardsV2, battleFieldZonesV2 as fieldZones } from "../fieldSelectors";
+import { autoLocationV2, fieldZoneOf, zoneCardsV2, battleFieldZonesV2 as fieldZones } from "../fieldSelectors";
 import type { GameStateV2, ModifierStateV2, OfficialKeywordV2, PlayerIndex } from "../model";
 import { isCardEffectSuppressedV2, isCardProtectedFromCharacterEffectV2 } from "../effects/suppression";
 import { cardHasEffectIdentityV2 } from "../effects/copying";
 
 type ValueResolverV2 = (cardId: string, type: ModifierStateV2["type"]) => number;
 
-function attachmentHost(state: GameStateV2, cardId: string): string | null {
-  return Object.entries(state.attachments).find(([, cards]) => cards.includes(cardId))?.[0] ?? null;
-}
-
 function battleZoneCard(state: GameStateV2, owner: PlayerIndex, cardId: string): boolean {
-  return fieldZoneOf(state, owner, attachmentHost(state, cardId) ?? cardId) !== null;
+  const location = autoLocationV2(state, owner, cardId);
+  return location !== null && location !== "base";
 }
 
 function isBattlePhase(state: GameStateV2): boolean {
@@ -96,7 +93,7 @@ export function starterContinuousDeltaV2(
 export function starterContinuousKeywordsV2(state: GameStateV2, cardId: string): OfficialKeywordV2[] {
   const card = state.cards[cardId];
   const actor = cardControllerV2(state, cardId);
-  if (actor === null || !card || isCardEffectSuppressedV2(state, cardId) || !cardHasEffectIdentityV2(state, cardId, "SD01-017") || !battleZoneCard(state, actor, cardId)) return [];
+  if (actor === null || !card || isCardEffectSuppressedV2(state, cardId) || !cardHasEffectIdentityV2(state, cardId, "SD01-017") || !fieldZoneOf(state, actor, cardId)) return [];
   const fieldCount = fieldZones.reduce((count, zone) => count + state.players[actor].field[zone].length, 0);
   return fieldCount === 1 ? ["combo"] : [];
 }

@@ -1,6 +1,6 @@
 {
   "contractVersion": 1,
-  "changeId": "SP01-034-304.2c",
+  "changeId": "rc21-bp02-077-attachment-entry",
   "rulesetVersion": "1.04",
   "embeddedDimensionCounts": {
     "condition": 0,
@@ -18703,14 +18703,19 @@
         "label": "残骸屏障·增援",
         "activation": null,
         "trigger": "CHARACTER_PLACED",
+        "additionalTriggers": [
+          "CARD_ATTACHED"
+        ],
         "sourceZones": [
           "field",
-          "base"
+          "base",
+          "attachment"
         ],
         "optional": true,
         "usage": null,
         "ruleRefs": [
           "301.2",
+          "301.25",
           "301.34",
           "304.1"
         ],
@@ -18738,7 +18743,7 @@
           }
         }
       },
-      "structureHash": "5aad1201711eef79"
+      "structureHash": "f08a66b7aae87279"
     },
     {
       "identity": "BP02-077:wreckage-next",
@@ -18779,7 +18784,8 @@
         "trigger": "CARD_PLACED_FIELD_BY_EFFECT",
         "sourceZones": [
           "field",
-          "base"
+          "base",
+          "attachment"
         ],
         "optional": true,
         "usage": null,
@@ -18812,7 +18818,7 @@
           }
         }
       },
-      "structureHash": "60b8f5389d5b845d"
+      "structureHash": "af0448fcb22aac50"
     },
     {
       "identity": "BP02-077:wreckage-recycle",
@@ -18853,7 +18859,8 @@
         "trigger": "END_TRIGGERS_PROCESSED",
         "sourceZones": [
           "field",
-          "base"
+          "base",
+          "attachment"
         ],
         "optional": false,
         "usage": null,
@@ -18887,7 +18894,7 @@
           }
         }
       },
-      "structureHash": "e75a8a8dafb67adb"
+      "structureHash": "f92b250de52a623a"
     },
     {
       "identity": "BP02-078:continuous-both-breaches",
@@ -25299,8 +25306,8 @@
       ],
       "condition": "explicit-runtime-guard",
       "cost": "none",
-      "target": "two-own-retreated-characters-matching-revealed-level",
-      "resolution": "place-both-face-down-in-base",
+      "target": "as-many-as-fit-up-to-two-own-retreated-characters-matching-revealed-level",
+      "resolution": "place-as-many-as-possible-face-down-in-base",
       "duration": "instant",
       "visibility": "public-event",
       "dimensionSources": {
@@ -25339,8 +25346,8 @@
         "semanticContract": {
           "condition": "explicit-runtime-guard",
           "cost": "none",
-          "target": "two-own-retreated-characters-matching-revealed-level",
-          "resolution": "place-both-face-down-in-base",
+          "target": "as-many-as-fit-up-to-two-own-retreated-characters-matching-revealed-level",
+          "resolution": "place-as-many-as-possible-face-down-in-base",
           "duration": "instant",
           "visibility": "public-event",
           "sources": {
@@ -25353,7 +25360,7 @@
           }
         }
       },
-      "structureHash": "2a2247c18273684f"
+      "structureHash": "7212c0f099f4cd08"
     },
     {
       "identity": "SD01-009:pulse-specialization-recovery",
@@ -25374,7 +25381,7 @@
       ],
       "condition": "explicit-runtime-guard",
       "cost": "none",
-      "target": "one-own-covered-base-card-matching-two-retreated-characters",
+      "target": "one-own-covered-base-card",
       "resolution": "reveal-covered-card-without-flipping",
       "duration": "instant",
       "visibility": "public-event",
@@ -25416,7 +25423,7 @@
         "semanticContract": {
           "condition": "explicit-runtime-guard",
           "cost": "none",
-          "target": "one-own-covered-base-card-matching-two-retreated-characters",
+          "target": "one-own-covered-base-card",
           "resolution": "reveal-covered-card-without-flipping",
           "duration": "instant",
           "visibility": "public-event",
@@ -25430,7 +25437,7 @@
           }
         }
       },
-      "structureHash": "2879c84053c874ba"
+      "structureHash": "dbda8f1ebd3902fa"
     },
     {
       "identity": "SD01-010:continuous-red-room-range",

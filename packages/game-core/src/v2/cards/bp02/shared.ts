@@ -7,7 +7,7 @@ export const field: EffectDefinitionV2["sourceZones"] = ["field", "base"];
 export const enemyBattle = (s: GameStateV2, a: PlayerIndex) => battleRoles(s, opponentOf(a));
 export const ready = (s: GameStateV2, id: string, effect: string) => !s.usage.effectUseKeysThisTurn.includes(useKey(id, effect));
 export const mark = (id: string, effect: string): AtomicOperationV2 => ({ kind: "MARK_EFFECT_USED", key: useKey(id, effect) });
-export const entry: EffectDefinitionV2["eventFilter"] = (_s, a, id, c) => {
+export const entry: NonNullable<EffectDefinitionV2["eventFilter"]> = (_s, a, id, c) => {
   const event = eventOf(c, "CHARACTER_PLACED");
   return event?.actor === a && event.cardId === id;
 };

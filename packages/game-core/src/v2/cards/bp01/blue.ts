@@ -109,6 +109,7 @@ export const blueEffects: EffectDefinitionV2[] = [
   },
   {
     cardNo: "BP01-072", effectId: "protective-field-invisible-woman", label: "防护力场·破绽防御", trigger: "ATTACK_DECLARED", sourceZones: ["hand"], optional: true, ruleRefs: ["301.13", "301.15", "301.32", "301.41", "304.1"],
+    onAttackTarget: true,
     contract: { cost: "resolution-first:banish-self-from-hand", duration: "turn" },
     eventFilter: (_state, actor, _source, context) => { const event = eventOf(context, "ATTACK_DECLARED"); return Boolean(event && event.actor === opponentOf(actor) && event.target.kind === "breach"); },
     condition: (state, actor) => state.players[actor].retreat.some((id) => !state.cards[id]?.name.includes("隐形女")) && battleRoles(state, opponentOf(actor)).length > 0,
@@ -157,6 +158,7 @@ export const blueEffects: EffectDefinitionV2[] = [
   },
   {
     cardNo: "BP01-081", effectId: "quantum-entanglement-ant-man", label: "量子纠缠·攻击者结附", trigger: "ATTACK_DECLARED", sourceZones: ["hand"], optional: true, ruleRefs: ["301.25", "301.32", "301.41", "304.1"],
+    onAttackTarget: true,
     contract: { cost: "none", target: "self-and-opposing-attacker", duration: "instant" },
     eventFilter: (state, actor, _source, context) => { const event = eventOf(context, "ATTACK_DECLARED"); return Boolean(event && event.actor === opponentOf(actor) && event.target.kind === "character" && battleRoles(state, actor).includes(event.target.cardId) && state.cards[event.target.cardId]?.attribute === 3); },
     buildOperations: (_state, _actor, source, _selected, context) => [{ kind: "ATTACH", cardId: source, hostCardId: eventOf(context, "ATTACK_DECLARED")!.attackerId, sourceCardId: source }],

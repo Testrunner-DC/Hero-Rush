@@ -1,6 +1,6 @@
 import type { ContinuousGrant } from "../effects/continuousValues";
 import { expansionPowerDelta } from "./expansionContinuous";
-import { battleFieldZonesV2 as fieldZones, zoneCardsV2 } from "../fieldSelectors";
+import { autoLocationV2, battleFieldZonesV2 as fieldZones, zoneCardsV2 } from "../fieldSelectors";
 import type { AttackTargetV2, GameStateV2, ModifierStateV2, OfficialKeywordV2 } from "../model";
 import { cardControllerV2 } from "../control";
 import { isCardEffectSuppressedV2, isCardProtectedFromCharacterEffectV2 } from "../effects/suppression";
@@ -37,9 +37,10 @@ function inBattleZone(state: GameStateV2, cardId: string): boolean {
   return Boolean(card && state.players.some(p => fieldZones.some(zone => p.field[zone].includes(cardId))));
 }
 
-function isFaceUpRole(state: GameStateV2, cardId: string): boolean {
-  const card = state.cards[cardId];
-  return Boolean(card && (inBattleZone(state, cardId) || state.players.some(p => p.baseCards.includes(cardId))));
+function inBattleAsCard(state: GameStateV2, id: string): boolean {
+  const actor = cardControllerV2(state, id);
+  const location = actor === null ? null : autoLocationV2(state, actor, id);
+  return location !== null && location !== "base";
 }
 
 function presentFaceUpIds(state: GameStateV2): string[] {
@@ -72,7 +73,7 @@ export function promoPowerReductionMitigationV2(state: GameStateV2, targetCardId
 }
 
 export function promoPowerReductionMultiplierV2(state: GameStateV2, targetCardId: string): number {
-  return cardHasEffectIdentityV2(state, targetCardId, "SP01-052") && !isCardEffectSuppressedV2(state, targetCardId) && inBattleZone(state, targetCardId) ? 2 : 1;
+  return cardHasEffectIdentityV2(state, targetCardId, "SP01-052") && !isCardEffectSuppressedV2(state, targetCardId) && inBattleAsCard(state, targetCardId) ? 2 : 1;
 }
 
 export function promoContinuousReplacementV2(
@@ -123,8 +124,10 @@ export function promoContinuousDeltaV2(
     && state.players.some(p => zoneCardsV2(state, p.field.rear).includes(targetCardId))) {
     add(targetCardId, "BP02-098", -powerLoss(1500));
   }
-  if (!isFaceUpRole(state, targetCardId)) return;
   const controller = cardControllerV2(state, targetCardId) ?? target.owner;
+  const location = autoLocationV2(state, controller, targetCardId);
+  if (!location) return;
+  const battleCharacter = location !== "base" && state.players[controller].field[location].includes(targetCardId);
   const targetEffectsActive = !isCardEffectSuppressedV2(state, targetCardId);
   // Each instance grants separately, even when several sources share a card number.
   const grants = (id: string, no: string) => cardHasEffectIdentityV2(state, id, no)
@@ -133,7 +136,7 @@ export function promoContinuousDeltaV2(
   if (type === "power") {
     if (targetEffectsActive && controller === state.activePlayer && (state.attachments[targetCardId]?.length ?? 0) === 1
       && cardHasEffectIdentityV2(state, targetCardId, "SD05-016") && inBattleZone(state, targetCardId)) add(targetCardId, "SD05-016", 2000);
-    expansionPowerDelta(state, targetCardId, controller, powerLoss, add, effectiveLevel);
+    if (location !== "base") expansionPowerDelta(state, targetCardId, controller, powerLoss, add, effectiveLevel);
     const targetController = cardControllerV2(state, targetCardId);
     const suppressors = presentFaceUpIds(state).filter((id) => cardHasEffectIdentityV2(state, id, "SP01-032") && !isCardEffectSuppressedV2(state, id) && !isCardProtectedFromCharacterEffectV2(state, targetCardId, id, effectiveLevel) && cardControllerV2(state, id) !== targetController);
     if (suppressors.length > 0) {
@@ -182,9 +185,9 @@ export function promoContinuousDeltaV2(
   if (type === "power") {
     if (attached.length === 1 && cardHasEffectIdentityV2(state, attached[0], "SP01-029") && !isCardEffectSuppressedV2(state, attached[0]) && !isCardProtectedFromCharacterEffectV2(state, targetCardId, attached[0], effectiveLevel) && effectiveLevel(targetCardId) === 4) add(attached[0], "SP01-029", 3000);
   }
-  if (!inBattleZone(state, targetCardId)) return;
+  if (location === "base") return;
 
-  if (type === "power" && state.activePlayer === controller && target.features.some(f => f.includes("蛛网"))) {
+  if (battleCharacter && type === "power" && state.activePlayer === controller && target.features.some(f => f.includes("蛛网"))) {
     const own = battle(controller);
     if (own.length === battle(controller === 0 ? 1 : 0).length) {
       for (const id of zoneCardsV2(state, own)) if (grants(id, "SP01-033")) add(id, "SP01-033/battle", 1000);
@@ -218,15 +221,14 @@ export function promoContinuousDeltaV2(
     const vanguard = actor === null ? null : state.players[enemy].field.vanguard[0];
     if (vanguard && effectiveRange(vanguard) === 1) add(targetCardId, "BP01-056", 1500);
   }
-  if (targetEffectsActive && cardHasEffectIdentityV2(state, targetCardId, "BP01-064") && type === "power" && inBattleZone(state, targetCardId) && state.flow.kind.startsWith("BATTLE_")) {
+  if (targetEffectsActive && cardHasEffectIdentityV2(state, targetCardId, "BP01-064") && type === "power" && state.flow.kind.startsWith("BATTLE_")) {
     const actor = cardControllerV2(state, targetCardId);
     if (actor !== null && fieldZones.flatMap((zone) => state.players[actor].field[zone]).some((id) => id !== targetCardId && state.cards[id]?.attribute === 3)) add(targetCardId, "BP01-064", 2500);
   }
   if (targetEffectsActive && cardHasEffectIdentityV2(state, targetCardId, "BP01-071")) {
-    const actor = cardControllerV2(state, targetCardId);
-    if (actor !== null && type === "power" && state.players[actor].field.vanguard.includes(targetCardId)) add(targetCardId, "BP01-071", 1000);
+    if (type === "power" && location === "vanguard") add(targetCardId, "BP01-071", 1000);
   }
-  if (targetEffectsActive && cardHasEffectIdentityV2(state, targetCardId, "SP01-073") && type === "power" && inBattleZone(state, targetCardId)) {
+  if (targetEffectsActive && cardHasEffectIdentityV2(state, targetCardId, "SP01-073") && type === "power") {
     const enemy = controller === 0 ? 1 : 0;
     if (fieldZones.flatMap((zone) => state.players[enemy].field[zone]).some((id) => state.cards[id]?.features.some((feature) => feature.includes("蛛网")))) add(targetCardId, "SP01-073", -powerLoss(3000));
   }
@@ -237,7 +239,7 @@ export function promoContinuousDeltaV2(
       if (grants(id, "BP01-115") && cardControllerV2(state, id) === enemy) add(id, "BP01-115", -2);
     }
   }
-  if (type === "power") {
+  if (battleCharacter && type === "power") {
     const enemies = battle(enemy);
     const enemySources = zoneCardsV2(state, enemies);
     if (ownField.vanguard.includes(targetCardId)) {
@@ -274,16 +276,16 @@ export function promoContinuousKeywordsV2(state: GameStateV2, cardId: string, ef
   if (!card) return [];
   const gained: OfficialKeywordV2[] = [];
   const ownEffectsActive = !isCardEffectSuppressedV2(state, cardId);
-  if (ownEffectsActive && cardHasEffectIdentityV2(state, cardId, "BP02-075") && isFaceUpRole(state, cardId)) {
+  if (ownEffectsActive && cardHasEffectIdentityV2(state, cardId, "BP02-075")) {
     const controller = cardControllerV2(state, cardId);
-    if (controller !== null && state.players[controller].void.length >= 7) gained.push("combo");
+    if (controller !== null && autoLocationV2(state, controller, cardId) && state.players[controller].void.length >= 7) gained.push("combo");
   }
   if (ownEffectsActive && cardHasEffectIdentityV2(state, cardId, "PB01-008") && state.players[card.owner].hand.includes(cardId)) {
     const roles = fieldZones.flatMap((zone) => state.players[card.owner].field[zone]);
     if (roles.length > 0 && roles.every((id) => state.cards[id]?.attribute === 2)) gained.push("counter");
   }
   if ((state.attachments[cardId] ?? []).some((id) => cardHasEffectIdentityV2(state, id, "SP01-007") && !isCardEffectSuppressedV2(state, id) && !isCardProtectedFromCharacterEffectV2(state, cardId, id, effectiveLevel))) gained.push("assault");
-  if (ownEffectsActive && inBattleZone(state, cardId) && cardHasEffectIdentityV2(state, cardId, "SP01-051")) {
+  if (ownEffectsActive && cardHasEffectIdentityV2(state, cardId, "SP01-051") && inBattleAsCard(state, cardId)) {
     const enemy = cardControllerV2(state, cardId) === 0 ? 1 : 0;
     const enemyFaceUp = [...state.players[enemy].baseCards, ...fieldZones.flatMap((zone) => state.players[enemy].field[zone])];
     if (enemyFaceUp.some((id) => effectiveLevel(id) === 1)) gained.push("combo");

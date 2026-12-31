@@ -439,6 +439,7 @@ export const greenEffects: EffectDefinitionV2[] = [
   {
     cardNo: "SP01-071",
     effectId: "venom-2099-retaliation",
+    requiresBattleHost: true,
     contract: {
       cost: "none", target: "one-enemy-face-up-field-character",
       resolution: "reduce-power-by-current-host-power", duration: "turn",
@@ -455,8 +456,8 @@ export const greenEffects: EffectDefinitionV2[] = [
     condition: (state, actor) => faceUpRoles(state, opponentOf(actor)).length > 0,
     targeting: (state, actor) => ({ choices: faceUpRoles(state, opponentOf(actor)), min: 1, max: 1, prompt: "选择敌方场上 1 张角色，本回合失去等同宿主当前战力的战力" }),
     buildOperations: (state, _actor, source, selected) => {
-      const host = Object.entries(state.attachments).find(([, cards]) => cards.includes(source))![0];
-      return [modifier(source, selected[0], "power", -effectiveValueV2(state, host, "power"), "venom-2099")];
+      const host = Object.entries(state.attachments).find(([, cards]) => cards.includes(source))?.[0];
+      return host ? [modifier(source, selected[0], "power", -effectiveValueV2(state, host, "power"), "venom-2099")] : [];
     },
   },
   {
@@ -553,6 +554,7 @@ export const greenEffects: EffectDefinitionV2[] = [
   },
   {
     cardNo: "SP01-076", effectId: "spider-nemesis-morbius-assault", label: "蜘蛛宿敌·莫比亚斯赋予强袭", trigger: "ATTACK_DECLARED", sourceZones: ["field"], ruleRefs: ["301.32", "304.1", "305.4"],
+    onAttackTarget: true,
     contract: {
       cost: "none", target: "enemy-attacker-targeting-self",
       resolution: "grant-attacker-assault", duration: "turn",
